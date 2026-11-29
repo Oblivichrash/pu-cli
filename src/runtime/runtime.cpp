@@ -16,6 +16,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/agent_tools/ask_dir_tool.hpp"
+#include "pu/agent_tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/base.hpp"
@@ -563,6 +564,9 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
   if (has("write_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::WriteFileTool>());
+  // The store this tool writes to is the one the projection reads back from, so a picture it
+  // opens is a picture the next request can carry; one pager per runtime is why that holds.
+  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::ReadFileTool>(pager_));
   // A runtime that is itself answering a delegated turn gets no way to ask one further: the
   // chain that could grow is the one a tool starts, and this is where it does not start.
   if (has("ask_dir") && !delegated_) {

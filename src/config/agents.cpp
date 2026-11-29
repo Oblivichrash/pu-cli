@@ -632,7 +632,7 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
 const std::vector<std::string>& BuiltinToolNames() {
   // The names `RegisterBuiltinTools` registers. A tool added there and not here is one a
   // `tools` list cannot name, which is the direction that fails loudly rather than silently.
-  static const std::vector<std::string> names{"bash", "write_file", "ask_dir"};
+  static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
   return names;
 }
 

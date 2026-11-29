@@ -152,6 +152,7 @@ add_library(pu_agent_tools STATIC
     src/agent_tools/bash.cpp
     src/agent_tools/delegation.cpp
     src/agent_tools/policy.cpp
+    src/agent_tools/read_file.cpp
     src/agent_tools/toolbox.cpp
     src/agent_tools/write_file.cpp
 )
