@@ -97,7 +97,37 @@ int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime
       /*ephemeral=*/true);
 }
 
-int RunChat(const std::string& agent, Runtime& runtime) {
+namespace {
+
+int RunChatWithAgent(const std::string& agent, Runtime& runtime,
+                     std::vector<Runtime::Attachment> first);
+
+}  // namespace
+
+int RunChat(const std::string& agent, Runtime& runtime,
+            const std::vector<std::string>& attachments) {
+  // Read before the runtime, for the reason `ask` reads them there: a path that cannot be
+  // opened is a mistake in the invocation, not a turn to send.
+  std::vector<Runtime::Attachment> carried;
+  carried.reserve(attachments.size());
+  for (const std::string& named : attachments) {
+    std::optional<Runtime::Attachment> attachment = ReadAttachment(named);
+    if (!attachment) {
+      std::cerr << "cannot attach '" << named << "': it is missing, unreadable or empty\n";
+      return static_cast<int>(ExitCode::kUsage);
+    }
+    carried.push_back(std::move(*attachment));
+  }
+
+  return RunChatWithAgent(agent, runtime, std::move(carried));
+}
+
+namespace {
+
+// The loop itself, once the first message's attachments are read. Kept apart so the command
+// that takes no attachments and the one that does share every line of the conversation.
+int RunChatWithAgent(const std::string& agent, Runtime& runtime,
+                     std::vector<Runtime::Attachment> first) {
   return WithInitializedRuntime(agent, runtime, [&] {
     const config::AgentEntry& active = runtime.ActiveAgent();
     std::string agent_info = "Connected to agent: " + active.name;
@@ -122,7 +152,10 @@ int RunChat(const std::string& agent, Runtime& runtime) {
       try {
         ExecutionResult result =
             runtime.ProcessInput(input, platform::ShutdownToken(), nullptr, {},
-                                 nullptr, platform::ShutdownToken());
+                                 nullptr, platform::ShutdownToken(), std::move(first));
+        // Read once: the files are on the first turn's message, and a later turn that wants one
+        // opens it with `read_file`.
+        first.clear();
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);
         detail::PrintNotice(result);
@@ -134,4 +167,7 @@ int RunChat(const std::string& agent, Runtime& runtime) {
     return static_cast<int>(ExitCode::kOk);
   });
 }
+
+}  // namespace
+
 }  // namespace pu::cli

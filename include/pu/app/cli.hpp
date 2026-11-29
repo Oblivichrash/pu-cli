@@ -86,7 +86,11 @@ int WithInitializedRuntime(const std::string& agent, Runtime& runtime,
 // refused before anything reaches a provider.
 int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime,
            bool show_usage = false, const std::vector<std::string>& attachments = {});
-int RunChat(const std::string& agent, Runtime& runtime);
+// `attachments` are files to put on the first message of the session -- the picture a `chat`
+// opens with, so a conversation that starts from one does not need `ask` to say it. Later turns
+// open their own with `read_file`.
+int RunChat(const std::string& agent, Runtime& runtime,
+            const std::vector<std::string>& attachments = {});
 // A developer tool, kept off the top-level listing: it captures a provider's raw bytes for
 // someone writing a gateway adapter, which is not a question `agents.json` has an answer to.
 // `gateway` reads a product without an agents.json entry; `listing` reads the catalogue where

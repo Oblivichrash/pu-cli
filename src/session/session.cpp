@@ -73,7 +73,14 @@ ChatMessage Normalized(const ChatMessage& msg) {
   if (valid) return msg;
 
   ChatMessage clean = msg;
-  clean.SetText(text::SanitizeUtf8(msg.Text()));
+  for (ContentBlock& block : clean.content) {
+    // Only the words. A payload is bytes and is stored as it came: rewriting it would corrupt
+    // the picture, and the point of the block is that the bytes are not text.
+    if (block.IsText()) block.text = text::SanitizeUtf8(block.text);
+    block.media_type = text::SanitizeUtf8(block.media_type);
+    block.name = text::SanitizeUtf8(block.name);
+    block.source = text::SanitizeUtf8(block.source);
+  }
   clean.tool_name = text::SanitizeUtf8(msg.tool_name);
   clean.tool_call_id = text::SanitizeUtf8(msg.tool_call_id);
   for (ReasoningBlock& block : clean.reasoning) block.text = text::SanitizeUtf8(block.text);

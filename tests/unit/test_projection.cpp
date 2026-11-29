@@ -269,7 +269,7 @@ TEST_CASE("A message of words alone stays one string on every wire", "[projectio
 TEST_CASE("An image becomes an image_url block on the openai wire", "[projection]") {
   const ChatMessage message = WithPicture();
   const boost::json::value projected =
-      llm::ProjectMessage(message, OpenAiLike(), StoreOf("a1-p1", "QUJD"));
+      llm::ProjectMessage(message, OpenAiLike(), StoreOf("a1-p1", "ABC"));
 
   REQUIRE(projected.at("content").is_array());
   const boost::json::array& blocks = projected.at("content").as_array();
@@ -284,7 +284,7 @@ TEST_CASE("An image becomes an image_url block on the openai wire", "[projection
 TEST_CASE("An image rides beside the words on the ollama wire", "[projection]") {
   const ChatMessage message = WithPicture();
   const boost::json::value projected =
-      llm::ProjectMessage(message, OllamaLike(), StoreOf("a1-p1", "QUJD"));
+      llm::ProjectMessage(message, OllamaLike(), StoreOf("a1-p1", "ABC"));
 
   // This API has no block list: the words stay a string and the pictures are their own array.
   REQUIRE(projected.at("content").is_string());
@@ -316,6 +316,6 @@ TEST_CASE("A picture whose buffer is gone is refused, not sent empty", "[project
   // The store evicted it. Sending an empty data URL would reach the model as a blank picture,
   // which reads as a question about nothing rather than as a missing attachment.
   const ChatMessage message = WithPicture("a1-p1");
-  REQUIRE_THROWS_AS(llm::ProjectMessage(message, OpenAiLike(), StoreOf("other", "QUJD")),
+  REQUIRE_THROWS_AS(llm::ProjectMessage(message, OpenAiLike(), StoreOf("other", "ABC")),
                     RequestRefused);
 }

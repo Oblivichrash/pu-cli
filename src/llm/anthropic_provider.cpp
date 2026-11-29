@@ -3,6 +3,7 @@
 
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
+#include "pu/core/text.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
@@ -78,7 +79,7 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
           {"type", "image"},
           {"source", boost::json::object{{"type", "base64"},
                                          {"media_type", block.media_type},
-                                         {"data", PayloadOf(block, lookup)}}},
+                                         {"data", text::EncodeBase64(PayloadOf(block, lookup))}}},
       });
     } else {
       // This wire's own document block: the bytes, and the name a reader sees.
@@ -86,7 +87,7 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
           {"type", "document"},
           {"source", boost::json::object{{"type", "base64"},
                                          {"media_type", block.media_type},
-                                         {"data", PayloadOf(block, lookup)}}},
+                                         {"data", text::EncodeBase64(PayloadOf(block, lookup))}}},
           {"title", block.name},
       });
     }

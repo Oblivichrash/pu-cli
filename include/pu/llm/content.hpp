@@ -49,7 +49,10 @@ BlockKind BlockKindFromName(std::string_view name);
 struct ContentBlock {
   BlockKind kind = BlockKind::kText;
   std::string text;        // kText: the words
-  std::string data;        // base64 payload, empty when `source` names a buffer instead
+  // Raw bytes, empty when `source` names a buffer instead. Not base64: a block is a holder for
+  // what a message carried, and the encoding is the wire's business -- the projection that
+  // builds a data URL is the one that knows its header says `base64`.
+  std::string data;
   std::string media_type;  // kImage/kFile: "image/png", "text/plain"
   std::string name;        // kFile: the file's own name, for a reader that shows one
   std::string source;      // the pager buffer holding the bytes; empty for inline text

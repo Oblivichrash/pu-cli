@@ -2,6 +2,7 @@
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
+#include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::llm {
@@ -117,7 +118,9 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
 }
 
 std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
-  return "data:" + block.media_type + ";base64," + PayloadOf(block, lookup);
+  // `base64` in the header is a promise about what follows it, and the store holds bytes. Every
+  // provider decodes this part, so an unencoded picture is a request no gateway accepts.
+  return "data:" + block.media_type + ";base64," + text::EncodeBase64(PayloadOf(block, lookup));
 }
 
 // OpenAI's content-block list: text blocks for the words, an `image_url` for a picture, and a
@@ -179,7 +182,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
         case BlockKind::kText:
           break;
         case BlockKind::kImage:
-          images.push_back(boost::json::value(PayloadOf(block, lookup)));
+          // This wire names no encoding: `images` is an array of base64 strings by
+          // definition, so the bytes are encoded here as they are for a data URL.
+          images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
           throw RequestRefused("a file attachment cannot be sent to this gateway: it carries "

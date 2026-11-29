@@ -246,7 +246,14 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "chat") {
-      return pu::cli::RunChat(OptionOr(vm, "agent", ""), runtime);
+      std::vector<std::string> first;
+      for (const char* flag : {"image", "file"}) {
+        if (vm.count(flag) == 0) continue;
+        for (const std::string& path : vm[flag].as<std::vector<std::string>>()) {
+          first.push_back(path);
+        }
+      }
+      return pu::cli::RunChat(OptionOr(vm, "agent", ""), runtime, first);
     }
 
     if (cmd == "models") {
