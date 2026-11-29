@@ -200,6 +200,26 @@ const std::string& GetWebDir() {
 
 namespace {
 
+// A stored attachment's bytes. An id the store no longer holds is a 404 rather than an empty
+// body: a picture the reader cannot see and a picture that is blank are different answers, and
+// only one of them is true.
+void ServeAttachment(Runtime& runtime, const std::string& id,
+                     http::response<http::string_body>& res) {
+  const auto buffer = id.empty() ? nullptr : runtime.Pager().FindPayload(id);
+  if (buffer == nullptr) {
+    res.result(http::status::not_found);
+    res.prepare_payload();
+    return;
+  }
+  res.result(http::status::ok);
+  res.body() = buffer->payload();
+  res.set(http::field::content_type, buffer->media_type().empty() ? "application/octet-stream"
+                                                                  : buffer->media_type());
+  // Immutable by construction: a payload never changes once stored, and its id names this one.
+  res.set(http::field::cache_control, "private, max-age=31536000, immutable");
+  res.prepare_payload();
+}
+
 void ServeFile(const std::string& target, http::response<http::string_body>& res) {
   const std::filesystem::path base = GetWebDir();
   const std::filesystem::path path = base / (target == "/" ? "index.html" : target.substr(1));
@@ -730,6 +750,20 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
 
   if (IsPageFile(target)) {
     ServeFile(std::string(target), res);
+    return;
+  }
+
+  // The one address a stored attachment has. Bytes, not JSON: the page puts this in an `img`
+  // and the browser does the rest, and the store is the only thing that knows whether the buffer
+  // is still there.
+  if (target == "/api/attachment") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    std::lock_guard<std::mutex> session_lock(io_mutex);
+    ServeAttachment(runtime, QueryValue(std::string(query), "id"), res);
     return;
   }
 

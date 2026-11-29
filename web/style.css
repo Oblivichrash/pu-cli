@@ -1172,3 +1172,48 @@ dialog:not([open]) { display: none; }
   }
   .server-name:hover { background: rgba(255, 255, 255, 0.06); }
 }
+
+/* What a message carried, under its words. The column is the bubble's own, so a picture sits
+   where the sentence about it does rather than floating out of the frame. */
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.attachment-image {
+  margin: 0;
+  max-width: 320px;
+}
+
+.attachment-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  /* A hairline so a picture whose edge is the paper's colour still reads as a picture. */
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.attachment-image figcaption {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+/* A file this page cannot draw: its name and type, in the same row a picture would take. */
+.attachment-file {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--wash);
+  font-size: 12px;
+}
+
+.attachment-type {
+  opacity: 0.6;
+}

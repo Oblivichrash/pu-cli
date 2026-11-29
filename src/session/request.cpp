@@ -111,10 +111,10 @@ ChatMessage RenderMessage(const session::MessageNode& node, int position) {
 
   if (const auto* user = std::get_if<UserPayload>(&node.payload)) {
     msg.role = kUserRole;
-    msg.SetText(user->content);
+    msg.content = user->content;
   } else if (const auto* assistant = std::get_if<AssistantPayload>(&node.payload)) {
     msg.role = kAssistantRole;
-    msg.SetText(assistant->content);
+    msg.content = assistant->content;
     for (const Reasoning& block : assistant->reasoning) {
       msg.reasoning.push_back(ReasoningBlock{block.text, block.signature, block.raw});
     }
@@ -127,11 +127,11 @@ ChatMessage RenderMessage(const session::MessageNode& node, int position) {
     }
   } else if (const auto* system = std::get_if<SystemPayload>(&node.payload)) {
     msg.role = kSystemRole;
-    msg.SetText(system->content);
+    msg.content = system->content;
   } else {
     const ToolPayload& receipt = std::get<ToolPayload>(node.payload);
     msg.role = kToolRole;
-    msg.SetText(receipt.content);
+    msg.content = receipt.content;
     msg.tool_name = receipt.tool_name;
     msg.tool_call_id = receipt.tool_call_id;
   }

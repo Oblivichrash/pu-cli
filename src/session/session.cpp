@@ -27,7 +27,7 @@ namespace {
 session::MessagePayload ToPayload(const ChatMessage& msg) {
   if (msg.role == kAssistantRole) {
     session::AssistantPayload assistant;
-    assistant.content = msg.Text();
+    assistant.content = msg.content;
     for (const ReasoningBlock& block : msg.reasoning) {
       assistant.reasoning.push_back(
           session::Reasoning{block.text, block.signature, block.raw});
@@ -44,21 +44,23 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     session::ToolPayload receipt;
     receipt.tool_call_id = msg.tool_call_id;
     receipt.tool_name = msg.tool_name;
-    receipt.content = msg.Text();
+    receipt.content = msg.content;
     // The one place a result enters the conversation, so the one place worth reading the
     // envelope: what a page came from is a fact about the text, and the text is fixed here.
-    receipt.origin = paging::OriginOf(receipt.content);
+    // The receipt's origin is a fact about its text, and a receipt is one text block: a
+    // result that carried a picture was never a page, so reading the words is enough.
+    receipt.origin = paging::OriginOf(JoinedText(receipt.content));
     return receipt;
   }
 
   if (msg.role == kSystemRole) {
     session::SystemPayload system;
-    system.content = msg.Text();
+    system.content = msg.content;
     return system;
   }
 
   session::UserPayload user;
-  user.content = msg.Text();
+  user.content = msg.content;
   return user;
 }
 

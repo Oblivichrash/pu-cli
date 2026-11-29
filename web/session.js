@@ -38,7 +38,7 @@ async function loadHistory() {
         createSystemMessage(turn.text);
       } else if (turn.role === "user") {
         createMessage("user", [{ type: BLOCK_TYPES.TEXT, content: turn.text }], turn.turn,
-                      turn.text);
+                      turn.text, undefined, turn.attachments);
       } else {
         createMessage("assistant", turn.blocks, undefined, undefined, turn.usage);
       }

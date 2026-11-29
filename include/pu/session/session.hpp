@@ -92,7 +92,11 @@ struct SessionSpec {
 
 // 9: a tool receipt carries `origin` — the question, the run and its rank — so a projection
 // reads where a page came from instead of parsing its text on every turn.
-inline constexpr int kSessionSchemaVersion = 9;
+// 10: a node's `content` is a block list rather than one string, so a message can carry a
+// picture as well as words. A file written by an earlier build is refused and a fresh
+// conversation starts -- the shape of a message changed, and guessing at it would be a
+// transcript that draws something the conversation never said.
+inline constexpr int kSessionSchemaVersion = 10;
 
 class Session {
  public:

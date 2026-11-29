@@ -12,14 +12,14 @@ namespace {
 
 session::MessagePayload User(const std::string& text) {
   session::UserPayload user;
-  user.content = text;
+  user.content = TextContent(text);
   return user;
 }
 
 session::MessagePayload Assistant(const std::string& text,
                                   std::vector<session::ToolCallRecord> calls = {}) {
   session::AssistantPayload assistant;
-  assistant.content = text;
+  assistant.content = TextContent(text);
   assistant.tool_calls = std::move(calls);
   return assistant;
 }
@@ -27,21 +27,21 @@ session::MessagePayload Assistant(const std::string& text,
 session::MessagePayload Receipt(const std::string& call_id, const std::string& text = "ok") {
   session::ToolPayload receipt;
   receipt.tool_call_id = call_id;
-  receipt.content = text;
+  receipt.content = TextContent(text);
   return receipt;
 }
 
 std::string TextOf(const session::MessageNode& node) {
   if (const auto* user = std::get_if<session::UserPayload>(&node.payload)) {
-    return user->content;
+    return JoinedText(user->content);
   }
   if (const auto* assistant = std::get_if<session::AssistantPayload>(&node.payload)) {
-    return assistant->content;
+    return JoinedText(assistant->content);
   }
   if (const auto* system = std::get_if<session::SystemPayload>(&node.payload)) {
-    return system->content;
+    return JoinedText(system->content);
   }
-  return std::get<session::ToolPayload>(node.payload).content;
+  return JoinedText(std::get<session::ToolPayload>(node.payload).content);
 }
 
 }  // namespace

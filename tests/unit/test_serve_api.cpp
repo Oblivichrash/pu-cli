@@ -920,3 +920,31 @@ TEST_CASE("serve page files are found beside the executable", "[serve][page]") {
   CHECK(root.status == 200);
   CHECK(root.body == "<!doctype html>beside the executable");
 }
+
+TEST_CASE("serve API /api/attachment answers with the stored bytes", "[serve][api]") {
+  // The page puts this address in an `img`, so the body is the picture rather than JSON around
+  // it, and the media type is the block's own.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
+  const auto stored = harness.RuntimeRef().Pager().Attach(png, "image/png", "shot.png");
+  REQUIRE(stored != nullptr);
+
+  // The harness answers a status and a body; the media type is the block's own and is stated
+  // where the bytes go out, which the live server can only be checked for by hand.
+  const HttpResponse response = client.GetRaw("/api/attachment?id=" + stored->id());
+  REQUIRE(response.status == 200);
+  REQUIRE(response.body == png);
+}
+
+TEST_CASE("serve API /api/attachment answers 404 for a buffer it no longer holds",
+          "[serve][api]") {
+  // A reader that cannot see the picture and a reader shown a blank one are different answers,
+  // and only the first is true.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const HttpResponse response = client.GetRaw("/api/attachment?id=a0000-p99");
+  REQUIRE(response.status == 404);
+}

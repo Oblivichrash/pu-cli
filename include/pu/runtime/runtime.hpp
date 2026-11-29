@@ -183,6 +183,14 @@ class Runtime {
   // readable across that.
   paging::Pager pager_;
   std::filesystem::path workspace_root_;
+
+ public:
+  // The store, for the one caller outside this class that has to read it: the page's
+  // `/api/attachment` answers with a payload's bytes, and the pager is the only thing that
+  // knows whether the buffer is still there.
+  paging::Pager& Pager() { return pager_; }
+
+ private:
   // Whether this runtime is itself answering a delegated turn. A delegated runtime registers no
   // `ask_dir`, so a chain stops here rather than at a depth counter somebody has to carry.
   bool delegated_ = false;

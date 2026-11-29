@@ -71,7 +71,7 @@ class MessageGraph {
     if (unrun.empty()) return;
 
     for (const ToolCallRecord& call : unrun) {
-      AppendAfterLeaf(ToolPayload{call.id, call.name, kCancelledReceipt});
+      AppendAfterLeaf(ToolPayload{call.id, call.name, TextContent(kCancelledReceipt)});
     }
   }
 

@@ -101,24 +101,31 @@ inline ToolCallRecord ToolCallFromJson(const boost::json::value& call) {
   return record;
 }
 
+// What a node says, in the store's own terms.
+//
+// A message is a block list because a turn may be words and a picture at once, and the store is
+// where the conversation lives: a block dropped on the way in is a picture the next turn, the
+// next reload and the next reader never see. The bytes stay out of it -- a block names a pager
+// buffer -- so this stays a description rather than a copy, and the file it is written to stays
+// about the size of the conversation.
 struct UserPayload {
-  std::string content;
+  std::vector<ContentBlock> content;
 };
 
 struct AssistantPayload {
-  std::string content;
+  std::vector<ContentBlock> content;
   std::vector<Reasoning> reasoning;
   std::vector<ToolCallRecord> tool_calls;
 };
 
 struct SystemPayload {
-  std::string content;
+  std::vector<ContentBlock> content;
 };
 
 struct ToolPayload {
   std::string tool_call_id;
   std::string tool_name;
-  std::string content;
+  std::vector<ContentBlock> content;
   // Where the result came from, when it is a page: the question, the run, and how late the
   // run was. Read out of `content` once, as the result enters the conversation, because the
   // text does not change afterwards — a projection that parsed it again every turn would be

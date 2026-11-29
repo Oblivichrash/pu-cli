@@ -17,13 +17,13 @@ namespace {
 
 session::MessageId AppendUser(session::MessageGraph& graph, const std::string& text) {
   session::UserPayload user;
-  user.content = text;
+  user.content = TextContent(text);
   return graph.AppendAfterLeaf(std::move(user)).id;
 }
 
 session::MessagePayload Assistant(const std::string& text) {
   session::AssistantPayload assistant;
-  assistant.content = text;
+  assistant.content = TextContent(text);
   return assistant;
 }
 
@@ -119,7 +119,7 @@ TEST_CASE("A stored system node is passed through", "[request]") {
   AppendUser(graph, "one");
 
   session::SystemPayload note;
-  note.content = "a note from the caller";
+  note.content = TextContent("a note from the caller");
   graph.AppendAfterLeaf(std::move(note));
 
   session::RequestInputs inputs;
@@ -136,7 +136,7 @@ TEST_CASE("A stored system node is passed through", "[request]") {
 TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
   session::MessageGraph graph;
   session::AssistantPayload assistant;
-  assistant.content = "checking";
+  assistant.content = TextContent("checking");
   assistant.reasoning.push_back(session::Reasoning{"because", {}, nullptr});
   assistant.tool_calls.push_back(
       session::ToolCallRecord{"call_1", "ls", boost::json::parse(R"({"path":"."})")});
@@ -145,7 +145,7 @@ TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
   session::ToolPayload receipt;
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "ls";
-  receipt.content = "file.txt";
+  receipt.content = TextContent("file.txt");
   graph.AppendAfterLeaf(std::move(receipt));
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
@@ -184,7 +184,7 @@ TEST_CASE("Every stored node reaches the model, with its tool receipt", "[reques
   session::ToolPayload receipt;
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "ls";
-  receipt.content = "file.txt";
+  receipt.content = TextContent("file.txt");
   graph.AppendAfterLeaf(std::move(receipt));
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
@@ -236,10 +236,10 @@ void AppendPage(session::MessageGraph& graph, const std::string& source, const s
   session::ToolPayload receipt;
   receipt.tool_call_id = "call";
   receipt.tool_name = "execute_bash";
-  receipt.content = PageJson(source, buffer, text, rank);
-  // Set here rather than derived from the text: the projection reads what the writer stored,
-  // and what the writer stores is the subject of test_conversation.cpp.
-  receipt.origin = paging::Origin{source, buffer, rank};
+  receipt.content = TextContent(PageJson(source, buffer, text, rank));
+  // Read here the way the writer reads it: the words are what the origin is written down
+  // from, and what the writer stores is the subject of test_conversation.cpp.
+  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -291,7 +291,7 @@ TEST_CASE("A tool result that is no page is left alone", "[request]") {
   session::ToolPayload plain;
   plain.tool_call_id = "call";
   plain.tool_name = "write_file";
-  plain.content = R"({"success":true,"output":"","error":"","exit_code":0})";
+  plain.content = TextContent(R"({"success":true,"output":"","error":"","exit_code":0})");
   graph.AppendAfterLeaf(std::move(plain));
   AppendPage(graph, "s1", "o1", "from ls\n", 1);
 
@@ -365,7 +365,7 @@ namespace {
 // results that stay live, and a test that wants a superseded one builds it separately.
 void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string& output) {
   session::AssistantPayload assistant;
-  assistant.content = "calling";
+  assistant.content = TextContent("calling");
   const std::string id = "call_" + std::to_string(n);
   assistant.tool_calls.push_back(session::ToolCallRecord{id, "execute_bash", boost::json::parse(
                                                                                R"({"command":"seq"})")});
@@ -376,8 +376,8 @@ void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string
   session::ToolPayload receipt;
   receipt.tool_call_id = id;
   receipt.tool_name = "execute_bash";
-  receipt.content = PageJson(source, buffer, output, static_cast<std::size_t>(n));
-  receipt.origin = paging::Origin{source, buffer, static_cast<std::size_t>(n)};
+  receipt.content = TextContent(PageJson(source, buffer, output, static_cast<std::size_t>(n)));
+  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -386,7 +386,7 @@ void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string
 void AppendSupersedingRun(session::MessageGraph& graph, const std::string& source, int n,
                           const std::string& output) {
   session::AssistantPayload assistant;
-  assistant.content = "calling";
+  assistant.content = TextContent("calling");
   const std::string id = "call_" + source + "_" + std::to_string(n);
   assistant.tool_calls.push_back(session::ToolCallRecord{id, "execute_bash", boost::json::parse(
                                                                                R"({"command":"seq"})")});
@@ -395,8 +395,9 @@ void AppendSupersedingRun(session::MessageGraph& graph, const std::string& sourc
   session::ToolPayload receipt;
   receipt.tool_call_id = id;
   receipt.tool_name = "execute_bash";
-  receipt.content = PageJson(source, "b" + std::to_string(n), output, static_cast<std::size_t>(n));
-  receipt.origin = paging::Origin{source, "b" + std::to_string(n), static_cast<std::size_t>(n)};
+  receipt.content = TextContent(
+      PageJson(source, "b" + std::to_string(n), output, static_cast<std::size_t>(n)));
+  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -539,7 +540,7 @@ void AppendAnswer(session::MessageGraph& graph, const std::string& source, const
   // The call that asked for the answer, so the receipt is not an orphan: a `tool` message whose
   // `tool_call_id` names no call is rejected by every provider.
   session::AssistantPayload assistant;
-  assistant.content = "asking";
+  assistant.content = TextContent("asking");
   const std::string id = "ask_" + source + "_" + std::to_string(rank);
   assistant.tool_calls.push_back(session::ToolCallRecord{id, "ask_dir",
                                                          boost::json::parse(R"({"ask":"other"})")});
@@ -548,8 +549,8 @@ void AppendAnswer(session::MessageGraph& graph, const std::string& source, const
   session::ToolPayload receipt;
   receipt.tool_call_id = id;
   receipt.tool_name = "ask_dir";
-  receipt.content = AnswerJson(source, buffer, text, rank);
-  receipt.origin = paging::Origin{source, buffer, rank};
+  receipt.content = TextContent(AnswerJson(source, buffer, text, rank));
+  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
