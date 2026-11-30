@@ -231,13 +231,21 @@ pu_configure_target(pu-models)
 
 # The page is found relative to the executable, so a build tree without a sibling web/ serves
 # nothing.
-add_custom_command(TARGET pu POST_BUILD
+#
+# `POST_BUILD` alone copies only when `pu` is linked, so editing a stylesheet and running the
+# build again left the old file being served with every source green -- a page that is not the
+# one in the tree, and no build output saying so. The files are listed as inputs of a target of
+# their own, so touching one makes the copy run whether or not anything was compiled.
+file(GLOB PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
+add_custom_target(pu-web-assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/web
             $<TARGET_FILE_DIR:pu>/web
+    DEPENDS ${PU_WEB_ASSETS}
     COMMENT "Copying web assets beside pu"
     VERBATIM
 )
+add_dependencies(pu-web-assets pu)
 
 option(BUILD_TESTS "Build unit tests" ON)
 if(BUILD_TESTS)
