@@ -153,11 +153,8 @@ Page Read(const Buffer& buffer, const Anchor& anchor, std::size_t lines,
 // Lines of a buffer containing `needle`, with `context` lines either side. Every match is
 // reported as a line number of the command's own output, so a hit can be followed up with
 // `at=<line>`. The search is over the text that was kept: a line that was truncated away
-// cannot be found, and the caller is told how many matches it did not show.
-//
-// Substring, not regular expression. A model that wants a regex can run `grep` itself and
-// pay for the output it asks for; a search that has to agree on a dialect is a second
-// language in a tool that already has one.
+// cannot be found, and the caller is told how many matches it did not show. A substring
+// search rather than a regex, so that a model which wants a pattern runs `grep` itself.
 struct Matches {
   std::string text;           // the matching lines, each with its context, ready to return
   std::size_t count = 0;      // matches found in the kept text
@@ -179,22 +176,12 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page);
 std::string SupersededReceipt(std::string_view receipt, std::string_view superseded_by);
 
 // A result compressed one tier further: what the command was, where it ran, whether it worked
-// and how much came out -- and nothing a caller could page back through.
+// and how much came out -- and nothing a caller could page back through. The window, the text
+// and the cursors go; the command, exit code, counts, buffer id and `error` stay, because a
+// verdict the model cannot read is one it walks into again.
 //
-// It exists for the things a model must remember it *tried*. A run elided to a superseded
-// receipt still holds a cursor, which is a standing invitation to spend a turn reading it
-// again; a tombstone keeps the verdict, which is what stops the same failing approach being
-// attempted a fourth time, and drops the invitation.
-//
-// So the compression is along the body axis and never along the argv/verdict axis: the
-// command, its exit code, the line and byte counts and the buffer id stay, because they are
-// a sentence about what happened; the window, the text and the cursors go, because they are
-// a way to ask for more. `error` is kept for the same reason its verdict is -- a refusal the
-// model cannot read is a refusal it will walk into again.
-//
-// The result is not a page and must not be read as one: `OriginOf` returns nothing for it, so
-// nothing downstream offers to page into a tombstone. A receipt that is not JSON at all is
-// returned unchanged, since a caller that never had an envelope has nothing here to keep.
+// Not a page: `OriginOf` returns nothing for it, so nothing downstream offers to page into one.
+// A receipt that is not JSON at all is returned unchanged.
 std::string TombstonedReceipt(std::string_view receipt);
 
 // The source id a question's runs are grouped under, derived from the key rather than counted.
@@ -253,7 +240,7 @@ class Pager {
   //
   // Returns nothing when the bytes are larger than `budget().max_payload_bytes`: the caller
   // refuses the attachment rather than storing something no provider will take.
-  std::shared_ptr<const Buffer> Attach(std::string bytes, std::string media_type,
+  std::shared_ptr<const Buffer> Attach(const std::string& bytes, std::string media_type,
                                        std::string name);
   std::shared_ptr<const Buffer> FindPayload(std::string_view id) const;
 

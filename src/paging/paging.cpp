@@ -24,11 +24,9 @@ std::vector<std::size_t> IndexLines(std::string_view text) {
   return starts;
 }
 
-// The mark of one pager, four hex digits. An id is read back by someone who did not write it —
-// a resumed transcript, another process's answer — and a bare `o1` would then name whatever this
-// stored first rather than the run the cursor meant. With the mark, a cursor from elsewhere
-// finds nothing, which is an answer the tool can defend; without it, it finds a stranger's
-// output and cannot tell.
+// The mark of one pager, four hex digits. Without it a cursor from another process would find
+// whatever this process stored first instead of nothing, and "nothing" is the answer the tool
+// can defend.
 std::string NewGeneration() {
   static std::mt19937 engine(std::random_device{}());
   static std::mutex guard;
@@ -58,15 +56,11 @@ std::size_t RankIn(const boost::json::value& object) {
 
 }  // namespace
 
-// A question's id, computed from the question rather than counted. A counter restarts
-// with the process, and a resumed transcript would then read the new `s1` as the old
-// `s1` -- two different questions wearing one name, which is exactly the case supersession
-// cannot survive. FNV-1a over the key, eight hex digits: a collision needs both a
-// billion-to-one roll and two questions in one transcript.
+// A question's id, computed from the question rather than counted: a counter restarts with the
+// process, and a resumed transcript would read the new `s1` as the old one. FNV-1a over the key.
 //
-// Public because the id is a fact about a question, not about the store: a delegated answer
-// carries the same kind of origin and is never written to a pager, so its source has to be
-// derivable by whoever writes it down.
+// Public because a delegated answer carries the same kind of origin and is never written to a
+// pager, so its source has to be derivable by whoever writes it down.
 std::string SourceIdFor(std::string_view key) {
   std::uint64_t hash = 1469598103934665603ull;
   for (const char c : key) {
@@ -164,11 +158,8 @@ Page Read(const Buffer& buffer, const Anchor& anchor, std::size_t lines,
 
   std::size_t end = std::min(retained, start + lines);
 
-  // A page is bounded by bytes as well as by lines, because the two are not proportional: a
-  // minified JSON document is one line of two megabytes, and a "page" of one such line is
-  // the whole context. The bound is applied by walking back from the line count when it
-  // would overshoot, so an ordinary page of logs is never affected and a page of packed
-  // machine output is cut to something a person could read on a screen.
+  // A page is bounded by bytes as well as lines, because the two are not proportional. The bound
+  // is applied by walking back from the line count rather than by refusing the page.
   if (max_bytes > 0) {
     std::size_t bytes = 0;
     std::size_t fitting = start;
@@ -214,9 +205,8 @@ Matches Search(const Buffer& buffer, std::string_view needle, std::size_t contex
     if (buffer.line(i).find(needle) == std::string_view::npos) continue;
     ++result.count;
 
-    // Context is emitted once per match, and the lines between two matches are shared rather
-    // than repeated: two hits twenty lines apart read as one block, which is what a person
-    // reading `grep -C` sees and what keeps a wall of repeats out of the transcript.
+    // Context is emitted once per match and shared between two matches that overlap, which is
+    // what `grep -C` shows and what keeps a wall of repeats out of the transcript.
     const std::size_t first = i >= context ? i - context : 0;
     const std::size_t last = std::min(total - 1, i + context);
     for (std::size_t line = first; line <= last; ++line) {
@@ -242,12 +232,10 @@ Matches Search(const Buffer& buffer, std::string_view needle, std::size_t contex
 boost::json::object Envelope(const Buffer& buffer, const Page& page) {
   const core::Extent& extent = buffer.extent();
 
-  // A result says three things a model needs and nothing about this process: which lines it
-  // is looking at, how much of the command's output survived, and how to see more. The
-  // readable fields are those three. The `buffer` block is the fourth, and it is not for the
-  // model: `OriginOf` reads it to know which run this was and whether a newer one replaced
-  // it, so it cannot be dropped without silently disabling supersession. It is kept because a
-  // machine needs it, and the tool description stops teaching it.
+  // A result says three things a model needs and nothing about this process: which lines it is
+  // looking at, how much of the command's output survived, and how to see more. The `buffer`
+  // block is the fourth and is not for the model: `OriginOf` reads it to know whether a newer
+  // run replaced this one, so it cannot be dropped without silently disabling supersession.
   const std::size_t printed = extent.lines;
   const std::size_t kept = extent.retained;
   const std::size_t dropped = printed > kept ? printed - kept : 0;
@@ -258,15 +246,11 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
            {"last", page.last},
            {"of", printed},
        }},
-      // Named `stored` and not `output`: a tool result already has an `output` field holding
-      // the text, and the envelope's keys are merged over that result's own. The bytes are
-      // one thing and the account of how many there were is another.
+      // Named `stored` and not `output`: a tool result already has an `output` field and the
+      // envelope's keys are merged over it.
       //
-      // Both counts are given because they answer different questions. A model reasons in
-      // lines -- a hit is followed up by line number, a log is read from its last line -- but
-      // a line is not a fixed size and "how much of my context did this spend" is a question
-      // only bytes answer. `kept_bytes` is the size of what the buffer holds, not the size of
-      // what this page showed.
+      // Both counts are given because a line is not a fixed size, and `kept_bytes` is what the
+      // buffer holds rather than what this page showed.
       {"stored",
        boost::json::object{
            {"printed", printed},
@@ -274,10 +258,9 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
            {"dropped", dropped},
            {"printed_bytes", extent.bytes},
            {"kept_bytes", buffer.bytes()},
-           // Which part of the command's output the kept lines are: the start, or the end.
-           // Naming it is what turns `dropped` into a decision -- dropped from the start
-           // means the text still on file is the tail, and `grep` will not find a line that
-           // was never kept.
+           // Which part of the command's output the kept lines are. Naming it is what turns
+           // `dropped` into a decision: dropped from the start means `grep` will not find a
+           // line that was never kept.
            {"kept_from", extent.from_end ? "the end" : "the start"},
        }},
       // More of this run is readable without running anything. Absent when the whole output
@@ -365,8 +348,7 @@ std::string TombstonedReceipt(std::string_view receipt) {
   const boost::json::object& held = parsed.as_object();
 
   // Rebuilt field by field rather than copied and pruned: a caller's `extra` fields are not
-  // known here, and an allow-list is the only way this stays a compression of the envelope
-  // rather than a place for a future field to be forgotten in and re-shipped every turn.
+  // known here, and an allow-list is the only way a future field is not re-shipped every turn.
   boost::json::object tombstone;
   const auto lift = [&held, &tombstone](std::string_view key) {
     const auto found = held.find(key);
@@ -389,10 +371,9 @@ std::string TombstonedReceipt(std::string_view receipt) {
     const auto found = held.find(key);
     if (found != held.end() && found->value().is_object()) tombstone[key] = found->value();
   }
-  // The command itself is the thing a model repeats, so it is carried in full even though it
-  // is the biggest single field here. This is the argv axis, and it is the one axis this
-  // function does not compress. A paged result keeps it under `verdict`; a raw
-  // `execute_bash` result keeps it at the top, so both are lifted and whichever exists wins.
+  // The command itself is the thing a model repeats, so it is carried in full even though it is
+  // the biggest field here -- the one axis this function does not compress. A paged result keeps
+  // it under `verdict` and a raw `execute_bash` result at the top, so both are lifted.
   if (const auto verdict = held.find("verdict"); verdict != held.end() && verdict->value().is_object()) {
     boost::json::object kept =
         json::Keep(verdict->value().as_object(), {"command", "cwd", "exit_code", "ok", "error", "stopped"});
@@ -401,11 +382,9 @@ std::string TombstonedReceipt(std::string_view receipt) {
   lift("command");
   lift("cwd");
 
-  // A conclusion is not a window. An answer that carries a `buffer` but nothing a reader can
-  // page into -- no `lines`, no `stored` -- has, and the run behind it is another agent's,
-  // which this conversation cannot page into. Compressing it would leave a receipt that names
-  // a question and can only be re-asked, at the price of the whole delegated turn. So it is
-  // kept whole: the budget buys back nothing here, and that is the cheaper mistake.
+  // A conclusion is not a window. An answer with a `buffer` but nothing to page into is another
+  // agent's run, which this conversation cannot read; compressing it would leave a receipt that
+  // can only be re-asked, at the price of the whole delegated turn.
   const bool conclusion = tombstone.contains("buffer") && !tombstone.contains("lines") &&
                           !tombstone.contains("stored") && !tombstone.contains("extent");
   if (conclusion) return std::string(receipt);
@@ -488,19 +467,24 @@ std::shared_ptr<const Buffer> Pager::Record(std::string text, core::Verdict verd
 
   auto buffer = std::make_shared<const Buffer>(id, std::move(source), std::move(verdict),
                                                std::move(text), extent, rank);
-  // Kept outside the buffer list on purpose: the list is what eviction walks, and it is sized
-  // by what a *command* retains. An answer is a few hundred lines at most, and it is the text
-  // the conversation is about, so nothing here may drop it while a receipt still names it.
+  // Kept outside the buffer list on purpose: that list is what eviction walks, and it is sized
+  // by what a *command* retains, while an answer is the text the conversation is about.
   //
-  // That is why `Find` can never return one of these, and why the projection must not treat the
-  // `buffer` on an answer as a page it may elide. A body that names no cursor and no extent is
-  // a conclusion, not a window: taking it away leaves a receipt that can only be re-asked, at
-  // the price of the whole delegated turn again. Dropping the text is worth less than keeping
-  // the answer.
+  // That is also why `Find` never returns one of these and why the projection must not elide the
+  // `buffer` on an answer: a body that names no cursor is a conclusion, and dropping it costs the
+  // whole delegated turn to buy back nothing.
   return buffer;
 }
 
-std::shared_ptr<const Buffer> Pager::Attach(std::string bytes, std::string media_type,
+std::shared_ptr<const Buffer> Pager::FindPayload(std::string_view id) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& buffer : payloads_) {
+    if (buffer->id() == id) return buffer;
+  }
+  return nullptr;
+}
+
+std::shared_ptr<const Buffer> Pager::Attach(const std::string& bytes, std::string media_type,
                                             std::string name) {
   std::lock_guard<std::mutex> lock(mutex_);
   // Checked before anything is stored: a block over the bound is one every provider would
@@ -519,8 +503,8 @@ std::shared_ptr<const Buffer> Pager::Attach(std::string bytes, std::string media
 
   // Built mutable, named, and only then frozen: a `const Buffer` cannot be told what it is, and
   // a constructor that took the media type would give a caller a way to store bytes with none.
-  auto buffer = std::make_shared<Buffer>(id, std::string{}, std::move(verdict), std::move(bytes),
-                                         extent, 0);
+  auto buffer =
+      std::make_shared<Buffer>(id, std::string{}, std::move(verdict), bytes, extent, 0);
   buffer->SetPayload(std::move(media_type), std::move(name));
   // Bytes are not lines: a payload that kept an index built from its newlines would let a reader
   // that asked for a page get one, and a picture with three 0x0A bytes in it is not three lines.
@@ -533,21 +517,10 @@ std::shared_ptr<const Buffer> Pager::Attach(std::string bytes, std::string media
   // Oldest first, and only down to the payload bound: the command buffers are a separate pool
   // because a screenshot and a log are retained for different reasons.
   while (payloads_.size() > 1 && retained_payload_bytes_ > budget_.retain_payload_bytes) {
-    // The oldest goes, and the byte count with it. `payloads_` is oldest first, so the front is
-    // the one a reader stopped looking at longest ago.
-    const std::size_t evicted = payloads_.front()->bytes();
+    retained_payload_bytes_ -= payloads_.front()->bytes();
     payloads_.erase(payloads_.begin());
-    retained_payload_bytes_ -= evicted;
   }
   return frozen;
-}
-
-std::shared_ptr<const Buffer> Pager::FindPayload(std::string_view id) const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  for (const auto& buffer : payloads_) {
-    if (buffer->id() == id) return buffer;
-  }
-  return nullptr;
 }
 
 }  // namespace pu::paging
