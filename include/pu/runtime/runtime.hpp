@@ -100,6 +100,9 @@ class Runtime {
   void ResolveApproval(bool allow, std::string note) {
     executor_->ResolveApproval(allow, std::move(note));
   }
+  // Called when the surface that was asked goes away, so the turn stops waiting for an answer
+  // that cannot come.
+  void AbandonApproval() { executor_->AbandonApproval(); }
 
   AgentManager& Agents() {
     assert(agent_manager_ && "Initialize() must run before any agent query");

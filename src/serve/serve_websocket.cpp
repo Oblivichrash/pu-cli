@@ -210,6 +210,10 @@ void WebSocketConnection::OnWrite(beast::error_code ec, std::size_t) {
 void WebSocketConnection::Finish() {
   if (closed_.exchange(true, std::memory_order_acq_rel)) return;
   write_queue_.clear();
+  // Before the detach, because detaching only says this page is gone while the turn thread may
+  // be parked on a question only this page could answer. Released here so the turn stops owing
+  // an answer the moment the asker leaves.
+  runtime_.AbandonApproval();
   DetachFromPage();
   runner_.Detach(shared_from_this());
   beast::error_code ignore;

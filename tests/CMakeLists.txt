@@ -17,6 +17,7 @@ add_executable(pu_tests
     unit/test_answer.cpp
     unit/test_anthropic_backend.cpp
     unit/test_approval_gate.cpp
+    unit/test_approval_abandon.cpp
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
     unit/test_read_file.cpp
