@@ -491,33 +491,33 @@ text the two colours alone are too close to carry that. */
 
 #composer-row {
   display: flex;
-  gap: 12px;
-  /* The press is drawn inside the field, so the row is what the corner is measured from and the
-     field is given the room it needs on the right for the mark to sit in without covering text. */
+  /* The two marks are drawn inside the field, so the row is what their corners are measured from
+     and the field is given the room they need on the right without covering text. */
   position: relative;
 }
-/* The paperclip sits beside the field rather than inside it: the send mark owns the field's
-   lower-right corner, and two marks in one field is a pair of icons competing for the same
-   glance. Muted until hovered, because attaching is the rarer of the two presses. */
+/* The paperclip shares the field's lower-right corner with the send disc, one step to its left:
+   both are things done to a message, so they belong where the message is written rather than in
+   a block beside it. Muted and unfilled until hovered, because attaching is the rarer of the
+   two presses and the accent belongs to the one that ends the turn. */
 #attach {
-  align-self: flex-end;
+  position: absolute;
+  right: 42px;
+  bottom: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 4px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  flex: 0 0 auto;
   background: transparent;
+  border: none;
+  border-radius: 50%;
   color: var(--muted);
-  border: 1px solid transparent;
-  border-radius: 2px;
   cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
+  transition: color 0.2s;
 }
-#attach:hover { color: var(--ink); border-color: var(--border); }
-#attach .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#attach:hover { color: var(--ink); }
+#attach .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* What is waiting to be sent. It sits above the field and grows upward, so the place the eye
    returns to is the same place before and after an attachment. */
@@ -583,7 +583,9 @@ text the two colours alone are too close to carry that. */
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 2px;
-  padding: 10px 44px 10px 14px;
+  /* Two marks sit in the right of the field, each 28px wide with 8px beside it: the send disc at
+     8px from the edge and the paperclip at 42px, so the text stops before the leftmost of them. */
+  padding: 10px 76px 10px 14px;
   font-size: 15px;
   font-family: inherit;
   outline: none;
@@ -1219,8 +1221,8 @@ dialog:not([open]) { display: none; }
   :root { --column: 100%; }
   header { padding: 10px 12px; gap: 8px; }
   .msg { font-size: 14px; }
-  /* The field takes the row, and the mark stays in its corner: the button is inside the field
-     now, so there is no second row for it to share and nothing to wrap. */
+  /* The field takes the row and both marks stay in its corner: neither button is a flex item, so
+     there is no second row for either to share and nothing to wrap. */
   #composer-row { flex-wrap: nowrap; }
   #input { flex-basis: 100%; }
   /* Nothing is dropped from the bar: what is left on the right is the tool count and the usage
