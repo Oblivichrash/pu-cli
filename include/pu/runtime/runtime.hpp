@@ -64,13 +64,16 @@ class Runtime {
     std::string bytes;
   };
 
+  // `commands` is what a leading `/` means here. In a conversation it is a command -- `/rewind`
+  // and the rest -- and in a one-shot prompt it is an ordinary first character, because asking
+  // about a path is an ordinary thing to ask and `ask` has no other way to say it.
   ExecutionResult ProcessInput(
       const std::string& input, CancelToken cancel_token = nullptr,
       TokenCallback content_callback = nullptr,
       ToolCallbacks tool_callbacks = {},
       TokenCallback reasoning_callback = nullptr,
       CancelToken command_stop_token = nullptr,
-      std::vector<Attachment> attachments = {});
+      std::vector<Attachment> attachments = {}, bool commands = true);
 
   // Whether this turn should stop now: the caller's token, the shutdown below, and the clock.
   // The runtime owns the two things a caller cannot see, which is why it is the runtime that

@@ -120,16 +120,17 @@ middle of a turn.
 `--show-usage` prints what the turn cost on stderr, so a first run tells you both that it
 worked and what it cost. Drop it when the answer is all you wanted.
 
-For a conversation instead of a single question, `./build/pu chat`. Both append to the same
-auto-saved session under `.pu/session.json`; there is no stateless mode yet, so an `ask`
-from a script joins the workspace's conversation rather than standing apart from it. See
-[Core Commands](#core-commands) for how to rewind or switch agent.
+For a conversation instead of a single question, `./build/pu chat`. The conversation is kept
+under `.pu/session.json`; `ask` is not, so a question from a script leaves the workspace's
+conversation as it found it. The prompt may arrive as an argument or on stdin — `echo hi |
+pu ask`, or `pu ask -` for a heredoc — which is the route that does not break on argv length
+or on quotes. See [Core Commands](#core-commands) for how to rewind or switch agent.
 
 ## Core Commands
 
 | Command | What it does |
 | --- | --- |
-| `pu ask [--agent NAME] "..."` | One turn with no memory: the prompt is the whole of what it knows |
+| `pu ask [--agent NAME] [--image PIC] [--file FILE] ["PROMPT" \| -]` | One turn with no memory: the prompt is the whole of what it knows. A piped stdin is the prompt |
 | `pu chat [--agent NAME]` | A conversation that is kept, with `/commands` |
 | `pu delegate --agent NAME "..."` | One question put to another agent, answered in a turn of its own |
 | `pu agents [--json]` | The configured agents, and which one answers |

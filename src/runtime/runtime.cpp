@@ -207,6 +207,12 @@ void Runtime::Shutdown() {
 
 void Runtime::SaveCurrentSession() {
   if (!current_session_ || ephemeral_) return;
+  // A run that changed nothing has nothing to write. `models`, `probe` and `check` open a
+  // runtime to read what it would answer, and an unconditional save left a session file in
+  // every directory they were run in -- a read-only question that edited the workspace. The
+  // graph is the one thing a turn appends to, so an empty one means this run never said
+  // anything and the file on disk is still the truth.
+  if (current_session_->Messages().Graph().Size() == 0) return;
   auto path = workspace_root_ / ".pu" / "session.json";
   std::filesystem::create_directories(path.parent_path());
   std::ofstream file(path);
@@ -343,7 +349,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
                                       ToolCallbacks tool_callbacks,
                                       TokenCallback reasoning_callback,
                                       CancelToken command_stop_token,
-                                      std::vector<Attachment> attachments) {
+                                      std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
   try {
     BeginRequest();
@@ -359,7 +365,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 
     auto session = DefaultSession();
 
-    if (!input.empty() && input[0] == '/') {
+    if (commands && !input.empty() && input[0] == '/') {
       const CommandReply reply = command_router_->Route(input, *session);
       result.content = reply.text;
       result.was_command = true;

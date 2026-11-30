@@ -215,9 +215,28 @@ int RunCommandLine(int argc, char* argv[]) {
 
   try {
     if (cmd == "ask") {
+      // A prompt may arrive three ways, and they are the same question. As a word on the line,
+      // as a pipe (`echo hi | pu ask`, `pu ask < task.md`), or as a `-` that names the pipe.
+      // The pipe matters because argv is a bad place for a paragraph: a quoted heredoc loses
+      // its quotes and a long file runs into the line limit, and both failures look like the
+      // model answering badly rather than the prompt arriving wrong.
+      std::string prompt = vm.count("prompt") ? vm["prompt"].as<std::string>() : "";
+      // `-` is the pipe spelled out. Before the empty check, because `pu ask -` is a prompt
+      // that happens to be empty until it is read, not a missing one.
+      if (prompt == "-") prompt.clear();
+      if (prompt.empty() && !pu::platform::StdinIsTerminal()) {
+        std::ostringstream piped;
+        piped << std::cin.rdbuf();
+        prompt = piped.str();
+        // The newline that ends the file is the writer's, not the question's; a trailing
+        // blank line would become part of what the model is asked.
+        while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) {
+          prompt.pop_back();
+        }
+      }
       // An empty prompt is a mistake in the invocation, not a turn to send: the store would
       // gain a question with no words and the provider a request for nothing.
-      if (!vm.count("prompt") || vm["prompt"].as<std::string>().empty()) {
+      if (prompt.empty()) {
         return usage_error("prompt required for ask command");
       }
       // A picture and a file are the same thing to the runtime; the two flags exist so the
@@ -229,7 +248,7 @@ int RunCommandLine(int argc, char* argv[]) {
           attachments.push_back(path);
         }
       }
-      return pu::cli::RunAsk(OptionOr(vm, "agent", ""), vm["prompt"].as<std::string>(), runtime,
+      return pu::cli::RunAsk(OptionOr(vm, "agent", ""), prompt, runtime,
                              vm.count("show-usage") > 0, attachments);
     }
 

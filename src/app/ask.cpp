@@ -45,15 +45,27 @@ std::string MediaTypeOf(const std::filesystem::path& path) {
 // A file named on the command line, as the block the turn will carry. Nothing is stored yet --
 // the runtime does that -- so this is only the read and the kind.
 std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
-  const std::filesystem::path path(named);
-  std::ifstream file(path, std::ios::binary);
-  if (!file.is_open()) return std::nullopt;
-  std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const bool from_stdin = named == "-";
+  std::ifstream file;
+  if (from_stdin) {
+    // `-` is the pipe, and the pipe has no name to fall back on for either field. A reader
+    // piping a screenshot says what it is with `--image -` and the bytes arrive untyped, so
+    // the media type is left empty rather than guessed: `application/octet-stream` is the
+    // honest answer, and a wrong `image/png` would be refused by the gateway instead.
+  } else {
+    file.open(std::filesystem::path(named), std::ios::binary);
+    if (!file.is_open()) return std::nullopt;
+  }
+  std::istream& in = from_stdin ? std::cin : file;
+  std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   if (bytes.empty()) return std::nullopt;
 
   Runtime::Attachment attachment;
-  attachment.media_type = MediaTypeOf(path);
-  attachment.name = path.filename().string();
+  if (!from_stdin) {
+    const std::filesystem::path path(named);
+    attachment.media_type = MediaTypeOf(path);
+    attachment.name = path.filename().string();
+  }
   attachment.bytes = std::move(bytes);
   // A picture is a picture and everything else is a file. The kind decides which wire block
   // carries it, and a gateway that has none for a file refuses the turn rather than guessing.
@@ -82,12 +94,17 @@ int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime
   // The prompt is the whole of what this turn knows. `chat` and `serve` remember, and are
   // where a conversation that continues belongs; an answer asked for once should not move the
   // conversation the next `pu ask` inherits.
+  //
+  // `commands=false`: a leading `/` here is the first character of a question, not a command.
+  // `ask` has no command line of its own -- it is one question and one answer -- so reading
+  // `/tmp/report.txt` as a command would make asking about a path impossible to say.
   return WithInitializedRuntime(
       agent, runtime,
       [&] {
         ExecutionResult result =
             runtime.ProcessInput(prompt, platform::ShutdownToken(), nullptr, {},
-                                 nullptr, platform::ShutdownToken(), std::move(carried));
+                                 nullptr, platform::ShutdownToken(), std::move(carried),
+                                 /*commands=*/false);
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);
         detail::PrintNotice(result);

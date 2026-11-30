@@ -1,11 +1,10 @@
 # CLI and agent workflow: what is broken, and what to build
 
-**Archive.** Fourteen of the nineteen defects this exercise found have been fixed; the five
-that have not are stated, in the order they should be taken, in
-[next.md](next.md#0-five-cli-defects-still-open). Nothing below is needed to understand how
-the current program behaves — it is kept because the commands that settled each defect are
-why the fixes look the way they do, and because a defect re-derived from scratch costs the
-same afternoon twice.
+**Archive.** All but one of the defects this exercise found have been fixed; the one still
+open is stated in [next.md](next.md#0-one-cli-defect-still-open). Nothing below is needed to
+understand how the current program behaves — it is kept because the commands that settled
+each defect are why the fixes look the way they do, and because a defect re-derived from
+scratch costs the same afternoon twice.
 
 What was found: configuring four agents in `~/.pu/agents.json` and driving them from the
 command line. Every claim below was reproduced against the installed binary
@@ -20,10 +19,10 @@ in the notes and in the code excerpts therefore describe 0.5.1; what runs now is
 | §2.1 `ask` exits 0 on failure | **done** | five statuses, `errors.md` |
 | §2.2 empty prompt costs a request | **done** | `--prompt ""` is a usage error, exit 1 |
 | §2.3 one error printed twice | **done** | the executor records, the front end prints |
-| §2.4 no stateless mode | **not done** | needs `--fresh`; `ask` still appends |
-| §2.5 read-only commands touch the workspace | **not done** | `Shutdown()` still saves unconditionally |
-| §2.6 a leading `/` cannot be sent | **not done** | |
-| §2.7 no stdin prompt | **not done** | |
+| §2.4 no stateless mode | **not a defect** | `ask` was always ephemeral; see §2.4 |
+| §2.5 read-only commands touch the workspace | **done** | `Shutdown()` skips a run whose graph is empty |
+| §2.6 a leading `/` cannot be sent | **done** | `ProcessInput` takes `commands`; `ask` passes false |
+| §2.7 no stdin prompt | **done** | a piped stdin is the prompt, and so is `-` |
 | §2.8 no agent list outside the chat | **done** | `pu agents [--json]`, sharing its answer with `/agents` and `GET /api/agents` |
 | §2.9 no config validation | **done** | `pu check`, which resolves `${ENV}`, the gateway's host and the sandbox |
 | §2.10 irrelevant flags pass silently | **done** | flags are held against the command's own page |
@@ -32,21 +31,21 @@ in the notes and in the code excerpts therefore describe 0.5.1; what runs now is
 | §2.13 `(active)` misses the running model | **done** | `(active, not listed by this gateway)` |
 | §1 `--agent` writes the session | **not done** | deliberately: it is a breaking change, see §4 |
 
-Still open, in the order I would take them: §2.4 and §2.7 (both small, and together they make
-`pu ask` usable from a script without touching the workspace), then §1 and §2.5 together (they
-are one question: who may write the session).
+Still open: §1 `--agent` writes what it was asked to read, which is a breaking change and so
+is last. The rest are done; §2.4 in particular was measured wrong — `ask` has passed
+`ephemeral = true` since it was written, and the nodes those three runs added came from
+`chat`, not from `ask`.
 
 The `not done` rows were last checked against 0.7.0 by grepping the source rather than the
-binary. They still hold as of 0.7.3: `--fresh` and a stdin prompt appear nowhere in
-`src/app/cli.cpp`, `Runtime::Shutdown()` still calls `SaveCurrentSession()` with no
-condition (`src/runtime/runtime.cpp`, the first line of the function), and `ask` still
-appends to the session. §2.6 is still open too — a message beginning with `/` is read as a
-slash command before the turn starts. Re-derive them from the code, not from this table,
-once any of them is started — a status table is a claim about a moment.
+binary. What is left of them is §1: `--agent` is read as per-run and written as
+workspace state, and the split into `SetRunAgent` and `SetWorkspaceAgent` has not been made.
+Re-derive it from the code, not from this table, once it is started — a status table is a
+claim about a moment.
 
-The thirteen that landed are recorded in [CHANGELOG.md](../../CHANGELOG.md) and described
-by the documents that own them. The five that did not are restated, without the evidence,
-in [next.md](next.md#0-five-cli-defects-still-open).
+The fourteen that landed are recorded in [CHANGELOG.md](../../CHANGELOG.md) and described
+by the documents that own them. The one that did not — §1, and §2.4 turned out not to be a
+defect at all — is restated, without the evidence, in
+[next.md](next.md#0-one-cli-defect-still-open).
 
 ---
 
@@ -137,6 +136,11 @@ again. The executor should record and let the front end decide, which is what th
 `ExecutionResult` already does.
 
 ### 2.4 Every `ask` appends to the workspace conversation
+
+**Wrong as measured.** `RunAsk` has passed `ephemeral = true` since it was written, and the
+node counts below came from `chat` runs in the same directory, not from `ask`. Kept because
+the mistake is the instructive part: counting what a directory holds attributes every write
+to the command last run in it. Reproduce with `find .pu -type f` after each command.
 
 There is no stateless mode. Three consecutive runs in a fresh directory:
 

@@ -24,8 +24,6 @@
 
 namespace {
 
-namespace fs = std::filesystem;
-
 // A port nothing listens on: the turn fails in the transport, which is the provider case.
 constexpr int kClosedPort = 1;
 
@@ -55,23 +53,25 @@ TEST_CASE("A provider that could not be reached exits 2", "[cli][exit]") {
   REQUIRE(pu::cli::RunAsk("chat", "hello", one_shot) == static_cast<int>(pu::cli::ExitCode::kProvider));
 }
 
-TEST_CASE("A command the router answered is not a provider failure", "[cli][exit]") {
+TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in chat",
+          "[cli][exit]") {
   pu::tests::ServeHarness harness;
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::Runtime one_shot;
-  // `/help` is answered by the command router, so nothing was asked of a provider.
-  REQUIRE(pu::cli::RunAsk("chat", "/help", one_shot) == static_cast<int>(pu::cli::ExitCode::kOk));
-}
+  // The one flag that decides it, asked where it is decided rather than through a command: a
+  // conversation has a command line, so `/help` there is a command and is answered without a
+  // provider; `ask` is one question, and `/tmp/report.txt` is an ordinary thing to ask about.
+  pu::Runtime& runtime = harness.RuntimeRef();
+  const pu::ExecutionResult as_chat =
+      runtime.ProcessInput("/help", nullptr, nullptr, {}, nullptr, nullptr, {}, /*commands=*/true);
+  REQUIRE(as_chat.was_command);
+  REQUIRE_FALSE(as_chat.has_error);
 
-TEST_CASE("A command the router refused exits 1, not 2", "[cli][exit]") {
-  pu::tests::ServeHarness harness;
-  pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::Runtime one_shot;
-  // The router did answer -- it said the command does not exist -- so this is not a provider
-  // failure, whatever else it is. The line was typed wrong, which is the one thing `kUsage`
-  // means.
-  REQUIRE(pu::cli::RunAsk("chat", "/definitely-not-a-command", one_shot) ==
-          static_cast<int>(pu::cli::ExitCode::kUsage));
+  const pu::ExecutionResult as_ask = runtime.ProcessInput("/definitely-not-a-command", nullptr,
+                                                          nullptr, {}, nullptr, nullptr, {},
+                                                          /*commands=*/false);
+  // Not routed at all, so the router's "Unknown command" never appears: the turn went to a
+  // provider with that text as its question, and the provider here is the closed port.
+  REQUIRE_FALSE(as_ask.was_command);
 }
 
 TEST_CASE("A person stopping the process exits 4", "[cli][exit]") {

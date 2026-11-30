@@ -129,7 +129,7 @@ CommandLine BuildCommandLine() {
       // a reader choosing a shape is one choice, not two flags that can disagree.
       {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", false}}},
       {"ask",
-       {{"prompt", "prompt to send", true},
+       {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", true},
         // Repeated rather than comma-separated: a path may contain a comma, and `--image a
         // --image b` is the shape every other tool that takes a list of files already uses.
         {"image", "a picture to put on the message, repeated for each one", true},
