@@ -72,22 +72,29 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
   boost::json::array blocks;
   // A picture, or a document, before the words: this API states a block list in the order the
   // content appeared, and an attachment a turn opened with came before its question.
+  //
+  // Both attachment kinds carry the same `source` object — the media type and the bytes encoded
+  // as this wire's `base64` — and differ only in the outer `type` and, for a document, a title.
+  // Built once here because two copies of `EncodeBase64(PayloadOf(...))` is how one of them
+  // ends up sending raw bytes while the other sends base64.
+  const auto attachment_source = [&](const ContentBlock& block) {
+    return boost::json::object{{"type", "base64"},
+                               {"media_type", block.media_type},
+                               {"data", text::EncodeBase64(PayloadOf(block, lookup))}};
+  };
+
   for (const ContentBlock& block : message.content) {
     if (block.kind == BlockKind::kText) continue;
     if (block.kind == BlockKind::kImage) {
       blocks.push_back(boost::json::value{
           {"type", "image"},
-          {"source", boost::json::object{{"type", "base64"},
-                                         {"media_type", block.media_type},
-                                         {"data", text::EncodeBase64(PayloadOf(block, lookup))}}},
+          {"source", attachment_source(block)},
       });
     } else {
       // This wire's own document block: the bytes, and the name a reader sees.
       blocks.push_back(boost::json::value{
           {"type", "document"},
-          {"source", boost::json::object{{"type", "base64"},
-                                         {"media_type", block.media_type},
-                                         {"data", text::EncodeBase64(PayloadOf(block, lookup))}}},
+          {"source", attachment_source(block)},
           {"title", block.name},
       });
     }
