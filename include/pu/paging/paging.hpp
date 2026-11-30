@@ -124,7 +124,6 @@ class Buffer {
   std::string media_type_;
   std::string name_;
 
- private:
   std::string id_;
   std::string source_;
   core::Verdict verdict_;
