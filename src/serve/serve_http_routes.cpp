@@ -220,6 +220,93 @@ void ServeAttachment(Runtime& runtime, const std::string& id,
   res.prepare_payload();
 }
 
+// The percent-escapes a header can carry and a name cannot. A filename arrives encoded because a
+// header field cannot hold a newline or an unescaped quote; this turns it back into the name the
+// reader chose, without pretending to be a full URL decoder -- there is no `+`-for-space rule in
+// a header, and applying one here would rewrite a real `+` in a filename.
+std::string PercentDecode(std::string_view text) {
+  std::string decoded;
+  decoded.reserve(text.size());
+  for (std::size_t at = 0; at < text.size(); ++at) {
+    if (text[at] == '%' && at + 2 < text.size()) {
+      const auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      const int high = hex(text[at + 1]);
+      const int low = hex(text[at + 2]);
+      if (high >= 0 && low >= 0) {
+        decoded.push_back(static_cast<char>(high * 16 + low));
+        at += 2;
+        continue;
+      }
+    }
+    decoded.push_back(text[at]);
+  }
+  return decoded;
+}
+
+// The kinds a page may send. A picture and a text file are what a message can carry; anything
+// else is a caller using an attachment store as a general-purpose one, and the store is the
+// session's own memory rather than a disk this server offers.
+bool AttachableType(std::string_view type) {
+  return type.starts_with("image/") || type.starts_with("text/");
+}
+
+// Stores the bytes a page sent and answers with the id that names them, which is all a later
+// message keeps: the `run` frame carries ids, and `/api/attachment` above turns one back into
+// bytes. The reply is JSON rather than a bare id so a refusal has somewhere to say why.
+void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& req,
+                     http::response<http::string_body>& res) {
+  std::string type = req[http::field::content_type].empty()
+                         ? std::string{}
+                         : std::string(req[http::field::content_type]);
+  // A browser sends `image/png`, but a caller that names a charset is still naming the same
+  // kind, and `image/png; boundary=...` is not a different picture.
+  if (const std::size_t semi = type.find(';'); semi != std::string::npos) {
+    type.resize(semi);
+  }
+  if (!AttachableType(type)) {
+    res.result(http::status::unsupported_media_type);
+    res.body() = R"({"error":"Attachments must be an image or a text file"})";
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+  const std::string name = [&] {
+    const auto& field = req[http::field::content_disposition];
+    if (field.empty()) return std::string{};
+    // `filename="shot.png"`, which is the one parameter this reads. A name is a label a reader
+    // sees, never a path anything opens, so quoting is enough.
+    const std::string_view text(field.data(), field.size());
+    const std::size_t at = text.find("filename=");
+    if (at == std::string_view::npos) return std::string{};
+    std::string_view value = text.substr(at + 9);
+    if (!value.empty() && value.front() == '"') value = value.substr(1, value.rfind('"') - 1);
+    // The page percent-encodes the name, because a header cannot carry a newline or a quote.
+    // Decoded here so the caption the reader sees is the name they chose.
+    return PercentDecode(value);
+  }();
+
+  // The store's own bound answers this: a body over `max_payload_bytes` comes back empty, and
+  // a 413 says which limit it hit rather than storing something no provider would take.
+  const auto stored = runtime.Pager().Attach(std::string(req.body()), type, name);
+  if (stored == nullptr) {
+    res.result(http::status::payload_too_large);
+    res.body() = R"({"error":"That file is larger than this workspace's paging.max_payload_bytes"})";
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+  res.result(http::status::ok);
+  res.body() = boost::json::serialize(
+      boost::json::value{{"id", stored->id()}, {"media_type", type}, {"name", name}});
+  res.set(http::field::content_type, "application/json");
+  res.prepare_payload();
+}
+
 void ServeFile(const std::string& target, http::response<http::string_body>& res) {
   const std::filesystem::path base = GetWebDir();
   const std::filesystem::path path = base / (target == "/" ? "index.html" : target.substr(1));
@@ -763,6 +850,13 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       return;
     }
     std::lock_guard<std::mutex> session_lock(io_mutex);
+    if (req.method() == http::verb::post) {
+      // Writing is last-come-last-served: a page that closed mid-upload leaves bytes nothing
+      // refers to, and the payload store's own eviction is what bounds that rather than a
+      // reference count this would have to repair.
+      StoreAttachment(runtime, req, res);
+      return;
+    }
     ServeAttachment(runtime, QueryValue(std::string(query), "id"), res);
     return;
   }

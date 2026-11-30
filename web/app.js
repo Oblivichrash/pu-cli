@@ -54,6 +54,11 @@ PU.composer.inputEl.addEventListener("keydown", (e) => {
 });
 PU.composer.inputEl.addEventListener("input", resizeComposerInput);
 
+// The three ways a message gains a file: paste, drop, and the button beside the field. Wired
+// here with the rest of the entry point, so `attach-input.js` holds the behaviour and this file
+// keeps holding the order things start in.
+installAttachInput();
+
 // The transcript has one loader: the socket's first open runs `resyncAfterReconnect()`,
 // which reads the store once the session is attached. Reading it here as well made the two
 // runs append the same turns to the same list, which is the turn drawn twice on every load.

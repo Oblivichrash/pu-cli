@@ -496,6 +496,86 @@ text the two colours alone are too close to carry that. */
      field is given the room it needs on the right for the mark to sit in without covering text. */
   position: relative;
 }
+/* The paperclip sits beside the field rather than inside it: the send mark owns the field's
+   lower-right corner, and two marks in one field is a pair of icons competing for the same
+   glance. Muted until hovered, because attaching is the rarer of the two presses. */
+#attach {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  padding: 0;
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+#attach:hover { color: var(--ink); border-color: var(--border); }
+#attach .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* What is waiting to be sent. It sits above the field and grows upward, so the place the eye
+   returns to is the same place before and after an attachment. */
+#attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#attach-strip[hidden] { display: none; }
+.attach-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 3px;
+  background: var(--paper, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-size: 12px;
+  max-width: 220px;
+}
+.attach-chip img {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 1px;
+  flex: 0 0 auto;
+}
+.attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* The press is named by the chip it removes, in the label rather than in a title alone: a row of
+   identical crosses is a row a screen reader cannot tell apart. */
+.attach-remove {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 1px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attach-remove:hover { color: var(--ink); background: var(--border); }
+/* A drop that is over the composer says so. The outline is drawn inside the padding the composer
+   already had, so nothing moves to make room for it. */
+#composer.dropping {
+  outline: 1px dashed var(--accent);
+  outline-offset: -5px;
+}
 #input {
   flex: 1;
   resize: none;

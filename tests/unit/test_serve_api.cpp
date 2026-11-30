@@ -948,3 +948,41 @@ TEST_CASE("serve API /api/attachment answers 404 for a buffer it no longer holds
   const HttpResponse response = client.GetRaw("/api/attachment?id=a0000-p99");
   REQUIRE(response.status == 404);
 }
+TEST_CASE("serve API /api/attachment stores an upload under the name it was given",
+          "[serve][api]") {
+  // The name reaches the route percent-encoded, because a browser encodes it and a header is not
+  // a query string: the spelling on the wire is `my%20shot.png` and the name the page shows back
+  // is `my shot.png`. A decoder that stops at the first `%` or forgets the `+` rule of forms
+  // passes the round trip as long as the case avoids both, so this one uses neither.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
+  const auto stored = client.PostFile("/api/attachment", png, "image/png", "my%20shot.png");
+  REQUIRE(stored.status == 200);
+
+  const auto reply = ParseJson(stored.body);
+  CHECK(reply.at("media_type").as_string() == "image/png");
+  CHECK(reply.at("name").as_string() == "my shot.png");
+
+  // The bytes come back unchanged, which is the only proof the route stored what it was sent
+  // and not a re-encoding of it.
+  const HttpResponse back =
+      client.GetRaw("/api/attachment?id=" + std::string(reply.at("id").as_string()));
+  REQUIRE(back.status == 200);
+  CHECK(back.body == png);
+}
+
+TEST_CASE("serve API /api/attachment refuses a body that is not a picture or a text",
+          "[serve][api]") {
+  // The route answers anyone who can reach the server, because the page that uploads is on the
+  // other side of the network. What keeps that from being a hole is this refusal: a media type
+  // outside the two the runtime can show is not stored, whatever it is.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const HttpResponse refused =
+      client.PostFile("/api/attachment", "#!/bin/sh\n", "application/x-sh", "run.sh");
+  CHECK(refused.status == 415);
+  CHECK(refused.body.find("image") != std::string::npos);
+}

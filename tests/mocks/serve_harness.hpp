@@ -397,12 +397,22 @@ class TestHttpClient {
     return Request(http::verb::post, path, body);
   }
 
+  // An upload states the media type of the bytes and, when the page knows it, the file name.
+  // The type is the whole of what `/api/attachment` decides on, so a case that does not choose
+  // it is not exercising the route.
+  HttpResponse PostFile(const std::string& path, const std::string& body,
+                        const std::string& media_type, const std::string& filename = "") {
+    return Request(http::verb::post, path, body, media_type, filename);
+  }
+
   HttpResponse Patch(const std::string& path, const boost::json::value& body) {
     return Request(http::verb::patch, path, boost::json::serialize(body));
   }
 
  private:
-  HttpResponse Request(http::verb method, const std::string& path, const std::string& body) {
+  HttpResponse Request(http::verb method, const std::string& path, const std::string& body,
+                       const std::string& media_type = "application/json",
+                       const std::string& filename = "") {
     try {
       net::io_context ioc;
       tcp::resolver resolver(ioc);
@@ -413,7 +423,10 @@ class TestHttpClient {
 
       http::request<http::string_body> req(method, path, 11);
       req.set(http::field::host, host_);
-      req.set(http::field::content_type, "application/json");
+      req.set(http::field::content_type, media_type);
+      if (!filename.empty()) {
+        req.set(http::field::content_disposition, "filename=\"" + filename + "\"");
+      }
       req.set(http::field::content_length, std::to_string(body.size()));
       req.body() = body;
       req.prepare_payload();

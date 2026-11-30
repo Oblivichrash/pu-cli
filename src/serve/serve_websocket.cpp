@@ -159,7 +159,26 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
 
   if (type == "run") {
     const std::string text = json::ValueOrDefault<std::string>(payload, "text", "");
-    if (!text.empty()) runner_.Submit(text, shared_from_this());
+    // The ids `/api/attachment` handed out, in the order the page listed them. The bytes are
+    // read here and not carried on the frame: a picture on the wire twice is a picture the
+    // page uploaded and then re-sent, and the store is what the receiver can be sure of.
+    std::vector<Attachment> attachments;
+    for (const boost::json::value& entry :
+         json::ValueOrDefault<boost::json::array>(payload, "attachments", {})) {
+      if (!entry.is_string()) continue;
+      const auto buffer = runtime_.Pager().FindPayload(std::string(entry.as_string()));
+      if (buffer == nullptr) continue;
+      Attachment attachment;
+      attachment.kind = buffer->media_type().starts_with("image/") ? BlockKind::kImage
+                                                                  : BlockKind::kFile;
+      attachment.media_type = buffer->media_type();
+      attachment.name = buffer->name();
+      attachment.bytes = buffer->payload();
+      attachments.push_back(std::move(attachment));
+    }
+    if (!text.empty() || !attachments.empty()) {
+      runner_.Submit(text, std::move(attachments), shared_from_this());
+    }
     return;
   }
   if (type == "cancel") {
