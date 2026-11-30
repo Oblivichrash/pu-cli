@@ -119,6 +119,43 @@ TEST_CASE("SanitizeUtf8 leaves valid input untouched", "[text]") {
   REQUIRE(text::SanitizeUtf8("") == "");
 }
 
+TEST_CASE("EncodeBase64 matches the standard vectors", "[text]") {
+  // RFC 4648 §10, which walks every remainder of the three-byte group: none, one, two.
+  REQUIRE(text::EncodeBase64("") == "");
+  REQUIRE(text::EncodeBase64("f") == "Zg==");
+  REQUIRE(text::EncodeBase64("fo") == "Zm8=");
+  REQUIRE(text::EncodeBase64("foo") == "Zm9v");
+  REQUIRE(text::EncodeBase64("foob") == "Zm9vYg==");
+  REQUIRE(text::EncodeBase64("fooba") == "Zm9vYmE=");
+  REQUIRE(text::EncodeBase64("foobar") == "Zm9vYmFy");
+}
+
+TEST_CASE("EncodeBase64 reads bytes as unsigned", "[text]") {
+  // A `char` is signed on every platform this builds for, so a byte above 0x7f widened without
+  // a cast would sign-extend into the group and corrupt the last two characters. These are the
+  // inputs that fail if the cast is ever dropped.
+  REQUIRE(text::EncodeBase64(std::string_view("\xFF\xFE\xFD", 3)) == "//79");
+  REQUIRE(text::EncodeBase64(std::string_view("\x80\x00\x00", 3)) == "gAAA");
+  REQUIRE(text::EncodeBase64(std::string_view("\x00\x00\xFF", 3)) == "AAD/");
+
+  // The alphabet's last character is '9' and its first is 'A'; a byte that lands on either end
+  // of the group is what a wrong shift is most likely to move.
+  REQUIRE(text::EncodeBase64(std::string_view("\xFF\xFF\xFF", 3)) == "////");
+  REQUIRE(text::EncodeBase64(std::string_view("\x00\x00\x00", 3)) == "AAAA");
+}
+
+TEST_CASE("EncodeBase64 produces padded output of the stated length", "[text]") {
+  // Four characters per three bytes, rounded up: the length a `data:` URL's header implies.
+  for (std::size_t size = 0; size <= 10; ++size) {
+    const std::string bytes(size, '\xAB');
+    const std::string encoded = text::EncodeBase64(bytes);
+    REQUIRE(encoded.size() == ((size + 2) / 3) * 4);
+    REQUIRE(encoded.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                      "abcdefghijklmnopqrstuvwxyz"
+                                      "0123456789+/=") == std::string::npos);
+  }
+}
+
 TEST_CASE("Tool results parse back when the output is not UTF-8", "[tools][text]") {
   const std::string gbk_stdout = "\xB2\xBB\xCA\xC7\xC4\xDA\xB2\xBF\xBB\xF2";
 
