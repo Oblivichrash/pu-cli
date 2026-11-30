@@ -46,7 +46,7 @@ wizard are the same shape.
 | `backend` | Required object; see below |
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
-| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
+| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name nothing configures is found when `ask_dir` is called, not here: the agent that would answer may be a directory this workspace does not hold, so a file is in no position to say it does not exist. A circle is refused when it closes, by the child that would be asked to answer a question already being worked on further up the chain |
 | `system_prompt` | Optional; this agent's system prompt, merged with the injected context |
 
@@ -141,6 +141,8 @@ The shape a page takes is in [paging.md](paging.md).
 | `capture_bytes` | `262144` | Bytes of one command's output kept for paging; beyond it the command still runs and the rest is counted rather than kept. Raised to 1024 when set below it |
 | `retain_bytes` | `4194304` | Bytes kept across all retained runs; the oldest are dropped first |
 | `retain_buffers` | `8` | Runs kept readable. A cursor whose run has been dropped is refused, not pointed at a neighbour |
+| `retain_payload_bytes` | `20971520` | Bytes kept across the payloads a message carries — pictures and files, not command output. One bound per payload would let a screenshot evict the log a model is still reading, so this is counted apart from `retain_bytes` |
+| `max_payload_bytes` | `5242880` | The largest single payload stored. A picture or file over it is refused when it is attached, rather than sent and failing a round later; both values are raised to 1024 when set below it |
 
 The budget buys lines for the end the call asked for, so a model reading a log can size
 `capture_bytes` for it without that costing a file's opening bytes.

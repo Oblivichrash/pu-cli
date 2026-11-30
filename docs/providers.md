@@ -47,8 +47,34 @@ reply is dispatched on the SSE `event:` name that OpenAI never sets, and its sys
 a top-level field rather than a message. Sharing the OpenAI parser with a name table would
 have been a diff of every branch, so `AnthropicProvider` is a subclass of its own and the one
 place in this tree where the block representation and the string representation meet. The
-session still stores a message as a string plus a `tool_calls` array; this provider builds the
-block list on the way out and folds the block events back in on the way home.
+session stores a message as a block list, so what this provider builds on the way out is
+that list translated into Anthropic's block names and folded back in on the way home.
+
+## Attachments
+
+A message that carries a picture or a file is the one place the three wires disagree about the
+shape of a thing they all accept. The bytes are the same at every point: an attachment block in
+the session names a pager buffer, the runtime hands the provider a lookup from that id to raw
+bytes, and encoding happens per wire. Base64 appears on all three, but never in the same field:
+
+| Wire | Where the bytes go | Encoded as |
+|---|---|---|
+| Anthropic content blocks | an `image` or `document` block, with `source.type: "base64"` and the media type beside it; a document also carries the name as its `title` | base64 in `source.data` |
+| OpenAI content blocks | a `user` message's content list: `image_url` items beside the text | a `data:<media_type>;base64,` URL in `image_url.url` |
+| Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
+
+A file is carried only by the two block-list wires. Neither the OpenAI nor the Ollama wire has
+a document block, so a `file` block is refused there with a `RequestRefused` naming the gateway
+that would take it, rather than folded into the text as if it were words. A message carrying
+only words is still sent as one string on every wire, because a block list for plain text is one
+more shape for a gateway to be wrong about. A picture whose buffer the store has since dropped
+is refused at projection time rather than sent as an empty base64 string.
+
+Whether the model can see a picture is not this build's question: an attachment reaches the
+gateway in the form the gateway accepts, and a model with no projector answers about the words.
+The one refusal that is this build's is the size bound — `max_payload_bytes` in
+[configuration.md](configuration.md) — which is stated where the attachment is made rather
+than by a provider on the way out.
 
 ## Field by field
 

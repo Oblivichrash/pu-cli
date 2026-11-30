@@ -47,6 +47,23 @@ the commit that made it, and its current behaviour is in the relevant document
 
 ### Added
 
+- **`read_file`: a model can open a file into its own conversation.** The path is resolved
+  against the sandbox root and refused outside it; a picture is stored and attached to the next
+  request so the model sees it, a text file comes back one page at a time through the same
+  pager `execute_bash` writes to, and anything else is refused with a pointer to `execute_bash`
+  rather than guessed at. It joins `bash`, `write_file` and `ask_dir` in an agent's `tools` list.
+- **A message carries more than words.** A node's `content` is a block list rather than one
+  string, so a turn can hold a picture beside its question. `pu ask --image`, `pu chat --file`
+  and the new `read_file` tool all reach the conversation the same way: the bytes go to the
+  pager under their own retention (`retain_payload_bytes`, `max_payload_bytes`, both new under
+  `paging`), the transcript keeps only the buffer's id, and each provider encodes the bytes for
+  the wire it speaks. Nothing is copied into `session.json`, which stays a description of the
+  conversation rather than a copy of everything in it. A file is carried by the block-list
+  wires only — the OpenAI and Ollama wires have no document block and refuse one — and a payload
+  over the bound is refused when it is attached rather than one round later.
+- **The Web UI draws what a message carried.** `/api/history` reports each non-text block as an
+  `attachments` entry, `/api/attachment` answers with its bytes, and `web/attachment.js` draws a
+  picture where the browser can and a name-and-size chip where it cannot.
 - **A local `llama.cpp` server is a gateway of its own.** `llamacpp` speaks the
   OpenAI wire at the paths this table already dials and reads no key, so it is
   the shared row — but under its own name, because the answer to "which product

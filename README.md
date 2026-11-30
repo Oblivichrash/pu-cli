@@ -113,8 +113,8 @@ or on quotes. See [Core Commands](#core-commands) for how to rewind or switch ag
 
 | Command | What it does |
 | --- | --- |
-| `pu ask [--agent NAME] [--image PIC] [--file FILE] ["PROMPT" \| -]` | One turn with no memory: the prompt is the whole of what it knows. A piped stdin is the prompt |
-| `pu chat [--agent NAME]` | A conversation that is kept, with `/commands` |
+| `pu ask [--agent NAME] [--image PIC] [--file FILE] ["PROMPT" \| -]` | One turn with no memory: the prompt is the whole of what it knows. A piped stdin is the prompt. `--image` and `--file` attach a file to the question, and each may be repeated |
+| `pu chat [--agent NAME] [--image PIC] [--file FILE]` | A conversation that is kept, with `/commands`; the flags attach a file to the first turn |
 | `pu delegate --agent NAME "..."` | One question put to another agent, answered in a turn of its own |
 | `pu agents [--json]` | The configured agents, and which one answers |
 | `pu models [--agent NAME] [--gateway GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the agent's gateway reports, and which model is active |
@@ -136,6 +136,12 @@ in `delegates`; by hand you may name any of them, and `--show-usage` prints what
 Naming a directory instead works too, but only one that already carries its own `.pu/agents.json`
 — nothing creates it for you, so the first move is to write that file and the second is to ask.
 The delegated turn is one hop: it gets no `ask_dir` of its own.
+
+A file attached with `--image` or `--file` is stored beside the conversation rather than
+copied into it: the transcript keeps its id, one bound in `paging` decides how large a file
+may be, and each gateway is sent the bytes in the form its own wire takes. A picture over
+the bound is refused at the moment it is attached rather than one round later. Inside a
+conversation a model opens files itself with the `read_file` tool, under the same bounds.
 
 The three commands that read a provider answer different questions. `pu models` asks what a
 gateway offers; `pu probe` asks what the answer is shaped like and keeps the bytes; `pu sse`
@@ -174,8 +180,8 @@ on that command's page rather than in the map a reader arrives at with no comman
 | [docs/web-api.md](docs/web-api.md) | `pu serve`: the WebSocket protocol and the REST endpoints |
 | [docs/web-ui.md](docs/web-ui.md) | The browser modules, and how the page is served |
 | [docs/paging.md](docs/paging.md) | `execute_bash` page by page: the envelope, cursors, and what a turn keeps |
+| [docs/providers.md](docs/providers.md) | What each gateway puts on the wire, including how a picture or a file is carried |
 | [docs/security.md](docs/security.md) | The trust boundary, loopback-only routes, sandbox and approval patterns |
-| [docs/providers.md](docs/providers.md) | What each gateway puts on the wire |
 | [docs/layout.md](docs/layout.md) | The dependency stack, the directory tree, the CMake targets, and which layer may link which |
 | [docs/runtime.md](docs/runtime.md) | One `Runtime`: its lifecycle, the request path, MCP servers, persistence, cancellation, the tool loop, streaming |
 | [docs/errors.md](docs/errors.md) | Exit statuses, the exception hierarchy, and where a catch is allowed |

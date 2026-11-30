@@ -7,10 +7,10 @@ not have.
 
 ## 0. One CLI defect, still open
 
-Found by driving four agents from a shell at 0.5.1, re-checked against 0.7.3 by grepping the
-source rather than the binary, and re-checked again after the four fixes below, so each is a
-claim about this tree and not about a release note. Each names the observable, because each
-is otherwise easy to read as intended behaviour.
+Found by driving four agents from a shell at 0.5.1, re-checked against 0.7.3 and again
+against this tree by grepping the source rather than the binary, so the claim below is
+about the code and not about a release note. It names the observable, because it is
+otherwise easy to read as intended behaviour.
 
 - **`--agent` is persistent when it reads as per-run.** `--agent` is documented as "agent to
   use" and behaves as "agent to use from now on": `pu models --agent X` silently re-points
@@ -33,8 +33,8 @@ than reading the call site is what produced the wrong claim.
   one question, and `/tmp/report.txt` is an ordinary thing to ask about.
 - **No stdin prompt** — a non-terminal stdin is the prompt, and `-` reads it too.
 
-The original evidence — commands, outputs, and the paths that have moved since — was
-removed along with the archive document; it is in git history.
+The original evidence — commands, outputs, and the paths that have moved since — went with
+the archive document; it is in git history.
 
 ## 1. What a request carries
 
@@ -104,7 +104,9 @@ to preserve.
    carries `page` through replay so a replayed turn draws like a live one. The JavaScript
    itself is unverified: this machine has no JS runtime, so the field names were traced from
    `paging.cpp` to `block-tool.js` by hand and the wire contract is covered by a serve-stack
-   test, but nothing has parsed or executed the front end.
+   test, but nothing has parsed or executed the front end. `attachment.js` joined the same
+   list for the same reason — it was syntax-checked and its call sites traced, and it has
+   never drawn a picture in a browser.
 
 Both are measured by `usage.prompt_tokens` per turn and `tool_call_count` per turn.
 

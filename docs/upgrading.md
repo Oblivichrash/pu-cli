@@ -16,6 +16,7 @@ this section — a migration step is only skippable when nothing after it depend
 
 | From | What to do |
 |------|------------|
+| 0.7.3 | Nothing to change in `agents.json`. A session file is refused and a fresh conversation starts, because a message's `content` is now a block list rather than one string (schema 10); a transcript is not worth guessing a shape for. Two optional keys are added under `paging` and default sensibly — `retain_payload_bytes`, `max_payload_bytes` |
 | 0.7.2 | `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The old spellings are not kept as aliases, so rename the gateway in any `agents.json` that names one and move the key to the new variable. |
 | 0.7.0 | See below; two of its changes are silent if skipped. |
 

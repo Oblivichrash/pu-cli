@@ -44,6 +44,12 @@ seven-hundred-line document is a list nobody reads at the moment they need it.
   restate the command to prove it. [paging.md](paging.md) owns the shapes.
 - **The store is only persisted after a completed interaction and on shutdown.** A crash loses
   everything since the last save, and the store is held in memory in between.
+- **An attachment is not in the session file.** A message stores the id of a payload, and the
+  payload lives in the pager: 20 MiB across all of them, 5 MiB for any one, both configurable.
+  Reopening a session whose picture has been evicted leaves a block that names nothing, and the
+  turn that would send it is refused rather than sent without it — attaching the file again is
+  the recovery. This is deliberate: a transcript with a picture folded into it stops being a
+  description of the conversation.
 
 ## Delegation
 

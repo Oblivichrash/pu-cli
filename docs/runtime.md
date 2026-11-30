@@ -196,9 +196,23 @@ describes exactly one.
 
 The conversation is a chain: `conversation.history` holds `nodes`, each with its id,
 timestamp, its parent and one role payload, plus the `leaf` that marks the current
-position. A payload's `content` is a single string, and reasoning is a list of blocks,
-each with the provider's `text`, an optional `signature` and the provider's own `raw`
-encoding when it round-trips (see [providers.md](providers.md)).
+position. A payload's `content` is a list of blocks — text, and a picture or a file the
+message carries — and reasoning is a second list, each block with the provider's `text`,
+an optional `signature` and the provider's own `raw` encoding when it round-trips (see
+[providers.md](providers.md)). An attachment block names a pager buffer in `source` and
+holds no bytes: the store is what knows whether a payload is still there, and what a
+provider is sent is that buffer's bytes encoded for the wire it asks for.
+
+**Attachments.** Picture bytes reach the conversation one way: `pu ask --image`,
+`pu chat --file`, or the model calling `read_file`. All three hand the bytes to
+`Pager::Attach`, which stores them under `retain_payload_bytes` and refuses anything over
+`max_payload_bytes` at the moment it is attached rather than one round later. A stored
+payload is never paged — `Buffer::IsPayload()` is what keeps a picture out of a line index —
+and its id is the only thing the transcript keeps. The runtime hands the projection a
+lookup that turns an id into bytes, so `pu_llm` never learns what a buffer is; each
+provider's own encoding runs over those bytes for the wire it speaks, because data URLs,
+Anthropic `base64` blocks and Ollama's `images` array do not agree on what an attachment
+looks like.
 
 A node's id is its own, not a position: the earlier `id = size() + 1` scheme made a
 rewind representable only by rewriting the file, and a branch not at all.
@@ -265,6 +279,14 @@ merged into one stream: the result carries a single output field, not two that w
 be empty. A stop kills the group and a stop token is honored while the stream is being read,
 so a quiet command is still interrupted. The shapes that follow from that — why the group, why
 not `popen`, why the read is a poll tick — are in `src/core/process.cpp`, beside the code.
+
+**`read_file`.** The tool that lets a model open a file into its own conversation, which is
+how a turn sees a picture without being told about one. It resolves the path against the
+sandbox root and refuses one that lands outside it, then splits by media type: a picture is
+stored with `Pager::Attach` and the receipt names the buffer, a text file goes through the
+same store `execute_bash` writes to and comes back one page at a time, and anything else is
+refused with a pointer to `execute_bash` rather than guessed at. Which tools an agent has is
+its `tools` list ([configuration.md](configuration.md)).
 
 ### Delegation
 
