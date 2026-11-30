@@ -17,9 +17,8 @@ workspaces at once means one server per directory; the workspace can name its po
 ```
 
 Each running server records itself in `$HOME/.pu/serve.json` so the page can list the
-machine's servers by workspace. [design/serve-transport.md](design/serve-transport.md)
-explains why the registry is a file of pids rather than a setting, why a pid is not enough
-to name a process, and why chat is one WebSocket rather than REST polling.
+machine's servers by workspace, and why that is a file of pids rather than a setting is
+under [The servers](#the-servers).
 
 > **Warning** — the server has no authentication and no origin checks, so
 > anyone who can reach the port can read the session history and run the active
@@ -29,9 +28,9 @@ to name a process, and why chat is one WebSocket rather than REST polling.
 
 Each message carries an **edit** link that steps back to before that turn; sending
 the text again replaces it. See `/rewind` in the [README](../README.md#core-commands).
-The front-end is plain scripts with no build step — [web-ui.md](web-ui.md) owns the
-modules, and [design/serve-transport.md](design/serve-transport.md) the rule that keeps them
-that way. Under the composer the page shows the context the last reply ran against, from
+The front-end is plain scripts with no build step — [web-ui.md](web-ui.md) owns the modules
+and the load-order rule that keeps them that way. Under the composer the page shows the
+context the last reply ran against, from
 the counts the provider returned, and how much of the model's window that is when the
 backend states one. A backend that states none leaves the bar empty and the count alone,
 because a guess would read like a fact; `context_window` in `agents.json` supplies a figure
@@ -182,6 +181,16 @@ has nothing to offer.
 A sibling's address is that port on the host the page already reached, because the registry's
 `bind` is where a listener sits and not a destination: `0.0.0.0` is a legal bind and never a
 legal address to dial, and a server behind a proxy would name one this page cannot reach.
+
+Each server writes itself into `$HOME/.pu/serve.json` while it runs — directory, bind, port,
+pid and the process's start time — under `serve.json.lock`, and drops the line on the way out.
+A record whose process has stopped is dropped on the next read. The start time is recorded
+because a pid outlives the program that held it: a reader that asked only whether the pid was
+alive would get a true answer about something else, and list a server nobody can reach. The
+temp file each writer renames is named after its own process, so a writer that gave up waiting
+on the lock cannot publish over one that finished. The file is a record of what is running,
+not a setting: `serve` in `agents.json` is still the port a workspace asks for. A machine with
+no `HOME` gets no registry, and therefore no list — the servers still run.
 
 The page is one server per tab by nature — one socket, one transcript — but naming them is
 not: the header shows the workspace this page is talking to, and lists the others when there

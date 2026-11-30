@@ -80,25 +80,8 @@ JSON
 A hosted gateway takes the same shape with `"gateway": "openai"` (or another product this
 build carries) and a key in the environment rather than the file — see
 [Environment Variables](#environment-variables). `gateway` must name a product, not a
-protocol; naming a protocol is refused at load rather than guessed at.
-
-A local `llama.cpp` server is the second keyless one, under its own name and port:
-
-```bash
-llama-server -m model.gguf --port 8080
-
-cat > .pu/agents.json <<'JSON'
-{
-  "name": "local-assistant",
-  "backend": { "gateway": "llamacpp", "model": "model.gguf" }
-}
-JSON
-```
-
-The `/v1` the server listens under is the gateway's default host
-(`http://localhost:8080/v1`), so the entry names no address at all. It speaks the OpenAI
-wire, so nothing else differs — but the name is its own, so `pu probe`, `pu models` and the
-session's own record say `llamacpp` rather than borrowing `openai`'s.
+protocol; naming a protocol is refused at load rather than guessed at. A local
+`llama-server` is the other keyless one; [docs/providers.md](docs/providers.md) has its entry.
 
 **2. Prove it resolves before spending a turn.** This reads the config, expands the
 environment references, and reaches the gateway's model list without running a
@@ -155,16 +138,13 @@ Naming a directory instead works too, but only one that already carries its own 
 The delegated turn is one hop: it gets no `ask_dir` of its own.
 
 The three commands that read a provider answer different questions. `pu models` asks what a
-gateway offers and names the model to pick; `pu probe` asks what the answer is shaped like and
-keeps the bytes; `pu sse` asks nothing of a gateway at all — it is a plain client that sends the
-URL and headers it is given, reads no `agents.json`, and therefore reaches a feed that is not a
-chat turn.
+gateway offers; `pu probe` asks what the answer is shaped like and keeps the bytes; `pu sse`
+asks nothing of a gateway at all, sending the URL and headers it is given to any feed.
 
 ### The tools that ship beside `pu`
 
-Installing `pu` installs these too, in the same directory. Each is also a subcommand, and the
-two entry points run the same implementation — so an answer from `pu-sse` is an answer from
-`pu sse`.
+Installing `pu` installs these too, in the same directory. Each is also a subcommand, running
+the same implementation: an answer from `pu-sse` is an answer from `pu sse`.
 
 | Tool | Same as | What it needs |
 | --- | --- | --- |
@@ -172,26 +152,12 @@ two entry points run the same implementation — so an answer from `pu-sse` is a
 | `pu-probe [--gateway G] [--model M]` | `pu probe` | `agents.json`, to find a gateway |
 | `pu-models [--gateway G] [--detail ids\|caps] [--entry ID] [--verify]` | `pu models` | `agents.json`, to find a gateway |
 
-`pu-sse` is the case the split exists for: reading a feed needs an endpoint, not a workspace,
-a session or a configuration file. A script that only wants to watch an event stream runs
-`pu-sse` without `pu` having been set up at all.
-
-`pu-probe` is the narrower one: it reads the agent table to find a host and a key, then sends
-one prompt and prints what came back. No session, no transcript, no pager — a question about
-a wire format does not need a conversation to answer it, and a ResponseShape for a new
-gateway is written from this capture rather than from a specification.
-
-`pu-models` answers the third question of the three: which models this gateway offers, without
-opening a conversation to find out. Its `--entry` shape prints an `agents.json` entry ready to
-paste, built from the same table `pu models --entry` reads, so a model added by hand and a model
-added from a script describe themselves the same way. `--verify` asks each listed model for one
-token and exits non-zero if any stays silent, which is what makes it usable as a pre-flight
-check in a script rather than only as something to read.
-
-The three side-tools share a rule rather than a code path: each reads `agents.json` only to
-learn which gateway it is talking to, and none of them opens the workspace's session. That is
-why they are separate binaries at all — `pu models`, `pu probe` and `pu sse` behind a session
-would make "what can I pick" cost the same as "say this", and it does not.
+They are separate binaries because each reads `agents.json` only to learn which gateway it is
+talking to and none opens the workspace's session — behind a session, "what can I pick" would
+cost the same as "say this". `pu-sse` is the case the split exists for: reading a feed needs an
+endpoint, not a workspace, a session or a configuration file. `pu-models --entry` prints an
+`agents.json` entry ready to paste; its `--verify` asks each listed model for one token and
+exits non-zero if any stays silent, which is what makes it usable as a pre-flight check.
 
 Every command exits with one of five statuses and writes only its answer to stdout; both are
 in [docs/errors.md](docs/errors.md).
@@ -216,10 +182,8 @@ on that command's page rather than in the map a reader arrives at with no comman
 | [docs/limitations.md](docs/limitations.md) | What the program does not do, and which of those is by design |
 | [docs/upgrading.md](docs/upgrading.md) | Which keys moved, version by version, and what an older session file does |
 | [docs/releases.md](docs/releases.md) | How a release is cut, and what a CHANGELOG entry is |
-| [docs/design/next.md](docs/design/next.md) | What is left to build, in order, and what was decided against — including the five open CLI defects |
-| [docs/design/serve-transport.md](docs/design/serve-transport.md) | Why `pu serve` is one port per workspace, one WebSocket per page, and no build step |
+| [docs/design/next.md](docs/design/next.md) | What is left to build, in order, and what was decided against — including the one open CLI defect |
 | [docs/design/codebuddy-cloud-api.md](docs/design/codebuddy-cloud-api.md) | One gateway's wire format, and the two refusals it can answer |
-| [docs/design/cli-agent-workflow.md](docs/design/cli-agent-workflow.md) | Archived: the commands that exposed each fixed CLI defect, kept as evidence for the five still open in `next.md` |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and migration between versions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 

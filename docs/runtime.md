@@ -154,12 +154,9 @@ Page resolution and the served-file allowlist are in [web-ui.md](web-ui.md).
 
 ### Single-session auto-persistence
 
-`Runtime` maintains a single `std::shared_ptr<Session> current_session_`. On
-`Initialize()` it loads `<workspace>/.pu/session.json` (if the file exists) via
-`Session::Deserialize`. After every `ProcessInput()` call and on `Shutdown()`, the
-session is serialized back to the same file via `Session::Serialize`. There is no
-manual save/load/list/export; persistence is fully automatic and scoped to the
-data directory.
+`Runtime` holds one `current_session_`, loaded from `<workspace>/.pu/session.json` on
+`Initialize()` and written back after every `ProcessInput()` and on `Shutdown()`. There is no
+manual save, load, list or export.
 
 The two paths are `<workspace>/.pu/session.json` and `<workspace>/.pu/logs/`, where
 `<workspace>` is the directory the run is about: the one `-C` names, and the directory
@@ -263,78 +260,46 @@ which owns what a turn is.
 
 ### Tool execution
 
-A tool runs as a child process and answers with one merged stream. Its stdout and stderr are
-the same pipe, so the caller cannot tell them apart afterward and the result carries a single
-output field rather than two that would sometimes be empty for reasons the tool does not
-control.
-
-The child is put in its own process group. A stop then kills the group, which takes the shell
-and any grandchildren with it — killing the immediate pid alone would leave a `bash -c` shell's
-children running with the pipe still open, and the read that is supposed to see the token would
-keep waiting on them.
-
-The stream is read through `fdopen` on the pipe rather than `popen`, so `pclose` is not
-available: it answers for `popen`'s own pid table, and on a stream it did not open returns
-success regardless of what the child did. `fclose` closes the descriptor and `waitpid` reaps
-the child explicitly, which is the only way the exit status is known.
-
-Reading with `fgets` would park on the pipe until the child writes, so a command that stays
-quiet would keep a stop token unchecked until it finished on its own. The read instead runs on
-a poll tick: output when there is any, the token when there is not. Windows keeps the `popen`
-path and honors a stop token only between reads of the merged stream, which is no worse than
-what the stream reader does with a cancel.
+A tool runs as a child process in its own process group, and answers with stdout and stderr
+merged into one stream: the result carries a single output field, not two that would sometimes
+be empty. A stop kills the group and a stop token is honored while the stream is being read,
+so a quiet command is still interrupted. The shapes that follow from that — why the group, why
+not `popen`, why the read is a poll tick — are in `src/core/process.cpp`, beside the code.
 
 ### Delegation
 
 `ask_dir` is the one tool that runs a turn rather than a command, and the only place a
-`Runtime` is built by another `Runtime`. `Runtime::Delegate()` (`src/runtime/runtime.cpp`)
-constructs a second instance, sets its `workspace_root_` to the target directory, marks it
-`ephemeral_` and `delegated_`, initializes it, and calls `ProcessInput` — the same path the
-user's own turn takes, so a delegated turn has the same executor, the same tool loop and the
-same receipts. Nothing about the child is a special case of the loop; it is a second loop.
+`Runtime` is built by another `Runtime`. `Runtime::Delegate()` constructs a second instance,
+points its `workspace_root_` at the target directory, marks it `ephemeral_` and `delegated_`,
+initializes it and calls `ProcessInput` — the same path the user's own turn takes, so the child
+gets the same executor, tool loop and receipts. It is a second loop, not a special case of one.
 
-**One hop, by construction.** The child's `delegated_` flag is what withholds the tool: at
-`RegisterBuiltinTools()` the `ask_dir` tool is registered `if (has("ask_dir") && !delegated_)`,
-so a delegated turn's toolbox has no way to delegate further. The rule is a fact about which
-toolbox was built rather than a counter that a call could get wrong, and it is the only rule a
-chain needs: a delegation that is the last hop cannot come back round to a workspace it already
-left, so nothing carries a list of visited directories to compare against.
+**One hop, by construction.** `RegisterBuiltinTools()` registers `ask_dir` only
+`if (has("ask_dir") && !delegated_)`, so the child's toolbox has no way to delegate further. The
+rule is a fact about which toolbox was built rather than a counter a call could get wrong, and
+it is the only rule a chain needs: a last hop cannot come back round to a workspace it left, so
+nothing carries a list of visited directories. A directory target must already carry its own
+`.pu/agents.json` — nothing creates one — and that file, not the parent's, decides the child's
+sandbox, approval patterns and model, which is why a parent cannot widen or narrow its reach.
 
-**The child owns its own rules.** A directory target must already carry `.pu/agents.json`;
-nothing creates one. That file — not the parent's — decides the child's sandbox, approval
-patterns and model, which is why a parent cannot widen or narrow its child's
-reach, and why `Inside()` in the parent only ever guards the `ask` string itself.
+**Stop and deadline cross the boundary.** The `Delegation` carries `cancel_token` (the asking
+turn's own, handed down rather than copied, so one button stops both) and `timeout` (a ceiling
+on the whole child; zero means the asking turn's platform default). `AskDirTool` supplies the
+ceiling — `kDelegatedTurnBudget`, ten minutes, generous because a sub-agent reading a repository
+is doing the work it was asked for. A ceiling has no token to cancel and a process going down
+has none either, so `Runtime::StopRequested()` folds all three — the turn's token, its deadline
+and `platform::ShutdownRequested()` — into one question, which `Executor` asks through
+`SetStopCheck()` at the top of each round and again before each tool call. Both are needed: one
+alone buys a reply the user already stopped, or a tool call they will never read the result of.
 
-**Stop and deadline cross the boundary.** These are not tickets the asking turn can hold, so
-the `Delegation` struct carries them in two forms rather than one:
+The token is injected per turn rather than captured: a `Toolbox` outlives a turn, but the serve
+loop makes a new token per request, so `ProcessInput` hands the current one to
+`AskDirTool::SetCancelToken()` before the loop starts.
 
-| Field | What it is |
-| :---- | :--------- |
-| `cancel_token` | the asking turn's own token, handed down rather than copied — one button stops both turns |
-| `timeout` | a ceiling on the whole delegated turn; zero means the asking turn's own platform default |
-
-`AskDirTool` supplies the ceiling (`kDelegatedTurnBudget`, ten minutes, generous because a
-sub-agent reading a repository is doing the work it was asked for). A ceiling has no token to
-cancel, and a process going down has none either, so `Runtime::StopRequested()` folds all
-three — the turn's token, the deadline it was given, and `platform::ShutdownRequested()` —
-into one question, and `Executor::SetStopCheck()` is where the executor asks it. It is asked
-at two places, and both are needed: at the top of each round, before the model is called, and
-before each tool call in the round. One check alone buys a reply the user already stopped, or
-a tool call they will never read the result of. The round counter increments when a round
-opens, so a turn stopped before asking anything still reports the round it abandoned.
-
-**The token is injected per turn, not captured.** A `Toolbox` outlives a turn — `ProcessInput`
-reuses the one `Initialize()` built — but the cancel token belongs to the turn, and the serve
-loop makes a new one per request. So `ProcessInput` walks `Toolbox::Tools()` and hands the
-current token to `AskDirTool::SetCancelToken()` before the loop starts; a token captured in
-the constructor would be the previous turn's.
-
-**What comes back.** `DelegationResult` carries the child's answer, its error, its usage, and
-a `stopped` flag that separates a stop from a fault: a stopped child produces "was still
-answering when the turn was stopped, so its answer was dropped", and one that outlived its
-deadline produces a message naming the budget and suggesting a smaller question. Neither is
-`has_error` on the asking turn's behalf — they are a result the parent model can read and act
-on, which is what keeps a stop from being reported as a broken child.
+**What comes back.** `DelegationResult` carries the child's answer, error, usage and a `stopped`
+flag that separates a stop from a fault, so neither is reported to the parent model as
+`has_error`: a stopped child and one that outlived its deadline are both results it can read and
+act on, rather than a broken child.
 
 ### The tool loop
 

@@ -28,10 +28,11 @@ the commit that made it, and its current behaviour is in the relevant document
   `runtime.md` owns. The stack and the tech list went to `layout.md`; the request
   path, MCP servers and persistence went to `runtime.md`; eighteen references
   across thirteen files were repointed.
-- **`docs/design/cli-agent-workflow.md` is an archive.** Fourteen of its nineteen
-  defects have been fixed; the five still open are stated, with the order to take
-  them in, at the top of `docs/design/next.md`. The workflow document is kept for
-  the commands that found each defect, not for its status table.
+- **The CLI defect workflow document was kept as an archive.** Fourteen of its
+  nineteen defects were fixed at the time; the five still open were stated, with
+  the order to take them in, at the top of `docs/design/next.md`. The document
+  itself was kept for the commands that found each defect, not for its status
+  table, until it was dropped like `ARCHITECTURE.md` — git history has it.
 - **`pu sse`'s formatter moved out of the bottom library.** `FormatSseEvent` and
   `RunSse` were compiled into `pu_core_util`, which every library above it links,
   so `pu_llm` and `pu_paging` carried a dependency on the way `pu sse` prints.

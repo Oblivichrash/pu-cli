@@ -33,8 +33,8 @@ than reading the call site is what produced the wrong claim.
   one question, and `/tmp/report.txt` is an ordinary thing to ask about.
 - **No stdin prompt** — a non-terminal stdin is the prompt, and `-` reads it too.
 
-The original evidence — commands, outputs, and the paths that have moved since — is in
-[cli-agent-workflow.md](cli-agent-workflow.md).
+The original evidence — commands, outputs, and the paths that have moved since — was
+removed along with the archive document; it is in git history.
 
 ## 1. What a request carries
 
