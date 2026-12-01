@@ -79,6 +79,10 @@ paging::Budget ParsePaging(const json::value& j) {
       j, "retain_payload_bytes", budget.retain_payload_bytes);
   budget.max_payload_bytes =
       json::ValueOrDefault<std::size_t>(j, "max_payload_bytes", budget.max_payload_bytes);
+  budget.max_image_bytes =
+      json::ValueOrDefault<std::size_t>(j, "max_image_bytes", budget.max_image_bytes);
+  budget.max_audio_bytes =
+      json::ValueOrDefault<std::size_t>(j, "max_audio_bytes", budget.max_audio_bytes);
 
   // A page is a page: a request is clamped to `max_lines`, so a `page_lines` above it
   // would be silently narrowed. Nothing retained keeps nothing, and a store that keeps
@@ -94,6 +98,8 @@ paging::Budget ParsePaging(const json::value& j) {
   // maximum of zero would refuse all of them. Both are legal to ask for and neither is a store.
   budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
   budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
+  budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
+  budget.max_audio_bytes = std::max<std::size_t>(1024, budget.max_audio_bytes);
   return budget;
 }
 

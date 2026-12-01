@@ -113,8 +113,9 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
     // to receive, written twice and paid for once more on every later round.
     const auto stored = pager_.Attach(std::move(bytes), media_type, name);
     if (stored == nullptr) {
-      return MakeRefusal("'" + name + "' is larger than this workspace's attachment bound (" +
-                         std::to_string(pager_.budget().max_payload_bytes) +
+      return MakeRefusal("'" + name + "' is larger than this workspace's bound for " +
+                         media_type + " (" +
+                         std::to_string(pager_.PayloadBound(media_type)) +
                          " bytes), so it was not opened");
     }
     boost::json::object extra{

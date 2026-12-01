@@ -387,8 +387,10 @@ TEST_CASE("An attached payload takes no rank and is not the newest run", "[pagin
 }
 
 TEST_CASE("A payload over the bound is refused rather than stored", "[paging]") {
+  // The picture's own bound, since that is the medium the helper attaches: setting the general
+  // one would leave the picture governed by a default and the test proving nothing.
   Budget budget;
-  budget.max_payload_bytes = 8;
+  budget.max_image_bytes = 8;
   Pager pager(budget);
 
   REQUIRE(AttachBytes(pager, "12345678") != nullptr);
@@ -402,7 +404,7 @@ TEST_CASE("Old payloads are evicted against the payload bound, not the command o
   // reading, and a page read must not evict the picture the turn is about.
   Budget budget;
   budget.retain_payload_bytes = 20;  // room for two of the three below
-  budget.max_payload_bytes = 16;
+  budget.max_image_bytes = 16;
   Pager pager(budget);
 
   const auto first = AttachBytes(pager, "aaaaaaaa");
@@ -416,4 +418,41 @@ TEST_CASE("Old payloads are evicted against the payload bound, not the command o
   REQUIRE(pager.FindPayload(first->id()) == nullptr);
   REQUIRE(pager.FindPayload(second->id()) != nullptr);
   REQUIRE(pager.FindPayload(third->id()) != nullptr);
+}
+
+TEST_CASE("Each medium is held to its own bound", "[paging]") {
+  // The reason the bounds are split: a recording and a screenshot differ by an order of
+  // magnitude, and a single number serving both would have to be chosen for the larger. Here
+  // the picture bound is the small one, so a recording of the same size is taken while a
+  // picture is not -- the difference is the medium, not the length.
+  Budget budget;
+  budget.max_image_bytes = 8;
+  budget.max_audio_bytes = 64;
+  budget.max_payload_bytes = 16;
+  Pager pager(budget);
+
+  REQUIRE(pager.PayloadBound("image/png") == 8);
+  REQUIRE(pager.PayloadBound("audio/wav") == 64);
+  REQUIRE(pager.PayloadBound("audio/mpeg") == 64);
+  // The subtype does not matter: the top-level type is what names the medium.
+  REQUIRE(pager.PayloadBound("text/plain") == 16);
+  REQUIRE(pager.PayloadBound("application/pdf") == 16);
+
+  REQUIRE(AttachBytes(pager, std::string(32, 'a'), "image/png") == nullptr);
+  REQUIRE(AttachBytes(pager, std::string(32, 'a'), "audio/wav") != nullptr);
+}
+
+TEST_CASE("A medium with no bound of its own falls back to the general one", "[paging]") {
+  // A file type this build has never heard of is still storable: the bound that names no
+  // medium exists so that a new type is taken under the general rule rather than refused for
+  // having no rule at all.
+  Budget budget;
+  budget.max_image_bytes = 100;
+  budget.max_audio_bytes = 100;
+  budget.max_payload_bytes = 4;
+  Pager pager(budget);
+
+  REQUIRE(pager.PayloadBound("application/octet-stream") == 4);
+  REQUIRE(AttachBytes(pager, "12345", "application/octet-stream") == nullptr);
+  REQUIRE(AttachBytes(pager, "1234", "application/octet-stream") != nullptr);
 }

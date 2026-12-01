@@ -34,9 +34,17 @@ struct Budget {
   std::size_t retain_buffers = 8;
   // 20 MiB of attached payloads, kept apart from the command output above: a picture and a log
   // are retained for different reasons, and one shared bound would let a screenshot evict the
-  // command a model is still reading. A payload over `max_payload_bytes` is refused rather than
+  // command a model is still reading. A payload over its own bound is refused rather than
   // stored, because a block the provider will not accept is a turn that fails one round later.
   std::size_t retain_payload_bytes = 20u << 20;
+  // One bound per medium, because the two differ by an order of magnitude and a single number
+  // serving both would have to be chosen for the larger: 5 MiB is a generous picture and two
+  // and a half minutes of 16 kHz mono speech. These bound what is kept, not what a model is
+  // asked to read -- the second is a token count and only the provider can say it.
+  std::size_t max_image_bytes = 5u << 20;
+  std::size_t max_audio_bytes = 32u << 20;
+  // Anything a reader does not know to be a picture or a recording. The bound that names no
+  // medium is the one a file falls back to, so it is stated once rather than guessed per type.
   std::size_t max_payload_bytes = 5u << 20;
 };
 
@@ -238,11 +246,19 @@ class Pager {
   // The id is all a message keeps. `session.json` names it, and the transcript on disk stays a
   // description of the conversation rather than a copy of everything in it.
   //
-  // Returns nothing when the bytes are larger than `budget().max_payload_bytes`: the caller
+  // Returns nothing when the bytes are larger than the bound that medium is held to: the caller
   // refuses the attachment rather than storing something no provider will take.
   std::shared_ptr<const Buffer> Attach(const std::string& bytes, std::string media_type,
                                        std::string name);
   std::shared_ptr<const Buffer> FindPayload(std::string_view id) const;
+
+  // The largest payload this store will keep for a medium. One question with one home: a caller
+  // that checks a size before handing it over -- a route that would rather answer 413 than
+  // build a body it must discard -- asks here instead of repeating the rule. The media type
+  // decides, because a recording and a screenshot differ by an order of magnitude and a single
+  // number serving both would have to be chosen for the larger. Anything unrecognised is held
+  // to `max_payload_bytes`, which is the bound that names no medium.
+  std::size_t PayloadBound(std::string_view media_type) const;
 
  private:
   mutable std::mutex mutex_;

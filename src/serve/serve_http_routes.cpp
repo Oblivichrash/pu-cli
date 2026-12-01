@@ -290,12 +290,15 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
     return PercentDecode(value);
   }();
 
-  // The store's own bound answers this: a body over `max_payload_bytes` comes back empty, and
+  // The store's own bound answers this: a body over its medium's bound comes back empty, and
   // a 413 says which limit it hit rather than storing something no provider would take.
   const auto stored = runtime.Pager().Attach(std::string(req.body()), type, name);
   if (stored == nullptr) {
     res.result(http::status::payload_too_large);
-    res.body() = R"({"error":"That file is larger than this workspace's paging.max_payload_bytes"})";
+    res.body() = boost::json::serialize(boost::json::object{{
+        "error", "That file is larger than this workspace's bound for " + type + " (" +
+                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+    }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
     return;
@@ -330,11 +333,16 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
   }
   if (req.body().empty()) throw RequestRefused("No audio arrived");
 
-  // The same bound an attachment is held to: this is the workspace's one answer to how many
-  // bytes a page may hand it, and a recording gets no budget of its own to grow into.
-  if (req.body().size() > runtime.Pager().budget().max_payload_bytes) {
+  // The bound this medium is held to, which for a recording is the audio one: a route that
+  // refused it against the picture bound would cut a minute of speech short for no reason. The
+  // recording is not stored, so the bound it is checked against is read and not applied to a
+  // payload -- which is why this asks the pager rather than looking one up.
+  if (req.body().size() > runtime.Pager().PayloadBound(type)) {
     res.result(http::status::payload_too_large);
-    res.body() = R"({"error":"That recording is larger than this workspace's paging.max_payload_bytes"})";
+    res.body() = boost::json::serialize(boost::json::object{{
+        "error", "That recording is larger than this workspace's bound for " + type + " (" +
+                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+    }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
     return;

@@ -484,12 +484,36 @@ std::shared_ptr<const Buffer> Pager::FindPayload(std::string_view id) const {
   return nullptr;
 }
 
+namespace {
+
+// Which of the three bounds a medium is held to. A free function rather than a member because
+// both the public question and the store that answers it by refusing need the same rule, and a
+// second copy of it is a second place for a new medium to be forgotten.
+std::size_t BoundFor(const Budget& budget, std::string_view media_type) {
+  // The top-level type decides, not the subtype: `audio/wav` and `audio/mpeg` are both held to
+  // the recording bound, and a medium this build has no special case for gets the general one.
+  if (media_type.starts_with("image/")) return budget.max_image_bytes;
+  if (media_type.starts_with("audio/") || media_type.starts_with("video/")) {
+    return budget.max_audio_bytes;
+  }
+  return budget.max_payload_bytes;
+}
+
+}  // namespace
+
+std::size_t Pager::PayloadBound(std::string_view media_type) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return BoundFor(budget_, media_type);
+}
+
 std::shared_ptr<const Buffer> Pager::Attach(const std::string& bytes, std::string media_type,
                                             std::string name) {
   std::lock_guard<std::mutex> lock(mutex_);
   // Checked before anything is stored: a block over the bound is one every provider would
   // refuse, and a caller that finds out here can say so while it still has the file's name.
-  if (bytes.size() > budget_.max_payload_bytes) return nullptr;
+  // The bound is the medium's own, so a long recording is not refused for being longer than a
+  // screenshot.
+  if (bytes.size() > BoundFor(budget_, media_type)) return nullptr;
 
   const std::string id = "a" + generation_ + "-p" + std::to_string(next_ordinal_++);
   // A verdict no page reads: a payload succeeded by being stored. `extent` counts bytes and
