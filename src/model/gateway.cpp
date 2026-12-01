@@ -17,6 +17,10 @@ std::string DefaultHostFor(GatewayId id) { return std::string(GatewayForId(id).d
 
 std::string_view GatewayEndpointPath(GatewayId id) { return GatewayForId(id).endpoint_path; }
 
+std::string_view GatewayTranscriptionPath(GatewayId id) {
+  return GatewayForId(id).transcription_path;
+}
+
 const char* GatewayName(GatewayId id) { return GatewayForId(id).name.data(); }
 
 std::string GatewayNames() {

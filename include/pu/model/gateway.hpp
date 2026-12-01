@@ -58,6 +58,13 @@ enum class WireProtocol {
 // The path a chat turn is posted to, from the gateway table.
 std::string_view GatewayEndpointPath(GatewayId id);
 
+// The path audio is posted to be turned into text, empty for a gateway that offers no such
+// route. A caller asks this rather than asking whether the gateway is `llamacpp`: which
+// products transcribe is the table's answer, and a caller that restates it is a second copy
+// of a row. Finding a path is not a promise either — the server answers the route only while
+// a model with an audio projector is loaded.
+std::string_view GatewayTranscriptionPath(GatewayId id);
+
 const char* GatewayName(GatewayId id);
 std::string GatewayNames();
 
@@ -122,6 +129,13 @@ struct Gateway {
   // left alone. Both were a comparison on the gateway's spelling before this field existed,
   // which put one product's presentation rule in the layer that reads every one.
   bool prefixes_agent_name = false;
+  // The path audio is sent to be turned into text, empty for a gateway that offers no such
+  // route. A fact about the product, like the endpoint path above and read the same way: a
+  // caller asks a gateway whether it transcribes rather than asking whether it is `llamacpp`.
+  // `llama.cpp` is the one product here that answers it, and it answers it only from a model
+  // loaded with an audio projector — a fact about the model, which is why the answer can
+  // still be a refusal once the path is found.
+  std::string_view transcription_path;
 };
 
 // The rows are written where the factories they name are visible — `llm/gateway_table.cpp` —

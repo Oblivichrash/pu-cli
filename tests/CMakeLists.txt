@@ -69,6 +69,7 @@ add_executable(pu_tests
     unit/test_session_schema.cpp
     unit/test_sse.cpp
     unit/test_transcript_chain.cpp
+    unit/test_transcribe.cpp
     unit/test_usage_ledger.cpp
     unit/test_usage_total.cpp
 )

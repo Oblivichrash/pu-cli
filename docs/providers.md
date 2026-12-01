@@ -32,6 +32,17 @@ call priced as an OpenAI one would be a wrong answer rather than a default. The
 Anthropic-shaped route the same server also answers is not used: it would demand a version
 header and a `max_tokens` a local model has no use for.
 
+It is also the one row that transcribes. `POST {host}/audio/transcriptions` takes a multipart
+upload and answers the words in it, converting the upload to an `input_audio` chat turn on the
+way — so dictation and a picture in a prompt reach the model by the same route. The row carries
+the path and `GatewayTranscriptionPath` reads it, which is how a caller asks whether a product
+transcribes instead of asking whether it is `llamacpp`. Two things the route does not promise:
+it exists only while a model with an audio projector (`-mmproj`) is loaded, and the format it
+reads is `miniaudio`'s — wav, mp3 or flac. A model loaded without one answers `501`, which is
+the whole of the "no audio model here" case and the reason the page drops its microphone button
+rather than retrying. Note that `serve` and this default host both want port 8080, so a
+`llamacpp` backend beside a running server needs one of the two moved.
+
 A gateway is spelled in one place for the same reason as before — a stored session, an
 `agents.json` entry and an `/api/session` answer all name it, and answering "is it
 OpenAI?" separately at each site is what turns a third gateway into a lie rather than a

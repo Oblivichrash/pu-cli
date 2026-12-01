@@ -307,6 +307,68 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
   res.prepare_payload();
 }
 
+// Turns a recording into the words it holds.
+//
+// The page sends the audio itself, as bytes, for the same reason it sends an attachment that
+// way: it has no JSON spelling for a megabyte of samples that is worth the encoding, and the
+// content type already says what the container is. What comes back is the transcript as a
+// string and nothing else — the recording is not stored, not attached to the message and not
+// sent to the model. The turn that follows is the typed one it would have been anyway, which
+// is the whole point of dictation: the reader saves keystrokes, not a channel.
+void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& req,
+                     http::response<http::string_body>& res) {
+  std::string type = req[http::field::content_type].empty()
+                         ? std::string{}
+                         : std::string(req[http::field::content_type]);
+  if (const std::size_t semi = type.find(';'); semi != std::string::npos) type.resize(semi);
+  if (!type.starts_with("audio/")) {
+    res.result(http::status::unsupported_media_type);
+    res.body() = R"({"error":"Transcription takes recorded audio"})";
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+  if (req.body().empty()) throw RequestRefused("No audio arrived");
+
+  // The same bound an attachment is held to: this is the workspace's one answer to how many
+  // bytes a page may hand it, and a recording gets no budget of its own to grow into.
+  if (req.body().size() > runtime.Pager().budget().max_payload_bytes) {
+    res.result(http::status::payload_too_large);
+    res.body() = R"({"error":"That recording is larger than this workspace's paging.max_payload_bytes"})";
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+
+  // The language the page asked for, if it asked. The browser knows the reader's locale and
+  // this does not, so a transcript in the wrong language is a fact the page can prevent and
+  // the server cannot recover from.
+  const std::string target = std::string(req.target());
+  const std::size_t question = target.find('?');
+  const std::string language =
+      question == std::string::npos
+          ? std::string{}
+          : QueryValue(target.substr(question + 1), "language");
+
+  std::string transcript;
+  try {
+    transcript = llm::Transcribe(runtime.CurrentBackend(), runtime.Http(), std::string(req.body()),
+                                 type, language);
+  } catch (const llm::TranscriptionUnavailable& e) {
+    // Not a failure of this request: the backend in force is one that does not transcribe at
+    // all. 501 says exactly that, and the page stops offering the microphone.
+    SendError(res, 501, e.what());
+    return;
+  } catch (const llm::TranscriptionRefused& e) {
+    // The route is there and the server would not use it — most often a model loaded without
+    // an audio projector. 502, because the refusal came from the far side of this hop.
+    SendError(res, 502, e.what());
+    return;
+  }
+
+  SendJson(res, 200, boost::json::object{{"text", transcript}});
+}
+
 void ServeFile(const std::string& target, http::response<http::string_body>& res) {
   const std::filesystem::path base = GetWebDir();
   const std::filesystem::path path = base / (target == "/" ? "index.html" : target.substr(1));
@@ -858,6 +920,32 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       return;
     }
     ServeAttachment(runtime, QueryValue(std::string(query), "id"), res);
+    return;
+  }
+
+  // The one address a recording is handed to. Bytes for the same reason an attachment is, and
+  // answered with JSON for a different one: what a reader wants back is the words, and those
+  // are a string rather than a file.
+  if (target == "/api/transcribe") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    if (req.method() != http::verb::post) {
+      res.result(http::status::method_not_allowed);
+      res.prepare_payload();
+      return;
+    }
+    // The session lock is not taken here on purpose: transcribing is a round trip to another
+    // server, and holding the conversation's mutex across it would stop a running turn's
+    // frames for as long as the model takes to listen. Nothing in this handler touches the
+    // session — it reads the backend and answers with text.
+    try {
+      TranscribeAudio(runtime, req, res);
+    } catch (const std::exception& e) {
+      SendError(res, ErrorStatus(e), e.what());
+    }
     return;
   }
 

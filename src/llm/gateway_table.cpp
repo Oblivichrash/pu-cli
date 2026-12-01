@@ -153,7 +153,7 @@ OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
 // factories are the protocol's, and the entry differs from its siblings in the id, the name,
 // the host and the key variable only.
 model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::string_view host,
-                             std::string_view key_env) {
+                             std::string_view key_env, std::string_view transcription_path = {}) {
   return model::Gateway{
       .id = id,
       .name = name,
@@ -164,6 +164,7 @@ model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::st
       .make_provider = &MakeOpenAIProvider,
       .make_listing = &MakeOpenAIListing,
       .listing_headers = &NoListingHeaders,
+      .transcription_path = transcription_path,
   };
 }
 
@@ -180,6 +181,9 @@ const std::array<model::Gateway, 8> kGateways = {
         .make_provider = &MakeOllamaProvider,
         .make_listing = &MakeOllamaListing,
         .listing_headers = &NoListingHeaders,
+        // Ollama hears audio through `/api/chat` itself, as a message field; it has no
+        // transcription route to point this at.
+        .transcription_path = {},
     },
     // The cloud service answers both wires: `/api/tags` describes each model in more detail and
     // `/v1/models` is the OpenAI route. This row is the OpenAI one. The native route is not a
@@ -209,13 +213,20 @@ const std::array<model::Gateway, 8> kGateways = {
         // A catalogue id here is unique inside this proxy, not across products, so the
         // product's name goes in front of it.
         .prefixes_agent_name = true,
+        .transcription_path = {},
     },
     // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, and it
     // needs no key, so it is the helper's shape with an empty one. The default host carries
     // the `/v1` the endpoint path is appended to. The Anthropic route the same server answers
     // is deliberately not this row: a local model wants neither the version header nor the
     // required `max_tokens` that route's provider sends.
-    OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1", ""),
+    //
+    // It is also the one row here that transcribes: `/v1/audio/transcriptions` takes an upload
+    // and answers text, converting it to an `input_audio` chat turn on the way. That route
+    // exists only where a multimodal projector is loaded, so finding the path is not a promise
+    // the model behind it can hear a thing.
+    OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1", "",
+                  "/audio/transcriptions"),
     // The one row here whose wire format is not OpenAI's, and the one whose content is a
     // block list rather than a string. It is a full entry rather than a helper call for that
     // reason: the host, the path, the version header and the shape are all its own.
@@ -229,6 +240,7 @@ const std::array<model::Gateway, 8> kGateways = {
         .make_provider = &MakeAnthropicProvider,
         .make_listing = &MakeAnthropicListing,
         .listing_headers = &AnthropicListingHeaders,
+        .transcription_path = {},
     },
 };
 

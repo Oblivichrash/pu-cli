@@ -75,6 +75,18 @@ the commit that made it, and its current behaviour is in the relevant document
   and a `max_tokens` a local model has no use for. An entry that says
   `"gateway": "openai"` pointed at a local port still works and now reads as
   what it says.
+- **Dictation runs on the backend, not the browser.** The Web UI's microphone
+  used to hand the words to `SpeechRecognition`, which is Chrome and Edge's own
+  and is cloud-backed there — a page attached to a local server sending the
+  reader's voice to Google was the wrong default. The page now records 16 kHz
+  mono PCM, writes the RIFF header itself, and posts it to `POST /api/transcribe`;
+  the transcript is the only thing that comes back, and it enters the field
+  exactly where a typed sentence would, so nothing about the conversation, the
+  wire or the store changed. The row that answers it is `llamacpp`, which
+  transcribes through `/audio/transcriptions` — the same `input_audio` turn a
+  picture in a prompt becomes — and only while a model with an audio projector
+  is loaded. Where the backend has no such model the button is removed rather
+  than routed somewhere else, and the notice says so.
 
 ## 0.7.2
 
