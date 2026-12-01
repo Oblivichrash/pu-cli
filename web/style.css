@@ -491,17 +491,17 @@ text the two colours alone are too close to carry that. */
 
 #composer-row {
   display: flex;
-  /* The two marks are drawn inside the field, so the row is what their corners are measured from
+  /* Three marks are drawn inside the field, so the row is what their corners are measured from
      and the field is given the room they need on the right without covering text. */
   position: relative;
 }
-/* The paperclip shares the field's lower-right corner with the send disc, one step to its left:
-   both are things done to a message, so they belong where the message is written rather than in
-   a block beside it. Muted and unfilled until hovered, because attaching is the rarer of the
-   two presses and the accent belongs to the one that ends the turn. */
-#attach {
+/* The dictation mark and the paperclip share the field's lower-right corner with the send disc,
+   each one step further left: all three are things done to a message, so they belong where the
+   message is written rather than in a block beside it. Muted and unfilled until hovered, because
+   attaching and dictating are the rarer presses and the accent belongs to the one that ends the
+   turn. */
+#voice, #attach {
   position: absolute;
-  right: 42px;
   bottom: 8px;
   display: flex;
   align-items: center;
@@ -516,8 +516,27 @@ text the two colours alone are too close to carry that. */
   cursor: pointer;
   transition: color 0.2s;
 }
-#attach:hover { color: var(--ink); }
-#attach .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#attach { right: 42px; }
+#voice { right: 74px; }
+#attach:hover, #voice:hover { color: var(--ink); }
+#attach .icon, #voice .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Listening is the one state of these three marks that is about the page rather than the message:
+   the microphone is open and the browser is hearing the room. The accent dot is the same one a
+   running turn uses, so "something is happening" reads the same way twice. */
+#voice.listening { color: var(--accent); }
+#voice.listening::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes voice-pulse { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { #voice.listening::after { animation: none; } }
 
 /* What is waiting to be sent. It sits above the field and grows upward, so the place the eye
    returns to is the same place before and after an attachment. */
@@ -583,9 +602,11 @@ text the two colours alone are too close to carry that. */
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 2px;
-  /* Two marks sit in the right of the field, each 28px wide with 8px beside it: the send disc at
-     8px from the edge and the paperclip at 42px, so the text stops before the leftmost of them. */
-  padding: 10px 76px 10px 14px;
+  /* Three marks sit in the right of the field, each 28px wide with 8px beside it: the send disc
+     at 8px from the edge, the paperclip at 42px, the microphone at 74px -- so the text stops
+     before the leftmost of them, which is the one that is there only when the browser can
+     dictate. */
+  padding: 10px 110px 10px 14px;
   font-size: 15px;
   font-family: inherit;
   outline: none;
@@ -1221,8 +1242,8 @@ dialog:not([open]) { display: none; }
   :root { --column: 100%; }
   header { padding: 10px 12px; gap: 8px; }
   .msg { font-size: 14px; }
-  /* The field takes the row and both marks stay in its corner: neither button is a flex item, so
-     there is no second row for either to share and nothing to wrap. */
+  /* The field takes the row and the marks stay in its corner: none of the buttons is a flex item,
+     so there is no second row for them to share and nothing to wrap. */
   #composer-row { flex-wrap: nowrap; }
   #input { flex-basis: 100%; }
   /* Nothing is dropped from the bar: what is left on the right is the tool count and the usage

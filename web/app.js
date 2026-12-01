@@ -58,6 +58,9 @@ PU.composer.inputEl.addEventListener("input", resizeComposerInput);
 // here with the rest of the entry point, so `attach-input.js` holds the behaviour and this file
 // keeps holding the order things start in.
 installAttachInput();
+// Dictation is a fourth way in, and the only one that produces words rather than a file. Wired
+// here with the others so `voice-input.js` holds the behaviour and this file the order.
+installVoiceInput();
 
 // The transcript has one loader: the socket's first open runs `resyncAfterReconnect()`,
 // which reads the store once the session is attached. Reading it here as well made the two

@@ -64,9 +64,20 @@
              ask about it, and a strip that grows upward leaves the field where the eye left it. -->
         <div id="attach-strip" hidden></div>
         <div id="composer-row">
+          <!-- The dictation mark, drawn inside the field like the two beside it. It is present
+               only where the browser has a recogniser: the module that wires it removes the
+               button when there is none, so an unsupported browser loses a control rather than
+               gaining a broken one. -->
+          <button id="voice" type="button" aria-label="Dictate a message" title="Dictate a message">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
           <!-- The paperclip is drawn inside the field, one step left of the send mark: both are
                things done to the message, so both live where the message is written. It comes
-               first in the row because it is the earlier press, and because a field with its
+               before the field because it is the earlier press, and because a field with its
                marks after it is the order a reader meets them. -->
           <button id="attach" type="button" aria-label="Attach a file" title="Attach an image or a file">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -339,6 +350,7 @@
 <script src="block-node.js"></script>
 <script src="attachment.js"></script>
 <script src="attach-input.js"></script>
+<script src="voice-input.js"></script>
 <script src="message.js"></script>
 <script src="transcript.js"></script>
 <script src="panel.js"></script>
