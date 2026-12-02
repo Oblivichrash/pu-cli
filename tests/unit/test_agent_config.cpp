@@ -328,6 +328,40 @@ TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
   REQUIRE_THROWS_AS(config::ValidateSetupChoice(choice), GenericError);
 }
 
+TEST_CASE("Every gateway names a key variable, and the two optional ones take none",
+          "[setup]") {
+  // A row with no variable was read as "this product needs no key", which made a server the
+  // reader had put a key on unreachable -- the address cannot say which kind it is. Naming a
+  // variable everywhere and asking `key_required` separately keeps the two questions apart.
+  for (const model::Gateway& gateway : model::Gateways()) {
+    INFO(gateway.name);
+    REQUIRE(!model::ApiKeyEnvFor(gateway.id).empty());
+  }
+
+  // A server a reader runs themselves may have been started with a key or without, so a blank
+  // answer is a file rather than a mistake: the question says the field may be empty.
+  for (const model::GatewayId id : {model::GatewayId::kLlamaCpp, model::GatewayId::kOllama}) {
+    INFO(model::GatewayName(id));
+    REQUIRE(model::GatewayKeyRequired(id) == false);
+    config::SetupChoice choice;
+    choice.gateway = id;
+    choice.model = "m";
+    REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
+  }
+
+  // The variable, not a rule per gateway, is what a reader sets to reach a server that wants
+  // one; and the file that names no key is written with no key rather than an empty one.
+  ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
+  config::SetupChoice local;
+  local.gateway = model::GatewayId::kLlamaCpp;
+  local.model = "m";
+  REQUIRE(model::ApiKeyEnvFor(model::GatewayId::kLlamaCpp) == "LLAMA_API_KEY");
+  REQUIRE(!boost::json::parse(config::RenderSetupConfig(local))
+               .at("backend")
+               .as_object()
+               .contains("api_key"));
+}
+
 TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there is none",
           "[setup]") {
   config::SetupChoice choice;

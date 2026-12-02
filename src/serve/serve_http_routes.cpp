@@ -603,12 +603,10 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
     // A configured address may still be a `${VAR}` placeholder; the file is where one is expanded,
     // and a placeholder is not an address to dial.
     if (backend.host.find("${") != std::string::npos) backend.host = std::string(gateway->default_host);
-    const std::string key_env(gateway->api_key_env);
-    if (!key_env.empty()) {
-      if (const char* key = std::getenv(key_env.c_str()); key != nullptr && *key != '\0') {
-        backend.api_key = std::string(key);
-      }
-    }
+    // The key the listing is read with, from the variable the row names. A gateway whose key is
+    // optional is not a special case here: an unset variable answers nullopt and the listing
+    // goes out without one, which is what a server started without a key wants.
+    backend.api_key = model::ApiKeyFromEnvironment(gateway->id);
     try {
       for (const model::ModelEntry& entry : llm::ListModels(backend, call.runtime.Http())) {
         models.emplace_back(entry.id);

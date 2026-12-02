@@ -4,6 +4,8 @@
 #include "pu/model/backend.hpp"
 #include "pu/core/text.hpp"
 
+#include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -34,5 +36,17 @@ std::optional<GatewayId> ParseGatewayId(std::string_view name) {
 }
 
 std::string_view ApiKeyEnvFor(GatewayId id) { return GatewayForId(id).api_key_env; }
+
+std::optional<std::string> ApiKeyFromEnvironment(GatewayId id) {
+  // Four callers spelled this out and one of them was wrong: the file, the probe, the listing
+  // route and the wizard all read a key from the variable the table names, and an empty name
+  // was once the same field as "no key needed". Reading it in one place is what keeps the
+  // next field from being interpreted twice.
+  const char* value = std::getenv(std::string(ApiKeyEnvFor(id)).c_str());
+  if (value == nullptr || *value == '\0') return std::nullopt;
+  return std::string(value);
+}
+
+bool GatewayKeyRequired(GatewayId id) { return GatewayForId(id).key_required; }
 
 }  // namespace pu::model

@@ -260,7 +260,8 @@ everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes n
 
 It asks in the order a reader can answer: the gateway first, because it decides both the
 default address and whether a key is needed at all; then the URL, where blank means the
-gateway's own; then the key, asked only when the gateway has one to ask for. The catalogue is
+gateway's own; then the key, asked for every gateway because every one of them names a
+variable to read it from. The catalogue is
 then fetched with the answers so far and printed with numbers beside what the catalogue says
 about each model — the same capability line `pu models --caps` prints, including `tools`,
 `images`, `reasoning`, a forced `effort`, and the input window. A model the catalogue says
@@ -269,9 +270,12 @@ as one that failed to print. The number is a keystroke where the id would be a s
 
 The key question names the variable the gateway reads, and blank there means that variable:
 the catalogue is listed with it, and the written file names no key at all, so the secret stays
-in the environment where it already was. Only a variable that is unset is refused — nothing
-would answer the question then, and the turn would fail on its first request somewhere far
-from this prompt. A key typed in is written to the file.
+in the environment where it already was. A variable that is unset is refused only where the
+gateway cannot answer without a key — `openai` and its siblings — because nothing would answer
+the question then and the turn would fail on its first request somewhere far from this prompt.
+A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started
+with a key or without, so a blank answer there is a valid file rather than a mistake, and the
+question says as much (`API key (optional; ...)`). A key typed in is written to the file.
 
 A listing that fails is not the end of the run: the model can be typed, which is what a
 machine with no route to the gateway needs. A blank model is refused, because there is nothing

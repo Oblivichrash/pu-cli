@@ -151,14 +151,16 @@ OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
 
 // A product that speaks the OpenAI wire format and needs nothing of its own: the three
 // factories are the protocol's, and the entry differs from its siblings in the id, the name,
-// the host and the key variable only.
+// the host, the key variable and whether a key is required at all.
 model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::string_view host,
-                             std::string_view key_env, std::string_view transcription_path = {}) {
+                             std::string_view key_env, std::string_view transcription_path = {},
+                             bool key_required = true) {
   return model::Gateway{
       .id = id,
       .name = name,
       .default_host = host,
       .api_key_env = key_env,
+      .key_required = key_required,
       .protocol = model::WireProtocol::kOpenAI,
       .endpoint_path = "/chat/completions",
       .make_provider = &MakeOpenAIProvider,
@@ -175,7 +177,10 @@ const std::array<model::Gateway, 8> kGateways = {
         .id = model::GatewayId::kOllama,
         .name = "ollama",
         .default_host = "http://localhost:11434",
-        .api_key_env = "",
+        // Every row names a variable, so `OLLAMA_API_KEY` reaches a daemon behind a proxy that
+        // authenticates; `key_required` is what says the daemon itself usually does not ask.
+        .api_key_env = "OLLAMA_API_KEY",
+        .key_required = false,
         .protocol = model::WireProtocol::kOllama,
         .endpoint_path = "/api/chat",
         .make_provider = &MakeOllamaProvider,
@@ -215,19 +220,19 @@ const std::array<model::Gateway, 8> kGateways = {
         .prefixes_agent_name = true,
         .transcription_path = {},
     },
-    // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, and it
-    // needs no key, so it is the helper's shape with an empty one. The default host carries
-    // the `/v1` the endpoint path is appended to. The Anthropic route the same server answers
-    // is deliberately not this row: a local model wants neither the version header nor the
-    // required `max_tokens` that route's provider sends.
+    // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, so it is
+    // the helper's shape. The default host carries the `/v1` the endpoint path is appended to.
+    // The Anthropic route the same server answers is deliberately not this row: a local model
+    // wants neither the version header nor the required `max_tokens` that route's provider
+    // sends. Its key is optional for the reason in the row above -- `--api-key` exists and most
+    // copies of the server are started without it.
     //
     // It is also the one row here that transcribes: `/v1/audio/transcriptions` takes an upload
     // and answers text, converting it to an `input_audio` chat turn on the way. That route
     // exists only where a multimodal projector is loaded, so finding the path is not a promise
     // the model behind it can hear a thing.
-    OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1", "",
-                  "/audio/transcriptions"),
-    // The one row here whose wire format is not OpenAI's, and the one whose content is a
+    OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1",
+                  "LLAMA_API_KEY", "/audio/transcriptions", false),    // The one row here whose wire format is not OpenAI's, and the one whose content is a
     // block list rather than a string. It is a full entry rather than a helper call for that
     // reason: the host, the path, the version header and the shape are all its own.
     model::Gateway{

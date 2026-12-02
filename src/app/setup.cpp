@@ -22,7 +22,6 @@
 #include "pu/model/gateway.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <optional>
@@ -135,16 +134,19 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway));
   if (!host) return std::nullopt;
   choice.host = *host;
-  // Only asked where it is used. A product with no key has no reason to be shown a question
-  // it must leave blank, and a blank answer there would look like a mistake rather than the
-  // correct one.
+  // Asked for every gateway, because every row names a variable and a reader may set any of
+  // them. What differs is the wording: a product that authenticates would have nothing to
+  // answer a blank, where a server the reader runs themselves may have been started with a key
+  // or without, so the question says the answer may be empty rather than implying it may not.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.gateway);
-  if (!env_name.empty()) {
-    const std::optional<std::string> key =
-        Ask("API key (or leave blank to read " + std::string(env_name) + ")", std::string());
-    if (!key) return std::nullopt;
-    choice.api_key = *key;
-  }
+  const std::string hint = model::GatewayKeyRequired(choice.gateway)
+                               ? "API key (or leave blank to read " + std::string(env_name) + ")"
+                               : "API key (optional; blank if the server has none, or leave "
+                                 "blank to read " +
+                                     std::string(env_name) + ")";
+  const std::optional<std::string> key = Ask(hint, std::string());
+  if (!key) return std::nullopt;
+  choice.api_key = *key;
 
   // The catalogue, read with what has been answered so far. A listing that fails is not fatal:
   // a model whose id the reader knows can still be typed, and a wizard that stopped at the
@@ -157,11 +159,8 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // would send the reader back to typing an id they came here to avoid.
   if (!choice.api_key.empty()) {
     probe.api_key = choice.api_key;
-  } else if (!env_name.empty()) {
-    if (const char* from_env = std::getenv(std::string(env_name).c_str());
-        from_env != nullptr && *from_env != '\0') {
-      probe.api_key = std::string(from_env);
-    }
+  } else {
+    probe.api_key = model::ApiKeyFromEnvironment(choice.gateway);
   }
 
   std::vector<model::ModelEntry> listed;

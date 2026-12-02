@@ -70,9 +70,16 @@ std::string GatewayNames();
 
 std::optional<GatewayId> ParseGatewayId(std::string_view name);
 
-// The variable a gateway's key is read from when the config names none, empty for a gateway
-// that needs no key.
+// The variable a gateway's key is read from when the config names none. Every row names one.
 std::string_view ApiKeyEnvFor(GatewayId id);
+
+// That variable's value, or nullopt when it is unset or empty. The one place a key is read from
+// the environment, so a caller cannot interpret the variable name as a second question.
+std::optional<std::string> ApiKeyFromEnvironment(GatewayId id);
+
+// Whether a turn against this gateway cannot succeed without a key. False for a server a
+// reader runs themselves, where the key is a flag they may or may not have passed.
+bool GatewayKeyRequired(GatewayId id);
 
 // How a product prices a call. A product fact, not a protocol fact: `deepseek` and
 // `codebuddy` speak the same wire and only one of them reports a price.
@@ -104,9 +111,19 @@ struct Gateway {
   GatewayId id;
   std::string_view name;
   std::string_view default_host;
-  // The environment variable a turn reads its key from when the config names none, empty for
-  // a gateway that needs no key. A probe of one gateway is then one word on the command line.
+  // The environment variable a turn reads its key from when the config names none. Every row
+  // names one, so a key reaches any gateway the same way; a probe of one gateway is then one
+  // word on the command line.
   std::string_view api_key_env;
+  // Whether a turn cannot succeed without a key. Every row reads a variable -- the two are not
+  // the same question, and answering them with one field made a server that wants a key
+  // unreachable because its product was assumed not to want one. A product that authenticates
+  // says so here: the wizard refuses to write a file for one and `check` warns about it. A
+  // server a reader runs themselves may have been started with a key or without -- `llama.cpp`
+  // has `--api-key`, most copies do not pass it, and an ollama daemon sits behind a proxy that
+  // authenticates just as often -- so this is false there and a blank answer is a valid file
+  // rather than a mistake to catch.
+  bool key_required = true;
   // The wire format this product speaks. Two products sharing a protocol share its
   // factories and its reply shape; they differ in host, headers and catalogue.
   WireProtocol protocol;

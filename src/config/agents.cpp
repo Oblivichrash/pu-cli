@@ -119,13 +119,7 @@ model::Backend ParseBackend(const json::value& j) {
     // an explicit one, even one that expanded to empty, is the author's answer and is left as
     // they wrote it, so a typo in a variable name stays visible instead of being papered over
     // by a second lookup.
-    const std::string_view env = model::ApiKeyEnvFor(cfg.gateway);
-    if (!env.empty()) {
-      const std::string name(env);
-      if (const char* value = std::getenv(name.c_str()); value != nullptr && *value != '\0') {
-        cfg.api_key = std::string(value);
-      }
-    }
+    cfg.api_key = model::ApiKeyFromEnvironment(cfg.gateway);
   }
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));

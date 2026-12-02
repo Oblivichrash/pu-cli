@@ -6,7 +6,6 @@
 
 #include <boost/json.hpp>
 
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -41,14 +40,14 @@ void ValidateSetupChoice(const SetupChoice& choice) {
   // request, far from this question. Asked here, while the reader is still at it -- but only
   // the variable being unset is that failure: a variable that holds a key is the answer the
   // question offered as the default, so a blank answer here is the intended one and the
-  // written file names no key at all, leaving the run to read that variable.
+  // written file names no key at all, leaving the run to read that variable. A server the
+  // reader runs themselves is not one of these: it may have been started with a key or
+  // without, so a blank answer is a valid file rather than a mistake to catch here.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.gateway);
-  if (Trimmed(choice.api_key).empty() && !env_name.empty()) {
-    const char* from_env = std::getenv(std::string(env_name).c_str());
-    if (from_env == nullptr || *from_env == '\0') {
-      throw GenericError(std::string("this gateway reads a key from ") + std::string(env_name) +
-                         "; enter one here or set that variable");
-    }
+  if (Trimmed(choice.api_key).empty() && model::GatewayKeyRequired(choice.gateway) &&
+      !model::ApiKeyFromEnvironment(choice.gateway)) {
+    throw GenericError(std::string("this gateway reads a key from ") + std::string(env_name) +
+                       "; enter one here or set that variable");
   }
 }
 

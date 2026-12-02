@@ -26,11 +26,19 @@ compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible gateways,
 are the one `openai` gateway with a different `host`.
 
 `llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It
-speaks the same wire and needs no key, so it is one helper call in `gateway_table.cpp`; the
-separate name exists because the answer to "which product answered this" is `llamacpp`, and a
-call priced as an OpenAI one would be a wrong answer rather than a default. The
-Anthropic-shaped route the same server also answers is not used: it would demand a version
-header and a `max_tokens` a local model has no use for.
+speaks the same wire, so it is one helper call in `gateway_table.cpp`; the separate name
+exists because the answer to "which product answered this" is `llamacpp`, and a call priced as
+an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the
+same server also answers is not used: it would demand a version header and a `max_tokens` a
+local model has no use for.
+
+A key is optional where a reader runs the server, not absent. Every row names a variable, so
+the key a turn sends comes from the same place whatever the product; what differs is
+`key_required`, which is what `setup` and `check` read. It is false for `llamacpp`, whose
+`--api-key` flag most copies are started without (`LLAMA_API_KEY`), and for `ollama`, which a
+proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable when
+the file names no key, and neither demands one: an unset variable leaves the turn keyless,
+which is what such a server wants, and a server started with a key answers `401` without it.
 
 It is also the one row that transcribes. `POST {host}/audio/transcriptions` takes a multipart
 upload and answers the words in it, converting the upload to an `input_audio` chat turn on the

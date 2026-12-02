@@ -141,6 +141,14 @@ to preserve.
    medium now has its own, chosen by media type in one place: `Pager::PayloadBound(media_type)`
    is the question a route asks before it builds a body, and `413` answers both paths. See §1
    for why a bound here is not a token budget.
+5. **`pu transcribe FILE`, which the route makes possible and nothing yet calls.** Transcription
+   is reachable only as `POST /api/transcribe`, so a recording on disk needs a server started in
+   front of it before it can be turned into text — found by running `pu --help` against a server
+   that transcribes perfectly well and finding no word for it. The pieces are already apart:
+   `llm::Transcribe` is the call and `GatewayTranscriptionPath` is how a product is asked whether
+   it has a route, so the missing caller is a subcommand rather than a capability. It should
+   print the text, not a JSON envelope: what the run produced is one string, and a caller that
+   wants the envelope can ask the route.
 
 Both are measured by `usage.prompt_tokens` per turn and `tool_call_count` per turn.
 
