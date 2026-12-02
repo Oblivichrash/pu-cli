@@ -174,17 +174,21 @@ std::string AnthropicProvider::BuildRequest(std::span<const ChatMessage> history
     req.as_object().erase("temperature");
   }
 
-  if (!config_.system_prompt.empty()) req.as_object()["system"] = config_.system_prompt;
-
+  // The system prompt is a field of its own on this API and a message with that role is
+  // refused, so the one message carrying it is folded into the field rather than sent as a
+  // message. It comes from the history and nowhere else: a copy kept on this config was a
+  // second source that no caller filled, so the fold below read it as absent and this API
+  // received no system prompt at all while the transcript said otherwise.
+  std::string system_text;
   boost::json::array messages;
   for (const ChatMessage& message : history) {
-    // The system prompt is a field of its own on this API, and a message with that role is
-    // refused, so one that reached here is folded into the field rather than dropped.
     if (message.role == kSystemRole) {
+      system_text = message.Text();
       continue;
     }
     messages.push_back(ProjectMessage(message, PayloadForTurn()));
   }
+  if (!system_text.empty()) req.as_object()["system"] = std::move(system_text);
   req.as_object()["messages"] = std::move(messages);
 
   if (!tools.empty()) {

@@ -90,10 +90,11 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
 }
 
 TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
-  config.system_prompt = "You are terse.";
-
-  Harness harness(std::move(config));
+  // The prompt reaches this provider the way it reaches every other one: in the history, as
+  // the message `BuildRequestPath` puts in front of the turn. A config field would be a second
+  // source, and the one thing worse than no system prompt is a provider that believes it sent
+  // one -- which is what an unfilled second source produces.
+  Harness harness(RemoteConfig());
   ChatMessage rules;
   rules.id = 1;
   rules.role = "system";
@@ -106,9 +107,9 @@ TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message",
   harness->Chat(ChatRequest(history, {}));
   const auto body = harness.Body();
 
-  REQUIRE(body.at("system") == "You are terse.");
+  REQUIRE(body.at("system") == "These are the rules.");
   // The message with that role is folded into the field rather than sent as one, because a
-  // message with `role: "system"` is refused here.
+  // message with `role: "system"` is refused here -- but folded, not dropped.
   const auto& messages = body.at("messages").as_array();
   REQUIRE(messages.size() == 1);
   REQUIRE(messages.front().at("role") == "user");

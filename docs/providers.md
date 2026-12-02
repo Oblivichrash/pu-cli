@@ -63,7 +63,9 @@ base URL plus a header set. Its gateway behavior is recorded in
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
 reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is
-a top-level field rather than a message. Sharing the OpenAI parser with a name table would
+a top-level field rather than a message — folded out of the system message the turn built,
+not read from a second copy on the provider's config, since a second copy is a thing a caller
+can leave empty while the request looks correct. Sharing the OpenAI parser with a name table would
 have been a diff of every branch, so `AnthropicProvider` is a subclass of its own and the one
 place in this tree where the block representation and the string representation meet. The
 session stores a message as a block list, so what this provider builds on the way out is

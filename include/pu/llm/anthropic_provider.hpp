@@ -49,8 +49,8 @@ class AnthropicProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    // The system prompt, sent as the top-level `system` field rather than as a message.
-    std::string system_prompt;
+    // No system prompt here on purpose: it travels in the history as a system message, and a
+    // copy on this config is a second place for it that a caller can leave empty.
   };
 
   explicit AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

@@ -169,7 +169,10 @@ The file carries `schema_version` beside `conversation` and `session_spec`, and 
 stamped with a version this build does not accept is refused rather than read
 best-effort: `pu` reports the reason and starts a fresh conversation, and the next save
 replaces the file. The session file contains no system prompt — the prompt is
-configuration and is read from `agents.json` on every start.
+configuration and is read from `agents.json` on every start. Because it is read on every
+start rather than carried in the conversation, each turn rebuilds it and puts it in front
+of the history it sends; a protocol that keeps it somewhere else on the wire, as Anthropic
+does, folds it into that place from the same message, so the two cannot disagree.
 
 **What each turn cost is kept beside the conversation, not inside it.** `usage` is a
 sibling of `conversation` in the file, keyed by the assistant node the turn produced:
