@@ -66,7 +66,7 @@ pu::RuntimeError : std::runtime_error
 `pu::RequestRefused` sits beside `Error` rather than under it: `pu serve` answers a refusal
 with `400` and an `Error` with `500`, so deriving one from the other would report a
 caller's mistake as a fault of this process. The status a route chooses, and the body that
-carries it, are in [web-api.md](web-api.md).
+carries it, are in [web/api.md](web/api.md).
 
 ## Where a catch is allowed
 

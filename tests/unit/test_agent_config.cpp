@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "pu/config/agents.hpp"
-#include "pu/config/setup.hpp"
+#include "pu/config/agent_setup.hpp"
 #include "pu/model/backend.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"

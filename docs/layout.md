@@ -4,20 +4,16 @@ Where a file goes, which library it links, and which direction an `#include` may
 These are the three facts a contributor needs before writing the first line of a new
 module.
 
-The layering is checked by the linker rather than by review, so most of this document is
-describing a constraint that a build failure already enforces. It is stated anyway,
-because a failure that arrives as an undefined symbol is a poor way to learn which
-library a new file belongs in.
+The layering is enforced by the linker and stated here so a build failure says where a new
+file belongs.
 
 ## Tech Stack
 
 What each dependency is for:
 
-- **Boost.Beast** — HTTP/WebSocket server (`pu serve`) and HTTP client
-  (`BeastHttpClient`), built on top of **Boost.Asio**.
+- **Boost.Beast** — HTTP/WebSocket server (`pu serve`) and HTTP client (`BeastHttpClient`), built on top of **Boost.Asio**.
 - **Boost.Asio** — asynchronous I/O core underneath Beast.
-- **Boost.JSON** — JSON parsing/serialization (config, session persistence,
-  WebSocket protocol, MCP, REST API).
+- **Boost.JSON** — JSON parsing/serialization (config, session persistence, WebSocket protocol, MCP, REST API).
 - **Boost.ProgramOptions** — CLI option parsing.
 - **OpenSSL** — TLS for `https://`/`wss://` connections in `BeastHttpClient`.
 - **spdlog** — structured logging.
@@ -32,8 +28,7 @@ missing a field degrades the same way a stream frame does — is stated in
 ## The tree
 
 The tree is layered bottom-up: `core/` holds dependency-free base utilities, the domain
-modules sit beside it, and the orchestration headers/modules live at the root of
-`include/pu/` and `src/`.
+modules sit beside it, and the orchestration layer lives in `runtime/`.
 
 ```
 include/pu/                  src/
@@ -53,25 +48,20 @@ include/pu/                  src/
 ```
 
 Two directories are called `tools`, and the distinction is who calls them. `agent_tools/`
-holds the tools the model invokes — `bash`, `write_file`, `ask_dir` — as classes built
-against `Tool` and registered in a `Toolbox`. `tools/` holds the separate executables a
-human or a shell invokes: `pu-probe`, `pu-models`, `pu-sse`, plus the entry point and exit
-codes they share. The model reaches those through `bash`, on `PATH`, as any other command.
+holds the tools the model invokes: classes built against `Tool` and registered in a `Toolbox`.
+`tools/` holds the commands a human or a shell invokes: `pu-probe`, `pu-models`, `pu-sse`,
+plus their shared CLI entry point.
 
-A header lives in its module's directory; `include/pu/runtime/` holds the orchestration
-layer (`Runtime`, `Executor`, `CommandRouter`). A header whose module has no directory of
-its own stays beside the sources that include it.
+A header lives in its module's directory; `include/pu/runtime/` holds `Runtime`, `Executor`
+and `CommandRouter`.
 
-`serve/` is the one module with no `include/pu/serve/`. A `pu` process has one listener
-and one page, so what the listener needs to say to itself — `serve_internal.hpp` — is
-private to `src/serve/`, and the only file outside it that reads that header is
-`src/app/cli_serve.cpp`, which is the command that starts the server. A public header
-there would be a second way in to a thing that has exactly one.
+`serve/` keeps `serve_internal.hpp` in `src/serve/`: `src/app/cli_serve.cpp` is its only
+reader outside the module. There is one listener per process, so no public header is needed.
 
 `web/` is the page the server mounts, served straight from the directory the server
 resolved, so adding a module means adding the file and its `<script>` tag and nothing
 else. A target that names a directory, or is not there, is a `404` rather than a read of
-the directory. Its module split is described in [web-ui.md](web-ui.md).
+the directory. Its module split is described in [web/ui.md](web/ui.md).
 
 ## The libraries
 
@@ -80,11 +70,11 @@ branches rather than forming a single chain, and the branches are the point: a l
 that does not need a session does not link one.
 
 ```
-                          pu_core
+                          pu_cli
                  ┌────────────┼───────────────┐
-           pu_serve     pu_tool_cli   pu_probe, pu_models
+           pu_serve     pu_sse_impl   pu_probe, pu_models
               │             │
-          pu_runtime   pu_core_util (the same one drawn at the bottom)
+          pu_runtime   pu_base (the same one drawn at the bottom)
          ┌────┴────┐
  pu_agent_tools  pu_mcp
          │         │
@@ -96,20 +86,20 @@ that does not need a session does not link one.
           │
        pu_llm
           │
-    pu_core_util
+    pu_base
 ```
 
 `pu_probe` and `pu_models` hang off `pu_config` without touching `pu_session`, which is
-why they are drawn as edges in the table below rather than in the picture. `pu_tool_cli`
-sits alone above `pu_core_util` and below `pu_core`: it holds the bodies of the commands
+why they are drawn as edges in the table below rather than in the picture. `pu_sse_impl`
+sits alone above `pu_base` and below `pu_cli`: it holds the bodies of the commands
 `pu` ships, which both `pu` and the standalone binaries run.
 
-`pu_paging` links `pu_core_util` directly and `pu_session` links it beside `pu_config`,
+`pu_paging` links `pu_base` directly and `pu_session` links it beside `pu_config`,
 which is why the bottom of the picture is a join rather than a single trunk.
 
-`pu_core_util` is the bottom and holds only what has no dependencies of its own: logging,
+`pu_base` is the bottom and holds only what has no dependencies of its own: logging,
 platform, the process runner, the event parser and the HTTP client. A file in it is
-linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_tool_cli`
+linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_sse_impl`
 rather than at the bottom — the bottom would give `pu_llm` and `pu_paging` a formatting
 they have no use for.
 
@@ -117,10 +107,10 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 
 | Library | Links |
 |---|---|
-| `pu_core_util` | nothing (the bottom) |
-| `pu_llm` | `pu_core_util` |
+| `pu_base` | nothing (the bottom) |
+| `pu_llm` | `pu_base` |
 | `pu_model` | `pu_llm` |
-| `pu_paging` | `pu_core_util` |
+| `pu_paging` | `pu_base` |
 | `pu_config` | `pu_model` |
 | `pu_probe` | `pu_config` |
 | `pu_models` | `pu_config` |
@@ -129,12 +119,12 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 | `pu_agent_tools` | `pu_session` |
 | `pu_runtime` | `pu_agent_tools`, `pu_mcp` |
 | `pu_serve` | `pu_runtime` |
-| `pu_tool_cli` | `pu_core_util` |
-| `pu_core` | `pu_serve`, `pu_tool_cli`, `pu_probe`, `pu_models` |
+| `pu_sse_impl` | `pu_base` |
+| `pu_cli` | `pu_serve`, `pu_sse_impl`, `pu_probe`, `pu_models` |
 
-`pu_core_util` (logging, platform, process, SSE, the HTTP client) is the bottom and
-`pu_core` is the top, holding only the command layer. The `pu` executable links
-`pu_core`, and so do `pu-sse`, `pu-probe` and `pu-models` at their own levels — the
+`pu_base` (logging, platform, process, SSE, the HTTP client) is the bottom and
+`pu_cli` is the top, holding only the command layer. The `pu` executable links
+`pu_cli`, and so do `pu-sse`, `pu-probe` and `pu-models` at their own levels — the
 three side-tools are separate executables rather than subcommands spawned back into the
 same binary. The split is what makes the layering a fact the linker checks rather than a
 habit the includes happen to keep: a module that reaches upwards fails to link, and the
@@ -175,7 +165,7 @@ header naming a `Tool`.
 `pu_runtime` links the definition that replaces it. A tool states a question; the layer
 that can answer one supplies the answer. Without that seam `ask_dir` would have to
 construct a `Runtime`, which is the one upward dependency the tools would otherwise carry.
-No header under `tools/` appears in that picture: the commands sit above `pu_core`'s own
+No header under `tools/` appears in that picture: the commands sit above `pu_cli`'s own
 libraries and are reached only by the four executables.
 
 ## Gates, protocols and providers

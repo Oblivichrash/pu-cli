@@ -35,16 +35,16 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
-add_library(pu_core_util STATIC
+add_library(pu_base STATIC
     src/core/beast_http_client.cpp
     src/core/logging.cpp
     src/core/platform.cpp
     src/core/process.cpp
     src/core/retry.cpp
-    src/core/sse.cpp
+    src/core/sse_parser.cpp
     src/core/workspace_path.cpp
 )
-target_link_libraries(pu_core_util PUBLIC
+target_link_libraries(pu_base PUBLIC
     spdlog::spdlog
     Boost::json
     Boost::system
@@ -52,22 +52,17 @@ target_link_libraries(pu_core_util PUBLIC
     OpenSSL::Crypto
 )
 if(WIN32)
-    target_link_libraries(pu_core_util PRIVATE crypt32)
+    target_link_libraries(pu_base PRIVATE crypt32)
 endif()
-pu_configure_target(pu_core_util)
-add_library(pu::core_util ALIAS pu_core_util)
+pu_configure_target(pu_base)
 
-# The commands `pu` ships, as libraries rather than as `main`s: `pu sse` and `pu-sse` run the
-# same code, so each command's body has to be reachable from both entry points. Above
-# `pu_core_util` rather than inside it, because a formatter for an event is not a base
-# utility — putting it at the bottom would give every library that links the bottom a
-# dependency it does not have.
-add_library(pu_tool_cli STATIC
-    src/tools/sse.cpp
+# `pu sse` and `pu-sse` share this body. It sits above `pu_base` so the base library does not
+# depend on how one command formats output.
+add_library(pu_sse_impl STATIC
+    src/tools/sse_command.cpp
 )
-target_link_libraries(pu_tool_cli PUBLIC pu_core_util)
-pu_configure_target(pu_tool_cli)
-add_library(pu::tool_cli ALIAS pu_tool_cli)
+target_link_libraries(pu_sse_impl PUBLIC pu_base)
+pu_configure_target(pu_sse_impl)
 
 add_library(pu_llm STATIC
     src/llm/anthropic_provider.cpp
@@ -83,7 +78,7 @@ add_library(pu_llm STATIC
     src/llm/projection.cpp
     src/llm/streaming_provider.cpp
 )
-target_link_libraries(pu_llm PUBLIC pu_core_util)
+target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)
 add_library(pu::llm ALIAS pu_llm)
 
@@ -99,7 +94,7 @@ add_library(pu_config STATIC
     src/config/agents.cpp
     src/config/backend_from_agent.cpp
     src/config/serve_registry.cpp
-    src/config/setup.cpp
+    src/config/agent_setup.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_model)
 pu_configure_target(pu_config)
@@ -107,7 +102,7 @@ add_library(pu::config ALIAS pu_config)
 
 # `pu probe` and the standalone `pu-probe` share this one implementation.
 add_library(pu_probe STATIC
-    src/tools/probe.cpp
+    src/tools/probe_command.cpp
 )
 target_link_libraries(pu_probe PUBLIC pu_config)
 pu_configure_target(pu_probe)
@@ -115,7 +110,7 @@ pu_configure_target(pu_probe)
 # `pu models` and the standalone `pu-models` share this one implementation.
 add_library(pu_models STATIC
     src/tools/agents_source.cpp
-    src/tools/models.cpp
+    src/tools/models_command.cpp
 )
 target_link_libraries(pu_models PUBLIC pu_config)
 pu_configure_target(pu_models)
@@ -123,7 +118,7 @@ pu_configure_target(pu_models)
 add_library(pu_paging STATIC
     src/paging/paging.cpp
 )
-target_link_libraries(pu_paging PUBLIC pu_core_util)
+target_link_libraries(pu_paging PUBLIC pu_base)
 pu_configure_target(pu_paging)
 add_library(pu::paging ALIAS pu_paging)
 
@@ -179,7 +174,7 @@ target_link_libraries(pu_serve PUBLIC pu_runtime)
 pu_configure_target(pu_serve)
 add_library(pu::serve ALIAS pu_serve)
 
-add_library(pu_core STATIC
+add_library(pu_cli STATIC
     src/app/agent_summary.cpp
     src/app/ask.cpp
     src/app/cli.cpp
@@ -189,30 +184,29 @@ add_library(pu_core STATIC
     src/app/cli_output.cpp
     src/app/cli_serve.cpp
     src/app/cli_sse.cpp
-    src/app/models.cpp
-    src/app/probe.cpp
-    src/app/setup.cpp
+    src/app/cli_models.cpp
+    src/app/cli_probe.cpp
+    src/app/cli_setup.cpp
 )
-target_link_libraries(pu_core PUBLIC
-    pu_tool_cli
+target_link_libraries(pu_cli PUBLIC
+    pu_sse_impl
     pu_serve
     pu_probe
     pu_models
     Boost::program_options
 )
-pu_configure_target(pu_core)
-add_library(pu::core ALIAS pu_core)
+pu_configure_target(pu_cli)
 
 add_executable(pu
     src/app/main.cpp
 )
-target_link_libraries(pu PRIVATE pu_core)
+target_link_libraries(pu PRIVATE pu_cli)
 pu_configure_target(pu)
 
 add_executable(pu-sse
     src/tools/sse_main.cpp
 )
-target_link_libraries(pu-sse PRIVATE pu_tool_cli Boost::program_options)
+target_link_libraries(pu-sse PRIVATE pu_sse_impl Boost::program_options)
 pu_configure_target(pu-sse)
 add_executable(pu::sse ALIAS pu-sse)
 

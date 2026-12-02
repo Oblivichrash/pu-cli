@@ -15,7 +15,7 @@
 #include "pu/config/agents.hpp"
 #include "pu/model/backend.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/tools/models.hpp"
+#include "pu/tools/models_command.hpp"
 
 #include "app/cli_output.hpp"
 

@@ -3,7 +3,7 @@
 What this build admits, what it refuses, and where the line sits. This document owns the
 trust boundary; the field names live in
 [configuration.md](configuration.md#agentsjson), and a route's shape is in
-[web-api.md](web-api.md).
+[web/api.md](web/api.md).
 
 ## What the server is not
 

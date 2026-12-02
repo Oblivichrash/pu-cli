@@ -2,7 +2,7 @@
 // The probe itself. It reads a stream and names what arrived; it opens no session, writes
 // no transcript, and keeps no state between runs.
 
-#include "pu/tools/probe.hpp"
+#include "pu/tools/probe_command.hpp"
 
 #include <filesystem>
 #include <iostream>

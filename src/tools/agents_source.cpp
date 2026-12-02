@@ -2,7 +2,7 @@
 // The table an `--entry` report copies from, read without a session. Both `pu models` and the
 // standalone `pu-models` go through here, so the two print the same entry for the same file.
 
-#include "pu/tools/models.hpp"
+#include "pu/tools/models_command.hpp"
 
 #include "pu/config/agents.hpp"
 

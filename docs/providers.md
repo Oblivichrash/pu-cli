@@ -6,7 +6,7 @@ is reference material: which layer decides the provider is in
 
 ## Which provider a request reaches
 
-A gateway answers for a backend type. `src/config/gateway.cpp` holds the gateway table, and
+A gateway answers for a backend type. `src/llm/gateway_table.cpp` holds the gateway table, and
 a row states that gateway's name, default host, provider and catalogue read; `CreateBackend`
 and `ListModels` (`config/backend.hpp`) only look the type up in that table, so neither spells
 a gateway's endpoint or provider itself. Adding a gateway is a row, and removing one is the
@@ -140,7 +140,7 @@ payload split over several `data:` lines is joined until what they hold parses â
 gateway that writes `data:{...}` with no space reads the same as one that writes
 `data: {...}`. Ollama's NDJSON frames nothing, so a blank line there says nothing.
 
-`core::SseParser` (`include/pu/core/sse.hpp`) is that format's implementation, and it is a
+`core::SseParser` (`include/pu/core/sse_parser.hpp`) is that format's implementation, and it is a
 pure function of the bytes fed to it: a caller tests it without a socket, and the same
 parser serves a chat gateway and `pu sse` because the framing belongs to the format rather
 than to whoever is sending. The details a caller has to know, none of which the format

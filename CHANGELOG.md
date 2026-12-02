@@ -1,100 +1,44 @@
 # Release notes
 
-Notable changes, newest first. This file is a summary; a change's reasoning is in
-the commit that made it, and its current behaviour is in the relevant document
-(see [Where Things Live](CONTRIBUTING.md#where-things-live)).
+Notable changes, newest first. Reasoning for older changes is in the commit that made them;
+current behaviour is in the document that owns it (see [Where Things Live](CONTRIBUTING.md#where-things-live)).
 
 ## Unreleased
 
 ### Changed
 
-- **`--agent` is gone from `ask`, `models` and `probe`.** An `agents.json` describes one agent,
-  and `Initialize` loaded exactly that one, so the flag could only ever name the agent already
-  in force or throw "Requested agent is not configured". It was not harmless where it looked
-  useful: `pu models --agent X` wrote `X` into the session, so the next bare `pu ask` ran on an
-  agent the user had not chosen and had no way to notice, and a run that failed wrote it just
-  the same. A session that names an agent the file no longer has is now corrected and reported
-  rather than honoured. `delegate --agent` stays: there the name is the request, and the child
-  runtime is discarded with its answer.
-- **The request is the transcript, whole.** Two steps used to run between the stored
-  conversation and the model: one retired the oldest tool-call pairs once there were more than
-  ten, and one replaced an argument body over 16 KiB with a stand-in. Both took history out of
-  the request, and both are gone. What is sent now is every stored message, in the order it was
-  stored and at the same length; the only rewrite left is the one that empties the text of a
-  page a newer run of the same command has already answered. Keeping a conversation inside a
-  model's window is the caller's problem, answered by handing the bulk of the work to another
-  agent rather than by cutting turns the model has already had.
-- **The retry policy is what the code does, and nothing more.** `Retry-After` was
-  parsed by `ParseRetryAfter`, capped by `RetryPolicy::max_retry_after` and
-  reported through `SseParser::OnRetry` — and `src` called none of the three:
-  `WithRetry` passed a wait of zero and no caller held a response header at the
-  moment it waited. `providers.md` promised the header was honoured, so the
-  promise and the machinery are both gone and the backoff is stated to be
-  exponential and nothing else.
-- **`docs/ARCHITECTURE.md` is gone.** It restated the dependency stack that
-  `layout.md` derives from `CMakeLists.txt` and the runtime facts that
-  `runtime.md` owns. The stack and the tech list went to `layout.md`; the request
-  path, MCP servers and persistence went to `runtime.md`; eighteen references
-  across thirteen files were repointed.
-- **The CLI defect workflow document was kept as an archive.** Fourteen of its
-  nineteen defects were fixed at the time; the five still open were stated, with
-  the order to take them in, at the top of `docs/design/next.md`. The document
-  itself was kept for the commands that found each defect, not for its status
-  table, until it was dropped like `ARCHITECTURE.md` — git history has it.
-- **`pu sse`'s formatter moved out of the bottom library.** `FormatSseEvent` and
-  `RunSse` were compiled into `pu_core_util`, which every library above it links,
-  so `pu_llm` and `pu_paging` carried a dependency on the way `pu sse` prints.
-  They now live in `pu_tool_cli`, one layer above, which only `pu` and `pu-sse`
-  link. Nothing observable changed.
-- **The two `tools` directories are no longer ambiguous.** The tools the model
-  calls — `bash`, `write_file`, `ask_dir` — live in `agent_tools/` and build to
-  `pu_agent_tools`. The commands `pu` ships — `pu-probe`, `pu-models`, `pu-sse` —
-  live in `tools/`, which is the name that used to mean the former. Nothing
-  observable changed: the same headers, the same namespaces, the same three
-  executables. What changed is that a directory name now says who calls it.
+- Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent.
+  `delegate --agent` is unchanged. A session naming an agent the file no longer has is
+  corrected and reported.
+- The model now receives the whole stored transcript, in order, with no tool-pair retirement or
+  large-argument substitution. Superseded tool pages keep a receipt or tombstone.
+- Retry backoff is exponential only. The unused `Retry-After` machinery and its documentation
+  promise are gone.
+- `docs/ARCHITECTURE.md`, the CLI defect archive, and `docs/design/next.md` are gone. Their
+  current facts live in `docs/`, and the history remains in git.
+- SSE command bodies moved out of the base library. `pu_llm` and `pu_paging` no longer link a
+  formatter they do not use.
+- `agent_tools/` and `tools/` now have unambiguous names: the former holds tools the model
+  calls, and the latter holds commands a human invokes.
 
 ### Added
 
-- **`read_file`: a model can open a file into its own conversation.** The path is resolved
-  against the sandbox root and refused outside it; a picture is stored and attached to the next
-  request so the model sees it, a text file comes back one page at a time through the same
-  pager `execute_bash` writes to, and anything else is refused with a pointer to `execute_bash`
-  rather than guessed at. It joins `bash`, `write_file` and `ask_dir` in an agent's `tools` list.
-- **A message carries more than words.** A node's `content` is a block list rather than one
-  string, so a turn can hold a picture beside its question. `pu ask --image`, `pu chat --file`
-  and the new `read_file` tool all reach the conversation the same way: the bytes go to the
-  pager under their own retention (`retain_payload_bytes`, `max_payload_bytes`, both new under
-  `paging`), the transcript keeps only the buffer's id, and each provider encodes the bytes for
-  the wire it speaks. Nothing is copied into `session.json`, which stays a description of the
-  conversation rather than a copy of everything in it. A file is carried by the block-list
-  wires only — the OpenAI and Ollama wires have no document block and refuse one — and a payload
-  over the bound is refused when it is attached rather than one round later.
-- **The Web UI draws what a message carried.** `/api/history` reports each non-text block as an
-  `attachments` entry, `/api/attachment` answers with its bytes, and `web/attachment.js` draws a
-  picture where the browser can and a name-and-size chip where it cannot.
-- **A local `llama.cpp` server is a gateway of its own.** `llamacpp` speaks the
-  OpenAI wire at the paths this table already dials and reads no key, so it is
-  the shared row — but under its own name, because the answer to "which product
-  answered this" is `llamacpp` and a call priced as an OpenAI one would be a
-  wrong answer rather than a default. Its default host is
-  `http://localhost:8080/v1`, and the `/v1` is part of it: the endpoint path is
-  appended to whatever the host says. The Anthropic-shaped route the same server
-  also answers is deliberately not this row — it would demand a version header
-  and a `max_tokens` a local model has no use for. An entry that says
-  `"gateway": "openai"` pointed at a local port still works and now reads as
-  what it says.
-- **Dictation runs on the backend, not the browser.** The Web UI's microphone
-  used to hand the words to `SpeechRecognition`, which is Chrome and Edge's own
-  and is cloud-backed there — a page attached to a local server sending the
-  reader's voice to Google was the wrong default. The page now records 16 kHz
-  mono PCM, writes the RIFF header itself, and posts it to `POST /api/transcribe`;
-  the transcript is the only thing that comes back, and it enters the field
-  exactly where a typed sentence would, so nothing about the conversation, the
-  wire or the store changed. The row that answers it is `llamacpp`, which
-  transcribes through `/audio/transcriptions` — the same `input_audio` turn a
-  picture in a prompt becomes — and only while a model with an audio projector
-  is loaded. Where the backend has no such model the button is removed rather
-  than routed somewhere else, and the notice says so.
+- `read_file` lets a model open a text or image file inside the sandbox. Text is paged; images
+  are attached to the next request.
+- Messages carry content block lists, so an image can sit beside a question. Attachments live
+  in the pager; the session keeps only their ids.
+- The Web UI shows attachments returned by `/api/history` and `/api/attachment`.
+- Added the `llamacpp` gateway for local `llama.cpp` servers at `http://localhost:8080/v1`.
+- Dictation posts WAV audio to `POST /api/transcribe` and inserts the returned transcript into
+  the composer. The button is shown only when the local backend supports audio.
+
+### Documentation and project layout
+
+- Shortened `README.md`; command details now live in `docs/commands.md`.
+- Renamed ambiguous `sse`, `models`, `probe`, and `setup` files to name their roles.
+- Renamed CMake libraries: `pu_base`, `pu_sse_impl`, and `pu_cli` replace `pu_core_util`,
+  `pu_tool_cli`, and `pu_core`. No compatibility aliases are kept.
+- Moved Web UI and API documents under `docs/web/`.
 
 ## 0.7.2
 
@@ -638,7 +582,7 @@ in [runtime.md](docs/runtime.md#paging-and-the-request-view).
   file it cannot load exits 1; a warning is not a failure.
 - Peer messaging: a `send_to_peer` tool, `POST /api/peer/message`, and
   `.pu/peers.json` with `PU_PEER_TOKEN` overriding the shared secret
-  ([docs/configuration.md](docs/configuration.md#peersjson), [docs/web-api.md](docs/web-api.md)).
+  ([docs/configuration.md](docs/configuration.md#peersjson), [docs/web/api.md](docs/web/api.md)).
 - A status bar reading the session at the shell's width.
 - The Web panel's Session block holds the agent and thinking selects.
 

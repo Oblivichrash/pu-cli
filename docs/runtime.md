@@ -31,7 +31,7 @@ Key responsibilities:
 ### Web server lifecycle
 
 `pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end
-(`RunServe` in `src/serve/serve.cpp`), on the host and port that the command line, the
+(`RunServe` in `src/serve/serve_runner.cpp`), on the host and port that the command line, the
 environment, or the workspace's own `serve` block names:
 
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
@@ -66,7 +66,7 @@ environment, or the workspace's own `serve` block names:
    posts each frame back through the connection. The runner holds only the token that
    steers the turn; the worker reads it by value, so a `cancel` on the strand reaches a
    turn in flight without waiting for it. The message schema, the REST route table, and
-   the status each refusal carries are in [web-api.md](web-api.md).
+   the status each refusal carries are in [web/api.md](web/api.md).
 7. On Ctrl+C the acceptor is closed, the `io_context` is stopped — which aborts every
    pending read and write, so no connection thread is left blocked — the runner is
    stopped, the server removes its line from the registry, and `Runtime::Shutdown()`
@@ -150,7 +150,7 @@ the session.
 
 ### Static page serving
 
-Page resolution and the served-file allowlist are in [web-ui.md](web-ui.md).
+Page resolution and the served-file allowlist are in [web/ui.md](web/ui.md).
 
 ### Single-session auto-persistence
 
@@ -527,7 +527,7 @@ hands each streamed chunk back through the connection, which queues it and write
 the connection's strand, producing the typewriter effect in the browser. The
 `ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
 `id`. Commands and non-streaming backends deliver their full text as a single chunk
-frame. The frame schema is owned by [web-api.md](web-api.md) and implemented by
+frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
 `web/ws.js`.
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous
@@ -547,7 +547,7 @@ the frames produced while the swap happens are held for the socket that attaches
 
 The page itself is plain scripts with no build step, so the load order in `web/index.html`
 *is* the dependency order. The modules and the static page resolution are in
-[web-ui.md](web-ui.md).
+[web/ui.md](web/ui.md).
 
 ---
 

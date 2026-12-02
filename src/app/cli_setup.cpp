@@ -10,10 +10,10 @@
 // Nothing here opens a session. The wizard finishes by writing the file; the command that
 // asked for it then runs as it always did, reading the file it just found.
 
-#include "pu/app/setup.hpp"
+#include "pu/app/cli_setup.hpp"
 
 #include "pu/config/agents.hpp"
-#include "pu/config/setup.hpp"
+#include "pu/config/agent_setup.hpp"
 #include "pu/core/base.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"

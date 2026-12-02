@@ -4,10 +4,10 @@
 #include <boost/program_options.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/sse.hpp"
-#include "pu/tools/models.hpp"
-#include "pu/tools/probe.hpp"
-#include "pu/tools/sse.hpp"
+#include "pu/core/sse_parser.hpp"
+#include "pu/tools/models_command.hpp"
+#include "pu/tools/probe_command.hpp"
+#include "pu/tools/sse_command.hpp"
 
 #include <cstdint>
 #include <filesystem>

@@ -99,7 +99,7 @@ target_compile_definitions(pu_tests PRIVATE
 add_dependencies(pu_tests pu_echo_server)
 
 target_link_libraries(pu_tests PRIVATE
-    pu_core
+    pu_cli
     Catch2::Catch2
 )
 

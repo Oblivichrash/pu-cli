@@ -10,7 +10,7 @@
 
 #include "pu/app/cli.hpp"
 
-#include "pu/tools/sse.hpp"
+#include "pu/tools/sse_command.hpp"
 
 namespace pu::cli {
 

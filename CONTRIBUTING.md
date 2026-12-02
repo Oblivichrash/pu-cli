@@ -82,13 +82,12 @@ one of these, update the document in the same commit:
 | What changes | Document that owns it |
 |--------------|-----------------------|
 | Rules (this file) | `CONTRIBUTING.md` |
-| Commands, build, `pu serve` usage, and which document to read first | `README.md` |
+| Commands and installed tools | `docs/commands.md` |
+| Build, first run, and which document to read first | `README.md` |
 | `agents.json`, environment variables, logging | `docs/configuration.md` |
-| Web UI and API: WebSocket messages, REST endpoints | `docs/web-api.md` |
-| The browser modules, and how the page is served | `docs/web-ui.md` |
+| Web UI and API: WebSocket messages, REST endpoints | `docs/web/api.md` |
+| The browser modules, and how the page is served | `docs/web/ui.md` |
 | Layer boundaries, the dependency stack, the CMake targets | `docs/layout.md` |
-| The runtime, the request path, MCP, persistence, the tool loop | `docs/runtime.md` |
-| The directory tree, the CMake targets, and the dependency direction between them | `docs/layout.md` |
 | One `Runtime`: lifecycle, cancellation, streaming, the handler contract | `docs/runtime.md` |
 | Exit statuses, the exception hierarchy, and where a catch is allowed | `docs/errors.md` |
 | Known limitations: what is absent, and which of it is by design | `docs/limitations.md` |

@@ -3,7 +3,7 @@
 
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/sse.hpp"
+#include "pu/core/sse_parser.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/openai_protocol.hpp"
 #include "pu/llm/projection.hpp"

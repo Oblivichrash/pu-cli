@@ -23,12 +23,12 @@ under [The servers](#the-servers).
 > **Warning** — the server has no authentication and no origin checks, so
 > anyone who can reach the port can read the session history and run the active
 > agent's tools. Keep the default loopback bind unless the port is protected by
-> other means. [security.md](security.md) is where the rest of the trust boundary is
+> other means. [security.md](../security.md) is where the rest of the trust boundary is
 > stated.
 
 Each message carries an **edit** link that steps back to before that turn; sending
-the text again replaces it. See `/rewind` in the [README](../README.md#core-commands).
-The front-end is plain scripts with no build step — [web-ui.md](web-ui.md) owns the modules
+the text again replaces it. See `/rewind` in the [commands.md](../commands.md).
+The front-end is plain scripts with no build step — [ui.md](ui.md) owns the modules
 and the load-order rule that keeps them that way. Under the composer the page shows the
 context the last reply ran against, from
 the counts the provider returned, and how much of the model's window that is when the

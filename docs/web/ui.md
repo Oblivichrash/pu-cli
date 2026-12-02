@@ -1,7 +1,7 @@
 # The Web UI
 
 The page `pu serve` hands out: the modules it is built from, and how the files reach a
-browser. The socket protocol and the REST routes are in [web-api.md](web-api.md); this
+browser. The socket protocol and the REST routes are in [api.md](api.md); this
 document owns what the page itself is.
 
 ## Browser modules
