@@ -54,6 +54,28 @@ struct Backend {
   // whatever the gateway's catalogue reports, which is how a nominal figure is corrected by
   // hand without waiting for the product to change its mind.
   std::optional<int> context_window;
+  // Dictation, when this backend transcribes somewhere other than the chat host or with a
+  // route the gateway's row does not carry. Absent everywhere it means "the host this backend's
+  // turns go to, at the path the gateway's row states" -- which is what a `llamacpp` backend
+  // wants and what every cloud row here does not offer at all. Naming a host here is a separate
+  // server rather than a second path on the same one, which is why the path is read from the
+  // backend in that case and not from the table: an OpenAI-compatible transcription server is
+  // `/v1/audio/transcriptions`, and no chat product's row would ever say so.
+  std::optional<std::string> transcription_host;
+  std::string transcription_path;
+  // The model decoding the recording, when it is not the one that reads the turns: a chat model
+  // and a speech-to-text model are different weights, and naming one product's id at the other
+  // is a request the far side refuses. Absent means the backend's `model`.
+  std::optional<std::string> transcription_model;
+  // The key, when the audio server is not the chat one. Absent means the backend's `api_key`,
+  // which is what a `llamacpp` server reached at the chat host already carries.
+  std::optional<std::string> transcription_api_key;
+
+  // The host `Transcribe` dials: the dedicated one when the file names it, else the chat host.
+  // One accessor rather than the choice spelled at each reader, so the fallback has one home.
+  std::string TranscriptionHost() const {
+    return transcription_host.has_value() ? *transcription_host : host;
+  }
 };
 
 // The gateway a backend names, from an agents.json entry or a stored one. Required rather
@@ -85,6 +107,10 @@ inline void ReadBackendFields(Backend& cfg, const boost::json::value& j) {
   cfg.stop = json::StringArrayOrEmpty(j, "stop");
   if (json::HasKey(j, "response_schema")) cfg.response_schema = j.at("response_schema");
   cfg.context_window = json::OptionalOrDefault<int>(j, "context_window");
+  cfg.transcription_host = json::OptionalOrDefault<std::string>(j, "transcription_host");
+  cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
+  cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
+  cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
   cfg.thinking = ReadThinkingLevel(j);
 }
 

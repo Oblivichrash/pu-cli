@@ -123,6 +123,14 @@ model::Backend ParseBackend(const json::value& j) {
   }
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
+  // The dictation host, path and key expand like every other address here for the same
+  // reason: a config that spells a key out is a file holding a secret, and one that names a
+  // variable is not. `transcription_model` is deliberately left literal -- it is a model id,
+  // not an address, and a `${}` in it would be an id nobody ships.
+  if (cfg.transcription_host) cfg.transcription_host = ExpandEnvVars(*cfg.transcription_host);
+  cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
+  if (cfg.transcription_api_key)
+    cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
   return cfg;
 }
 
@@ -475,6 +483,16 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
   } else {
     backend.erase("context_window");
   }
+  if (update.transcription_host.empty()) {
+    backend.erase("transcription_host");
+  } else {
+    backend["transcription_host"] = update.transcription_host;
+  }
+  if (update.transcription_path.empty()) {
+    backend.erase("transcription_path");
+  } else {
+    backend["transcription_path"] = update.transcription_path;
+  }
 
   const std::string text = boost::json::serialize(root);
   // Read it back before it replaces anything: a file this program would refuse to load is never
@@ -667,9 +685,23 @@ const std::set<std::string>& ReadAgentKeys() {
 const std::set<std::string>& ReadBackendKeys() {
   // `ReadBackendFields` in `model::Backend` is what reads these; the system prompt is added by
   // `ParseBackend`, which is why it is here rather than there.
-  static const std::set<std::string> keys{"gateway",    "host",        "model",
-                                          "api_key",    "temperature", "system_prompt",
-                                          "max_tokens", "thinking",    "context_window"};
+  static const std::set<std::string> keys{"gateway",
+                                          "host",
+                                          "model",
+                                          "api_key",
+                                          "temperature",
+                                          "system_prompt",
+                                          "max_tokens",
+                                          "top_p",
+                                          "seed",
+                                          "stop",
+                                          "response_schema",
+                                          "thinking",
+                                          "context_window",
+                                          "transcription_host",
+                                          "transcription_path",
+                                          "transcription_model",
+                                          "transcription_api_key"};
   return keys;
 }
 

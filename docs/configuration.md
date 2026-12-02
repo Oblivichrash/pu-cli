@@ -119,6 +119,38 @@ use is answered by the gateway itself.
 support `${ENV_VAR}` expansion; an unset variable expands to an empty string and
 logs a warning.
 
+**Dictation on a server of its own**
+
+Speech input is a route rather than a model property, and this build ships one: `llamacpp`
+answers `POST {host}/audio/transcriptions` while a model with an audio projector is loaded.
+No cloud gateway's row here states one, so a cloud backend's microphone button is removed
+rather than left broken. A backend can point dictation at a *different* server than the one
+it chats with — the model that hears need not be the one that reads the turns:
+
+```json
+"backend": {
+  "gateway": "tencent",
+  "host": "https://copilot.tencent.com/v2",
+  "model": "deepseek-v4.1-flash",
+  "transcription_host": "http://localhost:8099",
+  "transcription_path": "/v1/audio/transcriptions",
+  "transcription_model": "whisper-1",
+  "transcription_api_key": "${AUDIO_API_KEY}"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `transcription_host` | The server that turns a recording into words. Absent means the chat `host`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
+| `transcription_path` | The route on that server. Absent is the gateway row's route when no host is named (so a bare `llamacpp` backend needs nothing here); a dedicated host defaults to `/v1/audio/transcriptions` when the page writes the host, and is the file's to state otherwise |
+| `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
+| `transcription_api_key` | The key the audio server is asked with. Absent means `api_key` |
+
+The recording is posted, turned into text, and dropped: nothing is stored and no audio joins
+the conversation. `transcription_host`, `transcription_path` and `transcription_api_key`
+expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left
+as written.
+
 **`security`**
 
 | Field | Description |

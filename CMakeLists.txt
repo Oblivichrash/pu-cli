@@ -78,6 +78,7 @@ add_library(pu_llm STATIC
     src/llm/projection.cpp
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
+    src/llm/transcribe.cpp
 )
 target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)

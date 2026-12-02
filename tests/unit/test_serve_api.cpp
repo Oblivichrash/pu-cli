@@ -101,6 +101,20 @@ TEST_CASE("serve API /api/session names the backend it is talking to", "[serve][
   REQUIRE(j.at("backend_model") == "test-model");
 }
 
+// The page drops its microphone when `/api/transcribe` answers 501, so what this route says a
+// backend that cannot hear is the whole of whether the button is offered. A gateway whose row
+// states no route is a 501 rather than a 404: the route is there on this server, and the answer
+// is about the product behind it.
+TEST_CASE("serve API /api/transcribe names a backend that cannot listen", "[serve][api]") {
+  ServeHarness harness;  // ollama: its row carries no transcription path.
+  auto client = harness.Client();
+
+  const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
+
+  CHECK(res.status == 501);
+  CHECK(res.body.find("ollama") != std::string::npos);
+}
+
 TEST_CASE("serve API /api/rewind steps back a turn the page asked", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
@@ -336,6 +350,73 @@ boost::json::value BackendInFile(const fs::path& home) {
 }
 
 }  // namespace
+
+// A backend that names a dictation server of its own is dialled there, not at the chat host. The
+// recording cannot arrive at a port with nothing behind it -- but the answer is about that far
+// side rather than about the gateway's row, which is the whole of what naming a host changes:
+// `ollama` has no route of its own, and this backend still asked one.
+TEST_CASE("serve API /api/transcribe follows the backend's dictation host", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const int dead_port = pu::tests::FindFreePort();
+  REQUIRE(dead_port > 0);
+
+  const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
+  const auto set = client.PostFull(
+      "/api/backend", boost::json::object{
+                          {"gateway", "ollama"},
+                          {"model", "test-model"},
+                          {"transcription_host", dictation},
+                      });
+  REQUIRE(set.status == 200);
+  // The route is written with the host, into the file the next start reads: the table would not
+  // have known a route for that host, so nothing but this write could have supplied one.
+  const boost::json::value& written = BackendInFile(harness.Home());
+  CHECK(boost::json::value_to<std::string>(written.at("transcription_host")) == dictation);
+  CHECK(boost::json::value_to<std::string>(written.at("transcription_path")) ==
+        "/v1/audio/transcriptions");
+
+  // The clear is the other half of the same rule: emptying the field takes the route with it,
+  // so the file never names a route that belongs to a host it no longer has.
+  const auto cleared =
+      client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+                                                          {"model", "test-model"},
+                                                          {"transcription_host", ""}});
+  REQUIRE(cleared.status == 200);
+  const boost::json::value& after = BackendInFile(harness.Home());
+  CHECK(after.as_object().if_contains("transcription_host") == nullptr);
+  CHECK(after.as_object().if_contains("transcription_path") == nullptr);
+}
+
+// The recording is dialled at the named server rather than at the chat one, and the answer is
+// that server's: nothing is listening where the file points, so the refusal names the transport
+// rather than the gateway's row. `501` would be the row's answer -- "this product cannot listen"
+// -- and is exactly what naming a host rules out.
+TEST_CASE("serve API /api/transcribe posts the recording to the dictation host", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const int dead_port = pu::tests::FindFreePort();
+  REQUIRE(dead_port > 0);
+  const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
+
+  REQUIRE(client
+              .PostFull("/api/backend",
+                        boost::json::object{{"gateway", "ollama"},
+                                            {"model", "test-model"},
+                                            {"transcription_host", dictation}})
+              .status == 200);
+
+  const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
+
+  CHECK(res.status != 501);
+  CHECK(res.status == 500);
+  CHECK(res.body.find("connect") != std::string::npos);
+  // The chat backend was never asked: its catalogue, its turns and this route are three facts,
+  // and a recording that reached it would have been a second copy of the request.
+  CHECK(harness.BackendRequests() == 0);
+}
 
 TEST_CASE("serve API /api/backend writes a thinking level into the agent file", "[serve][api]") {
   ServeHarness harness;

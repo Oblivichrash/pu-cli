@@ -103,6 +103,12 @@ struct BackendUpdate {
   std::optional<float> top_p;
   std::optional<int> seed;
   std::optional<int> context_window;
+  // Dictation's own server, written with `host`'s rule: an empty value erases the key, so
+  // clearing the field in the page restores "the host this backend's turns go to" instead of
+  // pinning an address that goes nowhere. The path rides with it because a dedicated host
+  // without its route is a host this program would refuse to use.
+  std::string transcription_host;
+  std::string transcription_path;
   // `auto` is the absence of a level, which the file spells `default`; it is written rather than
   // erased because the type is not optional and the file always names the level it answers at.
   std::string thinking = "default";

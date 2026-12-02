@@ -9,6 +9,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/llm/transcribe.hpp"
 #include "pu/model/backend.hpp"
 #include "pu/model/gateway.hpp"
 
@@ -162,4 +163,61 @@ TEST_CASE("An unknown media type still gets an extension the server can guess", 
 
   CHECK(llm::Transcribe(LlamaCppBackend(), *mock, "ID3", "audio/mpeg") == "ok");
   CHECK(seen->last_body.find("filename=\"audio.mp3\"") != std::string::npos);
+}
+
+// A backend may name the server that listens even when the product it chats with cannot: the
+// dictation route is answered by a model, and the model that hears need not be the one that
+// reads the turns. These cases pin the three things naming one changes -- the host, the path
+// and the model id -- and that the gateway's row is what applies when nothing is named.
+TEST_CASE("A backend that names a dictation host is dialled there", "[transcribe]") {
+  const auto [mock, seen] = tests::MakeMockHttpClient();
+  AnswerWith(seen, R"({"text":"bonjour"})");
+
+  model::Backend cfg = LlamaCppBackend();
+  cfg.gateway = model::GatewayId::kTencent;  // A cloud row with no route of its own.
+  cfg.host = "https://copilot.tencent.com/v2";
+  cfg.model = "deepseek-v4.1-flash";
+  cfg.transcription_host = "http://localhost:8099";
+  cfg.transcription_path = "/v1/audio/transcriptions";
+  cfg.transcription_model = "whisper-1";
+
+  CHECK(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav") == "bonjour");
+  CHECK(seen->last_url == "http://localhost:8099/v1/audio/transcriptions");
+  // A model that is not the chat one: naming the reader at the listener is refused.
+  CHECK(seen->last_body.find("whisper-1") != std::string::npos);
+  CHECK(seen->last_body.find("deepseek-v4.1-flash") == std::string::npos);
+}
+
+TEST_CASE("A named dictation host without a path is not the chat row's path", "[transcribe]") {
+  // The table describes the chat product; a dedicated host is a different server, so a route
+  // the row states is the wrong route to guess at that host. No path here and none in the row
+  // means the answer is the table's verdict rather than a dialled request to nowhere.
+  const auto [mock, seen] = tests::MakeMockHttpClient();
+  model::Backend cfg = LlamaCppBackend();
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.transcription_host = "http://localhost:8099";
+
+  CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), llm::TranscriptionUnavailable);
+  CHECK(seen->last_url.empty());
+}
+
+TEST_CASE("A named dictation key signs the upload", "[transcribe]") {
+  const auto [mock, seen] = tests::MakeMockHttpClient();
+  AnswerWith(seen, R"({"text":"ok"})");
+
+  model::Backend cfg = LlamaCppBackend();
+  cfg.api_key = "chat-key";
+  cfg.transcription_host = "http://localhost:8099";
+  cfg.transcription_path = "/v1/audio/transcriptions";
+  cfg.transcription_api_key = "audio-key";
+
+  CHECK(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav") == "ok");
+  bool audio_key = false;
+  bool chat_key = false;
+  for (const std::string& header : seen->last_headers) {
+    if (header == "Authorization: Bearer audio-key") audio_key = true;
+    if (header.find("chat-key") != std::string::npos) chat_key = true;
+  }
+  CHECK(audio_key);
+  CHECK_FALSE(chat_key);
 }

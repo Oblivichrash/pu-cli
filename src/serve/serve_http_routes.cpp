@@ -31,6 +31,7 @@
 #include "pu/core/json.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
 #include "pu/agent_tools/tool.hpp"
@@ -683,21 +684,21 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
 // here would write this run's key into the agent file -- but the rest is checked now rather than
 // at the first turn, because an address that cannot work is a mistake to answer at the press
 // that made it.
-std::string HostFromBody(const boost::json::value& body) {
-  if (!json::HasKey(body, "host")) return {};
-  const boost::json::value& raw = body.at("host");
+std::string HostFromBody(const boost::json::value& body, const char* field = "host") {
+  if (!json::HasKey(body, field)) return {};
+  const boost::json::value& raw = body.at(field);
   if (raw.is_null()) return {};
-  if (!raw.is_string()) throw RequestRefused("'host' must be a string");
+  if (!raw.is_string()) throw RequestRefused(std::string("'") + field + "' must be a string");
   const std::string host = boost::json::value_to<std::string>(raw);
   if (host.empty()) return {};
   // A placeholder is left whole: it is not an address yet, and parsing it as one would refuse the
   // only spelling that lets a file name an environment rather than a literal.
   if (host.find("${") != std::string::npos) return host;
   if (host.find_first_of(" \t\r\n") != std::string::npos) {
-    throw RequestRefused("'host' must not contain spaces");
+    throw RequestRefused(std::string("'") + field + "' must not contain spaces");
   }
   if (host.rfind("http://", 0) != 0 && host.rfind("https://", 0) != 0) {
-    throw RequestRefused("'host' must start with http:// or https://");
+    throw RequestRefused(std::string("'") + field + "' must start with http:// or https://");
   }
   return host;
 }
@@ -791,6 +792,27 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.context_window = v; });
+  // Dictation, when the reader points it at a server of its own. Only a host is a form field
+  // here: the path, model and key are the file's to state, since a path guessed at a typed host
+  // is the wrong server's route and a key is not a form's to set. An explicit null or an empty
+  // string clears it back to "the host this backend's turns go to", which is what a gateway
+  // whose row carries a transcription route wants and what every other row leaves unavailable.
+  const std::string dictation = HostFromBody(body, "transcription_host");
+  if (json::HasKey(body, "transcription_host")) {
+    next.transcription_host =
+        dictation.empty() ? std::optional<std::string>{} : std::optional<std::string>(dictation);
+    // A dedicated host needs a route that belongs to *it*, and the gateway's row describes the
+    // chat product: the OpenAI-compatible transcription server is `/v1/audio/transcriptions`,
+    // and no chat row says so. Written with the host so the file never names one without the
+    // other, and cleared with it for the same reason. A file that already states a route for a
+    // host it is keeping commands an edge case -- a second host on the same page would be a
+    // second field -- so this keeps the stored route rather than overwriting it with a guess.
+    if (dictation.empty()) {
+      next.transcription_path.clear();
+    } else if (next.transcription_path.empty()) {
+      next.transcription_path = "/v1/audio/transcriptions";
+    }
+  }
   // The level is a property of the model the way the cap is: which gateway answers decides what
   // "high" puts on the wire, so it belongs to the choice of model rather than to a session knob.
   // `auto` and an explicit null both mean "no level of our own", which is the state the file

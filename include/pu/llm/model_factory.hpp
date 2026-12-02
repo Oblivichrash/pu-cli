@@ -10,9 +10,12 @@
 // `model` be included by code that only formats a table, without that code pulling in a
 // provider or an HTTP client.
 //
+// Dictation is the third such reach and lives in `transcribe.hpp`: it is a different question
+// (a recording, not a turn) with a different failure and its own route, and a caller that only
+// builds providers should not have to include it.
+//
 
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -37,30 +40,5 @@ std::unique_ptr<pu::LLMProvider> CreateBackend(const model::Backend& cfg,
 // model. The gateway answers where that listing lives. A listing that names no model is an
 // empty vector, not an error. Throws HttpError on a failed read.
 std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::HttpClient& http);
-
-// Turns recorded audio into the words it holds, on the backend's own host.
-//
-// `audio` is the bytes as the page recorded them and `media_type` names the container, which
-// is what an upload is handed with: a format the container does not state is guessed from an
-// extension, so the type decides the spelling too. The transcript comes back as plain text and
-// nothing else — no audio joins the conversation, and the turn that follows it is a typed one.
-//
-// Returns an empty string when there is nothing to hear. Throws `TranscriptionUnavailable`
-// when the gateway has no such route, and `TranscriptionRefused` when the server answered one
-// it has but cannot use — a model loaded without an audio projector is the common case, and it
-// is a fact about the model rather than a failure of this call.
-class TranscriptionUnavailable : public std::runtime_error {
- public:
-  using std::runtime_error::runtime_error;
-};
-
-class TranscriptionRefused : public std::runtime_error {
- public:
-  using std::runtime_error::runtime_error;
-};
-
-std::string Transcribe(const model::Backend& cfg, pu::http::HttpClient& http,
-                       const std::string& audio, const std::string& media_type,
-                       const std::string& language = {});
 
 }  // namespace pu::llm

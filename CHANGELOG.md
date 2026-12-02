@@ -12,6 +12,12 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - `openai-responses`, the Responses wire, as its own gateway row. A turn is a list of items
   rather than of messages, the system prompt is `instructions`, and the reply is a stream of
   events named by their own `type`.
+- A backend can name the server that hears: `transcription_host`, `transcription_path`,
+  `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
+  `llamacpp` row, so a cloud chat backend had no microphone; now the model that turns a
+  recording into words can be a different one, on a different server, with its own key. The
+  Web UI's `POST /api/backend` writes the host (and the route that belongs to it), and an
+  empty one erases both. The recording still never joins the conversation.
 
 ### Changed
 

@@ -680,6 +680,9 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
                                                  .top_p = backend.top_p,
                                                  .seed = backend.seed,
                                                  .context_window = backend.context_window,
+                                                 .transcription_host =
+                                                     backend.transcription_host.value_or(""),
+                                                 .transcription_path = backend.transcription_path,
                                                  .thinking = thinking,
                                              });
   } catch (const std::exception& e) {
