@@ -113,11 +113,11 @@ or on quotes. See [Core Commands](#core-commands) for how to rewind or switch ag
 
 | Command | What it does |
 | --- | --- |
-| `pu ask [--agent NAME] [--image PIC] [--file FILE] ["PROMPT" \| -]` | One turn with no memory: the prompt is the whole of what it knows. A piped stdin is the prompt. `--image` and `--file` attach a file to the question, and each may be repeated |
-| `pu chat [--agent NAME] [--image PIC] [--file FILE]` | A conversation that is kept, with `/commands`; the flags attach a file to the first turn |
-| `pu delegate --agent NAME "..."` | One question put to another agent, answered in a turn of its own |
+| `pu ask [--image PIC] [--file FILE] ["PROMPT" \| -]` | One turn with no memory: the prompt is the whole of what it knows. A piped stdin is the prompt. `--image` and `--file` attach a file to the question, and each may be repeated |
+| `pu chat [--image PIC] [--file FILE]` | A conversation that is kept, with `/commands`; the flags attach a file to the first turn |
+| `pu delegate --agent NAME "..."` | One question put to another agent, answered in a turn of its own. The only command that names an agent: an `agents.json` describes one, so `ask`, `chat` and `models` have nothing to choose between |
 | `pu agents [--json]` | The configured agents, and which one answers |
-| `pu models [--agent NAME] [--gateway GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the agent's gateway reports, and which model is active |
+| `pu models [--gateway GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the agent's gateway reports, and which model is active |
 | `pu probe` *(developer tool, not in `pu --help`)* | A gateway's raw stream, kept, and the field names it actually sent |
 | `pu check [--config PATH]` | What an `agents.json` resolves to, without contacting a provider |
 | `pu setup` | Ask for the gateway, URL, key and model, and write `./.pu/agents.json` |

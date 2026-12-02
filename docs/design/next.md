@@ -5,26 +5,45 @@ re-proposed. Everything else this document once described has either been built 
 elision, a pager that outlives the toolbox — or turned out to describe a tool this build does
 not have.
 
-## 0. One CLI defect, still open
+## 0. One CLI defect, fixed
 
 Found by driving four agents from a shell at 0.5.1, re-checked against 0.7.3 and again
 against this tree by grepping the source rather than the binary, so the claim below is
-about the code and not about a release note. It names the observable, because it is
+about the code and not about a release note. It named the observable, because it was
 otherwise easy to read as intended behaviour.
 
-- **`--agent` is persistent when it reads as per-run.** `--agent` is documented as "agent to
-  use" and behaves as "agent to use from now on": `pu models --agent X` silently re-points
-  what the next bare `pu ask` runs on, and a *failed* run writes it too. `ask` no longer
-  writes a session, so `models` is where it still stands. This is the one item that is a
-  breaking change to fix, which is why it is last: the split is `SetRunAgent` (this process)
-  against `SetWorkspaceAgent` (what `/backend` and chat do), and the session should outrank
-  the file's agent name once it is a deliberate choice rather than a side effect.
+- **`--agent` was persistent when it read as per-run.** `--agent` was documented as "agent to
+  use" and behaved as "agent to use from now on": `pu models --agent X` silently re-pointed
+  what the next bare `pu ask` ran on, and a *failed* run wrote it too.
 
-Fixed, and kept here only so the reasoning is not re-litigated. What was wrong with the
-first two as written is worth recording: `ask` has passed `ephemeral = true` since it was
-written, and `models`/`probe` never wrote `.pu/session.json` at all — the file those runs
-left was `.pu/logs/pu.log`, which is the log doing its job. Measuring the directory rather
-than reading the call site is what produced the wrong claim.
+Fixed in `433e12a` by deleting the flag rather than by splitting it, because the diagnosis in
+the first draft was too generous to the feature: it assumed there were several agents and the
+bug was which one won. There is one. `LoadAgentConfig` returns one entry, and `Initialize`
+loaded exactly that one, so `--agent` had precisely two reachable outcomes — the name already
+in force, or `throw GenericError("Requested agent is not configured: ...")`. The flag offered a
+selection that could not select. It became a `SetRunAgent`/`SetWorkspaceAgent` split only if a
+second agent ever exists to split between; until then the honest fix is its absence.
+
+**What it leaves standing, and why it should stay that way.** A session still records
+`spec.agent_name`, and `Initialize` still corrects a session whose name the file no longer has.
+That is not the defect returning: the only way a stored name can differ from the file's is that
+the agent was renamed, so the value is a leftover rather than a choice. It is warned about and
+overwritten. `ConfiguredBackend` no longer reads the session at all — it reaches the entry
+through the index, so a `SwitchBackend` that rewrites the entry in place is what every later
+read sees.
+
+**`delegate --agent` stays**, and the distinction is the one worth remembering. There the name
+is the request — which agent the child runtime should ask — and the child is discarded with its
+answer, so nothing it chose outlives it. A flag may name an agent when the thing it names is
+about to end. That is a different claim from "this process should run as X", which is the claim
+one file removes.
+
+What was wrong with the first draft of this section is worth recording too, because the mistake
+was methodological: `ask` has passed `ephemeral = true` since it was written, and
+`models`/`probe` never wrote `.pu/session.json` at all — the file those runs left was
+`.pu/logs/pu.log`, which is the log doing its job. Measuring the directory rather than reading
+the call site produced the wrong claim. The write that did matter was `spec.agent_name` inside
+`Initialize`, and it was found by reading `runtime.cpp`, not by listing files.
 
 - **`ask` appending to the conversation** — not a defect; `ask` never accumulated a session.
 - **Read-only commands writing a session** — not reproducible as described, but the save was
@@ -74,6 +93,15 @@ and "the newest six superseded receipts keep their cursor" is a rule that can be
 and read back. Six is not a tuned number; it is the length of a plan-and-verify cycle, and the
 cost of being wrong is one round of rereading.
 
+**A `paging` bound bounds what is kept, not what a turn costs.** The budgets in `Budget` —
+`max_image_bytes`, `max_audio_bytes`, `max_payload_bytes` and the retain bound — answer "will
+this store hold these bytes", so a route can refuse at `413` rather than build a body it must
+then discard. They say nothing about tokens, and no threshold here should be read as one, for
+the reason above: a byte figure cannot be checked against a window without the model's
+tokenizer. The only token figure this build knows is the one a provider states, in
+`ProviderCapabilities::max_input_tokens`, and it is advisory. Keeping the two questions apart is
+what stops a byte cap from quietly becoming a budget again.
+
 The table first said `command` and `cwd` survive the tombstone, and both are wrong as written:
 a paged result is a `paging::Envelope`, and that envelope holds `page`, `buffer` and `extent` and
 nothing else — no verdict, no command, no working directory. The command a model repeats is
@@ -107,6 +135,12 @@ to preserve.
    test, but nothing has parsed or executed the front end. `attachment.js` joined the same
    list for the same reason — it was syntax-checked and its call sites traced, and it has
    never drawn a picture in a browser.
+4. ~~**One payload bound serving every medium.**~~ Done. `Budget` divided one number between a
+   screenshot and a recording, which differ by an order of magnitude, so the single figure had
+   to be chosen for the larger and a picture could arrive at a bound sized for audio. Each
+   medium now has its own, chosen by media type in one place: `Pager::PayloadBound(media_type)`
+   is the question a route asks before it builds a body, and `413` answers both paths. See §1
+   for why a bound here is not a token budget.
 
 Both are measured by `usage.prompt_tokens` per turn and `tool_call_count` per turn.
 
@@ -155,6 +189,38 @@ on stdio, a closed field vocabulary, one snapshot per turn, merged by field.
 
 ## 5. Not to build
 
+- **Transcription through `delegate`.** The tempting unification is that a recording is just
+  another medium a child agent could be asked about, and it is wrong in three ways that do not
+  go away with implementation. A delegated turn returns `result.answer`, which is a conclusion
+  the child chose to give; dictation has to return verbatim words, and there is no place in the
+  delegation result for "these are the words" as distinct from "this is the point". The result
+  type has no "no audio model" failure either — a gateway with no transcription route arrives
+  as the generic "answered with nothing. Ask again in more specific terms", which is advice the
+  caller cannot act on. And `transcribesHere()` has to answer whether this backend transcribes
+  *without spending a turn*, which is a capability question a delegation cannot answer. The
+  route is its own thing: `POST /api/transcribe`, `llm::Transcribe`, and
+  `GatewayTranscriptionPath`. The model separates (an audio model is not a chat model) without
+  the delegation mechanism being involved, which was the actual reason to want it.
+- **A route per input medium.** Picture and recording are two ordinary words and would suggest
+  `POST /api/image` beside `/api/transcribe`. They are not the same kind of thing: an
+  attachment's bytes reach the model unchanged and only have to survive the page bound, while a
+  transcription's bytes become text and never reach the model at all. One route for "bytes the
+  model will see" (`/api/attachment`) and one for "bytes that will be turned into words" is the
+  pair that matches what each does. A third route would be a third thing to keep in step.
+- **`kVideo` and `kCamera` block kinds.** An input kind should be a medium the projection can
+  bound and a provider can consume. Nothing consumes a video frame or a camera feed today, and
+  the `image` block already carries what a provider that takes pictures takes. The camera is a
+  source, not a medium: a still from it is `image`, a clip is not something any configured
+  gateway accepts. Adding the kinds now would add rows to an enum with no reader, which is the
+  same mistake §4 refuses for terminal fields.
+- **Audio folded into `kFile`.** A recording is not a file to be read later; `transcribe` turns
+  it into words the moment it arrives, so the block that holds it is a channel with a distinct
+  lifetime rather than a handle a tool may open later. Sharing the block would mean `read_file`
+  could hand a model raw PCM, which no gateway takes.
+- **Continuous input, now.** A camera or a microphone that keeps producing is a different shape
+  of contract — a stream with backpressure and a stop, rather than one request and one answer.
+  Worth building once a real multimodal model is running, so the shape is decided by something
+  that consumes it; nothing here should be built on a guess about that shape.
 - **A templated `Viewport<T>`.** `Slice` returns bytes and the envelope is JSON; a template
   argument would leak into the wire format.
 - **A tool per library, or schemas generated from headers.** The transport sends every schema

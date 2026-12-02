@@ -41,7 +41,7 @@ wizard are the same shape.
 
 | Field | Description |
 |-------|-------------|
-| `name` | Identifier used by `/backend <agent>`, `--agent`, and the session |
+| `name` | Identifier used by `/backend <agent>` and the session |
 | `description` | Optional text shown when the agent connects |
 | `backend` | Required object; see below |
 | `security` | Optional; see below |

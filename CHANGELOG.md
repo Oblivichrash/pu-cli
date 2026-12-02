@@ -8,6 +8,14 @@ the commit that made it, and its current behaviour is in the relevant document
 
 ### Changed
 
+- **`--agent` is gone from `ask`, `models` and `probe`.** An `agents.json` describes one agent,
+  and `Initialize` loaded exactly that one, so the flag could only ever name the agent already
+  in force or throw "Requested agent is not configured". It was not harmless where it looked
+  useful: `pu models --agent X` wrote `X` into the session, so the next bare `pu ask` ran on an
+  agent the user had not chosen and had no way to notice, and a run that failed wrote it just
+  the same. A session that names an agent the file no longer has is now corrected and reported
+  rather than honoured. `delegate --agent` stays: there the name is the request, and the child
+  runtime is discarded with its answer.
 - **The request is the transcript, whole.** Two steps used to run between the stored
   conversation and the model: one retired the oldest tool-call pairs once there were more than
   ten, and one replaced an argument body over 16 KiB with a stand-in. Both took history out of
