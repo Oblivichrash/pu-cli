@@ -21,9 +21,9 @@
 
 namespace pu::cli {
 
-int RunModels(const std::string& agent, const std::string& gateway, const std::string& model,
-              ModelShape shape, const std::string& entry_id, bool verify, Runtime& runtime) {
-  return WithInitializedRuntime(agent, runtime, [&] {
+int RunModels(const std::string& gateway, const std::string& model, ModelShape shape,
+              const std::string& entry_id, bool verify, Runtime& runtime) {
+  return WithInitializedRuntime(runtime, [&] {
     tools::ModelsOptions options;
     options.gateway = gateway;
     options.model = model;

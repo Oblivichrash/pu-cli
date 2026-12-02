@@ -25,7 +25,7 @@ constexpr int kClosedPort = 1;
 
 TEST_CASE("A turn that answered exits 0", "[cli][exit]") {
   pu::tests::ServeHarness harness;
-  REQUIRE(pu::cli::RunAsk("chat", "hello", harness.RuntimeRef()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunAsk("hello", harness.RuntimeRef()) == static_cast<int>(pu::cli::ExitCode::kOk));
 }
 
 TEST_CASE("A provider that could not be reached exits 2", "[cli][exit]") {
@@ -37,7 +37,7 @@ TEST_CASE("A provider that could not be reached exits 2", "[cli][exit]") {
   // `FindConfigPath`, so `HOME` alone does not isolate; the working directory does.
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::Runtime one_shot;
-  REQUIRE(pu::cli::RunAsk("chat", "hello", one_shot) == static_cast<int>(pu::cli::ExitCode::kProvider));
+  REQUIRE(pu::cli::RunAsk("hello", one_shot) == static_cast<int>(pu::cli::ExitCode::kProvider));
 }
 
 TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in chat",
@@ -64,7 +64,7 @@ TEST_CASE("A person stopping the process exits 4", "[cli][exit]") {
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::platform::ShutdownToken()->store(true, std::memory_order_release);
   pu::Runtime one_shot;
-  const int status = pu::cli::RunAsk("chat", "hello", one_shot);
+  const int status = pu::cli::RunAsk("hello", one_shot);
   pu::platform::ShutdownToken()->store(false, std::memory_order_release);
 
   REQUIRE(status == static_cast<int>(pu::cli::ExitCode::kInterrupted));

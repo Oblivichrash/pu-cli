@@ -76,8 +76,8 @@ std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
 
 }  // namespace
 
-int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime,
-           bool show_usage, const std::vector<std::string>& attachments) {
+int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
+           const std::vector<std::string>& attachments) {
   // Read before the runtime is built: a path that cannot be opened is a mistake in the
   // invocation, and a turn sent without it would answer a different question than the one the
   // command line asked.
@@ -99,7 +99,7 @@ int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime
   // `ask` has no command line of its own -- it is one question and one answer -- so reading
   // `/tmp/report.txt` as a command would make asking about a path impossible to say.
   return WithInitializedRuntime(
-      agent, runtime,
+      runtime,
       [&] {
         ExecutionResult result =
             runtime.ProcessInput(prompt, platform::ShutdownToken(), nullptr, {},
@@ -116,13 +116,11 @@ int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime
 
 namespace {
 
-int RunChatWithAgent(const std::string& agent, Runtime& runtime,
-                     std::vector<Runtime::Attachment> first);
+int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first);
 
 }  // namespace
 
-int RunChat(const std::string& agent, Runtime& runtime,
-            const std::vector<std::string>& attachments) {
+int RunChat(Runtime& runtime, const std::vector<std::string>& attachments) {
   // Read before the runtime, for the reason `ask` reads them there: a path that cannot be
   // opened is a mistake in the invocation, not a turn to send.
   std::vector<Runtime::Attachment> carried;
@@ -136,16 +134,15 @@ int RunChat(const std::string& agent, Runtime& runtime,
     carried.push_back(std::move(*attachment));
   }
 
-  return RunChatWithAgent(agent, runtime, std::move(carried));
+  return RunChatWithAgent(runtime, std::move(carried));
 }
 
 namespace {
 
 // The loop itself, once the first message's attachments are read. Kept apart so the command
 // that takes no attachments and the one that does share every line of the conversation.
-int RunChatWithAgent(const std::string& agent, Runtime& runtime,
-                     std::vector<Runtime::Attachment> first) {
-  return WithInitializedRuntime(agent, runtime, [&] {
+int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
+  return WithInitializedRuntime(runtime, [&] {
     const config::AgentEntry& active = runtime.ActiveAgent();
     std::string agent_info = "Connected to agent: " + active.name;
     if (!active.description.empty()) agent_info += " (" + active.description + ")";

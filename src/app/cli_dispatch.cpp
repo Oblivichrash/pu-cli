@@ -217,8 +217,7 @@ int RunCommandLine(int argc, char* argv[]) {
           attachments.push_back(path);
         }
       }
-      return pu::cli::RunAsk(OptionOr(vm, "agent", ""), prompt, runtime,
-                             vm.count("show-usage") > 0, attachments);
+      return pu::cli::RunAsk(prompt, runtime, vm.count("show-usage") > 0, attachments);
     }
 
     if (cmd == "delegate") {
@@ -241,7 +240,7 @@ int RunCommandLine(int argc, char* argv[]) {
           first.push_back(path);
         }
       }
-      return pu::cli::RunChat(OptionOr(vm, "agent", ""), runtime, first);
+      return pu::cli::RunChat(runtime, first);
     }
 
     if (cmd == "models") {
@@ -258,13 +257,12 @@ int RunCommandLine(int argc, char* argv[]) {
       }
       const std::string entry = OptionOr(vm, "entry", "");
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
-      return pu::cli::RunModels(OptionOr(vm, "agent", ""), OptionOr(vm, "gateway", ""),
-                               OptionOr(vm, "model", ""), shape, entry, vm.count("verify") > 0,
-                               runtime);
+      return pu::cli::RunModels(OptionOr(vm, "gateway", ""), OptionOr(vm, "model", ""), shape,
+                               entry, vm.count("verify") > 0, runtime);
     }
 
     if (cmd == "agents") {
-      return pu::cli::WithInitializedRuntime(OptionOr(vm, "agent", ""), runtime, [&] {
+      return pu::cli::WithInitializedRuntime(runtime, [&] {
         return pu::cli::RunAgents(runtime, vm.count("json") > 0);
       });
     }
@@ -301,7 +299,7 @@ int RunCommandLine(int argc, char* argv[]) {
       }
       options.quiet = vm.count("quiet") > 0;
 
-      return pu::cli::WithInitializedRuntime("", runtime,
+      return pu::cli::WithInitializedRuntime(runtime,
                                              [&] { return pu::cli::RunSse(options, runtime.Http()); });
     }
 
@@ -336,8 +334,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "probe") {
-      return pu::cli::RunProbe(OptionOr(vm, "agent", ""), OptionOr(vm, "gateway", ""),
-                               OptionOr(vm, "model", ""),
+      return pu::cli::RunProbe(OptionOr(vm, "gateway", ""), OptionOr(vm, "model", ""),
                                OptionOr(vm, "prompt", "Say the single word: pong"),
                                OptionOr(vm, "out", "./provider-probes"), vm.count("no-save") == 0,
                                vm.count("listing") > 0, runtime);

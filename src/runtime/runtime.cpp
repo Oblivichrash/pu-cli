@@ -139,12 +139,10 @@ void Runtime::Initialize(const std::string& config_path) {
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
-  const std::string active_agent =
-      default_agent_override_.empty() ? agents_cfg.name : default_agent_override_;
-  if (active_agent != agents_cfg.name) {
-    throw GenericError("Requested agent is not configured: " + active_agent +
-                       "; configured: " + agents_cfg.name);
-  }
+  // One file, one agent. There is no second name to choose between, so the file's own is the
+  // one that runs -- and no command-line flag can name another, because none could name one
+  // that exists.
+  const std::string& active_agent = agents_cfg.name;
 
   agent_manager_ = std::make_unique<AgentManager>();
   agent_manager_->SetActiveAgent(active_agent);
@@ -176,17 +174,14 @@ void Runtime::Initialize(const std::string& config_path) {
 
   if (current_session_) {
     auto& spec = current_session_->Spec();
-    const bool agent_chosen_here = !default_agent_override_.empty();
-    const std::string remembered = agent_chosen_here ? active_agent : spec.agent_name;
-    const auto* stored = agent_manager_->AgentConfig(remembered);
-    if (stored == nullptr) {
-      spdlog::warn("Session names an agent that is not configured: {}", remembered);
+    // A session remembers which agent spoke, and that is the agent the file names. The one
+    // thing that can differ is a session written by a run against a file that has since been
+    // renamed: the name it carries is then not a choice but a leftover, so it is corrected and
+    // said out loud rather than silently honoured.
+    if (spec.agent_name != active_agent) {
+      spdlog::warn("Session names an agent that is not configured: {}; using {}", spec.agent_name,
+                   active_agent);
       spec.agent_name = active_agent;
-    } else {
-      spec.agent_name = stored->name;
-      if (stored->name != active_agent) {
-        RebuildToolbox(*stored);
-      }
     }
   }
 
@@ -245,13 +240,8 @@ const config::AgentEntry& Runtime::ActiveAgent() const {
 }
 
 model::Backend Runtime::ConfiguredBackend() const {
-  if (current_session_) {
-    const auto& spec = current_session_->Spec();
-    if (const auto* configured = agent_manager_->AgentConfig(spec.agent_name)) {
-      return configured->backend;
-    }
-  }
-
+  // Through the index rather than a copy, because a switch rewrites the entry in place and
+  // every later read of the backend has to see the rewrite.
   return ActiveAgent().backend;
 }
 

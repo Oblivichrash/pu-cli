@@ -47,7 +47,7 @@ TEST_CASE("The usage flag writes the cost to stderr and leaves stdout to the ans
   CapturedStream out(std::cout);
   CapturedStream err(std::cerr);
   const int status =
-      pu::cli::RunAsk("chat", "hello", harness.RuntimeRef(), /*show_usage=*/true);
+      pu::cli::RunAsk("hello", harness.RuntimeRef(), /*show_usage=*/true);
 
   REQUIRE(status == static_cast<int>(pu::cli::ExitCode::kOk));
   REQUIRE(err.text().find("usage:") != std::string::npos);
@@ -64,7 +64,7 @@ TEST_CASE("Without the flag the cost is not printed at all", "[cli][usage]") {
 
   CapturedStream err(std::cerr);
   const int status =
-      pu::cli::RunAsk("chat", "hello", harness.RuntimeRef(), /*show_usage=*/false);
+      pu::cli::RunAsk("hello", harness.RuntimeRef(), /*show_usage=*/false);
 
   REQUIRE(status == static_cast<int>(pu::cli::ExitCode::kOk));
   REQUIRE(err.text().find("usage:") == std::string::npos);

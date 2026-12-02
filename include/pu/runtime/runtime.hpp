@@ -70,6 +70,9 @@ class Runtime {
   // times.
   bool StopRequested() const;
 
+  // For a delegated turn: which agent answers. Not a workspace setting -- the child runtime
+  // exists for this one question and is discarded, so nothing it chose outlives it. A command
+  // line has no equivalent, because the file names one agent and there is no second to name.
   void SetDefaultAgent(const std::string& agent_name);
   void SwitchAgent(const config::AgentEntry& new_agent);
   void SwitchBackend(const model::Backend& backend);
@@ -186,7 +189,7 @@ class Runtime {
   // Guards the overrides: a serve request sets them on one thread while a turn reads them.
   mutable std::mutex overrides_mutex_;
 
-  // The agent `--agent` named, when one did. Empty: the file's own.
+  // Which agent a delegated child answers as. Empty: the file's own.
   std::string default_agent_override_;
   std::string config_path_;
 

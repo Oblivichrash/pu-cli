@@ -100,16 +100,20 @@ TEST_CASE("An option every page shares is declared once", "[options]") {
   // the pages are copies of the objects `all` declared rather than fresh declarations.
   const pu::cli::CommandLine line = pu::cli::BuildCommandLine();
 
-  int agent_declarations = 0;
-  for (const auto& option : line.all.options()) {
-    if (option->long_name() == "agent") ++agent_declarations;
-  }
-  REQUIRE(agent_declarations == 1);
+  // `--directory` is declared once and appears on every page with the same wording, which is
+  // what keeps the help text and the parser from disagreeing about a flag.
+  REQUIRE(Names(line.HelpFor("ask"), "directory"));
+  REQUIRE(Names(line.HelpFor("models"), "directory"));
 
-  // And the page that prints it reads the same object, which is what keeps the help text and
-  // the parser from disagreeing about a flag's wording.
-  REQUIRE(Names(line.HelpFor("ask"), "agent"));
-  REQUIRE(Names(line.HelpFor("models"), "agent"));
+  // `--agent` was this test's subject until the file's single agent made it a flag with
+  // nothing to choose between. That no page offers it is now the property worth holding: a
+  // page that printed it would offer a selection that can neither succeed nor fail. `delegate`
+  // keeps its own `--agent`, because there it names which agent to ask, not which one to run.
+  for (const char* command : {"ask", "chat", "models", "probe", "check", "serve"}) {
+    INFO(command);
+    REQUIRE_FALSE(Names(line.HelpFor(command), "agent"));
+  }
+  REQUIRE(Names(line.HelpFor("delegate"), "agent"));
 }
 
 TEST_CASE("A command this build does not have gets the whole line", "[options]") {

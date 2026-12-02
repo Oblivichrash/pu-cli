@@ -27,10 +27,9 @@
 
 namespace pu::cli {
 
-int WithInitializedRuntime(const std::string& agent, Runtime& runtime,
-                           const std::function<int()>& body, bool ephemeral) {
+int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
+                           bool ephemeral) {
   try {
-    if (!agent.empty()) runtime.SetDefaultAgent(agent);
     // Before Initialize, which is where a stored conversation is read: a flag set afterwards
     // would arrive after the one decision it was meant to change.
     if (ephemeral) runtime.SetEphemeral();
@@ -118,7 +117,6 @@ CommandLine BuildCommandLine() {
       {"command", command_hint.c_str(), true},
   };
 
-  const OptionSpec agent_option{"agent", "agent to use", true};
   const OptionSpec gateway_option{
       "gateway", "read this gateway's own host and key instead of the agent's backend", true};
   const OptionSpec model_option{
@@ -134,18 +132,19 @@ CommandLine BuildCommandLine() {
         // --image b` is the shape every other tool that takes a list of files already uses.
         {"image", "a picture to put on the message, repeated for each one", true},
         {"file", "a file to put on the message, repeated for each one", true},
-        agent_option,
         {"show-usage", "print the tokens and price this turn cost, on stderr", false}}},
+      // `chat` takes no `--agent`: an agents.json describes one agent, so there is no second
+      // one to name, and a flag that could only ever be given one value would be a question
+      // with a fixed answer. It is the position `agents` has held all along.
       {"chat",
        {{"image", "a picture to put on the first message, repeated for each one", true},
-        {"file", "a file to put on the first message, repeated for each one", true},
-        agent_option}},
+        {"file", "a file to put on the first message, repeated for each one", true}}},
       {"delegate",
        {{"agent", "the agent to ask", true},
         {"prompt", "the whole question", true},
         {"show-usage", "print the tokens and price this turn cost, on stderr", false}}},
       {"models",
-       {agent_option, gateway_option, model_option,
+       {gateway_option, model_option,
         {"detail", "ids (default) for what you can pick, caps for the columns that decide "
                    "between two models",
          true},
@@ -154,7 +153,7 @@ CommandLine BuildCommandLine() {
          true},
         {"verify", "ask each listed model for one token and report what answered", false}}},
       {"probe",
-       {agent_option, gateway_option, model_option,
+       {gateway_option, model_option,
         {"out", "directory the raw stream is written to (default ./provider-probes)", true},
         {"no-save", "print the summary without writing the raw stream", false},
         {"listing", "probe the model listing instead of the stream", false}}},
