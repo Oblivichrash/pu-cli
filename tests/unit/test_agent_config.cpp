@@ -305,7 +305,7 @@ TEST_CASE("An explicit empty key stays empty rather than falling back", "[agent_
 
 TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kCodeBuddy;
+  choice.gateway = model::GatewayId::kTencent;
   choice.model = "m";
   // The question offered this variable as the default, so a blank answer is the intended one;
   // refusing it would make the prompt's own instruction unusable.
@@ -320,7 +320,7 @@ TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
 
 TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kCodeBuddy;
+  choice.gateway = model::GatewayId::kTencent;
   choice.model = "m";
   // Nothing would answer the question, so the turn would fail on its first request somewhere
   // far from this prompt.

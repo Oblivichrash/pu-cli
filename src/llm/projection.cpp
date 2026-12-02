@@ -333,6 +333,24 @@ void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol prot
     case model::WireProtocol::kAnthropic:
       WalkAnthropicReply(*frame, on_key);
       return;
+    case model::WireProtocol::kResponses:
+      // Every event states its own shape at the top level and nests the interesting half
+      // under `item` or `response`, so the three containers are what a reader walks. There is
+      // no `choices` array here: the words are a `delta` on an event of their own.
+      EmitKeys(*frame, "top-level", on_key);
+      for (std::string_view container : {"item", "response", "usage"}) {
+        const auto piece = frame->find(container);
+        if (piece == frame->end() || !piece->value().is_object()) continue;
+        EmitKeys(piece->value().as_object(), container, on_key);
+        if (container != "item") continue;
+        // An item that carries the answer states its own `usage` inside it on some events.
+        const boost::json::object& nested = piece->value().as_object();
+        const auto usage = nested.find("usage");
+        if (usage != nested.end() && usage->value().is_object()) {
+          EmitKeys(usage->value().as_object(), "usage", on_key);
+        }
+      }
+      return;
   }
 }
 

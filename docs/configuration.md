@@ -99,8 +99,9 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the `openai` protocol against the CodeBuddy cloud gateway; the
-gateway's contract is in
+`tencent` is the `openai` protocol against the CodeBuddy cloud gateway, and `tencent-messages`
+is the same product's Anthropic wire, whose `/messages` route is the only one of the two that
+takes a `document` block; the gateway's contract is in
 [design/codebuddy-cloud-api.md](design/codebuddy-cloud-api.md). Its
 supported models are the account's, so a request naming one the account may not
 use is answered by the gateway itself.

@@ -5,8 +5,19 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
+### Added
+
+- `tencent-messages`, the same product's Anthropic wire. Its `/messages` route is the only one
+  of the two that takes a `document` block, so it is the only way a file reaches that product.
+- `openai-responses`, the Responses wire, as its own gateway row. A turn is a list of items
+  rather than of messages, the system prompt is `instructions`, and the reply is a stream of
+  events named by their own `type`.
+
 ### Changed
 
+- `GatewayId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`. One
+  value is one product, and a value named after one of a product's clients says which client a
+  row belongs to when nothing in the table does.
 - An attachment is accepted by the gateway that will carry it, not by a list of media types in
   the upload route. `POST /api/attachment` stores any type, and a kind the gateway in force does
   not carry is refused at the turn, naming the gateways that would take it. `GET

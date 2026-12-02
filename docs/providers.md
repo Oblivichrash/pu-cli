@@ -71,6 +71,19 @@ place in this tree where the block representation and the string representation 
 session stores a message as a block list, so what this provider builds on the way out is
 that list translated into Anthropic's block names and folded back in on the way home.
 
+`tencent-messages` is that same wire at the product's other path, and it exists because the
+two paths do not carry the same things: only `/messages` takes an Anthropic `document` block,
+which is the only route by which a file reaches that product. It reuses the catalogue read
+`tencent` uses — the catalogue is the product's and not the wire's — and needs neither the CLI
+header set nor a `max_tokens`, both of which `api.anthropic.com` does require.
+
+`openai-responses` is the same product as `openai` on its other wire, and a row of its own
+rather than a switch inside that one: the path is `/responses`, a turn is a list of *items*
+rather than of messages, the system prompt is `instructions` rather than a leading message, a
+tool is declared flat with no `function` wrapper, and the reply is a stream of events whose
+`type` names each one. It carries a picture as an `input_image` item and no file at all, so
+its `attachments` is `kOpenAIContentBlocks`.
+
 ## Attachments
 
 A message that carries a picture or a file is the one place the three wires disagree about the

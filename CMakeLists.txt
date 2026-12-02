@@ -76,6 +76,7 @@ add_library(pu_llm STATIC
     src/llm/openai_protocol.cpp
     src/llm/openai_provider.cpp
     src/llm/projection.cpp
+    src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
 )
 target_link_libraries(pu_llm PUBLIC pu_base)

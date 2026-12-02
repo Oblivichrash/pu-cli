@@ -8,6 +8,7 @@
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/ollama_provider.hpp"
 #include "pu/llm/openai_provider.hpp"
+#include "pu/llm/responses_provider.hpp"
 
 #include <array>
 #include <memory>
@@ -128,6 +129,21 @@ std::unique_ptr<pu::ModelLister> MakeAnthropicListing() {
   return std::make_unique<AnthropicModelLister>();
 }
 
+std::unique_ptr<pu::LLMProvider> MakeOpenAIResponsesProvider(
+    const model::Backend& cfg, std::shared_ptr<pu::http::HttpClient> http) {
+  ResponsesProvider::Config protocol;
+  FillProtocolConfig(protocol, cfg);
+  protocol.max_tokens = cfg.max_tokens;
+  protocol.response_schema = cfg.response_schema;
+  protocol.billing = model::GatewayForId(cfg.gateway).billing;
+  return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
+}
+
+std::unique_ptr<pu::ModelLister> MakeOpenAIResponsesListing() {
+  // The catalogue is the product's and not the wire's, so the OpenAI lister reads it here too.
+  return std::make_unique<OpenAIModelLister>();
+}
+
 // A catalogue read needs the version header every route requires. The key is not closed over
 // here: `listing_headers` is a signature without an argument, and the key is already handed to
 // the listing fetch separately, where the lister puts it under `x-api-key`.
@@ -173,7 +189,7 @@ model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::st
 
 // The table, one row per product. A row that needs its own factories or headers is written
 // out in full below rather than forced through the helper above.
-const std::array<model::Gateway, 8> kGateways = {
+const std::array<model::Gateway, 10> kGateways = {
     model::Gateway{
         .id = model::GatewayId::kOllama,
         .name = "ollama",
@@ -206,7 +222,7 @@ const std::array<model::Gateway, 8> kGateways = {
     OpenAiProduct(model::GatewayId::kNim, "nvidia", "https://integrate.api.nvidia.com/v1",
                   "NVIDIA_API_KEY"),
     model::Gateway{
-        .id = model::GatewayId::kCodeBuddy,
+        .id = model::GatewayId::kTencent,
         .name = "tencent",
         .default_host = "https://copilot.tencent.com/v2",
         .api_key_env = "TENCENT_API_KEY",
@@ -224,6 +240,52 @@ const std::array<model::Gateway, 8> kGateways = {
         .transcription_path = {},
         // CodeBuddy answers the OpenAI content-block shape, so a picture arrives and a file
         // does not: its catalogue advertises pictures per model and has no document block.
+        .attachments = model::AttachmentWire::kOpenAIContentBlocks,
+    },
+    // The same product on its other wire. CodeBuddy serves the Anthropic protocol at
+    // `/v1/messages` for its own models -- there are no Claude ids behind it -- and that route
+    // is the one that carries a `document` block, so a file reaches this product only here.
+    //
+    // The two rows differ in more than the path: this route reads the key from `x-api-key`
+    // and wants a version header, while the row above sends a bearer, and this one accepts a
+    // turn with no `max_tokens` where the protocol's cap is a required field elsewhere. It
+    // also needs none of the CLI headers the row above sends, which were probed away rather
+    // than assumed.
+    //
+    // The catalogue is the product's, not the wire's: `/v3/config` is the only place it is
+    // served, so this row lists with the same lister the row above does.
+    model::Gateway{
+        .id = model::GatewayId::kTencentMessages,
+        .name = "tencent-messages",
+        .default_host = "https://copilot.tencent.com/v1",
+        .api_key_env = "TENCENT_API_KEY",
+        .protocol = model::WireProtocol::kAnthropic,
+        .endpoint_path = "/messages",
+        .make_provider = &MakeAnthropicProvider,
+        .make_listing = &MakeCodeBuddyListing,
+        .listing_headers = &CodeBuddyListingHeaders,
+        .billing = {model::BillingKind::kReported, "credit", "credits"},
+        .prefixes_agent_name = true,
+        .transcription_path = {},
+        // The wire with a document block, which is the reason this row exists.
+        .attachments = model::AttachmentWire::kAnthropicBlocks,
+    },
+    // The Responses wire the same product answers is its own row below rather than a switch on
+    // this one: a turn is built as items there and read as typed events, so one row answering
+    // both would make every reader branch on which it got.
+    model::Gateway{
+        .id = model::GatewayId::kOpenAIResponses,
+        .name = "openai-responses",
+        .default_host = "https://api.openai.com/v1",
+        .api_key_env = "OPENAI_API_KEY",
+        .protocol = model::WireProtocol::kResponses,
+        .endpoint_path = "/responses",
+        .make_provider = &MakeOpenAIResponsesProvider,
+        .make_listing = &MakeOpenAIResponsesListing,
+        .listing_headers = &NoListingHeaders,
+        .transcription_path = {},
+        // A picture arrives and a file does not: this wire has an `input_image` item and no
+        // document item, which is the same answer the chat wire gives for the same reason.
         .attachments = model::AttachmentWire::kOpenAIContentBlocks,
     },
     // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, so it is

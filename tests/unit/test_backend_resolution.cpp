@@ -84,7 +84,7 @@ TEST_CASE("A backend keeps a thinking level through a round trip", "[backend]") 
 
 TEST_CASE("A backend keeps its type through a round trip", "[backend]") {
   for (const model::GatewayId type : {model::GatewayId::kOllama, model::GatewayId::kOpenAI,
-                                         model::GatewayId::kCodeBuddy}) {
+                                         model::GatewayId::kTencent}) {
     model::Backend cfg;
     cfg.gateway = type;
     cfg.host = "https://example.invalid/v1";
@@ -117,13 +117,13 @@ TEST_CASE("A stored backend naming no gateway is refused rather than defaulted",
 }
 
 TEST_CASE("A type is named the same way in configuration and in an answer", "[backend]") {
-  REQUIRE(model::ParseGatewayId("tencent") == model::GatewayId::kCodeBuddy);
+  REQUIRE(model::ParseGatewayId("tencent") == model::GatewayId::kTencent);
   REQUIRE(model::ParseGatewayId("openai") == model::GatewayId::kOpenAI);
   REQUIRE(model::ParseGatewayId("ollama") == model::GatewayId::kOllama);
   REQUIRE(model::ParseGatewayId("anthropic") == model::GatewayId::kAnthropic);
   REQUIRE_FALSE(model::ParseGatewayId("gpt").has_value());
 
-  REQUIRE(std::string(model::GatewayName(model::GatewayId::kCodeBuddy)) == "tencent");
+  REQUIRE(std::string(model::GatewayName(model::GatewayId::kTencent)) == "tencent");
   REQUIRE(std::string(model::GatewayName(model::GatewayId::kAnthropic)) == "anthropic");
 }
 
@@ -222,8 +222,8 @@ TEST_CASE("A session this build cannot read is kept, not overwritten", "[backend
 }
 
 TEST_CASE("A gateway name is one product, and the table answers for all of them", "[backend]") {
-  for (const char* name :
-       {"ollama", "ollama-cloud", "openai", "deepseek", "nvidia", "tencent", "anthropic", "llamacpp"}) {
+  for (const char* name : {"ollama", "ollama-cloud", "openai", "deepseek", "nvidia", "tencent",
+                          "tencent-messages", "openai-responses", "anthropic", "llamacpp"}) {
     const std::optional<model::GatewayId> id = model::ParseGatewayId(name);
     REQUIRE(id.has_value());
     REQUIRE(std::string(model::GatewayName(*id)) == name);

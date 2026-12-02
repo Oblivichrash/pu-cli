@@ -34,9 +34,16 @@ enum class GatewayId {
   kOpenAI,
   kDeepSeek,
   kNim,
-  kCodeBuddy,
+  // The product, not the CLI it fronts: two rows below name its two wires, and a value named
+  // after one of its clients would say which client a row belongs to when nothing here does.
+  kTencent,
+  kTencentMessages,
   kAnthropic,
   kLlamaCpp,
+  // The same product as `kOpenAI` on its other wire. Two rows rather than one switch: the path,
+  // the request shape, the event names and where the counts live all differ, so a row that
+  // answered both would make every reader branch on which one it got.
+  kOpenAIResponses,
 };
 
 std::string DefaultHostFor(GatewayId id);
@@ -53,6 +60,10 @@ enum class WireProtocol {
   // Blocks arrive as `content_block_delta` events named by the frame's `event:`, and the
   // counts are split across `message_start` and `message_delta`.
   kAnthropic,
+  // A list of typed events (`response.output_text.delta`, `response.completed`) whose `type`
+  // field names each one, and a request whose turn is a list of *items* rather than of
+  // messages. Not the OpenAI wire with a different path: the shapes differ, not the names.
+  kResponses,
 };
 
 // The path a chat turn is posted to, from the gateway table.
