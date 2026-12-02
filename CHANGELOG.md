@@ -7,6 +7,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- Anthropic backends receive the system prompt and environment context the turn built. They
+  were read from a configuration field nothing filled while the history copy was discarded, so
+  the request carried neither while the transcript showed both.
 - Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent.
   `delegate --agent` is unchanged. A session naming an agent the file no longer has is
   corrected and reported.
