@@ -7,6 +7,11 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- An attachment is accepted by the gateway that will carry it, not by a list of media types in
+  the upload route. `POST /api/attachment` stores any type, and a kind the gateway in force does
+  not carry is refused at the turn, naming the gateways that would take it. `GET
+  /api/capabilities` answers what the gateway carries, and the page sets its file picker from
+  that answer. A document is now reachable from the Web UI on a gateway with a document block.
 - Anthropic backends receive the system prompt and environment context the turn built. They
   were read from a configuration field nothing filled while the history copy was discarded, so
   the request carried neither while the transcript showed both.

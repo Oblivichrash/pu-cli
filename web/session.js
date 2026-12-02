@@ -214,6 +214,10 @@ async function loadBackends() {
       fetchJson("/api/backend"),
       fetchJson("/api/gateways"),
     ]);
+    // Asked beside the backend because it is a fact about the backend in force: a switch to a
+    // gateway that carries no document takes `file` off the picker, and leaving it there would
+    // offer a file the next turn refuses.
+    refreshAttachCapabilities();
     if (!answer.success) {
       setBackendError(answer.error || "The backend in force could not be read.");
       return;

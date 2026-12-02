@@ -193,11 +193,16 @@ boost::json::value ProjectMessage(const ChatMessage& message,
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else {
+  } else if (capabilities.attachments == AttachmentWire::kAnthropicBlocks) {
     // Anthropic's block list is built by its own provider, which has its own translation for
     // tool calls; a message that reaches here with that wire named is a misconfiguration rather
     // than a conversation.
     throw RequestRefused("this gateway's attachment wire is not built here yet");
+  } else {
+    // A product that takes no attachment at all. Said plainly, and with no advice to remove the
+    // file: the file is not the mistake, the gateway is.
+    throw RequestRefused("this gateway takes no attachments. Remove the attachment, or switch "
+                         "to a gateway that carries one");
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {

@@ -102,6 +102,32 @@ struct Billing {
   std::string_view unit;
 };
 
+// How a product spells an attachment on the wire. A product fact, not a protocol one: two
+// gateways that speak the same wire format can differ, and one that takes no attachment at all
+// says so rather than being indistinguishable from one whose wire happens to match a sibling's.
+enum class AttachmentWire {
+  // This product takes no attachment. A turn that carries one is refused, and the refusal names
+  // the gateways that would have taken it.
+  kNone,
+  // A content-block list: `{"type":"image_url","image_url":{"url":"data:..."}}` for a picture,
+  // and a text block for anything else, since this wire has no document block.
+  kOpenAIContentBlocks,
+  // Anthropic's block list: `image` blocks with a base64 source, `document` blocks for a file.
+  kAnthropicBlocks,
+  // Ollama: the words stay a string and pictures ride beside them in `images`. A file has
+  // nowhere to go, so a conversation that carries one is refused rather than trimmed.
+  kOllamaImages,
+};
+
+// How a gateway spells an attachment, read from its table row. A product fact rather than a
+// protocol one: two gateways on the same wire can differ, and a caller that asked "is it
+// OpenAI?" to decide whether to offer a file would be reading a proxy for the answer.
+AttachmentWire GatewayAttachments(GatewayId id);
+
+// The names of the gateways whose row takes a file, for a refusal that would otherwise leave
+// the reader to discover it by trying each one. Empty when no row takes one.
+std::string GatewaysTakingFiles();
+
 // One gateway is one product, not one protocol: it names the vendor's endpoint, and it
 // carries the product-level facts a protocol cannot know — the default host, the
 // catalogue's shape, and how that product bills (one reports `credit`, another reports
@@ -153,6 +179,11 @@ struct Gateway {
   // loaded with an audio projector — a fact about the model, which is why the answer can
   // still be a refusal once the path is found.
   std::string_view transcription_path;
+  // How this product spells an attachment, `kNone` for one that takes none. A product fact
+  // rather than a protocol one: two gateways on the same wire can differ here, and a page that
+  // asked "is it OpenAI?" to decide whether to offer a file would be reading a proxy for the
+  // answer instead of the answer.
+  AttachmentWire attachments = AttachmentWire::kNone;
 };
 
 // The rows are written where the factories they name are visible — `llm/gateway_table.cpp` —

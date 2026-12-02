@@ -973,16 +973,50 @@ TEST_CASE("serve API /api/attachment stores an upload under the name it was give
   CHECK(back.body == png);
 }
 
-TEST_CASE("serve API /api/attachment refuses a body that is not a picture or a text",
+TEST_CASE("serve API /api/attachment stores a type no gateway on this build carries",
           "[serve][api]") {
-  // The route answers anyone who can reach the server, because the page that uploads is on the
-  // other side of the network. What keeps that from being a hole is this refusal: a media type
-  // outside the two the runtime can show is not stored, whatever it is.
+  // The store has no opinion about kinds: which ones a turn can use is the gateway's answer,
+  // and it is given at the turn rather than at the upload. A type refused here that some gateway
+  // would have carried is a file the reader uploaded for nothing, and the gateway set changes
+  // with the backend rather than with the build.
   ServeHarness harness;
   auto client = harness.Client();
 
-  const HttpResponse refused =
+  const HttpResponse stored =
       client.PostFile("/api/attachment", "#!/bin/sh\n", "application/x-sh", "run.sh");
-  CHECK(refused.status == 415);
-  CHECK(refused.body.find("image") != std::string::npos);
+  CHECK(stored.status == 200);
+}
+
+TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carries",
+          "[serve][api]") {
+  // The page sets what its picker offers from this answer rather than from a list of its own,
+  // which would be a second copy of the gateway table. Anthropic's block list has a document
+  // block and Ollama's has nowhere to put one, so the answer differs by gateway and this pins
+  // both sides of the difference.
+  {
+    ServeHarness harness("anthropic");
+    auto client = harness.Client();
+
+    const HttpResponse answer = client.GetRaw("/api/capabilities");
+    REQUIRE(answer.status == 200);
+    const auto body = ParseJson(answer.body);
+    const auto& kinds = body.at("kinds").as_array();
+    CHECK(std::find_if(kinds.begin(), kinds.end(), [](const boost::json::value& kind) {
+            return kind.as_string() == "file";
+          }) != kinds.end());
+    CHECK(body.at("accept").as_string().find("application/pdf") != std::string::npos);
+  }
+  {
+    ServeHarness harness("ollama");
+    auto client = harness.Client();
+
+    const auto body = ParseJson(client.GetRaw("/api/capabilities").body);
+    const auto& kinds = body.at("kinds").as_array();
+    // No `file`: a conversation carrying one is refused at the turn, so offering it here would
+    // be offering an upload that cannot be sent.
+    CHECK(std::find_if(kinds.begin(), kinds.end(), [](const boost::json::value& kind) {
+            return kind.as_string() == "file";
+          }) == kinds.end());
+    CHECK(body.at("accept").as_string().find("application/pdf") == std::string::npos);
+  }
 }

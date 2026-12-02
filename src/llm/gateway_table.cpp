@@ -167,6 +167,7 @@ model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::st
       .make_listing = &MakeOpenAIListing,
       .listing_headers = &NoListingHeaders,
       .transcription_path = transcription_path,
+      .attachments = model::AttachmentWire::kOpenAIContentBlocks,
   };
 }
 
@@ -189,6 +190,8 @@ const std::array<model::Gateway, 8> kGateways = {
         // Ollama hears audio through `/api/chat` itself, as a message field; it has no
         // transcription route to point this at.
         .transcription_path = {},
+        // Pictures ride beside the words; a file has nowhere to go on this wire.
+        .attachments = model::AttachmentWire::kOllamaImages,
     },
     // The cloud service answers both wires: `/api/tags` describes each model in more detail and
     // `/v1/models` is the OpenAI route. This row is the OpenAI one. The native route is not a
@@ -219,6 +222,9 @@ const std::array<model::Gateway, 8> kGateways = {
         // product's name goes in front of it.
         .prefixes_agent_name = true,
         .transcription_path = {},
+        // CodeBuddy answers the OpenAI content-block shape, so a picture arrives and a file
+        // does not: its catalogue advertises pictures per model and has no document block.
+        .attachments = model::AttachmentWire::kOpenAIContentBlocks,
     },
     // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, so it is
     // the helper's shape. The default host carries the `/v1` the endpoint path is appended to.
@@ -246,6 +252,8 @@ const std::array<model::Gateway, 8> kGateways = {
         .make_listing = &MakeAnthropicListing,
         .listing_headers = &AnthropicListingHeaders,
         .transcription_path = {},
+        // The one wire with a document block: a picture and a file both arrive.
+        .attachments = model::AttachmentWire::kAnthropicBlocks,
     },
 };
 
@@ -297,6 +305,20 @@ const Gateway& GatewayForId(GatewayId id) {
     if (gateway.id == id) return gateway;
   }
   throw GenericError("No gateway answers for " + std::to_string(static_cast<int>(id)));
+}
+
+AttachmentWire GatewayAttachments(GatewayId id) { return GatewayForId(id).attachments; }
+
+std::string GatewaysTakingFiles() {
+  std::string names;
+  for (const Gateway& gateway : Gateways()) {
+    // The same rule the projection applies: the block-list wire that has a `document` block is
+    // the one a file can travel on, so this asks the column rather than naming a product.
+    if (gateway.attachments != AttachmentWire::kAnthropicBlocks) continue;
+    if (!names.empty()) names += " or ";
+    names += gateway.name;
+  }
+  return names;
 }
 
 }  // namespace pu::model

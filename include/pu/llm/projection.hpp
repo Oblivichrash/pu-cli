@@ -31,19 +31,10 @@ enum class ReasoningCarriage {
   kBlocks,  // one object per block (`{text, signature}`), for APIs that signed them
 };
 
-// How a gateway spells an attachment on the wire. Three products, three answers, and the one
-// that has none is the reason this is an enumeration rather than a flag per kind: a projection
-// that cannot carry a block has to say so, not drop it.
-enum class AttachmentWire {
-  // A content-block list: `{"type":"image_url","image_url":{"url":"data:..."}}` for a picture,
-  // and a text block for anything else, since this wire has no document block.
-  kOpenAIContentBlocks,
-  // Anthropic's block list: `image` blocks with a base64 source, `document` blocks for a file.
-  kAnthropicBlocks,
-  // Ollama: the words stay a string and pictures ride beside them in `images`. A file has
-  // nowhere to go, so a conversation that carries one is refused rather than trimmed.
-  kOllamaImages,
-};
+// How a gateway spells an attachment on the wire is the gateway's own fact, stated in its table
+// row: a projection that cannot carry a block has to say so, not drop it, and the caller reading
+// the row is the one that can name a gateway which would have taken it.
+using model::AttachmentWire;
 
 // Where an attachment's bytes are. A message names one rather than carrying it, so the
 // projection is given the one lookup it needs; empty when the buffer is gone, which is refused

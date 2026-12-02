@@ -248,16 +248,15 @@ std::string PercentDecode(std::string_view text) {
   return decoded;
 }
 
-// The kinds a page may send. A picture and a text file are what a message can carry; anything
-// else is a caller using an attachment store as a general-purpose one, and the store is the
-// session's own memory rather than a disk this server offers.
-bool AttachableType(std::string_view type) {
-  return type.starts_with("image/") || type.starts_with("text/");
-}
-
 // Stores the bytes a page sent and answers with the id that names them, which is all a later
 // message keeps: the `run` frame carries ids, and `/api/attachment` above turns one back into
 // bytes. The reply is JSON rather than a bare id so a refusal has somewhere to say why.
+//
+// What may be sent is the gateway's answer, not this function's: a gateway that takes no
+// attachment refuses the turn and names one that does, and a type refused here that a gateway
+// would have carried is a file the reader uploaded for nothing. The store keeps the bytes and
+// says nothing about kinds; the bound it applies is per medium, so a recording and a screenshot
+// are not held to one number.
 void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& req,
                      http::response<http::string_body>& res) {
   std::string type = req[http::field::content_type].empty()
@@ -268,13 +267,10 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
   if (const std::size_t semi = type.find(';'); semi != std::string::npos) {
     type.resize(semi);
   }
-  if (!AttachableType(type)) {
-    res.result(http::status::unsupported_media_type);
-    res.body() = R"({"error":"Attachments must be an image or a text file"})";
-    res.set(http::field::content_type, "application/json");
-    res.prepare_payload();
-    return;
-  }
+  // A page that sent no type at all said nothing it can be held to, and the projection reads a
+  // block with an empty media type as one no gateway can carry. Named here, where the bytes
+  // still have a caller to answer.
+  if (type.empty()) type = "application/octet-stream";
   const std::string name = [&] {
     const auto& field = req[http::field::content_disposition];
     if (field.empty()) return std::string{};
@@ -552,6 +548,66 @@ boost::json::value BackendAsJson(Call& call) {
 
 boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
   return BackendAsJson(call);
+}
+
+// What the gateway in force will carry, so a page can set what it offers before the file is
+// chosen rather than after the turn is refused. Read from the gateway's table row, which is the
+// one place the answer lives: a page that asked "is this OpenAI?" to decide whether to offer a
+// document would be reading a proxy for the answer instead of the answer, and would be wrong the
+// day two products on that wire disagreed.
+//
+// `attachments` names the wire; `kinds` is that wire in the words a page uses for it, because
+// "image" and "file" are the two things a message can carry and every wire either has one or
+// does not.
+boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
+  const model::Backend current = call.runtime.CurrentBackend();
+  const model::AttachmentWire wire = model::GatewayAttachments(current.gateway);
+  boost::json::array kinds;
+  std::string name;
+  switch (wire) {
+    case model::AttachmentWire::kNone:
+      name = "none";
+      break;
+    case model::AttachmentWire::kOpenAIContentBlocks:
+      // A content-block list with `image_url` and no document block: a picture arrives, a file
+      // does not.
+      name = "openai_blocks";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      break;
+    case model::AttachmentWire::kAnthropicBlocks:
+      name = "anthropic_blocks";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      kinds.emplace_back("file");
+      break;
+    case model::AttachmentWire::kOllamaImages:
+      // The words stay a string and pictures ride beside them; a file has nowhere to go.
+      name = "ollama_images";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      break;
+  }
+  // The one accept string a file picker wants, built here rather than in the page: a page that
+  // assembled it would restate which kinds each wire carries, and this is that fact's home.
+  std::string accept;
+  for (const boost::json::value& kind : kinds) {
+    const std::string k = boost::json::value_to<std::string>(kind);
+    if (!accept.empty()) accept += ",";
+    if (k == "image") {
+      accept += "image/*";
+    } else if (k == "file") {
+      accept += "application/pdf,application/json,text/*";
+    } else {
+      accept += "text/*";
+    }
+  }
+  return boost::json::object{
+      {"gateway", model::GatewayName(current.gateway)},
+      {"attachments", name},
+      {"kinds", std::move(kinds)},
+      {"accept", accept},
+  };
 }
 
 // Every gateway this build can speak through, in table order. The list is the code's own, so
@@ -848,6 +904,7 @@ constexpr Route kRoutes[] = {
     {"/api/backend", http::verb::get, &HandleApiBackend, "", Audience::kAnyone, 200, false},
     {"/api/backend", http::verb::post, &HandleApiSetBackend, "", Audience::kAnyone, 200, true},
     {"/api/gateways", http::verb::get, &HandleApiGateways, "", Audience::kAnyone, 200, false},
+    {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/models", http::verb::get, &HandleApiModels, "", Audience::kAnyone, 200, false},
     {"/api/rewind", http::verb::post, &HandleApiRewind, "", Audience::kAnyone, 200, true},
     {"/api/settings", http::verb::get, &HandleApiSettings, "", Audience::kAnyone, 200, false},

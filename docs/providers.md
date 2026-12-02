@@ -91,6 +91,11 @@ only words is still sent as one string on every wire, because a block list for p
 more shape for a gateway to be wrong about. A picture whose buffer the store has since dropped
 is refused at projection time rather than sent as an empty base64 string.
 
+Which wire a gateway speaks is its own table row's `attachments`, not its protocol: two products
+on the same wire format can differ, and the page reads that column (`/api/capabilities`) rather
+than inferring it from the protocol name. A gateway whose row states `kNone` takes no attachment
+at all, and a turn carrying one is refused with that answer rather than with a wire's.
+
 Whether the model can see a picture is not this build's question: an attachment reaches the
 gateway in the form the gateway accepts, and a model with no projector answers about the words.
 The one refusal that is this build's is the size bound — `max_payload_bytes` in

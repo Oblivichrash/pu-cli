@@ -87,7 +87,9 @@
           <!-- The picker is the third path in, after a paste and a drop. Hidden because the
                button above is what a reader presses; a visible file field is a browser widget
                beside a page drawn by hand. -->
-          <input id="attach-file" type="file" accept="image/*,text/*" multiple hidden>
+          <!-- The picker's filter is set from `/api/capabilities` once the page knows which
+               gateway is in force; this is what it offers before that answer arrives. -->
+          <input id="attach-file" type="file" multiple hidden>
           <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
           <!-- The press is a mark in the corner of the field rather than a block beside it. A
                filled block of text is the loudest thing on a page whose messages are paper and

@@ -19,8 +19,24 @@ PU.attachments = [];
 
 const ATTACH_MAX_BYTES = 8 * 1024 * 1024;
 
+// What the gateway in force takes, as `/api/capabilities` answered it: `{ kinds, accept }`. A
+// file type is offered or refused by that answer rather than by a list written here, which
+// would be a second copy of the gateway table and would disagree with it the day a product
+// changed. Empty until the answer arrives, and an empty list means "nothing is known yet"
+// rather than "nothing is allowed" -- a file dropped in that window is let through and refused
+// by the turn, which is the same answer arrived at one step later.
+PU.attachKinds = [];
+
 function attachableType(type) {
-  return type.startsWith("image/") || type.startsWith("text/");
+  if (PU.attachKinds.length === 0) return true;
+  if (PU.attachKinds.includes("image") && type.startsWith("image/")) return true;
+  if (PU.attachKinds.includes("text") && type.startsWith("text/")) return true;
+  // `file` is the kinds no picture and no text block carries: a document the gateway reads as
+  // an attachment in its own right rather than as words.
+  if (PU.attachKinds.includes("file")) {
+    return !type.startsWith("image/") && !type.startsWith("text/");
+  }
+  return false;
 }
 
 function renderAttachStrip() {
@@ -73,7 +89,12 @@ function attachFailed(message) {
 async function addFile(file) {
   if (!file) return;
   if (!attachableType(file.type)) {
-    attachFailed(`'${file.name || "that file"}' is not an image or a text file.`);
+    // The message names what this gateway does take, because "not an image or a text file" was
+    // the old answer and it was the page's own opinion rather than the gateway's.
+    const takes = PU.attachKinds.includes("file")
+                      ? "images, text files and documents"
+                      : "images and text files";
+    attachFailed(`'${file.name || "that file"}' cannot be sent to this gateway, which takes ${takes}.`);
     return;
   }
   if (file.size > ATTACH_MAX_BYTES) {
@@ -84,7 +105,10 @@ async function addFile(file) {
     const response = await fetch("/api/attachment", {
       method: "POST",
       headers: {
-        "Content-Type": file.type,
+        // A file the browser cannot name a type for sends `application/octet-stream` rather
+        // than an empty header: the header is what the store reads, and an empty one is a
+        // request that said nothing rather than a file of unknown kind.
+        "Content-Type": file.type || "application/octet-stream",
         "Content-Disposition": `filename="${encodeURIComponent(file.name || "")}"`,
       },
       body: file,
@@ -115,6 +139,25 @@ function clearAttachments() {
 // The ids a `run` frame carries. Empty when nothing is attached, which is most messages.
 function attachmentIds() {
   return PU.attachments.map((attachment) => attachment.id);
+}
+
+// Asks the gateway what it carries and points the file picker at that answer. Called when the
+// backend changes as well as at load, because a switch from Anthropic to Ollama takes `file` off
+// the list and leaves the picker offering a document the next turn would refuse.
+async function refreshAttachCapabilities() {
+  try {
+    const response = await fetch("/api/capabilities");
+    if (!response.ok) return;
+    const body = await response.json();
+    PU.attachKinds = Array.isArray(body.kinds) ? body.kinds : [];
+    const picker = document.getElementById("attach-file");
+    // An empty `accept` is "anything", which is what a gateway that stated no kinds has.
+    if (picker) picker.accept = body.accept || "";
+  } catch {
+    // A server that cannot answer leaves the list empty, and `attachableType` lets everything
+    // through: the turn is the place a gateway refuses what it cannot carry, and a page that
+    // refused first on a guess would be the second opinion that is wrong.
+  }
 }
 
 function installAttachInput() {
