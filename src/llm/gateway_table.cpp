@@ -26,16 +26,33 @@ namespace pu::llm {
 namespace {
 
 // The factories and probe bodies a wire brings are in its own file, so a row here names them
-// through the wire's shape rather than restating them: a table that held them would be the
-// fourth place a wire's reply, its probe and its provider were spelled out side by side.
+// through the wire's shape rather than restating them.
 const WireShape& Wire(model::WireProtocol protocol) {
   return Wires()[static_cast<std::size_t>(protocol)];
 }
 
 // The headers a listing read carries beyond the bearer token. Every wire answers none here
-// except Anthropic's, which states a version on every route; a product that adds a set of its
-// own overrides this per row.
+// except Anthropic's, which states a version on every route.
 std::vector<std::string> NoListingHeaders() { return {}; }
+
+// A route that takes everything the wire offers, which is every row but the two CodeBuddy ones.
+// Spelled as one call so a field added to `WireVariant` reaches them all rather than the nine
+// rows this file writes out.
+model::WireVariant RouteOn(model::WireProtocol protocol, std::string_view default_host,
+                           std::string_view endpoint_path, model::AttachmentWire attachments) {
+  const WireShape& shape = Wire(protocol);
+  return model::WireVariant{
+      .protocol = protocol,
+      .default_host = default_host,
+      .endpoint_path = endpoint_path,
+      .make_probe_body = shape.probe_body,
+      .make_provider = shape.make_provider,
+      .make_listing = shape.make_listing,
+      .listing_headers = shape.listing_headers,
+      .transcription_path = {},
+      .attachments = attachments,
+  };
+}
 
 std::string CodeBuddyConversationId() { return uuid::Generate(); }
 
@@ -99,34 +116,15 @@ std::vector<std::string> CodeBuddyListingHeaders() {
 // One array per product. A wire owns its host and path, so two products on one protocol need an
 // array each: they dial different addresses.
 const std::array<model::WireVariant, 1> kOllamaWires = {{
-    {
-        .protocol = model::WireProtocol::kOllamaNative,
-        .default_host = "http://localhost:11434",
-        .endpoint_path = "/api/chat",
-        .make_probe_body = Wire(model::WireProtocol::kOllamaNative).probe_body,
-        .make_provider = Wire(model::WireProtocol::kOllamaNative).make_provider,
-        .make_listing = Wire(model::WireProtocol::kOllamaNative).make_listing,
-        .listing_headers = &NoListingHeaders,
-        // Audio arrives as a message field on `/api/chat`; there is no transcription route.
-        .transcription_path = {},
-        .attachments = model::AttachmentWire::kOllamaNativeImages,
-    },
+    RouteOn(model::WireProtocol::kOllamaNative, "http://localhost:11434", "/api/chat",
+            model::AttachmentWire::kOllamaNativeImages),
 }};
 
 // The cloud service answers both this and the native route; this build claims the one whose
 // catalogue the lister reads.
 const std::array<model::WireVariant, 1> kOllamaCloudWires = {{
-    {
-        .protocol = model::WireProtocol::kChatCompletions,
-        .default_host = "https://ollama.com/v1",
-        .endpoint_path = "/chat/completions",
-        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
-        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
-        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
-        .listing_headers = &NoListingHeaders,
-        .transcription_path = {},
-        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
-    },
+    RouteOn(model::WireProtocol::kChatCompletions, "https://ollama.com/v1", "/chat/completions",
+            model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
 const std::array<model::WireVariant, 2> kOpenAIWires = {{
@@ -158,31 +156,13 @@ const std::array<model::WireVariant, 2> kOpenAIWires = {{
 }};
 
 const std::array<model::WireVariant, 1> kDeepSeekWires = {{
-    {
-        .protocol = model::WireProtocol::kChatCompletions,
-        .default_host = "https://api.deepseek.com/v1",
-        .endpoint_path = "/chat/completions",
-        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
-        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
-        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
-        .listing_headers = &NoListingHeaders,
-        .transcription_path = {},
-        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
-    },
+    RouteOn(model::WireProtocol::kChatCompletions, "https://api.deepseek.com/v1",
+            "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
 const std::array<model::WireVariant, 1> kNimWires = {{
-    {
-        .protocol = model::WireProtocol::kChatCompletions,
-        .default_host = "https://integrate.api.nvidia.com/v1",
-        .endpoint_path = "/chat/completions",
-        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
-        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
-        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
-        .listing_headers = &NoListingHeaders,
-        .transcription_path = {},
-        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
-    },
+    RouteOn(model::WireProtocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
+            "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
 // The product whose two routes differ in more than the path: `chat` sends the key as a bearer
@@ -234,17 +214,8 @@ const std::array<model::WireVariant, 1> kLlamaWires = {{
 
 // The Messages wire carries a block list rather than a string: a picture and a file both arrive.
 const std::array<model::WireVariant, 1> kAnthropicWires = {{
-    {
-        .protocol = model::WireProtocol::kMessages,
-        .default_host = "https://api.anthropic.com/v1",
-        .endpoint_path = "/messages",
-        .make_probe_body = Wire(model::WireProtocol::kMessages).probe_body,
-        .make_provider = Wire(model::WireProtocol::kMessages).make_provider,
-        .make_listing = Wire(model::WireProtocol::kMessages).make_listing,
-        .listing_headers = Wire(model::WireProtocol::kMessages).listing_headers,
-        .transcription_path = {},
-        .attachments = model::AttachmentWire::kMessagesBlocks,
-    },
+    RouteOn(model::WireProtocol::kMessages, "https://api.anthropic.com/v1", "/messages",
+            model::AttachmentWire::kMessagesBlocks),
 }};
 
 // One row per product. A product that answers several routes lists them, so adding a route does
