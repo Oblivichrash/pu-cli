@@ -260,8 +260,7 @@ std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::stri
 std::optional<model::ListingTarget> ListingTargetForGateway(const model::Backend& backend) {
   // The lister the gateway table names decides both where the catalogue lives and how it
   // reads: a probe cannot disagree with a listing about either, because there is one answer.
-  const std::unique_ptr<pu::ModelLister> lister =
-      model::GatewayForId(backend.gateway).make_listing();
+  const std::unique_ptr<pu::ModelLister> lister = backend.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(backend.host);
 }

@@ -52,7 +52,7 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 
 const WireShape& AnthropicWire() {
   static const WireShape shape{
-      .protocol = model::WireProtocol::kAnthropic,
+      .protocol = model::WireProtocol::kMessages,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

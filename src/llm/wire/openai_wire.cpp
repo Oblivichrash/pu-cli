@@ -50,7 +50,7 @@ OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
   protocol.seed = cfg.seed;
-  protocol.billing = model::GatewayForId(cfg.gateway).billing;
+  protocol.billing = model::GatewayBilling(cfg.gateway);
   return protocol;
 }
 
@@ -63,7 +63,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
 
 const WireShape& OpenAIWire() {
   static const WireShape shape{
-      .protocol = model::WireProtocol::kOpenAI,
+      .protocol = model::WireProtocol::kChatCompletions,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

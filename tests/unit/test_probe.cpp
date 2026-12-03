@@ -237,17 +237,19 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
   // A probe has no provider to ask for a request, and a body it hard-codes is a second copy of
   // the gateway row. The copy that mattered was the one missing: three wires answered a body
   // shaped for a fourth, so the probe reported a refusal the product never gave.
-  auto probe = [](model::GatewayId type, const std::string& host) {
+  auto probe = [](model::GatewayId type, const std::string& host,
+                  std::optional<model::WireProtocol> wire = std::nullopt) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
                                  const std::vector<std::string>&, pu::http::WriteCallback cb) {
       std::string frame = "data: [DONE]\n\n";
       cb(frame.data(), frame.size());
     };
-    llm::CaptureFields(BackendOfType(type, host), *mock, "pong", std::nullopt);
+    model::Backend backend = BackendOfType(type, host);
+    backend.wire = wire;
+    llm::CaptureFields(backend, *mock, "pong", std::nullopt);
     return boost::json::parse(mock->last_body).as_object();
   };
-
   const boost::json::object openai = probe(model::GatewayId::kOpenAI, "https://x.example/v1");
   REQUIRE(openai.at("messages").as_array().size() == 1);
   REQUIRE(openai.at("messages").as_array()[0].as_object().at("content") == "pong");
@@ -262,7 +264,7 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
 
   // A Responses turn is a list of items, and the system prompt is a field rather than an item.
   const boost::json::object responses =
-      probe(model::GatewayId::kOpenAIResponses, "https://x.example/v1");
+      probe(model::GatewayId::kOpenAI, "https://x.example/v1", model::WireProtocol::kResponses);
   REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
   REQUIRE(responses.at("input").as_array()[0].as_object().at("content").as_array()[0]
               .as_object().at("type") == "input_text");

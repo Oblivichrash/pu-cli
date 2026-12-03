@@ -602,11 +602,9 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   const auto j = ParseJson(client.Get("/api/gateways"));
   const auto& gateways = j.at("gateways").as_array();
   // The table itself, in its order: a build that lost one of these could not be told to use it.
-  REQUIRE(gateways.size() >= 10);
-  const std::vector<std::string> wanted = {"ollama",       "ollama-cloud", "openai",
-                                           "deepseek",     "nvidia",       "tencent",
-                                           "tencent-messages", "openai-responses",
-                                           "anthropic",    "llamacpp"};
+  REQUIRE(gateways.size() == 8);
+  const std::vector<std::string> wanted = {"ollama",  "ollama-cloud", "openai",   "deepseek",
+                                           "nvidia",  "tencent",      "anthropic", "llamacpp"};
   for (const std::string& name : wanted) {
     bool saw = false;
     for (const auto& gateway : gateways) {
@@ -614,6 +612,13 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
     }
     REQUIRE(saw);
   }
+  // A product that answers more than one route says so, because that is the question the page
+  // has to ask and the one it must not ask of a product with a single answer.
+  const auto& wires = j.at("wires").as_object();
+  CHECK(wires.size() == gateways.size());
+  CHECK(wires.at("tencent").as_array().size() == 2);
+  CHECK(wires.at("openai").as_array().size() == 2);
+  CHECK(wires.at("deepseek").as_array().size() == 1);
 }
 
 TEST_CASE("serve API /api/gateways says what each gateway's address is",

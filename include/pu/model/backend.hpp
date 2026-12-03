@@ -21,66 +21,56 @@ namespace pu::model {
 
 struct Backend {
   GatewayId gateway = GatewayId::kOllama;
-  // Empty until a gateway's own host fills it, which ReadBackendFields does and so does every
-  // caller that builds a backend from a name.
+  // Absent is the product's first route; `ReadWire` refuses one the product does not carry.
+  std::optional<WireProtocol> wire;
+  // Empty until a gateway's own host fills it. ReadBackendFields does, and so does every caller
+  // that builds a backend from a name.
   std::string host;
   std::string model;
   std::optional<std::string> api_key;
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
-  // Absent means "send no cap", which is not the same as any number. A provider that
-  // caps on its own would otherwise be second-guessed by a default nobody chose.
+  // Absent means "send no cap", which is not the same as any number.
   std::optional<int> max_tokens;
   ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-  // The nucleus sampler. Absent means "send none", which leaves the provider's own default in
-  // place rather than pinning 1.0: a product whose default is not 1.0 would otherwise be
-  // silently narrowed by a number nobody chose.
+  // Absent means "send none", leaving the provider's own default in place rather than pinning
+  // 1.0: a product whose default is not 1.0 would otherwise be silently narrowed.
   std::optional<float> top_p;
-  // Makes two turns with the same prompt repeatable where a provider honours it. Absent for
-  // the same reason as `top_p`.
+  // For repeatable turns, where a provider honours it. Absent for the same reason as `top_p`.
   std::optional<int> seed;
-  // Sequences that end the reply early, sent as the wire's `stop`. Empty means none: a
-  // provider that defaults to something of its own is not overridden by an empty list.
+  // Sent as the wire's `stop`. Empty means none, which does not override a provider's default.
   std::vector<std::string> stop;
-  // A JSON schema the reply must satisfy, sent as the wire's `response_format`. Absent means
-  // the reply is prose, which is what every caller that does not name one wants. Present, a
-  // gateway that honours it either answers conforming JSON or refuses the request, and the
-  // second is the outcome worth having: a malformed tool argument discovered here is a
-  // refused turn rather than a parse failure two layers up.
+  // Sent as the wire's `response_format`. Present, a gateway that honours it either answers
+  // conforming JSON or refuses the turn -- and a refused turn is better than a malformed tool
+  // argument discovered two layers up.
   std::optional<boost::json::value> response_schema;
-  // How much context the model holds, when the file says so. Advisory: nothing trims a prompt
-  // against it and nothing refuses a turn that outgrows it, because a gateway that truncates
-  // silently would turn a wrong number into a bug nobody could see. Named here it outranks
-  // whatever the gateway's catalogue reports, which is how a nominal figure is corrected by
-  // hand without waiting for the product to change its mind.
+  // Advisory: nothing trims against it, because a gateway that truncates silently would turn a
+  // wrong number into a bug nobody could see. Named, it outranks the product's catalogue.
   std::optional<int> context_window;
-  // Dictation, when this backend transcribes somewhere other than the chat host or with a
-  // route the gateway's row does not carry. Absent everywhere it means "the host this backend's
-  // turns go to, at the path the gateway's row states" -- which is what a `llamacpp` backend
-  // wants and what every cloud row here does not offer at all. Naming a host here is a separate
-  // server rather than a second path on the same one, which is why the path is read from the
-  // backend in that case and not from the table: an OpenAI-compatible transcription server is
-  // `/v1/audio/transcriptions`, and no chat product's row would ever say so.
+  // An audio server that is not the chat one. Absent means the chat host at the route's own
+  // path, which is what a `llamacpp` backend wants and no cloud row offers. Naming a host here
+  // makes the path read from the backend: an OpenAI-compatible transcription server is
+  // `/v1/audio/transcriptions`, and no chat product's row says so.
   std::optional<std::string> transcription_host;
   std::string transcription_path;
-  // The model decoding the recording, when it is not the one that reads the turns: a chat model
-  // and a speech-to-text model are different weights, and naming one product's id at the other
-  // is a request the far side refuses. Absent means the backend's `model`.
+  // A chat model and a speech-to-text model are different weights. Absent means `model`.
   std::optional<std::string> transcription_model;
-  // The key, when the audio server is not the chat one. Absent means the backend's `api_key`,
-  // which is what a `llamacpp` server reached at the chat host already carries.
+  // Absent means `api_key`.
   std::optional<std::string> transcription_api_key;
 
-  // The host `Transcribe` dials: the dedicated one when the file names it, else the chat host.
-  // One accessor rather than the choice spelled at each reader, so the fallback has one home.
+  // The host `Transcribe` dials: the dedicated one when named, else the chat host.
   std::string TranscriptionHost() const {
     return transcription_host.has_value() ? *transcription_host : host;
   }
+
+  // The route this backend takes: the one it named, or the product's first.
+  const WireVariant& Route() const { return WireFor(gateway, wire); }
+
+  WireProtocol Protocol() const { return Route().protocol; }
 };
 
-// The gateway a backend names, from an agents.json entry or a stored one. Required rather
-// than defaulted: a file that never named a gateway is one whose author meant another one,
-// and the wrong gateway's host fails a long way from the line that is wrong.
+// Required rather than defaulted: a file that never named a gateway is one whose author meant a
+// different one, and the wrong host fails a long way from the line that is wrong.
 inline GatewayId ReadGateway(const boost::json::value& j) {
   const std::string name = json::ValueOrDefault<std::string>(j, "gateway", "");
   if (name.empty()) throw GenericError("Missing gateway in backend: name one of " + GatewayNames());
@@ -89,11 +79,29 @@ inline GatewayId ReadGateway(const boost::json::value& j) {
   return *parsed;
 }
 
+// The route named by `"wire"`. A route the product does not carry is refused rather than
+// ignored: the default cannot carry what the file asked for.
+inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, GatewayId gateway) {
+  if (!json::HasKey(j, "wire")) return std::nullopt;
+  const std::string name = json::ValueOrDefault<std::string>(j, "wire", "");
+  if (name.empty()) return std::nullopt;
+  const std::optional<WireProtocol> parsed = ParseProtocol(name);
+  if (!parsed) {
+    throw GenericError("Unknown wire: " + name + "; name one of " +
+                       std::string(ProtocolNamesList()));
+  }
+  if (!CarriesWire(gateway, *parsed)) {
+    throw GenericError(std::string(GatewayName(gateway)) + " does not answer the " +
+                       std::string(ProtocolName(*parsed)) + " wire");
+  }
+  return parsed;
+}
 
 // The fields a stored backend shares with an agents.json entry, read the one way both go
 // through so their defaults cannot drift apart.
 inline void ReadBackendFields(Backend& cfg, const boost::json::value& j) {
   cfg.gateway = ReadGateway(j);
+  cfg.wire = ReadWire(j, cfg.gateway);
   cfg.host = json::ValueOrDefault<std::string>(j, "host", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key") && j.at("api_key").is_string()) {
@@ -120,7 +128,6 @@ inline Backend ReadBackend(const boost::json::value& j) {
   return cfg;
 }
 
-
 inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
                        const Backend& cfg) {
   j = {
@@ -131,6 +138,10 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"temperature", cfg.temperature},
       {"thinking", ThinkingLevelName(cfg.thinking)},
   };
+  // Only a route other than the product's first is written: naming the default would say what
+  // its absence already says.
+  if (cfg.wire && *cfg.wire != DefaultWire(cfg.gateway).protocol)
+    j.as_object()["wire"] = ProtocolName(*cfg.wire);
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;
@@ -144,9 +155,8 @@ inline Backend tag_invoke(boost::json::value_to_tag<Backend>,
   return ReadBackend(j);
 }
 
-// The gateway entry a backend names, with the one check every caller needs: an empty host means
-// the config wrote `"host": ""` rather than that the gateway has none, and a backend that got
-// here without its host filled in is a configuration the caller should hear about by name.
+// The gateway entry a backend names, checking that it has a host: an empty one means the config
+// wrote `"host": ""`, not that the gateway has none.
 inline const Gateway& GatewayForConfig(const Backend& cfg) {
   if (cfg.host.empty()) {
     throw GenericError("Missing host for gateway: " + std::string(GatewayName(cfg.gateway)));
@@ -154,9 +164,8 @@ inline const Gateway& GatewayForConfig(const Backend& cfg) {
   return GatewayForId(cfg.gateway);
 }
 
-// A backend built from a gateway name alone: its host and its key come from the table and
-// the environment the table names, so one word on the command line reaches a product. A
-// gateway whose key variable is unset is reached without a key rather than with a literal.
+// A backend built from a gateway name alone: host and key come from the table and the
+// environment it names. A gateway whose key variable is unset is reached without a key.
 Backend BackendForGateway(std::string_view gateway);
 
 }  // namespace pu::model

@@ -176,7 +176,8 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (!json::HasKey(j, "backend") || !j.at("backend").is_object())
     throw pu::GenericError("Missing backend: an agent file describes one agent's backend");
   entry.backend = ParseBackend(j.at("backend"));
-  if (entry.backend.host.empty()) entry.backend.host = model::DefaultHostFor(entry.backend.gateway);
+  if (entry.backend.host.empty())
+    entry.backend.host = model::DefaultHostFor(entry.backend.gateway, entry.backend.wire);
   if (entry.backend.model.empty()) throw pu::GenericError("Missing model in backend");
 
   if (json::HasKey(j, "security") && j.at("security").is_object())
@@ -223,8 +224,8 @@ namespace {
 // Which product that is, is the table's fact rather than this file's: the row says so, and a
 // gateway added tomorrow gets the right answer without a line here.
 std::string AgentNameFor(const model::ModelEntry& model, const std::string& gateway) {
-  const model::Gateway* row = model::FindGateway(gateway);
-  if (row != nullptr && row->prefixes_agent_name) return gateway + "-" + model.id;
+  const std::optional<model::GatewayId> id = model::ParseGatewayId(gateway);
+  if (id && model::GatewayPrefixesAgentName(*id)) return gateway + "-" + model.id;
   return model.id;
 }
 
@@ -444,6 +445,12 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
   boost::json::object& backend = root.at("backend").as_object();
   backend["gateway"] = update.gateway;
   backend["model"] = update.model;
+  // The route follows the address' rule: stated, it is written; not stated, the key is gone.
+  if (update.wire.empty()) {
+    backend.erase("wire");
+  } else {
+    backend["wire"] = update.wire;
+  }
   // The address is written as the reader spelled it. `${VAR}` is left standing so the file keeps
   // naming the environment rather than this run's expansion of it, and an empty value deletes the
   // key: a host key holding "" would pin the empty address, while no key at all is what lets the
@@ -686,6 +693,7 @@ const std::set<std::string>& ReadBackendKeys() {
   // `ReadBackendFields` in `model::Backend` is what reads these; the system prompt is added by
   // `ParseBackend`, which is why it is here rather than there.
   static const std::set<std::string> keys{"gateway",
+                                          "wire",
                                           "host",
                                           "model",
                                           "api_key",

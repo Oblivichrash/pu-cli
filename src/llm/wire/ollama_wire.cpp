@@ -42,7 +42,7 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 
 const WireShape& OllamaWire() {
   static const WireShape shape{
-      .protocol = model::WireProtocol::kOllama,
+      .protocol = model::WireProtocol::kOllamaNative,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

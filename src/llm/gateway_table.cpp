@@ -96,164 +96,216 @@ std::vector<std::string> CodeBuddyListingHeaders() {
 
 }  // namespace
 
-// A product that speaks the OpenAI wire format and needs nothing of its own: the three
-// factories are the wire's, and the entry differs from its siblings in the id, the name,
-// the host, the key variable and whether a key is required at all.
-model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::string_view host,
-                             std::string_view key_env, std::string_view transcription_path = {},
-                             bool key_required = true) {
-  return model::Gateway{
-      .id = id,
-      .name = name,
-      .default_host = host,
-      .api_key_env = key_env,
-      .key_required = key_required,
-      .protocol = model::WireProtocol::kOpenAI,
-      .endpoint_path = "/chat/completions",
-      .make_probe_body = Wire(model::WireProtocol::kOpenAI).probe_body,
-      .make_provider = Wire(model::WireProtocol::kOpenAI).make_provider,
-      .make_listing = Wire(model::WireProtocol::kOpenAI).make_listing,
-      .listing_headers = &NoListingHeaders,
-      .transcription_path = transcription_path,
-      .attachments = model::AttachmentWire::kOpenAIContentBlocks,
-  };
-}
-
-// The table, one row per product. A row that needs its own factories or headers is written
-// out in full below rather than forced through the helper above.
-const std::array<model::Gateway, 10> kGateways = {
-    model::Gateway{
-        .id = model::GatewayId::kOllama,
-        .name = "ollama",
+// One array per product. A wire owns its host and path, so two products on one protocol need an
+// array each: they dial different addresses.
+const std::array<model::WireVariant, 1> kOllamaWires = {{
+    {
+        .protocol = model::WireProtocol::kOllamaNative,
         .default_host = "http://localhost:11434",
-        // Every row names a variable, so `OLLAMA_API_KEY` reaches a daemon behind a proxy that
-        // authenticates; `key_required` is what says the daemon itself usually does not ask.
-        .api_key_env = "OLLAMA_API_KEY",
-        .key_required = false,
-        .protocol = model::WireProtocol::kOllama,
         .endpoint_path = "/api/chat",
-        .make_probe_body = Wire(model::WireProtocol::kOllama).probe_body,
-        .make_provider = Wire(model::WireProtocol::kOllama).make_provider,
-        .make_listing = Wire(model::WireProtocol::kOllama).make_listing,
+        .make_probe_body = Wire(model::WireProtocol::kOllamaNative).probe_body,
+        .make_provider = Wire(model::WireProtocol::kOllamaNative).make_provider,
+        .make_listing = Wire(model::WireProtocol::kOllamaNative).make_listing,
         .listing_headers = &NoListingHeaders,
-        // Ollama hears audio through `/api/chat` itself, as a message field; it has no
-        // transcription route to point this at.
+        // Audio arrives as a message field on `/api/chat`; there is no transcription route.
         .transcription_path = {},
-        // Pictures ride beside the words; a file has nowhere to go on this wire.
-        .attachments = model::AttachmentWire::kOllamaImages,
+        .attachments = model::AttachmentWire::kOllamaNativeImages,
     },
-    // The cloud service answers both wires: `/api/tags` describes each model in more detail and
-    // `/v1/models` is the OpenAI route. This row is the OpenAI one. The native route is not a
-    // gateway here — nothing in this build claims it, and a name a table does not carry is
-    // refused at load.
-    OpenAiProduct(model::GatewayId::kOllamaCloud, "ollama-cloud", "https://ollama.com/v1",
-                  "OLLAMA_API_KEY"),
-    OpenAiProduct(model::GatewayId::kOpenAI, "openai", "https://api.openai.com/v1",
-                  "OPENAI_API_KEY"),
-    OpenAiProduct(model::GatewayId::kDeepSeek, "deepseek", "https://api.deepseek.com/v1",
-                  "DEEPSEEK_API_KEY"),
-    OpenAiProduct(model::GatewayId::kNim, "nvidia", "https://integrate.api.nvidia.com/v1",
-                  "NVIDIA_API_KEY"),
-    model::Gateway{
-        .id = model::GatewayId::kTencent,
-        .name = "tencent",
-        .default_host = "https://copilot.tencent.com/v2",
-        .api_key_env = "TENCENT_API_KEY",
-        .protocol = model::WireProtocol::kOpenAI,
+}};
+
+// The cloud service answers both this and the native route; this build claims the one whose
+// catalogue the lister reads.
+const std::array<model::WireVariant, 1> kOllamaCloudWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
+        .default_host = "https://ollama.com/v1",
         .endpoint_path = "/chat/completions",
-        .make_probe_body = Wire(model::WireProtocol::kOpenAI).probe_body,
-        .make_provider = &MakeCodeBuddyProvider,
-        .make_listing = &MakeCodeBuddyListing,
-        .listing_headers = &CodeBuddyListingHeaders,
-        // The one product that says what a call cost. `credit` is the amount of this call,
-        // not an account balance, and it is denominated in the product's own credits.
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
-        // A catalogue id here is unique inside this proxy, not across products, so the
-        // product's name goes in front of it.
-        .prefixes_agent_name = true,
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
+        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
+        .listing_headers = &NoListingHeaders,
         .transcription_path = {},
-        // CodeBuddy answers the OpenAI content-block shape, so a picture arrives and a file
-        // does not: its catalogue advertises pictures per model and has no document block.
-        .attachments = model::AttachmentWire::kOpenAIContentBlocks,
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
     },
-    // The same product on its other wire. CodeBuddy serves the Anthropic protocol at
-    // `/v1/messages` for its own models -- there are no Claude ids behind it -- and that route
-    // is the one that carries a `document` block, so a file reaches this product only here.
-    //
-    // The two rows differ in more than the path: this route reads the key from `x-api-key`
-    // and wants a version header, while the row above sends a bearer, and this one accepts a
-    // turn with no `max_tokens` where the protocol's cap is a required field elsewhere. It
-    // also needs none of the CLI headers the row above sends, which were probed away rather
-    // than assumed.
-    //
-    // The catalogue is the product's, not the wire's: `/v3/config` is the only place it is
-    // served, so this row lists with the same lister the row above does.
-    model::Gateway{
-        .id = model::GatewayId::kTencentMessages,
-        .name = "tencent-messages",
-        .default_host = "https://copilot.tencent.com/v1",
-        .api_key_env = "TENCENT_API_KEY",
-        .protocol = model::WireProtocol::kAnthropic,
-        .endpoint_path = "/messages",
-        .make_probe_body = Wire(model::WireProtocol::kAnthropic).probe_body,
-        .make_provider = Wire(model::WireProtocol::kAnthropic).make_provider,
-        .make_listing = &MakeCodeBuddyListing,
-        .listing_headers = &CodeBuddyListingHeaders,
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
-        .prefixes_agent_name = true,
-        .transcription_path = {},
-        // The wire with a document block, which is the reason this row exists.
-        .attachments = model::AttachmentWire::kAnthropicBlocks,
-    },
-    // The Responses wire the same product answers is its own row below rather than a switch on
-    // this one: a turn is built as items there and read as typed events, so one row answering
-    // both would make every reader branch on which it got.
-    model::Gateway{
-        .id = model::GatewayId::kOpenAIResponses,
-        .name = "openai-responses",
+}};
+
+const std::array<model::WireVariant, 2> kOpenAIWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
         .default_host = "https://api.openai.com/v1",
-        .api_key_env = "OPENAI_API_KEY",
+        .endpoint_path = "/chat/completions",
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
+        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
+        .listing_headers = &NoListingHeaders,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+    },
+    // The same product's other route: turns are item lists, the system prompt is `instructions`
+    // and the reply is a stream of typed events. A picture is an `input_image` item; a file has
+    // no block here.
+    {
         .protocol = model::WireProtocol::kResponses,
+        .default_host = "https://api.openai.com/v1",
         .endpoint_path = "/responses",
         .make_probe_body = Wire(model::WireProtocol::kResponses).probe_body,
         .make_provider = Wire(model::WireProtocol::kResponses).make_provider,
         .make_listing = Wire(model::WireProtocol::kResponses).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
-        // A picture arrives and a file does not: this wire has an `input_image` item and no
-        // document item, which is the same answer the chat wire gives for the same reason.
-        .attachments = model::AttachmentWire::kOpenAIContentBlocks,
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
     },
-    // A llama.cpp server speaks the OpenAI wire at the paths this table already dials, so it is
-    // the helper's shape. The default host carries the `/v1` the endpoint path is appended to.
-    // The Anthropic route the same server answers is deliberately not this row: a local model
-    // wants neither the version header nor the required `max_tokens` that route's provider
-    // sends. Its key is optional for the reason in the row above -- `--api-key` exists and most
-    // copies of the server are started without it.
-    //
-    // It is also the one row here that transcribes: `/v1/audio/transcriptions` takes an upload
-    // and answers text, converting it to an `input_audio` chat turn on the way. That route
-    // exists only where a multimodal projector is loaded, so finding the path is not a promise
-    // the model behind it can hear a thing.
-    OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1",
-                  "LLAMA_API_KEY", "/audio/transcriptions", false),
-    // The one row here whose wire format is not OpenAI's, and the one whose content is a
-    // block list rather than a string. It is a full entry rather than a helper call for that
-    // reason: the host, the path, the version header and the shape are all its own.
+}};
+
+const std::array<model::WireVariant, 1> kDeepSeekWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
+        .default_host = "https://api.deepseek.com/v1",
+        .endpoint_path = "/chat/completions",
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
+        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
+        .listing_headers = &NoListingHeaders,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+    },
+}};
+
+const std::array<model::WireVariant, 1> kNimWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
+        .default_host = "https://integrate.api.nvidia.com/v1",
+        .endpoint_path = "/chat/completions",
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
+        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
+        .listing_headers = &NoListingHeaders,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+    },
+}};
+
+// The product whose two routes differ in more than the path: `chat` sends the key as a bearer
+// and carries CodeBuddy's CLI headers, `messages` reads it from `x-api-key`, wants a version
+// header, needs none of those, and takes a turn with no `max_tokens`. Only `messages` carries a
+// document block, which is the only way a file reaches this product.
+const std::array<model::WireVariant, 2> kTencentWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
+        .default_host = "https://copilot.tencent.com/v2",
+        .endpoint_path = "/chat/completions",
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = &MakeCodeBuddyProvider,
+        .make_listing = &MakeCodeBuddyListing,
+        .listing_headers = &CodeBuddyListingHeaders,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+    },
+    {
+        .protocol = model::WireProtocol::kMessages,
+        .default_host = "https://copilot.tencent.com/v1",
+        .endpoint_path = "/messages",
+        .make_probe_body = Wire(model::WireProtocol::kMessages).probe_body,
+        .make_provider = Wire(model::WireProtocol::kMessages).make_provider,
+        // `/v3/config` is the product's catalogue and both routes read it with this lister.
+        .make_listing = &MakeCodeBuddyListing,
+        .listing_headers = &CodeBuddyListingHeaders,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kMessagesBlocks,
+    },
+}};
+
+// A llama.cpp server speaks the chat-completions wire. Its key is optional: `--api-key` exists
+// and most copies are started without it. It is the one row that transcribes, and only where a
+// multimodal projector is loaded.
+const std::array<model::WireVariant, 1> kLlamaWires = {{
+    {
+        .protocol = model::WireProtocol::kChatCompletions,
+        .default_host = "http://localhost:8080/v1",
+        .endpoint_path = "/chat/completions",
+        .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
+        .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
+        .listing_headers = &NoListingHeaders,
+        .transcription_path = "/audio/transcriptions",
+        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+    },
+}};
+
+// The Messages wire carries a block list rather than a string: a picture and a file both arrive.
+const std::array<model::WireVariant, 1> kAnthropicWires = {{
+    {
+        .protocol = model::WireProtocol::kMessages,
+        .default_host = "https://api.anthropic.com/v1",
+        .endpoint_path = "/messages",
+        .make_probe_body = Wire(model::WireProtocol::kMessages).probe_body,
+        .make_provider = Wire(model::WireProtocol::kMessages).make_provider,
+        .make_listing = Wire(model::WireProtocol::kMessages).make_listing,
+        .listing_headers = Wire(model::WireProtocol::kMessages).listing_headers,
+        .transcription_path = {},
+        .attachments = model::AttachmentWire::kMessagesBlocks,
+    },
+}};
+
+// One row per product. A product that answers several routes lists them, so adding a route does
+// not lengthen this table or add a name a reader has to know.
+const std::array<model::Gateway, 8> kGateways = {
+    model::Gateway{
+        .id = model::GatewayId::kOllama,
+        .name = "ollama",
+        // Every row names a variable, so `OLLAMA_API_KEY` reaches a daemon behind a proxy that
+        // authenticates; `key_required` is what says the daemon itself usually does not ask.
+        .api_key_env = "OLLAMA_API_KEY",
+        .key_required = false,
+        .wires = kOllamaWires,
+    },
+    model::Gateway{
+        .id = model::GatewayId::kOllamaCloud,
+        .name = "ollama-cloud",
+        .api_key_env = "OLLAMA_API_KEY",
+        .wires = kOllamaCloudWires,
+    },
+    model::Gateway{
+        .id = model::GatewayId::kOpenAI,
+        .name = "openai",
+        .api_key_env = "OPENAI_API_KEY",
+        .wires = kOpenAIWires,
+    },
+    model::Gateway{
+        .id = model::GatewayId::kDeepSeek,
+        .name = "deepseek",
+        .api_key_env = "DEEPSEEK_API_KEY",
+        .wires = kDeepSeekWires,
+    },
+    model::Gateway{
+        .id = model::GatewayId::kNim,
+        .name = "nvidia",
+        .api_key_env = "NVIDIA_API_KEY",
+        .wires = kNimWires,
+    },
+    // `credit` is what this call cost, not an account balance, in the product's own credits.
+    // A catalogue id here is unique inside this proxy rather than across products, so the
+    // product's name goes in front.
+    model::Gateway{
+        .id = model::GatewayId::kTencent,
+        .name = "tencent",
+        .api_key_env = "TENCENT_API_KEY",
+        .billing = {model::BillingKind::kReported, "credit", "credits"},
+        .prefixes_agent_name = true,
+        .wires = kTencentWires,
+    },
+    model::Gateway{
+        .id = model::GatewayId::kLlamaCpp,
+        .name = "llamacpp",
+        .api_key_env = "LLAMA_API_KEY",
+        .key_required = false,
+        .wires = kLlamaWires,
+    },
     model::Gateway{
         .id = model::GatewayId::kAnthropic,
         .name = "anthropic",
-        .default_host = "https://api.anthropic.com/v1",
         .api_key_env = "ANTHROPIC_API_KEY",
-        .protocol = model::WireProtocol::kAnthropic,
-        .endpoint_path = "/messages",
-        .make_probe_body = Wire(model::WireProtocol::kAnthropic).probe_body,
-        .make_provider = Wire(model::WireProtocol::kAnthropic).make_provider,
-        .make_listing = Wire(model::WireProtocol::kAnthropic).make_listing,
-        .listing_headers = Wire(model::WireProtocol::kAnthropic).listing_headers,
-        .transcription_path = {},
-        // The one wire with a document block: a picture and a file both arrive.
-        .attachments = model::AttachmentWire::kAnthropicBlocks,
+        .wires = kAnthropicWires,
     },
 };
 
@@ -263,10 +315,8 @@ std::span<const model::Gateway> Rows() { return Table(); }
 
 }  // namespace pu::llm
 
-// The lookup half, defined where a caller below `llm` can reach it. The table is a local of
-// this file, so nothing here is a static initialisation: `Installed()` is filled by
-// `InstallGatewayTable` at the program's entry point, and before that a lookup falls back to
-// the rows this file owns, which are always built.
+// The lookup half, defined where a caller below `llm` can reach it. The table is a local of this
+// file, so nothing here is a static initialisation: `Installed()` is filled at the entry point.
 namespace pu::model {
 
 namespace {
@@ -305,14 +355,37 @@ const Gateway& GatewayForId(GatewayId id) {
   throw GenericError("No gateway answers for " + std::to_string(static_cast<int>(id)));
 }
 
-AttachmentWire GatewayAttachments(GatewayId id) { return GatewayForId(id).attachments; }
+const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol) {
+  const std::span<const WireVariant> wires = GatewayForId(id).wires;
+  if (protocol.has_value()) {
+    for (const WireVariant& wire : wires) {
+      if (wire.protocol == *protocol) return wire;
+    }
+  }
+  return wires.front();
+}
+
+bool CarriesWire(GatewayId id, WireProtocol protocol) {
+  for (const WireVariant& wire : GatewayForId(id).wires) {
+    if (wire.protocol == protocol) return true;
+  }
+  return false;
+}
+
+AttachmentWire GatewayAttachments(GatewayId id, WireProtocol protocol) {
+  return WireFor(id, protocol).attachments;
+}
 
 std::string GatewaysTakingFiles() {
+  // Each product with a route that carries the block-list shape, named once however many routes
+  // it has.
   std::string names;
   for (const Gateway& gateway : Gateways()) {
-    // The same rule the projection applies: the block-list wire that has a `document` block is
-    // the one a file can travel on, so this asks the column rather than naming a product.
-    if (gateway.attachments != AttachmentWire::kAnthropicBlocks) continue;
+    bool takes_files = false;
+    for (const WireVariant& wire : gateway.wires) {
+      if (wire.attachments == AttachmentWire::kMessagesBlocks) takes_files = true;
+    }
+    if (!takes_files) continue;
     if (!names.empty()) names += " or ";
     names += gateway.name;
   }

@@ -671,9 +671,14 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
     const std::string thinking = backend.thinking == ThinkingLevel::kServerDefault
                                      ? std::string("default")
                                      : ThinkingLevelName(backend.thinking);
-    config::UpdateAgentBackend(config_path_, config::BackendUpdate{
-                                                 .gateway = model::GatewayName(backend.gateway),
-                                                 .model = backend.model,
+    config::UpdateAgentBackend(
+        config_path_, config::BackendUpdate{
+                         .gateway = model::GatewayName(backend.gateway),
+                         // Only a second route is spelled out; the first is the absence of the key.
+                         .wire = backend.wire && *backend.wire != model::DefaultWire(backend.gateway).protocol
+                                     ? std::string(model::ProtocolName(*backend.wire))
+                                     : std::string(),
+                         .model = backend.model,
                                                  .host = backend.host,
                                                  .temperature = backend.temperature,
                                                  .max_tokens = backend.max_tokens,

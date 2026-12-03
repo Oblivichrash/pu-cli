@@ -18,16 +18,14 @@ namespace pu::llm {
 
 namespace {
 
-model::WireProtocol ProtocolOf(const model::Backend& backend) {
-  return model::GatewayForId(backend.gateway).protocol;
-}
+model::WireProtocol ProtocolOf(const model::Backend& backend) { return backend.Protocol(); }
 
 // The gateway's own headers plus the bearer, which is what both probes send. A gateway that
 // names none still gets the content type a POST needs.
 std::vector<std::string> ProbeHeaders(const model::Backend& backend,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
-  if (headers.empty()) headers = model::GatewayForId(backend.gateway).listing_headers();
+  if (headers.empty()) headers = backend.Route().listing_headers();
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
       })) {
@@ -39,7 +37,7 @@ std::vector<std::string> ProbeHeaders(const model::Backend& backend,
 }
 
 std::string ProbeBody(const model::Backend& backend, const std::string& prompt) {
-  return model::GatewayForId(backend.gateway).make_probe_body(backend, prompt);
+  return backend.Route().make_probe_body(backend, prompt);
 }
 
 // Reads a capture with the parser the live stream uses, so a probe reports the frames the

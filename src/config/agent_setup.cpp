@@ -36,6 +36,13 @@ void ValidateSetupChoice(const SetupChoice& choice) {
     throw GenericError("a backend needs a model: run the listing and pick one, or type its id");
   }
 
+  // A route the product does not answer is a file whose first turn fails, so it is refused while
+  // the reader is still here.
+  if (choice.wire && !model::CarriesWire(choice.gateway, *choice.wire)) {
+    throw GenericError(std::string(model::GatewayName(choice.gateway)) + " does not answer the " +
+                       std::string(model::ProtocolName(*choice.wire)) + " wire");
+  }
+
   // A product that authenticates and a file with no key is a turn that fails on the first
   // request, far from this question. Asked here, while the reader is still at it -- but only
   // the variable being unset is that failure: a variable that holds a key is the answer the
@@ -56,6 +63,9 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   // a file that describes one agent has nothing to choose between and nothing to default to.
   json::object backend;
   backend["gateway"] = std::string(model::GatewayName(choice.gateway));
+  // The first route is the absence of the key.
+  if (choice.wire && *choice.wire != model::DefaultWire(choice.gateway).protocol)
+    backend["wire"] = std::string(model::ProtocolName(*choice.wire));
   if (!Trimmed(choice.host).empty()) backend["host"] = Trimmed(choice.host);
   backend["model"] = Trimmed(choice.model);
   // Written only when it is set: a local product's file says nothing about a key rather than

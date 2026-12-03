@@ -15,11 +15,14 @@ namespace pu::llm {
 
 std::unique_ptr<pu::LLMProvider> CreateBackend(const model::Backend& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
-  return model::GatewayForConfig(cfg).make_provider(cfg, std::move(http));
+  // `GatewayForConfig` is what refuses a backend with no host; the route it then answers is
+  // the one the backend named, or the product's default.
+  model::GatewayForConfig(cfg);
+  return cfg.Route().make_provider(cfg, std::move(http));
 }
 
 std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::HttpClient& http) {
-  const std::unique_ptr<pu::ModelLister> listing = model::GatewayForConfig(cfg).make_listing();
+  const std::unique_ptr<pu::ModelLister> listing = cfg.Route().make_listing();
   return listing->ListModels(cfg.host, cfg.api_key.value_or(""), http);
 }
 

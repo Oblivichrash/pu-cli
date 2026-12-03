@@ -58,7 +58,7 @@ std::optional<std::string> Ask(const std::string& question, const std::string& f
 // first run has no reason to remember how a gateway spells itself, and a number is one
 // keystroke.
 std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
-                                                   const std::vector<model::GatewayId>& offered) {
+                                                   std::span<const model::Gateway> offered) {
   if (answer.empty()) return std::nullopt;
   bool digits = true;
   for (const char c : answer) {
@@ -70,7 +70,7 @@ std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
   if (digits && answer.size() <= 4) {
     const int index = std::stoi(answer);
     if (index >= 1 && static_cast<std::size_t>(index) <= offered.size()) {
-      return offered[static_cast<std::size_t>(index) - 1];
+      return offered[static_cast<std::size_t>(index) - 1].id;
     }
     return std::nullopt;
   }
@@ -94,20 +94,28 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // The table is the list, in the order it is written: a gateway added to the table is one
   // the first run offers, and one the wizard leaves out by being written somewhere else is
   // one a reader has to know the name of before they can use it.
-  std::vector<model::GatewayId> offered;
-  {
-    const std::span<const model::Gateway> all = model::Gateways();
-    offered.reserve(all.size());
-    for (const model::Gateway& gateway : all) offered.push_back(gateway.id);
-  }
-  if (offered.empty()) {
+  const std::span<const model::Gateway> all = model::Gateways();
+  if (all.empty()) {
     std::cerr << "No gateways are built into this binary.\n";
     return std::nullopt;
   }
 
+  std::size_t widest = 0;
+  for (const model::Gateway& gateway : all) widest = std::max(widest, gateway.name.size());
+
   std::cerr << "Which gateway?\n";
-  for (std::size_t i = 0; i < offered.size(); ++i) {
-    std::cerr << "  " << (i + 1) << ") " << model::GatewayName(offered[i]) << "\n";
+  // A product that answers several routes says so beside its name, which is the question this
+  // list leads to.
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    std::cerr << "  " << (i + 1) << ") " << std::left << std::setw(static_cast<int>(widest))
+              << all[i].name << std::right;
+    if (all[i].wires.size() > 1) {
+      std::cerr << "  ";
+      for (std::size_t w = 0; w < all[i].wires.size(); ++w) {
+        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].wires[w].protocol);
+      }
+    }
+    std::cerr << "\n";
   }
   std::cerr << "\n";
 
@@ -115,23 +123,64 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // says which one <enter> takes, where a `1` would have described the list by a position
   // the reader then has to look up two lines above. The list is numbered so a number is
   // still one keystroke away.
-  const std::optional<std::string> gateway_answer =
-      Ask("Gateway", model::GatewayName(offered.front()));
+  const std::optional<std::string> gateway_answer = Ask("Gateway", std::string(all.front().name));
   if (!gateway_answer) return std::nullopt;
-  const std::optional<model::GatewayId> gateway = ParseGatewayAnswer(*gateway_answer, offered);
-  if (!gateway) {
+  const std::optional<model::GatewayId> chosen =
+      ParseGatewayAnswer(*gateway_answer, all);
+  if (!chosen) {
     std::cerr << "Not a gateway: " << *gateway_answer << ". One of: " << model::GatewayNames()
               << "\n";
     return std::nullopt;
   }
 
   config::SetupChoice choice;
-  choice.gateway = *gateway;
+  choice.gateway = *chosen;
+
+  // Ask only where there is something to choose: naming a product with one route has answered
+  // this.
+  const model::Gateway& row = model::GatewayForId(choice.gateway);
+  if (row.wires.size() > 1) {
+    std::cerr << "Which wire for " << row.name << "?\n";
+    for (std::size_t w = 0; w < row.wires.size(); ++w) {
+      const model::WireVariant& variant = row.wires[w];
+      std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(variant.protocol);
+      // What the choice costs, where it is made: the routes of one product carry different
+      // kinds of message.
+      switch (model::GatewayAttachments(choice.gateway, variant.protocol)) {
+        case model::AttachmentWire::kMessagesBlocks:
+          std::cerr << "  (pictures and documents)";
+          break;
+        case model::AttachmentWire::kNone:
+          std::cerr << "  (text only)";
+          break;
+        default:
+          std::cerr << "  (pictures, no documents)";
+          break;
+      }
+      std::cerr << "\n";
+    }
+    const std::optional<std::string> wire_answer =
+        Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
+    if (!wire_answer) return std::nullopt;
+    const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
+    if (!wire) {
+      std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
+                << "\n";
+      return std::nullopt;
+    }
+    if (!model::CarriesWire(choice.gateway, *wire)) {
+      std::cerr << row.name << " does not answer the " << model::ProtocolName(*wire) << " wire\n";
+      return std::nullopt;
+    }
+    choice.wire = wire;
+  }
+
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an
   // answer the reader can see the result of: "blank for the gateway's own" names a value they
   // would have to remember from two questions ago, and a default that has to be remembered is
-  // one that gets typed wrong.
-  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway));
+  // one that gets typed wrong. The default follows the route, since two routes of one product
+  // are reached at different addresses.
+  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.wire));
   if (!host) return std::nullopt;
   choice.host = *host;
   // Asked for every gateway, because every row names a variable and a reader may set any of
@@ -153,7 +202,8 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // first network error would be unusable on a machine behind a proxy.
   model::Backend probe;
   probe.gateway = choice.gateway;
-  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway) : choice.host;
+  probe.wire = choice.wire;
+  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.wire) : choice.host;
   // A blank answer means "use the variable the question named", so the listing asks with that
   // key: a wizard that could not list the catalogue for a key the environment already holds
   // would send the reader back to typing an id they came here to avoid.

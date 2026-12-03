@@ -95,6 +95,8 @@ std::string FindConfigPath();
 // designated initialiser names each field at the call, where the mistake is visible.
 struct BackendUpdate {
   std::string gateway;
+  // Empty means the product's first route, written as no `wire` key at all.
+  std::string wire;
   std::string model;
   // An address spelled `${VAR}` is written back as spelled, and an empty one erases the key.
   std::string host;

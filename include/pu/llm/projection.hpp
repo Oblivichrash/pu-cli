@@ -51,7 +51,7 @@ struct ProviderCapabilities {
   bool tool_calls_carry_type = false;
   bool sends_tool_name = false;
   bool omits_empty_tool_call_id = true;
-  AttachmentWire attachments = AttachmentWire::kOpenAIContentBlocks;
+  AttachmentWire attachments = AttachmentWire::kChatCompletionsBlocks;
 };
 
 std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks);

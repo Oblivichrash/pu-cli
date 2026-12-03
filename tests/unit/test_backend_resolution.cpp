@@ -223,12 +223,42 @@ TEST_CASE("A session this build cannot read is kept, not overwritten", "[backend
 
 TEST_CASE("A gateway name is one product, and the table answers for all of them", "[backend]") {
   for (const char* name : {"ollama", "ollama-cloud", "openai", "deepseek", "nvidia", "tencent",
-                          "tencent-messages", "openai-responses", "anthropic", "llamacpp"}) {
+                          "anthropic", "llamacpp"}) {
     const std::optional<model::GatewayId> id = model::ParseGatewayId(name);
     REQUIRE(id.has_value());
     REQUIRE(std::string(model::GatewayName(*id)) == name);
     REQUIRE_FALSE(model::DefaultHostFor(*id).empty());
   }
+}
+
+TEST_CASE("A product names its routes, and only some have more than one", "[backend]") {
+  for (const model::Gateway& gateway : model::Gateways()) {
+    REQUIRE_FALSE(gateway.wires.empty());
+    REQUIRE(model::CarriesWire(gateway.id, gateway.wires.front().protocol));
+    for (const model::WireVariant& variant : gateway.wires) {
+      REQUIRE(model::CarriesWire(gateway.id, variant.protocol));
+      REQUIRE_FALSE(variant.default_host.empty());
+      REQUIRE_FALSE(variant.endpoint_path.empty());
+      REQUIRE(std::string(model::ProtocolName(variant.protocol)) ==
+              std::string(model::ProtocolNames()[
+                  static_cast<size_t>(variant.protocol)]));
+    }
+    // Absent a wire a backend takes the first route, so the two must agree.
+    REQUIRE(model::DefaultHostFor(gateway.id) == gateway.wires.front().default_host);
+  }
+}
+
+TEST_CASE("Two products answer two wires, and each route keeps its own address", "[backend]") {
+  REQUIRE(model::Gateways().size() == 8);
+  REQUIRE(model::CarriesWire(model::GatewayId::kTencent, model::WireProtocol::kChatCompletions));
+  REQUIRE(model::CarriesWire(model::GatewayId::kTencent, model::WireProtocol::kMessages));
+  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::WireProtocol::kChatCompletions) ==
+          "https://copilot.tencent.com/v2");
+  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::WireProtocol::kMessages) ==
+          "https://copilot.tencent.com/v1");
+  REQUIRE(model::CarriesWire(model::GatewayId::kOpenAI, model::WireProtocol::kResponses));
+  REQUIRE_FALSE(model::CarriesWire(model::GatewayId::kDeepSeek, model::WireProtocol::kResponses));
+  REQUIRE_FALSE(model::CarriesWire(model::GatewayId::kOllama, model::WireProtocol::kMessages));
 }
 
 TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]") {

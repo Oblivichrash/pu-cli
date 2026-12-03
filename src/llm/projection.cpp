@@ -174,9 +174,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     // a message made only of words is one more shape to be wrong about, and some of them refuse
     // it.
     projected.as_object()["content"] = message.Text();
-  } else if (capabilities.attachments == AttachmentWire::kOpenAIContentBlocks) {
+  } else if (capabilities.attachments == AttachmentWire::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
-  } else if (capabilities.attachments == AttachmentWire::kOllamaImages) {
+  } else if (capabilities.attachments == AttachmentWire::kOllamaNativeImages) {
     // Ollama keeps the words a string and takes the pictures beside them. A file has no place
     // here at all, so it is refused rather than folded into the string as if it were text.
     projected.as_object()["content"] = message.Text();
@@ -197,7 +197,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else if (capabilities.attachments == AttachmentWire::kAnthropicBlocks) {
+  } else if (capabilities.attachments == AttachmentWire::kMessagesBlocks) {
     // Anthropic's block list is built by its own provider, which has its own translation for
     // tool calls; a message that reaches here with that wire named is a misconfiguration rather
     // than a conversation.

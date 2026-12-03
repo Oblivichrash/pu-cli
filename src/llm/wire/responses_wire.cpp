@@ -27,7 +27,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
-  protocol.billing = model::GatewayForId(cfg.gateway).billing;
+  protocol.billing = model::GatewayBilling(cfg.gateway);
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 

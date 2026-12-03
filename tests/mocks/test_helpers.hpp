@@ -181,4 +181,12 @@ inline model::Backend BackendOfType(model::GatewayId type, const std::string& ho
   return cfg;
 }
 
+// The same backend on a named route, for the products that answer more than one.
+inline model::Backend BackendOnWire(model::GatewayId type, model::WireProtocol wire,
+                                    const std::string& host, const std::string& key = "") {
+  model::Backend cfg = BackendOfType(type, host, key);
+  cfg.wire = wire;
+  return cfg;
+}
+
 }  // namespace pu::tests
