@@ -80,6 +80,12 @@ bool GatewayKeyRequired(GatewayId id) { return GatewayForId(id).key_required; }
 
 bool GatewayPrefixesAgentName(GatewayId id) { return GatewayForId(id).prefixes_agent_name; }
 
-Billing GatewayBilling(GatewayId id) { return GatewayForId(id).billing; }
+Billing GatewayBilling(GatewayId id, std::optional<WireProtocol> protocol) {
+  // The route's own price where it states one, else the product's, so a product that prices its
+  // wires alike says so once and one that does not says so where they differ.
+  const WireVariant& route = WireFor(id, protocol);
+  if (route.billing.kind != BillingKind::kNone) return route.billing;
+  return GatewayForId(id).billing;
+}
 
 }  // namespace pu::model

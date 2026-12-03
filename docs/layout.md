@@ -174,21 +174,30 @@ Three facts about a vendor that look alike are three different things: a **proto
 *how to talk*, a **gateway** is *which product*, and a connection is *where*.
 
 `model/gateway.hpp` holds the middle one: `GatewayId` names the gateways a build carries,
-`Gateway` is `{id, name, api_key_env, key_required, billing, prefixes_agent_name, wires}`,
+`Gateway` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, wires}`,
 and `Gateways()` / `FindGateway()` / `GatewayForId()` answer from one explicit table. A
 fourth kind of fact sits inside the first: a product may answer more than one **wire**, so
-`wires` is an array of `WireVariant` — a protocol, its default host and endpoint path, and
-the four makers that differ per protocol. Every gateway lives in
+`wires` is an array of `WireVariant` — a protocol, its default host and endpoint path, the
+four makers that differ per protocol, and the product facts that ride a specific route:
+`billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
+it may have to send, `static_headers` and `per_turn_headers`. Every gateway lives in
 `src/llm/gateway_table.cpp` with its neighbours: a gateway is mostly a table row plus the
 mapping from the backend config to its protocol's config, and those mappings are only
 readable as a set — side by side, a field one gateway fills and another drops is visible,
 and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
-The rows that take everything their protocol offers are written through `RouteOn`, which
+The rows that take everything their protocol offers are written through `ListedRoute`, which
 spells the shape's makers out once, so a maker added to `WireVariant` reaches every such
 row rather than the ones a tired hand remembered. The three that differ — `openai` with
 its second route, `tencent` with two wires and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
+
+A row lists what is unusual, not what is permitted: `model::RouteOn` answers for a protocol
+a product never listed by assembling one from the wire table and caching it, so the only
+question left is whether the product can speak it at all — `NeedsProductStyling`, which is
+true for a product whose requests must carry `static_headers` or `per_turn_headers` and
+which lists no route for the protocol asked for. That is the one `wire` a backend may not
+name, and it is refused at load rather than fallen back from.
 
 The table is written where the factories it names are visible — above `model`, in `llm` —
 and the reader below lives in `model`. A program therefore installs the table once, from

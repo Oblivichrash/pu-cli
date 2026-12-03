@@ -63,8 +63,12 @@ struct Backend {
     return transcription_host.has_value() ? *transcription_host : host;
   }
 
-  // The route this backend takes: the one it named, or the product's first.
-  const WireVariant& Route() const { return WireFor(gateway, wire); }
+  // The route this backend travels on. `RouteOn` rather than `WireFor`: a backend may name a
+  // wire its product's row does not list, in which case the route is the bare protocol, and
+  // falling back to the product's first route would send the turn on the wrong wire.
+  const WireVariant& Route() const {
+    return wire.has_value() ? RouteOn(gateway, *wire) : WireFor(gateway, std::nullopt);
+  }
 
   WireProtocol Protocol() const { return Route().protocol; }
 };
@@ -79,8 +83,12 @@ inline GatewayId ReadGateway(const boost::json::value& j) {
   return *parsed;
 }
 
-// The route named by `"wire"`. A route the product does not carry is refused rather than
-// ignored: the default cannot carry what the file asked for.
+// The route named by `"wire"`. Any protocol this build speaks is accepted on any product: a
+// reader may be pointing a product at a proxy that answers a wire its vendor's row never
+// mentions, and the row exists to describe the usual case rather than to fence the reader in.
+// What is refused is the one combination that would fail far from here -- a product whose
+// requests carry its own client headers, asked to speak a wire its own row does not list, would
+// send a request missing them.
 inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, GatewayId gateway) {
   if (!json::HasKey(j, "wire")) return std::nullopt;
   const std::string name = json::ValueOrDefault<std::string>(j, "wire", "");
@@ -90,9 +98,11 @@ inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, Gateway
     throw GenericError("Unknown wire: " + name + "; name one of " +
                        std::string(ProtocolNamesList()));
   }
-  if (!CarriesWire(gateway, *parsed)) {
-    throw GenericError(std::string(GatewayName(gateway)) + " does not answer the " +
-                       std::string(ProtocolName(*parsed)) + " wire");
+  if (NeedsProductStyling(gateway, *parsed)) {
+    throw GenericError(std::string(GatewayName(gateway)) + " answers the " +
+                       std::string(ProtocolName(*parsed)) +
+                       " wire only with requests carrying its own client headers, which this "
+                       "build has no row for");
   }
   return parsed;
 }

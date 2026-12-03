@@ -38,7 +38,7 @@ std::vector<std::string> NoListingHeaders() { return {}; }
 // A route that takes everything the wire offers, which is every row but the two CodeBuddy ones.
 // Spelled as one call so a field added to `WireVariant` reaches them all rather than the nine
 // rows this file writes out.
-model::WireVariant RouteOn(model::WireProtocol protocol, std::string_view default_host,
+model::WireVariant ListedRoute(model::WireProtocol protocol, std::string_view default_host,
                            std::string_view endpoint_path, model::AttachmentWire attachments) {
   const WireShape& shape = Wire(protocol);
   return model::WireVariant{
@@ -54,11 +54,23 @@ model::WireVariant RouteOn(model::WireProtocol protocol, std::string_view defaul
   };
 }
 
-std::string CodeBuddyConversationId() { return uuid::Generate(); }
+// claims to be, which build of it, which domain it came from. Fixed because they describe the
+// caller, not the request -- a proxy that asks for `X-Requested-With` asks it every time.
+constexpr std::array<std::string_view, 9> kCodeBuddyStaticHeaders = {
+    "X-Requested-With: XMLHttpRequest",
+    "X-Domain: www.codebuddy.ai",
+    "X-Product: SaaS",
+    "X-Agent-Intent: craft",
+    "X-IDE-Type: CLI",
+    "X-IDE-Name: CLI",
+    "X-IDE-Version: 1.0.7",
+    "User-Agent: CLI/1.0.7 CodeBuddy/1.0.7",
+    "x-stainless-lang: js",
+};
 
-std::vector<std::string> CodeBuddyHeaders(const std::string& conversation_id) {
-  constexpr const char* kClientVersion = "1.0.7";
-  const std::string version = kClientVersion;
+// The rest of them change per request: an id the far side groups a conversation's turns by, and
+// three that make a retried request recognisable as the same one rather than a second turn.
+std::vector<std::string> CodeBuddyTurnHeaders(std::string_view conversation_id) {
   const auto hex_id = [] {
     std::string hex;
     hex.reserve(32);
@@ -68,47 +80,28 @@ std::vector<std::string> CodeBuddyHeaders(const std::string& conversation_id) {
     return hex;
   };
   return {
-      "X-Requested-With: XMLHttpRequest",
-      "X-Domain: www.codebuddy.ai",
-      "X-Product: SaaS",
-      "X-Agent-Intent: craft",
-      "X-IDE-Type: CLI",
-      "X-IDE-Name: CLI",
-      "X-IDE-Version: " + version,
-      "User-Agent: CLI/" + version + " CodeBuddy/" + version,
-      "X-Conversation-ID: " + conversation_id,
+      "X-Conversation-ID: " + std::string(conversation_id),
       "X-Conversation-Request-ID: " + hex_id(),
       "X-Conversation-Message-ID: " + hex_id(),
       "X-Request-ID: " + hex_id(),
       "X-User-Id: " + uuid::Generate(),
-      "x-stainless-lang: js",
       "x-stainless-package-version: 5.10.1",
       "x-stainless-runtime: node",
   };
 }
 
-// The one product whose provider needs a header set of its own on every turn. The wire's
-// factory builds the provider; this wraps it so the row can say what its product adds without
-// the wire having to know about it.
-std::unique_ptr<pu::LLMProvider> MakeCodeBuddyProvider(const model::Backend& cfg,
-                                                       std::shared_ptr<pu::http::HttpClient> http) {
-  OpenAIProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
-  protocol.max_tokens = cfg.max_tokens;
-  protocol.response_schema = cfg.response_schema;
-  protocol.seed = cfg.seed;
-  protocol.billing = model::GatewayForId(cfg.gateway).billing;
-  const std::string conversation_id = CodeBuddyConversationId();
-  protocol.extra_headers = [conversation_id] { return CodeBuddyHeaders(conversation_id); };
-  return std::make_unique<OpenAIProvider>(std::move(protocol), std::move(http));
+// The header list a listing read sends: the same set, with a conversation id of its own because
+// a catalogue read is not part of any turn.
+std::vector<std::string> CodeBuddyListingHeaders() {
+  std::vector<std::string> headers;
+  for (const std::string_view line : kCodeBuddyStaticHeaders) headers.emplace_back(line);
+  const std::vector<std::string> turn = CodeBuddyTurnHeaders(uuid::Generate());
+  headers.insert(headers.end(), turn.begin(), turn.end());
+  return headers;
 }
 
 std::unique_ptr<pu::ModelLister> MakeCodeBuddyListing() {
-  return std::make_unique<CodeBuddyModelLister>(CodeBuddyHeaders(CodeBuddyConversationId()));
-}
-
-std::vector<std::string> CodeBuddyListingHeaders() {
-  return CodeBuddyHeaders(CodeBuddyConversationId());
+  return std::make_unique<CodeBuddyModelLister>(CodeBuddyListingHeaders());
 }
 
 }  // namespace
@@ -116,14 +109,14 @@ std::vector<std::string> CodeBuddyListingHeaders() {
 // One array per product. A wire owns its host and path, so two products on one protocol need an
 // array each: they dial different addresses.
 const std::array<model::WireVariant, 1> kOllamaWires = {{
-    RouteOn(model::WireProtocol::kOllamaNative, "http://localhost:11434", "/api/chat",
+    ListedRoute(model::WireProtocol::kOllamaNative, "http://localhost:11434", "/api/chat",
             model::AttachmentWire::kOllamaNativeImages),
 }};
 
 // The cloud service answers both this and the native route; this build claims the one whose
 // catalogue the lister reads.
 const std::array<model::WireVariant, 1> kOllamaCloudWires = {{
-    RouteOn(model::WireProtocol::kChatCompletions, "https://ollama.com/v1", "/chat/completions",
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://ollama.com/v1", "/chat/completions",
             model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
@@ -156,12 +149,12 @@ const std::array<model::WireVariant, 2> kOpenAIWires = {{
 }};
 
 const std::array<model::WireVariant, 1> kDeepSeekWires = {{
-    RouteOn(model::WireProtocol::kChatCompletions, "https://api.deepseek.com/v1",
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://api.deepseek.com/v1",
             "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
 const std::array<model::WireVariant, 1> kNimWires = {{
-    RouteOn(model::WireProtocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
             "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
 }};
 
@@ -175,11 +168,16 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
         .default_host = "https://copilot.tencent.com/v2",
         .endpoint_path = "/chat/completions",
         .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
-        .make_provider = &MakeCodeBuddyProvider,
+        // The wire's own factory, not a wrapper around it: the only thing this product adds is
+        // the header set below, so the row states it rather than restating the provider.
+        .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
         .transcription_path = {},
         .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+        .static_headers = kCodeBuddyStaticHeaders,
+        .per_turn_headers = &CodeBuddyTurnHeaders,
+        .billing = {model::BillingKind::kReported, "credit", "credits"},
     },
     {
         .protocol = model::WireProtocol::kMessages,
@@ -192,6 +190,9 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
         .listing_headers = &CodeBuddyListingHeaders,
         .transcription_path = {},
         .attachments = model::AttachmentWire::kMessagesBlocks,
+        // This route is billed the same way, and sends none of the CLI headers above: the wire
+        // reads a key from `x-api-key` and calls itself a browser nowhere in the request.
+        .billing = {model::BillingKind::kReported, "credit", "credits"},
     },
 }};
 
@@ -214,7 +215,7 @@ const std::array<model::WireVariant, 1> kLlamaWires = {{
 
 // The Messages wire carries a block list rather than a string: a picture and a file both arrive.
 const std::array<model::WireVariant, 1> kAnthropicWires = {{
-    RouteOn(model::WireProtocol::kMessages, "https://api.anthropic.com/v1", "/messages",
+    ListedRoute(model::WireProtocol::kMessages, "https://api.anthropic.com/v1", "/messages",
             model::AttachmentWire::kMessagesBlocks),
 }};
 
@@ -256,12 +257,12 @@ const std::array<model::Gateway, 8> kGateways = {
     },
     // `credit` is what this call cost, not an account balance, in the product's own credits.
     // A catalogue id here is unique inside this proxy rather than across products, so the
-    // product's name goes in front.
+    // product's name goes in front. The billing field itself rides on the route, because a
+    // product's two wires may one day be priced differently.
     model::Gateway{
         .id = model::GatewayId::kTencent,
         .name = "tencent",
         .api_key_env = "TENCENT_API_KEY",
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
         .prefixes_agent_name = true,
         .wires = kTencentWires,
     },
@@ -336,6 +337,78 @@ const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol) {
   return wires.front();
 }
 
+namespace {
+
+// The path a protocol answers at when no product states one. A product's row exists to say what
+// is *unusual* about it; a route the row does not list is the usual case, which is this table.
+std::string_view ProtocolPath(WireProtocol protocol) {
+  switch (protocol) {
+    case WireProtocol::kChatCompletions: return "/chat/completions";
+    case WireProtocol::kOllamaNative: return "/api/chat";
+    case WireProtocol::kMessages: return "/messages";
+    case WireProtocol::kResponses: return "/responses";
+    case WireProtocol::kCount: break;
+  }
+  return {};
+}
+
+// How a protocol carries a picture or a file, which its wire states once and every product on
+// it shares: a product cannot make `chat` carry documents, because the document block does not
+// exist in that wire's shape.
+AttachmentWire ProtocolAttachments(WireProtocol protocol) {
+  switch (protocol) {
+    case WireProtocol::kChatCompletions: return AttachmentWire::kChatCompletionsBlocks;
+    case WireProtocol::kOllamaNative: return AttachmentWire::kOllamaNativeImages;
+    case WireProtocol::kMessages: return AttachmentWire::kMessagesBlocks;
+    case WireProtocol::kResponses: return AttachmentWire::kChatCompletionsBlocks;
+    case WireProtocol::kCount: break;
+  }
+  return AttachmentWire::kNone;
+}
+
+}  // namespace
+
+const WireVariant& RouteOn(GatewayId id, WireProtocol protocol) {
+  const WireVariant& listed = WireFor(id, protocol);
+  // A listed route is the product's own answer and outranks anything derived here.
+  if (listed.protocol == protocol) return listed;
+
+  // Otherwise the product does not carry this wire in its row, and the route is the bare
+  // protocol: the wire's own factories, the protocol's own path, and none of the product's
+  // styling. It is built once per protocol in a static so the reference stays valid.
+  static std::array<std::optional<WireVariant>, static_cast<std::size_t>(kWireProtocolCount)>
+      derived;
+  std::optional<WireVariant>& slot = derived[static_cast<std::size_t>(protocol)];
+  if (!slot.has_value()) {
+    const Gateway& gateway = GatewayForId(id);
+    const llm::WireShape& shape = llm::Wires()[static_cast<std::size_t>(protocol)];
+    slot = WireVariant{
+        .protocol = protocol,
+        .default_host = gateway.wires.front().default_host,
+        .endpoint_path = ProtocolPath(protocol),
+        .make_probe_body = shape.probe_body,
+        .make_provider = shape.make_provider,
+        .make_listing = shape.make_listing,
+        .listing_headers = shape.listing_headers,
+        .transcription_path = {},
+        .attachments = ProtocolAttachments(protocol),
+    };
+  }
+  return *slot;
+}
+
+bool NeedsProductStyling(GatewayId id, WireProtocol protocol) {
+  const std::span<const WireVariant> wires = GatewayForId(id).wires;
+  bool styled = false;
+  for (const WireVariant& wire : wires) {
+    if (wire.protocol == protocol) return false;  // Listed: the row already says how to speak it.
+    if (!wire.static_headers.empty() || wire.per_turn_headers != nullptr) styled = true;
+  }
+  // A product that styles none of its routes styles none of them; asking for a wire it does not
+  // list is the bare protocol, which is what it would have got anyway.
+  return styled;
+}
+
 bool CarriesWire(GatewayId id, WireProtocol protocol) {
   for (const WireVariant& wire : GatewayForId(id).wires) {
     if (wire.protocol == protocol) return true;
@@ -344,7 +417,7 @@ bool CarriesWire(GatewayId id, WireProtocol protocol) {
 }
 
 AttachmentWire GatewayAttachments(GatewayId id, WireProtocol protocol) {
-  return WireFor(id, protocol).attachments;
+  return RouteOn(id, protocol).attachments;
 }
 
 std::string GatewaysTakingFiles() {

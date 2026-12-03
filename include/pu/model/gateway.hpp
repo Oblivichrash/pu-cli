@@ -91,6 +91,18 @@ struct WireVariant {
   std::vector<std::string> (*listing_headers)();
   std::string_view transcription_path;
   AttachmentWire attachments = AttachmentWire::kNone;
+  // What the product's own client says about itself on every request, fixed because it
+  // describes the caller rather than the turn: a proxy that asks for a browser's
+  // `X-Requested-With` asks the same question every time. Empty for every row but one.
+  std::span<const std::string_view> static_headers{};
+  // The headers a product derives from the turn itself -- an id that makes a retry idempotent,
+  // a session the far side groups turns by -- which is why they are a call rather than a list.
+  // Given the conversation's id, which the router mints once per run. Null where the protocol's
+  // own headers are the whole answer, which is every row but one.
+  std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
+  // What this call costs, read in the protocol layer through `ResponseShape`. Absent where the
+  // product reports no price, which is what `BillingKind::kNone` says.
+  Billing billing{};
 };
 
 std::string DefaultHostFor(GatewayId id, std::optional<WireProtocol> protocol = std::nullopt);
@@ -112,15 +124,19 @@ bool GatewayKeyRequired(GatewayId id);
 
 bool GatewayPrefixesAgentName(GatewayId id);
 
-Billing GatewayBilling(GatewayId id);
+// What this call costs on the route in force. A product's two routes may be billed differently,
+// and one of them may report nothing, so this is a route's fact rather than a product's.
+Billing GatewayBilling(GatewayId id, std::optional<WireProtocol> protocol = std::nullopt);
 
 struct Gateway {
   GatewayId id;
   std::string_view name;
   std::string_view api_key_env;
   bool key_required = true;
-  Billing billing{};
   bool prefixes_agent_name = false;
+  // A product's billing when every route shares it. A route that states its own overrides this,
+  // so the two halves of a product that prices its wires differently say so where they differ.
+  Billing billing{};
   // Never empty: a product whose one route has no peculiarity still lists it.
   std::span<const WireVariant> wires;
 };
@@ -136,6 +152,17 @@ const Gateway& GatewayForId(GatewayId id);
 // The route `protocol` names, or the product's first route when it has no such route. Absence of
 // a wire means the first route, which is what a file naming only a product gets.
 const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol);
+
+// The route `protocol` names, synthesised when the product's row does not list it: a reader may
+// be talking to a proxy that answers a protocol its vendor's row never mentions, and a route
+// the table does not carry is still a route the build knows how to speak. The synthesised route
+// is the bare protocol -- its own factories and path -- carrying none of the product's styling.
+const WireVariant& RouteOn(GatewayId id, WireProtocol protocol);
+
+// Whether asking `id` for `protocol` would send a request that cannot succeed: the product's
+// requests carry its own client headers, and the wire asked for is not one its row lists, so
+// nothing would supply them. Every other combination is allowed.
+bool NeedsProductStyling(GatewayId id, WireProtocol protocol);
 
 // The route a product defaults to: the first it lists.
 inline const WireVariant& DefaultWire(GatewayId id) { return WireFor(id, std::nullopt); }

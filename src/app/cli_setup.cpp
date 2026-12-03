@@ -136,44 +136,56 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   config::SetupChoice choice;
   choice.gateway = *chosen;
 
-  // Ask only where there is something to choose: naming a product with one route has answered
-  // this.
+  // Asked for every product, because any wire this build speaks may be chosen on any product:
+  // a reader pointing a product at a proxy that answers another protocol is not a mistake, and
+  // the product's own routes are offered first. The question states a default, so a reader who
+  // wants the product's usual wire presses enter.
   const model::Gateway& row = model::GatewayForId(choice.gateway);
-  if (row.wires.size() > 1) {
-    std::cerr << "Which wire for " << row.name << "?\n";
-    for (std::size_t w = 0; w < row.wires.size(); ++w) {
-      const model::WireVariant& variant = row.wires[w];
-      std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(variant.protocol);
-      // What the choice costs, where it is made: the routes of one product carry different
-      // kinds of message.
-      switch (model::GatewayAttachments(choice.gateway, variant.protocol)) {
-        case model::AttachmentWire::kMessagesBlocks:
-          std::cerr << "  (pictures and documents)";
-          break;
-        case model::AttachmentWire::kNone:
-          std::cerr << "  (text only)";
-          break;
-        default:
-          std::cerr << "  (pictures, no documents)";
-          break;
-      }
-      std::cerr << "\n";
-    }
-    const std::optional<std::string> wire_answer =
-        Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
-    if (!wire_answer) return std::nullopt;
-    const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
-    if (!wire) {
-      std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
-                << "\n";
-      return std::nullopt;
-    }
-    if (!model::CarriesWire(choice.gateway, *wire)) {
-      std::cerr << row.name << " does not answer the " << model::ProtocolName(*wire) << " wire\n";
-      return std::nullopt;
-    }
-    choice.wire = wire;
+  std::cerr << "Which wire for " << row.name << "?\n";
+  // The product's own routes first, then every other protocol this build speaks, so what the
+  // row lists reads as the answer and the rest as the remainder.
+  std::vector<model::WireProtocol> offered;
+  for (const model::WireVariant& variant : row.wires) offered.push_back(variant.protocol);
+  for (const std::string_view name : model::ProtocolNames()) {
+    const std::optional<model::WireProtocol> protocol = model::ParseProtocol(name);
+    if (!protocol) continue;
+    if (std::find(offered.begin(), offered.end(), *protocol) != offered.end()) continue;
+    offered.push_back(*protocol);
   }
+  for (std::size_t w = 0; w < offered.size(); ++w) {
+    std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
+    if (w >= row.wires.size()) std::cerr << "  (this product's row does not list it)";
+    // What the choice costs, where it is made: the routes of one product carry different
+    // kinds of message.
+    switch (model::GatewayAttachments(choice.gateway, offered[w])) {
+      case model::AttachmentWire::kMessagesBlocks:
+        std::cerr << "  (pictures and documents)";
+        break;
+      case model::AttachmentWire::kNone:
+        std::cerr << "  (text only)";
+        break;
+      default:
+        std::cerr << "  (pictures, no documents)";
+        break;
+    }
+    std::cerr << "\n";
+  }
+  const std::optional<std::string> wire_answer =
+      Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
+  if (!wire_answer) return std::nullopt;
+  const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
+  if (!wire) {
+    std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
+              << "\n";
+    return std::nullopt;
+  }
+  if (model::NeedsProductStyling(choice.gateway, *wire)) {
+    std::cerr << row.name << " answers the " << model::ProtocolName(*wire)
+              << " wire only with requests carrying its own client headers, which this build "
+                 "has no row for\n";
+    return std::nullopt;
+  }
+  choice.wire = wire;
 
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an
   // answer the reader can see the result of: "blank for the gateway's own" names a value they

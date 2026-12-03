@@ -28,6 +28,21 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- Any protocol can be named for any product. A row used to be a fence: naming a `wire` a
+  product's row did not list was refused as if the product could not speak it, when the row
+  had simply never said anything about it. A route a row does not list is now assembled from
+  the wire table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
+  A row now says what is unusual about a product, not what it is permitted. The one refusal
+  left is a product whose requests must carry its own client headers, asked for a wire its row
+  never mentions — `tencent` for `responses`, today — since there is nothing to synthesise
+  those headers from.
+- What a product costs, and the headers only it sends, moved from the product to the route.
+  `billing` on a `WireVariant` answers first and the product's own value is the fallback, so
+  two routes of one product can bill differently. Tencent's client fingerprint split in two:
+  `static_headers` is what every request repeats, `per_turn_headers` is the part rebuilt per
+  request with fresh ids. That split deleted `MakeCodeBuddyProvider`, which existed only to
+  bolt the headers onto a provider the wire had already built.
+
 - `GatewayId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`. One
   value is one product, and a value named after one of a product's clients says which client a
   row belongs to when nothing in the table does.

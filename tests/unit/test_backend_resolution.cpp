@@ -257,8 +257,25 @@ TEST_CASE("Two products answer two wires, and each route keeps its own address",
   REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::WireProtocol::kMessages) ==
           "https://copilot.tencent.com/v1");
   REQUIRE(model::CarriesWire(model::GatewayId::kOpenAI, model::WireProtocol::kResponses));
-  REQUIRE_FALSE(model::CarriesWire(model::GatewayId::kDeepSeek, model::WireProtocol::kResponses));
+}
+
+// A row says what is unusual about a product, not what the product is allowed to speak: a
+// protocol the row never mentions is still reachable, and is assembled from the wire table.
+TEST_CASE("A route the row does not list is still a route", "[backend]") {
   REQUIRE_FALSE(model::CarriesWire(model::GatewayId::kOllama, model::WireProtocol::kMessages));
+  const model::WireVariant& derived =
+      model::RouteOn(model::GatewayId::kOllama, model::WireProtocol::kMessages);
+  REQUIRE(derived.protocol == model::WireProtocol::kMessages);
+  REQUIRE(derived.endpoint_path == "/messages");
+  REQUIRE_FALSE(derived.default_host.empty());
+
+  // A product with no client headers of its own can be asked for any wire.
+  REQUIRE_FALSE(model::NeedsProductStyling(model::GatewayId::kOllama, model::WireProtocol::kMessages));
+  REQUIRE_FALSE(model::NeedsProductStyling(model::GatewayId::kDeepSeek,
+                                           model::WireProtocol::kResponses));
+  // The one combination that stays refused: a product whose requests carry its own fingerprint,
+  // asked for a wire its row never mentions.
+  REQUIRE(model::NeedsProductStyling(model::GatewayId::kTencent, model::WireProtocol::kResponses));
 }
 
 TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]") {

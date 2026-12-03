@@ -27,7 +27,9 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
-  protocol.billing = model::GatewayBilling(cfg.gateway);
+  // From the route rather than the product's row: a product's two wires may be billed
+  // differently, and this one may report nothing where its sibling reports credits.
+  protocol.billing = cfg.Route().billing;
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 

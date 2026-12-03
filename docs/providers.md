@@ -107,12 +107,22 @@ the headers a listing carries. A fifth wire is five edits:
    `include/pu/llm/streaming_provider.hpp` declares.
 5. A `WireVariant` in the product's array in `src/llm/gateway_table.cpp`, naming its
    `default_host`, `endpoint_path` and `attachments`; a row that takes everything the wire
-   brings is one `RouteOn` call. A product's array lists every route it answers, and its first
-   element is what a backend that names no `wire` gets.
+   brings is one `ListedRoute` call. A product's array lists every route it answers, and its
+   first element is what a backend that names no `wire` gets.
 
 A product is a row, a route is an array element: `tencent` is one product whose two routes are
 its `chat` and `messages` wires, and `openai` is one product whose two routes are `chat` and
 `responses`. Adding a route to a product never adds a name a reader has to learn.
+
+A row is not a fence. Naming a protocol a product's array does not mention still works: the
+route is assembled from the wire table's own path and attachment facts, and cached, so `ollama`
+answers `messages` and `deepseek` answers `responses` without either row growing an entry. What
+a row is for is the part that is a fact about the product rather than about the protocol — its
+default host, a path of its own, and its `billing`. Product facts that only some requests can
+carry live on the route: `static_headers` is the fingerprint every request repeats,
+`per_turn_headers` is the part that changes per request. A product with either of those cannot
+answer a wire it never listed, because there is nothing to synthesise them from, and
+`NeedsProductStyling` is the one check that refuses a `wire`.
 
 ## Attachments
 
