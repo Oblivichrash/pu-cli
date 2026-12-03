@@ -84,6 +84,27 @@ tool is declared flat with no `function` wrapper, and the reply is a stream of e
 `type` names each one. It carries a picture as an `input_image` item and no file at all, so
 its `attachments` is `kOpenAIContentBlocks`.
 
+### Adding a protocol
+
+The four wires above are four rows of one table, and a fifth is six edits:
+
+1. `WireProtocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That
+   member is the count, so a value appended after it is not counted and the table below
+   will not be checked against it.
+2. `kReplyShapes` in `src/llm/projection.cpp` one row, holding the `ReplyShape` that says
+   which members of a frame carry the reply and the counts. The array is sized by its
+   initialisers and asserted against `kWireProtocolCount`, so a value without a row fails
+   the build rather than reading every reply as empty.
+3. `XxxProvider : StreamingProvider` in `src/llm/`, overriding the eight virtuals that
+   `include/pu/llm/streaming_provider.hpp` declares.
+4. `MakeXxxProvider` and `XxxProbeBody` in `src/llm/gateway_table.cpp`. The probe body is a
+   column of the table rather than something the probe hard-codes, so a probe cannot send
+   a body the product would refuse.
+5. One row in `kGateways`, naming the host, the key variable, the protocol, the endpoint,
+   the billing and the attachment shape.
+6. `tests/unit/test_xxx_backend.cpp`, driving the provider through `ProviderHarness`:
+   `Send()` returns the result, `Body()` and `BodyOf()` read what was posted.
+
 ## Attachments
 
 A message that carries a picture or a file is the one place the three wires disagree about the

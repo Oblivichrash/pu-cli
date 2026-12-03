@@ -280,9 +280,11 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
     acc_.usage = counted;
     acc_.raw_usage = usage;
 
-    if (const model::Billing& billing = config_.billing; billing.kind == model::BillingKind::kReported) {
-      if (json::HasKey(usage, "cost") && usage.at("cost").is_number()) {
-        counted.cost = Cost{usage.at("cost").to_number<double>(), std::string(billing.unit)};
+    if (const model::Billing& billing = config_.billing;
+        billing.kind == model::BillingKind::kReported && !billing.field.empty()) {
+      if (json::HasKey(usage, billing.field) && usage.at(billing.field).is_number()) {
+        counted.cost =
+            Cost{usage.at(billing.field).to_number<double>(), std::string(billing.unit)};
         acc_.usage = counted;
       }
     }

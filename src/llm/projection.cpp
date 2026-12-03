@@ -5,6 +5,9 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
 
+#include <array>
+#include <cstddef>
+
 namespace pu::llm {
 
 namespace {
@@ -302,6 +305,24 @@ constexpr ReplyShape kAnthropicReply{.containers = kAnthropicContainers};
 // `item` or `response`; an item that carries the answer states its own `usage` inside it.
 constexpr ReplyShape kResponsesReply{.containers = kResponsesContainers, .deepening = "item"};
 
+// One row per protocol value, indexed by the value itself. A table rather than a switch because
+// a switch on a value nobody added a case for silently does nothing: the report a wrong frame is
+// wanted for would be the one report that came back empty, with nothing to say why. The array is
+// sized by its initialisers rather than by the count, so that a protocol added to the enum
+// without a row here leaves the two unequal and the assert below fails the build.
+constexpr auto kReplyShapes = std::to_array<ReplyShape>({
+    kOpenAIReply,
+    kOllamaReply,
+    kAnthropicReply,
+    kResponsesReply,
+});
+static_assert(std::size(kReplyShapes) == model::kWireProtocolCount,
+              "a protocol without a reply shape reads its reply as nothing");
+static_assert(static_cast<std::size_t>(model::WireProtocol::kOpenAI) == 0,
+              "kReplyShapes orders the protocols by their enum values");
+static_assert(static_cast<std::size_t>(model::WireProtocol::kResponses) == 3,
+              "kReplyShapes orders the protocols by their enum values");
+
 void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const KeySink& on_key) {
   EmitKeys(frame, "top-level", on_key);
 
@@ -343,20 +364,7 @@ void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol prot
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();
   if (frame == nullptr) return;
-  switch (protocol) {
-    case model::WireProtocol::kOllama:
-      WalkReply(*frame, kOllamaReply, on_key);
-      return;
-    case model::WireProtocol::kOpenAI:
-      WalkReply(*frame, kOpenAIReply, on_key);
-      return;
-    case model::WireProtocol::kAnthropic:
-      WalkReply(*frame, kAnthropicReply, on_key);
-      return;
-    case model::WireProtocol::kResponses:
-      WalkReply(*frame, kResponsesReply, on_key);
-      return;
-  }
+  WalkReply(*frame, kReplyShapes[static_cast<std::size_t>(protocol)], on_key);
 }
 
 }  // namespace pu::llm
