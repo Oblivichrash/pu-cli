@@ -86,24 +86,27 @@ its `attachments` is `kOpenAIContentBlocks`.
 
 ### Adding a protocol
 
-The four wires above are four rows of one table, and a fifth is six edits:
+Each wire is one file under `src/llm/wire/`, holding everything that wire brings: how its reply
+is read, what a one-turn probe posts to it, the factories that build a turn and a listing, and
+the headers a listing carries. A fifth wire is five edits:
 
-1. `WireProtocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That
-   member is the count, so a value appended after it is not counted and the table below
-   will not be checked against it.
-2. `kReplyShapes` in `src/llm/projection.cpp` one row, holding the `ReplyShape` that says
-   which members of a frame carry the reply and the counts. The array is sized by its
-   initialisers and asserted against `kWireProtocolCount`, so a value without a row fails
-   the build rather than reading every reply as empty.
-3. `XxxProvider : StreamingProvider` in `src/llm/`, overriding the eight virtuals that
+1. `WireProtocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
+   is the count, so a value appended after it is not counted and `Wires()` is not checked
+   against it.
+2. `src/llm/wire/xxx_wire.cpp`, exporting `XxxWire()` with a `ReplyShape` (which members of a
+   frame carry the reply and the counts), the probe body and the factories. Copy the smallest
+   existing one — `ollama_wire.cpp` — and change what the wire actually differs in.
+3. `XxxWire()` in the `kWires` array in `src/llm/wire/wire_shape.cpp`, in enum order. The
+   array's size is asserted against `kWireProtocolCount`, so a value without a row fails the
+   build rather than reading every reply as empty.
+4. `XxxProvider : StreamingProvider` in `src/llm/` if the wire needs its own parser, as
+   `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
-4. `MakeXxxProvider` and `XxxProbeBody` in `src/llm/gateway_table.cpp`. The probe body is a
-   column of the table rather than something the probe hard-codes, so a probe cannot send
-   a body the product would refuse.
-5. One row in `kGateways`, naming the host, the key variable, the protocol, the endpoint,
-   the billing and the attachment shape.
-6. `tests/unit/test_xxx_backend.cpp`, driving the provider through `ProviderHarness`:
-   `Send()` returns the result, `Body()` and `BodyOf()` read what was posted.
+5. One row per product in `kGateways` in `src/llm/gateway_table.cpp`, naming the host, the
+   key variable, the protocol, the endpoint, the billing and the attachment shape.
+
+A product is a row, not a file: `tencent` and `tencent-messages` are one product on two wires,
+and both rows point their factories at the wire that matches.
 
 ## Attachments
 

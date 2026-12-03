@@ -4,14 +4,13 @@
 #include "pu/model/backend.hpp"
 #include "pu/core/base.hpp"
 
-#include "pu/llm/anthropic_provider.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/ollama_provider.hpp"
 #include "pu/llm/openai_provider.hpp"
-#include "pu/llm/responses_provider.hpp"
+#include "pu/llm/wire_shape.hpp"
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,42 +25,17 @@ namespace pu::llm {
 
 namespace {
 
-OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg);
-
-// Anthropic's config has no `seed`: this API does not accept one, and a field that would be
-// silently dropped at the wire is not filled in here. Every other product does, so it is set
-// by each caller rather than by this filler.
-template <typename Config>
-void FillProtocolConfig(Config& protocol, const model::Backend& cfg) {
-  protocol.host = cfg.host;
-  protocol.model = cfg.model;
-  protocol.temperature = cfg.temperature;
-  protocol.api_key = cfg.api_key.value_or("");
-  protocol.thinking = cfg.thinking;
-  protocol.top_p = cfg.top_p;
-  protocol.stop = cfg.stop;
+// The factories and probe bodies a wire brings are in its own file, so a row here names them
+// through the wire's shape rather than restating them: a table that held them would be the
+// fourth place a wire's reply, its probe and its provider were spelled out side by side.
+const WireShape& Wire(model::WireProtocol protocol) {
+  return Wires()[static_cast<std::size_t>(protocol)];
 }
 
-std::unique_ptr<pu::LLMProvider> MakeOllamaProvider(const model::Backend& cfg,
-                                                    std::shared_ptr<pu::http::HttpClient> http) {
-  OllamaProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
-  protocol.seed = cfg.seed;
-  return std::make_unique<OllamaProvider>(std::move(protocol), std::move(http));
-}
-
-std::unique_ptr<pu::ModelLister> MakeOllamaListing() {
-  return std::make_unique<OllamaModelLister>();
-}
-
-std::unique_ptr<pu::LLMProvider> MakeOpenAIProvider(const model::Backend& cfg,
-                                                    std::shared_ptr<pu::http::HttpClient> http) {
-  return std::make_unique<OpenAIProvider>(OpenAIConfig(cfg), std::move(http));
-}
-
-std::unique_ptr<pu::ModelLister> MakeOpenAIListing() {
-  return std::make_unique<OpenAIModelLister>();
-}
+// The headers a listing read carries beyond the bearer token. Every wire answers none here
+// except Anthropic's, which states a version on every route; a product that adds a set of its
+// own overrides this per row.
+std::vector<std::string> NoListingHeaders() { return {}; }
 
 std::string CodeBuddyConversationId() { return uuid::Generate(); }
 
@@ -96,9 +70,17 @@ std::vector<std::string> CodeBuddyHeaders(const std::string& conversation_id) {
   };
 }
 
+// The one product whose provider needs a header set of its own on every turn. The wire's
+// factory builds the provider; this wraps it so the row can say what its product adds without
+// the wire having to know about it.
 std::unique_ptr<pu::LLMProvider> MakeCodeBuddyProvider(const model::Backend& cfg,
                                                        std::shared_ptr<pu::http::HttpClient> http) {
-  OpenAIProvider::Config protocol = OpenAIConfig(cfg);
+  OpenAIProvider::Config protocol;
+  FillProtocolConfig(protocol, cfg);
+  protocol.max_tokens = cfg.max_tokens;
+  protocol.response_schema = cfg.response_schema;
+  protocol.seed = cfg.seed;
+  protocol.billing = model::GatewayForId(cfg.gateway).billing;
   const std::string conversation_id = CodeBuddyConversationId();
   protocol.extra_headers = [conversation_id] { return CodeBuddyHeaders(conversation_id); };
   return std::make_unique<OpenAIProvider>(std::move(protocol), std::move(http));
@@ -112,123 +94,10 @@ std::vector<std::string> CodeBuddyListingHeaders() {
   return CodeBuddyHeaders(CodeBuddyConversationId());
 }
 
-std::vector<std::string> NoListingHeaders() { return {}; }
-
-namespace {
-
-// A one-turn probe body per wire. A probe asks the smallest question a product answers, and
-// what that question looks like is the wire's, so each of these is the table's and not the
-// prober's: a wire added to this table without one would be probed with another wire's body,
-// which is a refusal the product never gave reported as a finding about the product.
-std::string ProbeBodyJson(boost::json::value body) { return boost::json::serialize(body); }
-
-boost::json::value ProbeMessages(std::string_view prompt) {
-  return boost::json::array{
-      boost::json::value{{"role", "user"}, {"content", std::string(prompt)}},
-  };
-}
-
-// `choices[0].delta`, and the counts beside it.
-std::string OpenAIProbeBody(const model::Backend& cfg, std::string_view prompt) {
-  return ProbeBodyJson({
-      {"model", cfg.model},
-      {"stream", true},
-      {"stream_options", {{"include_usage", true}}},
-      {"messages", ProbeMessages(prompt)},
-  });
-}
-
-// Ollama reads `messages` too, and its own stream carries the counts without being asked.
-std::string OllamaProbeBody(const model::Backend& cfg, std::string_view prompt) {
-  return ProbeBodyJson({
-      {"model", cfg.model},
-      {"stream", true},
-      {"messages", ProbeMessages(prompt)},
-  });
-}
-
-// The cap is a required field here, so a probe that left it out would be answered 400 and
-// report a refusal about a request shape the provider never sends.
-std::string AnthropicProbeBody(const model::Backend& cfg, std::string_view prompt) {
-  return ProbeBodyJson({
-      {"model", cfg.model},
-      {"stream", true},
-      {"max_tokens", 16},
-      {"messages", ProbeMessages(prompt)},
-  });
-}
-
-// A turn is a list of items, and the system prompt is a field rather than an item.
-std::string ResponsesProbeBody(const model::Backend& cfg, std::string_view prompt) {
-  return ProbeBodyJson({
-      {"model", cfg.model},
-      {"stream", true},
-      {"input",
-       boost::json::array{boost::json::value{
-           {"type", "message"},
-           {"role", "user"},
-           {"content",
-            boost::json::array{boost::json::value{{"type", "input_text"},
-                                                  {"text", std::string(prompt)}}}},
-       }}},
-  });
-}
-
 }  // namespace
 
-std::unique_ptr<pu::LLMProvider> MakeAnthropicProvider(const model::Backend& cfg,
-                                                       std::shared_ptr<pu::http::HttpClient> http) {
-  AnthropicProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
-  // This API states a cap that thinking must fit inside; the backend's own cap is that cap.
-  // The backend's field is optional and this route's is required, so an absent one takes the
-  // default the provider states rather than sending nothing to a route that refuses it.
-  protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
-  return std::make_unique<AnthropicProvider>(std::move(protocol), std::move(http));
-}
-
-std::unique_ptr<pu::ModelLister> MakeAnthropicListing() {
-  return std::make_unique<AnthropicModelLister>();
-}
-
-std::unique_ptr<pu::LLMProvider> MakeOpenAIResponsesProvider(
-    const model::Backend& cfg, std::shared_ptr<pu::http::HttpClient> http) {
-  ResponsesProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
-  protocol.max_tokens = cfg.max_tokens;
-  protocol.response_schema = cfg.response_schema;
-  protocol.billing = model::GatewayForId(cfg.gateway).billing;
-  return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
-}
-
-std::unique_ptr<pu::ModelLister> MakeOpenAIResponsesListing() {
-  // The catalogue is the product's and not the wire's, so the OpenAI lister reads it here too.
-  return std::make_unique<OpenAIModelLister>();
-}
-
-// A catalogue read needs the version header every route requires. The key is not closed over
-// here: `listing_headers` is a signature without an argument, and the key is already handed to
-// the listing fetch separately, where the lister puts it under `x-api-key`.
-std::vector<std::string> AnthropicListingHeaders() {
-  return {std::string("anthropic-version: ") + AnthropicProvider::kApiVersion};
-}
-
-OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
-  OpenAIProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
-  protocol.max_tokens = cfg.max_tokens;
-  // A schema is a wire fact here rather than a protocol one: Ollama has no `response_format`,
-  // so it is filled in for the products that do rather than in the filler both share.
-  protocol.response_schema = cfg.response_schema;
-  protocol.seed = cfg.seed;
-  // How this product prices a call is the product's own fact, and the provider is the one
-  // reading the answer: it is told here rather than guessing from the wire.
-  protocol.billing = model::GatewayForId(cfg.gateway).billing;
-  return protocol;
-}
-
 // A product that speaks the OpenAI wire format and needs nothing of its own: the three
-// factories are the protocol's, and the entry differs from its siblings in the id, the name,
+// factories are the wire's, and the entry differs from its siblings in the id, the name,
 // the host, the key variable and whether a key is required at all.
 model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::string_view host,
                              std::string_view key_env, std::string_view transcription_path = {},
@@ -241,9 +110,9 @@ model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::st
       .key_required = key_required,
       .protocol = model::WireProtocol::kOpenAI,
       .endpoint_path = "/chat/completions",
-      .make_probe_body = &OpenAIProbeBody,
-      .make_provider = &MakeOpenAIProvider,
-      .make_listing = &MakeOpenAIListing,
+      .make_probe_body = Wire(model::WireProtocol::kOpenAI).probe_body,
+      .make_provider = Wire(model::WireProtocol::kOpenAI).make_provider,
+      .make_listing = Wire(model::WireProtocol::kOpenAI).make_listing,
       .listing_headers = &NoListingHeaders,
       .transcription_path = transcription_path,
       .attachments = model::AttachmentWire::kOpenAIContentBlocks,
@@ -263,9 +132,9 @@ const std::array<model::Gateway, 10> kGateways = {
         .key_required = false,
         .protocol = model::WireProtocol::kOllama,
         .endpoint_path = "/api/chat",
-        .make_probe_body = &OllamaProbeBody,
-        .make_provider = &MakeOllamaProvider,
-        .make_listing = &MakeOllamaListing,
+        .make_probe_body = Wire(model::WireProtocol::kOllama).probe_body,
+        .make_provider = Wire(model::WireProtocol::kOllama).make_provider,
+        .make_listing = Wire(model::WireProtocol::kOllama).make_listing,
         .listing_headers = &NoListingHeaders,
         // Ollama hears audio through `/api/chat` itself, as a message field; it has no
         // transcription route to point this at.
@@ -292,7 +161,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "TENCENT_API_KEY",
         .protocol = model::WireProtocol::kOpenAI,
         .endpoint_path = "/chat/completions",
-        .make_probe_body = &OpenAIProbeBody,
+        .make_probe_body = Wire(model::WireProtocol::kOpenAI).probe_body,
         .make_provider = &MakeCodeBuddyProvider,
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
@@ -326,8 +195,8 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "TENCENT_API_KEY",
         .protocol = model::WireProtocol::kAnthropic,
         .endpoint_path = "/messages",
-        .make_probe_body = &AnthropicProbeBody,
-        .make_provider = &MakeAnthropicProvider,
+        .make_probe_body = Wire(model::WireProtocol::kAnthropic).probe_body,
+        .make_provider = Wire(model::WireProtocol::kAnthropic).make_provider,
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
@@ -346,9 +215,9 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "OPENAI_API_KEY",
         .protocol = model::WireProtocol::kResponses,
         .endpoint_path = "/responses",
-        .make_probe_body = &ResponsesProbeBody,
-        .make_provider = &MakeOpenAIResponsesProvider,
-        .make_listing = &MakeOpenAIResponsesListing,
+        .make_probe_body = Wire(model::WireProtocol::kResponses).probe_body,
+        .make_provider = Wire(model::WireProtocol::kResponses).make_provider,
+        .make_listing = Wire(model::WireProtocol::kResponses).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
         // A picture arrives and a file does not: this wire has an `input_image` item and no
@@ -378,10 +247,10 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "ANTHROPIC_API_KEY",
         .protocol = model::WireProtocol::kAnthropic,
         .endpoint_path = "/messages",
-        .make_probe_body = &AnthropicProbeBody,
-        .make_provider = &MakeAnthropicProvider,
-        .make_listing = &MakeAnthropicListing,
-        .listing_headers = &AnthropicListingHeaders,
+        .make_probe_body = Wire(model::WireProtocol::kAnthropic).probe_body,
+        .make_provider = Wire(model::WireProtocol::kAnthropic).make_provider,
+        .make_listing = Wire(model::WireProtocol::kAnthropic).make_listing,
+        .listing_headers = Wire(model::WireProtocol::kAnthropic).listing_headers,
         .transcription_path = {},
         // The one wire with a document block: a picture and a file both arrive.
         .attachments = model::AttachmentWire::kAnthropicBlocks,
@@ -389,8 +258,6 @@ const std::array<model::Gateway, 10> kGateways = {
 };
 
 std::span<const model::Gateway> Table() { return kGateways; }
-
-}  // namespace
 
 std::span<const model::Gateway> Rows() { return Table(); }
 

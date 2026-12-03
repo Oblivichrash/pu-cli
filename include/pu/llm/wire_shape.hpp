@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <boost/json.hpp>
+
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "pu/llm/llm_provider.hpp"
+#include "pu/llm/llm_types.hpp"
+#include "pu/llm/model_listing.hpp"
+#include "pu/model/backend.hpp"
+#include "pu/model/gateway.hpp"
+
+namespace pu::http {
+class HttpClient;
+}
+
+namespace pu::llm {
+
+// Which members of a reply frame hold something worth filing, and under which name.
+//
+// Every wire states the same thing differently, but says it the same way each time: the keys
+// at the top level are part of the answer, and the interesting half of an event is an object
+// under a member whose name says which event it came from. So a wire is the list of those
+// members, plus the places where they do not arrive in one step.
+struct ReplyShape {
+  std::span<const std::string_view> containers{};
+  std::string_view list{};
+  std::string_view whole{};
+  std::span<const std::string_view> either{};
+  std::string_view deepening{};
+};
+
+// Everything one wire brings: how its reply is read, what a one-turn probe posts to it, how a
+// turn is built against it, and how its catalogue is read. One file per wire, exporting one of
+// these, so adding a wire is adding a file and a row rather than editing four files that each
+// hold every wire side by side.
+struct WireShape {
+  model::WireProtocol protocol;
+  ReplyShape reply;
+  std::string (*probe_body)(const model::Backend&, std::string_view prompt);
+  std::unique_ptr<LLMProvider> (*make_provider)(const model::Backend&,
+                                                std::shared_ptr<http::HttpClient>);
+  std::unique_ptr<ModelLister> (*make_listing)();
+  std::vector<std::string> (*listing_headers)();
+};
+
+const WireShape& OpenAIWire();
+const WireShape& OllamaWire();
+const WireShape& AnthropicWire();
+const WireShape& ResponsesWire();
+
+std::span<const WireShape> Wires();
+
+// The pieces more than one wire builds with. A probe asks the smallest question a product
+// answers, and three of the four wires spell that question the same way; a turn is filled from
+// the backend the same way on every wire that carries the field.
+std::string ProbeBodyJson(boost::json::value body);
+boost::json::value ProbeMessages(std::string_view prompt);
+
+// Copies the fields every provider's config carries. Anthropic's has no `seed`, so it is left
+// to each caller rather than filled here.
+template <typename Config>
+void FillProtocolConfig(Config& protocol, const model::Backend& cfg) {
+  protocol.host = cfg.host;
+  protocol.model = cfg.model;
+  protocol.temperature = cfg.temperature;
+  protocol.api_key = cfg.api_key.value_or("");
+  protocol.thinking = cfg.thinking;
+  protocol.top_p = cfg.top_p;
+  protocol.stop = cfg.stop;
+}
+
+}  // namespace pu::llm

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The OpenAI Chat Completions wire: everything this tree knows about it lives here, so that
+// the wire can be read, changed or removed without visiting the other three.
+#include "pu/llm/wire_shape.hpp"
+
+#include "pu/core/base.hpp"
+#include "pu/llm/model_listing.hpp"
+#include "pu/llm/openai_provider.hpp"
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace pu::llm {
+namespace {
+
+constexpr std::string_view kContainers[] = {"usage"};
+constexpr std::string_view kEither[] = {"delta", "message"};
+
+constexpr ReplyShape kReply{
+    .containers = kContainers,
+    .list = "choices",
+    .whole = "choice",
+    .either = kEither,
+    .deepening = "usage",
+};
+
+std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
+
+std::vector<std::string> NoListingHeaders() { return {}; }
+
+std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
+  return ProbeBodyJson({
+      {"model", cfg.model},
+      {"stream", true},
+      {"stream_options", {{"include_usage", true}}},
+      {"messages", ProbeMessages(prompt)},
+  });
+}
+
+// The config the OpenAI wire's provider reads, filled from the backend and the row's own
+// facts. A schema and a seed are wire facts here rather than protocol ones: Ollama has no
+// `response_format`, so they are filled for the products that do rather than in the filler
+// every wire shares.
+OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
+  OpenAIProvider::Config protocol;
+  FillProtocolConfig(protocol, cfg);
+  protocol.max_tokens = cfg.max_tokens;
+  protocol.response_schema = cfg.response_schema;
+  protocol.seed = cfg.seed;
+  protocol.billing = model::GatewayForId(cfg.gateway).billing;
+  return protocol;
+}
+
+std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
+                                              std::shared_ptr<pu::http::HttpClient> http) {
+  return std::make_unique<OpenAIProvider>(OpenAIConfig(cfg), std::move(http));
+}
+
+}  // namespace
+
+const WireShape& OpenAIWire() {
+  static const WireShape shape{
+      .protocol = model::WireProtocol::kOpenAI,
+      .reply = kReply,
+      .probe_body = &ProbeBody,
+      .make_provider = &MakeProvider,
+      .make_listing = &MakeListing,
+      .listing_headers = &NoListingHeaders,
+  };
+  return shape;
+}
+
+}  // namespace pu::llm

@@ -4,6 +4,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
+#include "pu/llm/wire_shape.hpp"
 
 #include <array>
 #include <cstddef>
@@ -257,72 +258,6 @@ void EmitKeys(const boost::json::object& object, std::string_view path, std::str
   EmitKeys(object, std::string(path) + "." + std::string(member), on_key);
 }
 
-// Which members of a reply frame hold something worth filing, and under which name.
-//
-// Every wire states the same thing differently, but says it the same way each time: the keys
-// at the top level are part of the answer, and the interesting half of an event is an object
-// under a member whose name says which event it came from. So a wire is the list of those
-// members, plus the two places where they do not arrive in one step.
-struct ReplyShape {
-  // The members whose contents are filed under the member's own name.
-  std::span<const std::string_view> containers{};
-  // The optional member that holds an array, the first object of which is filed under
-  // `whole` and whose reply lives in the first of `either`. OpenAI splits `choices[0]` into
-  // a `delta` while streaming and a `message` once, so a reader takes whichever arrived.
-  std::string_view list{};
-  std::string_view whole{};
-  std::span<const std::string_view> either{};
-  // A member whose own sub-members each name a path of their own, for a wire that nests one
-  // level below the counts. `usage.prompt_tokens_details` is filed that way.
-  std::string_view deepening{};
-};
-
-constexpr std::string_view kOpenAIContainers[] = {"usage"};
-constexpr std::string_view kOpenAIEither[] = {"delta", "message"};
-constexpr std::string_view kOllamaContainers[] = {"message"};
-constexpr std::string_view kAnthropicContainers[] = {"message", "delta", "content_block",
-                                                     "usage", "error"};
-constexpr std::string_view kResponsesContainers[] = {"item", "response", "usage"};
-
-// OpenAI's reply: `choices[0]` carries the answer, and `usage` the counts, whose nested
-// members each name a path of their own.
-constexpr ReplyShape kOpenAIReply{
-    .containers = kOpenAIContainers,
-    .list = "choices",
-    .whole = "choice",
-    .either = kOpenAIEither,
-    .deepening = "usage",
-};
-
-// Ollama files everything at the top level, and the answer rides in `message`.
-constexpr ReplyShape kOllamaReply{.containers = kOllamaContainers};
-
-// Anthropic never puts the reply, the counts and the block metadata on one frame, so each
-// arrives under the member naming its own event.
-constexpr ReplyShape kAnthropicReply{.containers = kAnthropicContainers};
-
-// Responses states the event's kind at the top level and nests the interesting half under
-// `item` or `response`; an item that carries the answer states its own `usage` inside it.
-constexpr ReplyShape kResponsesReply{.containers = kResponsesContainers, .deepening = "item"};
-
-// One row per protocol value, indexed by the value itself. A table rather than a switch because
-// a switch on a value nobody added a case for silently does nothing: the report a wrong frame is
-// wanted for would be the one report that came back empty, with nothing to say why. The array is
-// sized by its initialisers rather than by the count, so that a protocol added to the enum
-// without a row here leaves the two unequal and the assert below fails the build.
-constexpr auto kReplyShapes = std::to_array<ReplyShape>({
-    kOpenAIReply,
-    kOllamaReply,
-    kAnthropicReply,
-    kResponsesReply,
-});
-static_assert(std::size(kReplyShapes) == model::kWireProtocolCount,
-              "a protocol without a reply shape reads its reply as nothing");
-static_assert(static_cast<std::size_t>(model::WireProtocol::kOpenAI) == 0,
-              "kReplyShapes orders the protocols by their enum values");
-static_assert(static_cast<std::size_t>(model::WireProtocol::kResponses) == 3,
-              "kReplyShapes orders the protocols by their enum values");
-
 void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const KeySink& on_key) {
   EmitKeys(frame, "top-level", on_key);
 
@@ -364,7 +299,7 @@ void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol prot
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();
   if (frame == nullptr) return;
-  WalkReply(*frame, kReplyShapes[static_cast<std::size_t>(protocol)], on_key);
+  WalkReply(*frame, Wires()[static_cast<std::size_t>(protocol)].reply, on_key);
 }
 
 }  // namespace pu::llm
