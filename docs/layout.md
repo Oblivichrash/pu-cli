@@ -174,14 +174,21 @@ Three facts about a vendor that look alike are three different things: a **proto
 *how to talk*, a **gateway** is *which product*, and a connection is *where*.
 
 `model/gateway.hpp` holds the middle one: `GatewayId` names the gateways a build carries,
-`Gateway` is `{id, name, default_host, api_key_env, protocol, endpoint_path,
-make_provider, make_listing, listing_headers, billing}`, and `Gateways()` / `FindGateway()`
-/ `GatewayForId()` answer from one explicit table. Every gateway lives in
+`Gateway` is `{id, name, api_key_env, key_required, billing, prefixes_agent_name, wires}`,
+and `Gateways()` / `FindGateway()` / `GatewayForId()` answer from one explicit table. A
+fourth kind of fact sits inside the first: a product may answer more than one **wire**, so
+`wires` is an array of `WireVariant` — a protocol, its default host and endpoint path, and
+the four makers that differ per protocol. Every gateway lives in
 `src/llm/gateway_table.cpp` with its neighbours: a gateway is mostly a table row plus the
 mapping from the backend config to its protocol's config, and those mappings are only
 readable as a set — side by side, a field one gateway fills and another drops is visible,
 and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
+The rows that take everything their protocol offers are written through `RouteOn`, which
+spells the shape's makers out once, so a maker added to `WireVariant` reaches every such
+row rather than the ones a tired hand remembered. The three that differ — `openai` with
+its second route, `tencent` with two wires and its own makers, `llamacpp` with a
+transcription path — stay written out where the difference is.
 
 The table is written where the factories it names are visible — above `model`, in `llm` —
 and the reader below lives in `model`. A program therefore installs the table once, from
@@ -210,11 +217,12 @@ arrives as a list of content blocks rather than one string, the frame type is na
 SSE `event:` field rather than a field inside the JSON, the system prompt is a request
 field rather than a message, and the key travels in `x-api-key` rather than a bearer.
 `AnthropicProvider` is therefore the one place in the layer where two representations of a
-message meet, and it is the file to read first when that translation goes wrong. The
-gateway abstraction stops short of one thing the design chose not to build yet: a gateway
-offering more than one protocol, which would need an `entry` between the gateway and the
-protocol. Every gateway measured so far speaks exactly one, so that layer is deferred
-rather than carried as unused state. [providers.md](providers.md) is the per-field table.
+message meet, and it is the file to read first when that translation goes wrong. A product
+that offers more than one protocol is the `wires` array above rather than a layer between
+the gateway and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`,
+and `openai` answers `chat` and `responses`, with the backend's `wire` choosing which. The
+first route is the one a backend naming none gets, so a file that is silent means the same
+thing it always did. [providers.md](providers.md) is the per-field table.
 
 ## Adding one
 

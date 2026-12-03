@@ -9,8 +9,12 @@
 // The form opens on what is in force rather than on what was last typed. Every open starts from
 // the server's answer, so a draft abandoned last time cannot return as if it had been saved.
 function gatewayFill() {
-  const { gatewaySelect, hostInput } = PU.composer;
+  const { gatewaySelect, hostInput, wireSelect } = PU.composer;
   if (gatewaySelect) gatewaySelect.value = PU.gatewayShown || "";
+  // The route is drawn before the address, because the address is the route's default and
+  // drawing them the other way round would leave the box holding the route about to be left.
+  renderWireChoices(PU.gatewayShown || "", PU.wireShown || "");
+  if (wireSelect && PU.wireShown) wireSelect.value = PU.wireShown;
   if (hostInput) hostInput.value = PU.backendHostShown || "";
   setBackendError("");
 }
@@ -30,7 +34,8 @@ function gatewayOpen() {
     return;
   }
   gatewayFill();
-  loadModelsFor(PU.gatewayShown || (PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : ""));
+  loadModelsFor(PU.gatewayShown || (PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : ""),
+                PU.wireShown || "");
   dialog.showModal();
 }
 

@@ -7,11 +7,18 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Added
 
-- `tencent-messages`, the same product's Anthropic wire. Its `/messages` route is the only one
-  of the two that takes a `document` block, so it is the only way a file reaches that product.
-- `openai-responses`, the Responses wire, as its own gateway row. A turn is a list of items
-  rather than of messages, the system prompt is `instructions`, and the reply is a stream of
-  events named by their own `type`.
+- A gateway can answer more than one wire, chosen per backend through `wire`. Before this,
+  a second protocol on the same product had to be a second gateway, so the product's name
+  repeated in a list that was about products. `tencent-messages` is now `tencent` with
+  `"wire": "messages"` and `openai-responses` is `openai` with `"wire": "responses"`; a
+  config naming either old name is refused, as any unknown gateway always was. The first
+  route is the one a backend naming no wire gets, so a file that is silent means what it
+  meant before. The `/messages` route is still the only one of `tencent`'s two that takes a
+  `document` block, and the `responses` route still makes a turn a list of items with the
+  system prompt as `instructions` and a reply streamed as typed events.
+- `GET /api/gateways` answers a `wires` map beside `hosts`, and `/api/models` and
+  `POST /api/backend` take a `wire`, so the Web UI can offer a product's second route — a
+  question the CLI wizard already asked.
 - A backend can name the server that hears: `transcription_host`, `transcription_path`,
   `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
   `llamacpp` row, so a cloud chat backend had no microphone; now the model that turns a

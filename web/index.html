@@ -327,6 +327,14 @@
           <span>Gateway</span>
           <select id="gw-type"></select>
         </label>
+        <!-- Shown only for a product that answers more than one wire. The first option is the
+             product's first route, which is what a file naming no wire means, so choosing it
+             writes no `wire` key at all. A product with one route hides the whole field rather
+             than offering a menu of one. -->
+        <label class="field" id="gw-wire-field" hidden>
+          <span>Wire</span>
+          <select id="gw-wire"></select>
+        </label>
         <label class="field">
           <span>Address</span>
           <input id="gw-host" type="text" spellcheck="false" autocomplete="off"

@@ -71,18 +71,21 @@ place in this tree where the block representation and the string representation 
 session stores a message as a block list, so what this provider builds on the way out is
 that list translated into Anthropic's block names and folded back in on the way home.
 
-`tencent-messages` is that same wire at the product's other path, and it exists because the
-two paths do not carry the same things: only `/messages` takes an Anthropic `document` block,
-which is the only route by which a file reaches that product. It reuses the catalogue read
-`tencent` uses — the catalogue is the product's and not the wire's — and needs neither the CLI
-header set nor a `max_tokens`, both of which `api.anthropic.com` does require.
+A product answers one or more **wires**, and `tencent` answers two. Its `chat` wire is the
+stream above at a different base URL plus a header set; its `messages` wire is the Anthropic
+protocol at the product's other path. The two do not carry the same things: only the `messages`
+route takes a `document` block, which is the only route by which a file reaches that product.
+The catalogue is the product's and not the wire's, so both routes read it the same way, and it
+is the `messages` route that needs neither the CLI header set nor a `max_tokens`, both of which
+`api.anthropic.com` does require.
 
-`openai-responses` is the same product as `openai` on its other wire, and a row of its own
-rather than a switch inside that one: the path is `/responses`, a turn is a list of *items*
-rather than of messages, the system prompt is `instructions` rather than a leading message, a
-tool is declared flat with no `function` wrapper, and the reply is a stream of events whose
-`type` names each one. It carries a picture as an `input_image` item and no file at all, so
-its `attachments` is `kOpenAIContentBlocks`.
+`openai` answers two as well: `chat` at `/chat/completions`, and `responses` at `/responses`.
+The Responses wire is a route rather than a product of its own because the account, the key and
+the catalogue are the same: a turn is a list of *items* rather than of messages, the system
+prompt is `instructions` rather than a leading message, a tool is declared flat with no
+`function` wrapper, and the reply is a stream of events whose `type` names each one. It carries
+a picture as an `input_image` item and no file at all, so its `attachments` is
+`kChatCompletionsBlocks`.
 
 ### Adding a protocol
 
@@ -102,11 +105,14 @@ the headers a listing carries. A fifth wire is five edits:
 4. `XxxProvider : StreamingProvider` in `src/llm/` if the wire needs its own parser, as
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
-5. One row per product in `kGateways` in `src/llm/gateway_table.cpp`, naming the host, the
-   key variable, the protocol, the endpoint, the billing and the attachment shape.
+5. A `WireVariant` in the product's array in `src/llm/gateway_table.cpp`, naming its
+   `default_host`, `endpoint_path` and `attachments`; a row that takes everything the wire
+   brings is one `RouteOn` call. A product's array lists every route it answers, and its first
+   element is what a backend that names no `wire` gets.
 
-A product is a row, not a file: `tencent` and `tencent-messages` are one product on two wires,
-and both rows point their factories at the wire that matches.
+A product is a row, a route is an array element: `tencent` is one product whose two routes are
+its `chat` and `messages` wires, and `openai` is one product whose two routes are `chat` and
+`responses`. Adding a route to a product never adds a name a reader has to learn.
 
 ## Attachments
 
