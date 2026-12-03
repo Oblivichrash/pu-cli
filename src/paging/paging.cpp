@@ -267,11 +267,11 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
       // is already in hand, so a model that has everything is never told to go looking.
       {"read_more",
        dropped == 0 ? boost::json::value{}
-                    : boost::json::value{boost::json::object{
+                    : json::ObjectValue(boost::json::object{
                           {"how", "call execute_bash again with at=<line number>, or "
                                   "with query=<text> to find the lines containing it"},
                           {"covered", boost::json::object{{"first", 0}, {"last", kept}}},
-                      }}},
+                      })},
       {"buffer",
        boost::json::object{
            {"id", buffer.id()},

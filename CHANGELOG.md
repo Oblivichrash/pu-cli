@@ -28,6 +28,13 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- The build accepts Boost 1.83 again. The pager's `read_more` object was built with a braced
+  `json::value` initializer that Boost 1.83 reads as a one-element array; it now goes through
+  `pu::json::ObjectValue`, which selects the object constructor on 1.83 and newer Boost.
+- Linux CI uses the packaged Boost again instead of building Boost from source.
+- Boost.System is no longer a dependency. It has been headers only since 1.69, so nothing links
+  it and no package installs it; `Boost::headers` covers it. The `libboost-system-dev` package
+  was also what installed a Boost config the build could not use.
 - Any protocol can be named for any product. A row used to be a fence: naming a `wire` a
   product's row did not list was refused as if the product could not speak it, when the row
   had simply never said anything about it. A route a row does not list is now assembled from

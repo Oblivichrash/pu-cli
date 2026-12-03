@@ -1,15 +1,11 @@
 cmake_minimum_required(VERSION 3.21)
 project(pu-cli VERSION 0.7.3 LANGUAGES CXX)
 
-if(POLICY CMP0167)
-    cmake_policy(SET CMP0167 NEW)
-endif()
-
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(spdlog REQUIRED)
-find_package(Boost 1.84 REQUIRED COMPONENTS system program_options json)
+find_package(Boost 1.83 REQUIRED COMPONENTS json program_options)
 find_package(OpenSSL REQUIRED)
 
 set(PU_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -47,7 +43,7 @@ add_library(pu_base STATIC
 target_link_libraries(pu_base PUBLIC
     spdlog::spdlog
     Boost::json
-    Boost::system
+    Boost::headers
     OpenSSL::SSL
     OpenSSL::Crypto
 )

@@ -40,6 +40,7 @@ add_executable(pu_tests
     unit/test_graph.cpp
     unit/test_http_deadline.cpp
     unit/test_http_errors.cpp
+    unit/test_json.cpp
     unit/test_list_models.cpp
     unit/test_listen_options.cpp
     unit/test_logging.cpp

@@ -10,7 +10,7 @@ The command reference is [docs/commands.md](docs/commands.md); internals and lay
 
 ## Quick start
 
-Runtime dependencies: Boost >= 1.84 (Beast, Asio, JSON, ProgramOptions), spdlog, and OpenSSL.
+Runtime dependencies: Boost >= 1.83 (Beast, Asio, JSON, ProgramOptions), spdlog, and OpenSSL.
 Catch2 is needed only for tests. A C++23 compiler and CMake >= 3.21 are required. On Windows,
 point CMake at your vcpkg toolchain.
 
