@@ -232,3 +232,44 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());
 }
+
+TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
+  // A probe has no provider to ask for a request, and a body it hard-codes is a second copy of
+  // the gateway row. The copy that mattered was the one missing: three wires answered a body
+  // shaped for a fourth, so the probe reported a refusal the product never gave.
+  auto probe = [](model::GatewayId type, const std::string& host) {
+    auto [http, mock] = MakeMockHttpClient();
+    mock->simulate_response = [](const std::string&, const std::string&,
+                                 const std::vector<std::string>&, pu::http::WriteCallback cb) {
+      std::string frame = "data: [DONE]\n\n";
+      cb(frame.data(), frame.size());
+    };
+    llm::CaptureFields(BackendOfType(type, host), *mock, "pong", std::nullopt);
+    return boost::json::parse(mock->last_body).as_object();
+  };
+
+  const boost::json::object openai = probe(model::GatewayId::kOpenAI, "https://x.example/v1");
+  REQUIRE(openai.at("messages").as_array().size() == 1);
+  REQUIRE(openai.at("messages").as_array()[0].as_object().at("content") == "pong");
+  REQUIRE(openai.contains("stream_options"));
+  REQUIRE_FALSE(openai.contains("max_tokens"));
+
+  // The cap is required on this wire, so a probe that left it out would measure the 400 rather
+  // than the model.
+  const boost::json::object anthropic = probe(model::GatewayId::kAnthropic, "https://x.example");
+  REQUIRE(anthropic.at("max_tokens").as_int64() > 0);
+  REQUIRE_FALSE(anthropic.contains("stream_options"));
+
+  // A Responses turn is a list of items, and the system prompt is a field rather than an item.
+  const boost::json::object responses =
+      probe(model::GatewayId::kOpenAIResponses, "https://x.example/v1");
+  REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
+  REQUIRE(responses.at("input").as_array()[0].as_object().at("content").as_array()[0]
+              .as_object().at("type") == "input_text");
+  REQUIRE_FALSE(responses.contains("messages"));
+
+  // Ollama takes no stream options and names the model like the rest.
+  const boost::json::object ollama = probe(model::GatewayId::kOllama, "http://localhost:11434");
+  REQUIRE(ollama.at("model") == "the-active-model");
+  REQUIRE_FALSE(ollama.contains("stream_options"));
+}

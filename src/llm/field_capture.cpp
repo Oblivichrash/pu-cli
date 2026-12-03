@@ -39,22 +39,7 @@ std::vector<std::string> ProbeHeaders(const model::Backend& backend,
 }
 
 std::string ProbeBody(const model::Backend& backend, const std::string& prompt) {
-  if (ProtocolOf(backend) == model::WireProtocol::kOllama) {
-    boost::json::value req = {
-        {"model", backend.model},
-        {"stream", true},
-        {"messages", boost::json::array{boost::json::value{{"role", "user"}, {"content", prompt}}}},
-    };
-    return boost::json::serialize(req);
-  }
-  boost::json::value req = {
-      {"model", backend.model},
-      {"stream", true},
-      {"stream_options", {{"include_usage", true}}},
-      {"messages",
-       boost::json::array{boost::json::value{{"role", "user"}, {"content", prompt}}}},
-  };
-  return boost::json::serialize(req);
+  return model::GatewayForId(backend.gateway).make_probe_body(backend, prompt);
 }
 
 // Reads a capture with the parser the live stream uses, so a probe reports the frames the

@@ -114,6 +114,68 @@ std::vector<std::string> CodeBuddyListingHeaders() {
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
+namespace {
+
+// A one-turn probe body per wire. A probe asks the smallest question a product answers, and
+// what that question looks like is the wire's, so each of these is the table's and not the
+// prober's: a wire added to this table without one would be probed with another wire's body,
+// which is a refusal the product never gave reported as a finding about the product.
+std::string ProbeBodyJson(boost::json::value body) { return boost::json::serialize(body); }
+
+boost::json::value ProbeMessages(std::string_view prompt) {
+  return boost::json::array{
+      boost::json::value{{"role", "user"}, {"content", std::string(prompt)}},
+  };
+}
+
+// `choices[0].delta`, and the counts beside it.
+std::string OpenAIProbeBody(const model::Backend& cfg, std::string_view prompt) {
+  return ProbeBodyJson({
+      {"model", cfg.model},
+      {"stream", true},
+      {"stream_options", {{"include_usage", true}}},
+      {"messages", ProbeMessages(prompt)},
+  });
+}
+
+// Ollama reads `messages` too, and its own stream carries the counts without being asked.
+std::string OllamaProbeBody(const model::Backend& cfg, std::string_view prompt) {
+  return ProbeBodyJson({
+      {"model", cfg.model},
+      {"stream", true},
+      {"messages", ProbeMessages(prompt)},
+  });
+}
+
+// The cap is a required field here, so a probe that left it out would be answered 400 and
+// report a refusal about a request shape the provider never sends.
+std::string AnthropicProbeBody(const model::Backend& cfg, std::string_view prompt) {
+  return ProbeBodyJson({
+      {"model", cfg.model},
+      {"stream", true},
+      {"max_tokens", 16},
+      {"messages", ProbeMessages(prompt)},
+  });
+}
+
+// A turn is a list of items, and the system prompt is a field rather than an item.
+std::string ResponsesProbeBody(const model::Backend& cfg, std::string_view prompt) {
+  return ProbeBodyJson({
+      {"model", cfg.model},
+      {"stream", true},
+      {"input",
+       boost::json::array{boost::json::value{
+           {"type", "message"},
+           {"role", "user"},
+           {"content",
+            boost::json::array{boost::json::value{{"type", "input_text"},
+                                                  {"text", std::string(prompt)}}}},
+       }}},
+  });
+}
+
+}  // namespace
+
 std::unique_ptr<pu::LLMProvider> MakeAnthropicProvider(const model::Backend& cfg,
                                                        std::shared_ptr<pu::http::HttpClient> http) {
   AnthropicProvider::Config protocol;
@@ -179,6 +241,7 @@ model::Gateway OpenAiProduct(model::GatewayId id, std::string_view name, std::st
       .key_required = key_required,
       .protocol = model::WireProtocol::kOpenAI,
       .endpoint_path = "/chat/completions",
+      .make_probe_body = &OpenAIProbeBody,
       .make_provider = &MakeOpenAIProvider,
       .make_listing = &MakeOpenAIListing,
       .listing_headers = &NoListingHeaders,
@@ -200,6 +263,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .key_required = false,
         .protocol = model::WireProtocol::kOllama,
         .endpoint_path = "/api/chat",
+        .make_probe_body = &OllamaProbeBody,
         .make_provider = &MakeOllamaProvider,
         .make_listing = &MakeOllamaListing,
         .listing_headers = &NoListingHeaders,
@@ -228,6 +292,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "TENCENT_API_KEY",
         .protocol = model::WireProtocol::kOpenAI,
         .endpoint_path = "/chat/completions",
+        .make_probe_body = &OpenAIProbeBody,
         .make_provider = &MakeCodeBuddyProvider,
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
@@ -261,6 +326,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "TENCENT_API_KEY",
         .protocol = model::WireProtocol::kAnthropic,
         .endpoint_path = "/messages",
+        .make_probe_body = &AnthropicProbeBody,
         .make_provider = &MakeAnthropicProvider,
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
@@ -280,6 +346,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "OPENAI_API_KEY",
         .protocol = model::WireProtocol::kResponses,
         .endpoint_path = "/responses",
+        .make_probe_body = &ResponsesProbeBody,
         .make_provider = &MakeOpenAIResponsesProvider,
         .make_listing = &MakeOpenAIResponsesListing,
         .listing_headers = &NoListingHeaders,
@@ -300,7 +367,8 @@ const std::array<model::Gateway, 10> kGateways = {
     // exists only where a multimodal projector is loaded, so finding the path is not a promise
     // the model behind it can hear a thing.
     OpenAiProduct(model::GatewayId::kLlamaCpp, "llamacpp", "http://localhost:8080/v1",
-                  "LLAMA_API_KEY", "/audio/transcriptions", false),    // The one row here whose wire format is not OpenAI's, and the one whose content is a
+                  "LLAMA_API_KEY", "/audio/transcriptions", false),
+    // The one row here whose wire format is not OpenAI's, and the one whose content is a
     // block list rather than a string. It is a full entry rather than a helper call for that
     // reason: the host, the path, the version header and the shape are all its own.
     model::Gateway{
@@ -310,6 +378,7 @@ const std::array<model::Gateway, 10> kGateways = {
         .api_key_env = "ANTHROPIC_API_KEY",
         .protocol = model::WireProtocol::kAnthropic,
         .endpoint_path = "/messages",
+        .make_probe_body = &AnthropicProbeBody,
         .make_provider = &MakeAnthropicProvider,
         .make_listing = &MakeAnthropicListing,
         .listing_headers = &AnthropicListingHeaders,

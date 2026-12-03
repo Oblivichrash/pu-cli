@@ -167,6 +167,12 @@ struct Gateway {
   // The path a chat turn is posted to. One fact per gateway, so a caller that posts
   // without a provider (the probe) reads it here rather than restating the providers'.
   std::string_view endpoint_path;
+  // The body a one-turn probe posts to that path, built from the backend and the one word to
+  // send. A probe has no provider to ask, so a body it hard-codes is a second copy of the row —
+  // and a copy that is wrong for every wire somebody forgot, which is a probe reporting a
+  // refusal the product never gave. The factories below build a turn; this builds only what
+  // measures one.
+  std::string (*make_probe_body)(const Backend&, std::string_view prompt);
   std::unique_ptr<pu::LLMProvider> (*make_provider)(const Backend&,
                                                     std::shared_ptr<pu::http::HttpClient>);
   std::unique_ptr<pu::ModelLister> (*make_listing)();

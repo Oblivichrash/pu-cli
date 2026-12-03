@@ -254,66 +254,86 @@ void EmitKeys(const boost::json::object& object, std::string_view path, std::str
   EmitKeys(object, std::string(path) + "." + std::string(member), on_key);
 }
 
-// OpenAI's reply: the frame carries `choices[0]`, whose `delta` (streaming) or `message`
-// (whole) holds the reply, and `usage` holds the counts. A nested usage member names a
-// second path, so `cached_tokens` is filed under `usage.prompt_tokens_details`.
-void WalkOpenAIReply(const boost::json::object& frame, const KeySink& on_key) {
+// Which members of a reply frame hold something worth filing, and under which name.
+//
+// Every wire states the same thing differently, but says it the same way each time: the keys
+// at the top level are part of the answer, and the interesting half of an event is an object
+// under a member whose name says which event it came from. So a wire is the list of those
+// members, plus the two places where they do not arrive in one step.
+struct ReplyShape {
+  // The members whose contents are filed under the member's own name.
+  std::span<const std::string_view> containers{};
+  // The optional member that holds an array, the first object of which is filed under
+  // `whole` and whose reply lives in the first of `either`. OpenAI splits `choices[0]` into
+  // a `delta` while streaming and a `message` once, so a reader takes whichever arrived.
+  std::string_view list{};
+  std::string_view whole{};
+  std::span<const std::string_view> either{};
+  // A member whose own sub-members each name a path of their own, for a wire that nests one
+  // level below the counts. `usage.prompt_tokens_details` is filed that way.
+  std::string_view deepening{};
+};
+
+constexpr std::string_view kOpenAIContainers[] = {"usage"};
+constexpr std::string_view kOpenAIEither[] = {"delta", "message"};
+constexpr std::string_view kOllamaContainers[] = {"message"};
+constexpr std::string_view kAnthropicContainers[] = {"message", "delta", "content_block",
+                                                     "usage", "error"};
+constexpr std::string_view kResponsesContainers[] = {"item", "response", "usage"};
+
+// OpenAI's reply: `choices[0]` carries the answer, and `usage` the counts, whose nested
+// members each name a path of their own.
+constexpr ReplyShape kOpenAIReply{
+    .containers = kOpenAIContainers,
+    .list = "choices",
+    .whole = "choice",
+    .either = kOpenAIEither,
+    .deepening = "usage",
+};
+
+// Ollama files everything at the top level, and the answer rides in `message`.
+constexpr ReplyShape kOllamaReply{.containers = kOllamaContainers};
+
+// Anthropic never puts the reply, the counts and the block metadata on one frame, so each
+// arrives under the member naming its own event.
+constexpr ReplyShape kAnthropicReply{.containers = kAnthropicContainers};
+
+// Responses states the event's kind at the top level and nests the interesting half under
+// `item` or `response`; an item that carries the answer states its own `usage` inside it.
+constexpr ReplyShape kResponsesReply{.containers = kResponsesContainers, .deepening = "item"};
+
+void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const KeySink& on_key) {
   EmitKeys(frame, "top-level", on_key);
 
-  const auto choices = frame.find("choices");
-  if (choices != frame.end() && choices->value().is_array() && !choices->value().as_array().empty()) {
-    if (const boost::json::object* choice = choices->value().as_array().at(0).if_object()) {
-      EmitKeys(*choice, "choice", on_key);
-      for (std::string_view container : {"delta", "message"}) {
-        const auto piece = choice->find(container);
-        if (piece != choice->end() && piece->value().is_object()) {
-          EmitKeys(piece->value().as_object(), "delta", on_key);
-          break;
+  if (!shape.list.empty()) {
+    const auto list = frame.find(shape.list);
+    if (list != frame.end() && list->value().is_array() && !list->value().as_array().empty()) {
+      if (const boost::json::object* entry = list->value().as_array().at(0).if_object()) {
+        EmitKeys(*entry, shape.whole, on_key);
+        for (std::string_view container : shape.either) {
+          const auto piece = entry->find(container);
+          if (piece != entry->end() && piece->value().is_object()) {
+            EmitKeys(piece->value().as_object(), "delta", on_key);
+            break;
+          }
         }
       }
     }
   }
 
-  const auto usage = frame.find("usage");
-  if (usage != frame.end() && usage->value().is_object()) {
-    for (const auto& member : usage->value().as_object()) {
-      on_key("usage", member.key());
-      if (member.value().is_object()) {
-        EmitKeys(member.value().as_object(), "usage", member.key(), on_key);
-      }
+  for (std::string_view container : shape.containers) {
+    const auto piece = frame.find(container);
+    if (piece == frame.end() || !piece->value().is_object()) continue;
+    const boost::json::object& object = piece->value().as_object();
+    EmitKeys(object, container, on_key);
+    if (container != shape.deepening) continue;
+    // A member that nests one level further, filed at the path that reaches it.
+    for (const auto& member : object) {
+      if (!member.value().is_object()) continue;
+      on_key(container, member.key());
+      EmitKeys(member.value().as_object(), container, member.key(), on_key);
     }
   }
-}
-
-// Ollama's reply: every key is on the frame itself, and the reply rides in `message`. There
-// is no `choices` and no `usage`: counts sit beside `done` at the top, so they are filed at
-// the frame's own path along with everything else.
-void WalkOllamaReply(const boost::json::object& frame, const KeySink& on_key) {
-  EmitKeys(frame, "top-level", on_key);
-
-  const auto message = frame.find("message");
-  if (message != frame.end() && message->value().is_object()) {
-    EmitKeys(message->value().as_object(), "message", on_key);
-  }
-}
-
-// Anthropic's reply: which keys are meaningful depends on which event the frame is, since the
-// reply, the counts and the block metadata never share a frame. Each branch files the object
-// it read under the name that says which event it came from.
-void WalkAnthropicReply(const boost::json::object& frame, const KeySink& on_key) {
-  EmitKeys(frame, "top-level", on_key);
-
-  const auto filed = [&](const char* name) {
-    const auto member = frame.find(name);
-    if (member != frame.end() && member->value().is_object()) {
-      EmitKeys(member->value().as_object(), name, on_key);
-    }
-  };
-  filed("message");
-  filed("delta");
-  filed("content_block");
-  filed("usage");
-  filed("error");
 }
 
 }  // namespace
@@ -325,31 +345,16 @@ void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol prot
   if (frame == nullptr) return;
   switch (protocol) {
     case model::WireProtocol::kOllama:
-      WalkOllamaReply(*frame, on_key);
+      WalkReply(*frame, kOllamaReply, on_key);
       return;
     case model::WireProtocol::kOpenAI:
-      WalkOpenAIReply(*frame, on_key);
+      WalkReply(*frame, kOpenAIReply, on_key);
       return;
     case model::WireProtocol::kAnthropic:
-      WalkAnthropicReply(*frame, on_key);
+      WalkReply(*frame, kAnthropicReply, on_key);
       return;
     case model::WireProtocol::kResponses:
-      // Every event states its own shape at the top level and nests the interesting half
-      // under `item` or `response`, so the three containers are what a reader walks. There is
-      // no `choices` array here: the words are a `delta` on an event of their own.
-      EmitKeys(*frame, "top-level", on_key);
-      for (std::string_view container : {"item", "response", "usage"}) {
-        const auto piece = frame->find(container);
-        if (piece == frame->end() || !piece->value().is_object()) continue;
-        EmitKeys(piece->value().as_object(), container, on_key);
-        if (container != "item") continue;
-        // An item that carries the answer states its own `usage` inside it on some events.
-        const boost::json::object& nested = piece->value().as_object();
-        const auto usage = nested.find("usage");
-        if (usage != nested.end() && usage->value().is_object()) {
-          EmitKeys(usage->value().as_object(), "usage", on_key);
-        }
-      }
+      WalkReply(*frame, kResponsesReply, on_key);
       return;
   }
 }
