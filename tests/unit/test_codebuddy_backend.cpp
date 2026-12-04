@@ -8,6 +8,7 @@
 #include "tests/mocks/mock_http_client.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <boost/json.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -76,6 +77,38 @@ TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[code
     REQUIRE(id.find('-') == std::string::npos);
     REQUIRE(std::ranges::all_of(id, [](const char c) { return std::isxdigit(static_cast<unsigned char>(c)); }));
   }
+}
+
+TEST_CASE("tencent can send a responses wire with its own route styling", "[codebuddy][responses]") {
+  model::Backend cfg;
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.wire = model::WireProtocol::kResponses;
+  cfg.host = model::DefaultHostFor(cfg.gateway, cfg.wire);
+  cfg.model = "deepseek-v4-flash";
+  cfg.api_key = "key";
+
+  auto [mock_http, mock_ptr] = MakeMockHttpClient();
+  auto provider = llm::CreateBackend(cfg, std::move(mock_http));
+  REQUIRE(provider != nullptr);
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  provider->Chat(ChatRequest(history, {}));
+
+  REQUIRE(mock_ptr->last_url == "https://copilot.tencent.com/v2/responses");
+
+  const auto body = boost::json::parse(mock_ptr->last_body).as_object();
+  REQUIRE(body.contains("input"));
+  REQUIRE(body.at("input").is_array());
+  REQUIRE_FALSE(body.contains("messages"));
+
+  REQUIRE(HasHeader(mock_ptr->last_headers, "X-Domain"));
+  REQUIRE(HeaderValue(mock_ptr->last_headers, "X-Domain") == "www.codebuddy.ai");
+  REQUIRE(HasHeader(mock_ptr->last_headers, "X-Conversation-ID"));
 }
 
 TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[codebuddy]") {
