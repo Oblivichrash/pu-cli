@@ -100,10 +100,10 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the CodeBuddy cloud gateway, and it answers two wires: `chat` at `/v2/chat/completions`
+`tencent` is the Tencent cloud gateway, and it answers two wires: `chat` at `/v2/chat/completions`
 and `messages` at `/v1/messages`. Only the second takes a `document` block, so a file reaches
 this product on `"wire": "messages"` and nowhere else; the gateway's contract is in
-[design/codebuddy-cloud-api.md](design/codebuddy-cloud-api.md). Its
+[design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its
 supported models are the account's, so a request naming one the account may not
 use is answered by the gateway itself.
 

@@ -168,7 +168,7 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real gateway respons
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("codebuddy-usage.sse");
+    const std::string chunk = ReadFixture("tencent-usage.sse");
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 

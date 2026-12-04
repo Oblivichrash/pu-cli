@@ -60,7 +60,7 @@ Hosted gateways use the same shape with a key in the environment; see
 | [docs/upgrading.md](docs/upgrading.md) | Keys that moved, and what older sessions do |
 | [docs/releases.md](docs/releases.md) | How a release is cut |
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
-| [docs/design/codebuddy-cloud-api.md](docs/design/codebuddy-cloud-api.md) | A frozen wire-format record |
+| [docs/design/tencent-cloud-api.md](docs/design/tencent-cloud-api.md) | A frozen wire-format record |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and migration between versions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 

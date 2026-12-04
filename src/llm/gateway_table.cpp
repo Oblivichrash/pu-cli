@@ -35,7 +35,7 @@ const WireShape& Wire(model::WireProtocol protocol) {
 // except Anthropic's, which states a version on every route.
 std::vector<std::string> NoListingHeaders() { return {}; }
 
-// A route that takes everything the wire offers, which is every row but the two CodeBuddy ones.
+// A route that takes everything the wire offers, which is every row but the two Tencent ones.
 // Spelled as one call so a field added to `WireVariant` reaches them all rather than the nine
 // rows this file writes out.
 model::WireVariant ListedRoute(model::WireProtocol protocol, std::string_view default_host) {
@@ -55,7 +55,7 @@ model::WireVariant ListedRoute(model::WireProtocol protocol, std::string_view de
 
 // claims to be, which build of it, which domain it came from. Fixed because they describe the
 // caller, not the request -- a proxy that asks for `X-Requested-With` asks it every time.
-constexpr std::array<std::string_view, 9> kCodeBuddyStaticHeaders = {
+constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
     "X-Requested-With: XMLHttpRequest",
     "X-Domain: www.codebuddy.ai",
     "X-Product: SaaS",
@@ -69,7 +69,7 @@ constexpr std::array<std::string_view, 9> kCodeBuddyStaticHeaders = {
 
 // The rest of them change per request: an id the far side groups a conversation's turns by, and
 // three that make a retried request recognisable as the same one rather than a second turn.
-std::vector<std::string> CodeBuddyTurnHeaders(std::string_view conversation_id) {
+std::vector<std::string> TencentTurnHeaders(std::string_view conversation_id) {
   const auto hex_id = [] {
     std::string hex;
     hex.reserve(32);
@@ -91,16 +91,16 @@ std::vector<std::string> CodeBuddyTurnHeaders(std::string_view conversation_id) 
 
 // The header list a listing read sends: the same set, with a conversation id of its own because
 // a catalogue read is not part of any turn.
-std::vector<std::string> CodeBuddyListingHeaders() {
+std::vector<std::string> TencentListingHeaders() {
   std::vector<std::string> headers;
-  for (const std::string_view line : kCodeBuddyStaticHeaders) headers.emplace_back(line);
-  const std::vector<std::string> turn = CodeBuddyTurnHeaders(uuid::Generate());
+  for (const std::string_view line : kTencentRequestHeaders) headers.emplace_back(line);
+  const std::vector<std::string> turn = TencentTurnHeaders(uuid::Generate());
   headers.insert(headers.end(), turn.begin(), turn.end());
   return headers;
 }
 
-std::unique_ptr<pu::ModelLister> MakeCodeBuddyListing() {
-  return std::make_unique<CodeBuddyModelLister>(CodeBuddyListingHeaders());
+std::unique_ptr<pu::ModelLister> MakeTencentListing() {
+  return std::make_unique<TencentModelLister>(TencentListingHeaders());
 }
 
 }  // namespace
@@ -154,7 +154,7 @@ const std::array<model::WireVariant, 1> kNimWires = {{
 }};
 
 // The product whose two routes differ in more than the path: `chat` sends the key as a bearer
-// and carries CodeBuddy's CLI headers, `messages` reads it from `x-api-key`, wants a version
+// and carries Tencent's CLI headers, `messages` reads it from `x-api-key`, wants a version
 // header, needs none of those, and takes a turn with no `max_tokens`. Only `messages` carries a
 // document block, which is the only way a file reaches this product.
 const std::array<model::WireVariant, 2> kTencentWires = {{
@@ -166,12 +166,12 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
         // The wire's own factory, not a wrapper around it: the only thing this product adds is
         // the header set below, so the row states it rather than restating the provider.
         .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
-        .make_listing = &MakeCodeBuddyListing,
-        .listing_headers = &CodeBuddyListingHeaders,
+        .make_listing = &MakeTencentListing,
+        .listing_headers = &TencentListingHeaders,
         .transcription_path = {},
         .attachments = Wire(model::WireProtocol::kChatCompletions).attachments,
-        .static_headers = kCodeBuddyStaticHeaders,
-        .per_turn_headers = &CodeBuddyTurnHeaders,
+        .static_headers = kTencentRequestHeaders,
+        .per_turn_headers = &TencentTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
     },
     {
@@ -181,8 +181,8 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
         .make_probe_body = Wire(model::WireProtocol::kMessages).probe_body,
         .make_provider = Wire(model::WireProtocol::kMessages).make_provider,
         // `/v3/config` is the product's catalogue and both routes read it with this lister.
-        .make_listing = &MakeCodeBuddyListing,
-        .listing_headers = &CodeBuddyListingHeaders,
+        .make_listing = &MakeTencentListing,
+        .listing_headers = &TencentListingHeaders,
         .transcription_path = {},
         .attachments = Wire(model::WireProtocol::kMessages).attachments,
         // This route is billed the same way, and sends none of the CLI headers above: the wire

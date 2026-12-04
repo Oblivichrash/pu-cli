@@ -22,7 +22,7 @@ namespace pu::llm {
 
 // The catalogue is on the chat base's origin, not under it: appending /v3/config to
 // the chat base is answered 404.
-inline std::string CodeBuddyCatalogUrl(const std::string& host) {
+inline std::string TencentCatalogUrl(const std::string& host) {
   constexpr std::string_view kVersionSegment = "/v2";
   std::string origin = host;
   if (origin.ends_with(kVersionSegment)) {
@@ -103,9 +103,9 @@ class OpenAIModelLister final : public pu::ModelLister {
 
 // Read from `{origin}/v3/config`; `/models` is not a route there. The headers are the
 // gateway's, which is why they are handed in rather than named here.
-class CodeBuddyModelLister final : public pu::ModelLister {
+class TencentModelLister final : public pu::ModelLister {
  public:
-  explicit CodeBuddyModelLister(std::vector<std::string> headers = {});
+  explicit TencentModelLister(std::vector<std::string> headers = {});
 
   std::vector<model::ModelEntry> ListModels(const std::string& host, const std::string& api_key,
                                           http::HttpClient& http) const override;
@@ -117,7 +117,7 @@ class CodeBuddyModelLister final : public pu::ModelLister {
 };
 
 // The catalogue answers the OpenAI shape, but the request carries `x-api-key` and the version
-// header rather than a bearer, so the key is handed in as a header like CodeBuddy's are.
+// header rather than a bearer, so the key is handed in as a header like Tencent's are.
 class AnthropicModelLister final : public pu::ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& host, const std::string& api_key,

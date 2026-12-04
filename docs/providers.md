@@ -59,7 +59,7 @@ subclass overrides it.
 
 `tencent` is one of these, not a third protocol: the same stream at a different
 base URL plus a header set. Its gateway behavior is recorded in
-[design/codebuddy-cloud-api.md](design/codebuddy-cloud-api.md).
+[design/tencent-cloud-api.md](design/tencent-cloud-api.md).
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
 reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is
@@ -165,7 +165,7 @@ than by a provider on the way out.
 | Model / temperature | `model`, `options.temperature` | `model`, `temperature` | `model`, `temperature` — erased when thinking is on, which the API refuses beside it |
 | Token cap | not sent; Ollama's own default stands, and `max_tokens` has no effect here | `max_tokens` when set | `max_tokens` always, because the API requires one |
 | Extra options | `keep_alive` is a fixed `30m` (not configurable) | nothing beyond the level below | nothing beyond the level below |
-| Thinking level | top-level `think`: `false` for `none`, the level name for `low`/`medium`/`high`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` for `low`/`medium`/`high`, nothing for `default`. A gateway that does not reason by default has nothing for the first field to suppress, so it is inert there — [codebuddy's gateway](design/codebuddy-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for `low`/`medium`/`high` (1024 / 4096 / half the cap), absent for `default` and `none`, which this API has no way to express |
+| Thinking level | top-level `think`: `false` for `none`, the level name for `low`/`medium`/`high`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` for `low`/`medium`/`high`, nothing for `default`. A gateway that does not reason by default has nothing for the first field to suppress, so it is inert there — [tencent's gateway](design/tencent-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for `low`/`medium`/`high` (1024 / 4096 / half the cap), absent for `default` and `none`, which this API has no way to express |
 | Role mapping | `user`/`assistant`/`system`/`tool`; anything else falls back to `user` | `tool_result` rewritten to `tool`; others verbatim | `tool` becomes a `user` turn holding a `tool_result` block; `system` messages are dropped because the prompt is a field |
 | Assistant with tool calls | `content` sent as-is | `content` forced to `null` | `[{type:"text"}]` plus one `{type:"tool_use"}` block per call |
 | Reasoning on request | sent on assistant messages as `thinking` when non-empty | sent on assistant messages as `reasoning_content` when non-empty | sent as a `thinking` block carrying the signature it came with |
@@ -233,7 +233,7 @@ A name left empty in a shape means the field does not exist on that gateway.
 **What a call cost is a product's answer, not a protocol's.** Two gateways share the OpenAI
 wire and only one of them reports a price, so the field it arrives in is a property of the
 product: `config::Gateway::billing` names the field and the unit, and a gateway that prices
-nothing leaves it `kNone`. CodeBuddy reports `credit`, an amount of its own credits for this
+nothing leaves it `kNone`. Tencent reports `credit`, an amount of its own credits for this
 call — not an account balance, and not comparable to another product's number. No conversion
 is done anywhere, because no rate exists in this tree that could make two products' units
 comparable. A call a product priced at zero and a product that prices nothing are different
@@ -340,7 +340,7 @@ or as a list is decided per provider, as the signatures row says.
 Each was asked rather than assumed, and the answers are observations that drift rather than a
 contract to code against. `pu models --detail caps` prints them, and that is their whole use: the
 page's usage reading is drawn from `backend.context_window` in `agents.json` rather than from here. A
-number worth writing there is the one this table's endpoint reports — with CodeBuddy's caveat
+number worth writing there is the one this table's endpoint reports — with Tencent's caveat
 below in mind, since it states 1M and enforces less.
 
 | Backend | Endpoint | Answer |
@@ -350,7 +350,7 @@ below in mind, since it states 1M and enforces less.
 | Ollama Cloud | `GET /api/ps` | `401 unauthorized`, so the loaded-model window is unreachable |
 | NVIDIA NIM | `GET /v1/models` | 80 models, keys are only `created`, `id`, `object`, `owned_by` — no window at all |
 | NVIDIA NIM | `GET /v1/metadata` | `404 page not found` |
-| CodeBuddy | `GET /v3/config` | `data.models[].maxInputTokens`, read into the catalogue's capabilities |
+| Tencent | `GET /v3/config` | `data.models[].maxInputTokens`, read into the catalogue's capabilities |
 
 Ollama's key prefix varies with the model's architecture, so a reader has to match
 the suffix rather than a fixed name. Measured across five models — `gptoss.`,
@@ -358,9 +358,9 @@ the suffix rather than a fixed name. Measured across five models — `gptoss.`,
 `nemotron-3-ultra`, which a lookup naming `gptoss.` therefore misses.
 
 Because the figure is advisory, a nominal one that is not what the product enforces costs a
-misleading bar rather than a failed turn. CodeBuddy is the case in point: it truncates instead
+misleading bar rather than a failed turn. Tencent is the case in point: it truncates instead
 of refusing, so a request carrying two million characters was answered `200` with a normal reply
 whose counts (`prompt_tokens: 250004` against `prompt_cache_hit_tokens: 249856` plus
 `prompt_cache_miss_tokens: 148`) put the cache ceiling at 250,000 tokens. The gateway never said
 so, and nothing on the client side can detect it from the status alone — which is why the
-enforced figure is the one to write in `context_window` for a CodeBuddy entry.
+enforced figure is the one to write in `context_window` for a Tencent entry.

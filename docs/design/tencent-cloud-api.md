@@ -1,4 +1,4 @@
-# CodeBuddy cloud API
+# Tencent cloud API
 
 > **Frozen record, observed 2026-11.** This is an outside service's wire format, not ours.
 > It is kept as measured rather than maintained: the shapes here cannot be re-derived from
@@ -6,12 +6,12 @@
 > gateway changes, add a dated section rather than editing what is written below — a record
 > that quietly follows the moving target tells you nothing about what used to be true.
 
-What a native `codebuddy` backend has to speak. Every fact here was observed, not
-inferred: the shapes come from the request the installed CodeBuddy client makes, and
+What a native `tencent` backend has to speak. Every fact here was observed, not
+inferred: the shapes come from the request the installed Tencent client makes, and
 the responses were captured by calling the endpoint directly with a real account key.
 The probes that did so were scratch files, kept only for as long as they were being read.
 
-This replaces the ACP route: ACP is served by a local `codebuddy --acp` child process, so
+This replaces the ACP route: ACP is served by a local `tencent --acp` child process, so
 a client would need that CLI installed, while this endpoint is reachable on its own and
 is already the surface the installed client uses. The code side of this — the type's
 name, where the base and the header set live — is in [providers.md](../providers.md).
@@ -45,7 +45,7 @@ The `/v2` segment a turn's URL carries belongs to the chat route, not to the ori
 catalogue hangs off `/v3` beside it. Appending the path to the chat base asks for
 `/v2/v3/config` and is answered `404 Route Not Found`; the same path on the origin is
 answered 200. So the catalogue URL is the chat base with its trailing version segment
-replaced, which is what `CodeBuddyCatalogUrl` (`include/pu/llm/model_listing.hpp`)
+replaced, which is what `TencentCatalogUrl` (`include/pu/llm/model_listing.hpp`)
 does rather than concatenating.
 
 The same headers as a turn (section 3), which is why the gateway builds them and hands them
@@ -170,7 +170,7 @@ ends with `finish_reason: "tool_calls"`.
 {"function":{"name":"","arguments":"\"city\""},"index":0}
 ```
 
-Nothing in the observed stream is CodeBuddy-specific except the header set and the
+Nothing in the observed stream is Tencent-specific except the header set and the
 error envelope: text, reasoning and calls all arrive in the shapes an OpenAI-compatible
 backend produces.
 

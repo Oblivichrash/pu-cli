@@ -168,7 +168,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
     }
   }
 
-  // The container the shape names, wherever the gateway puts it: CodeBuddy wraps everything
+  // The container the shape names, wherever the gateway puts it: Tencent wraps everything
   // in `data` and then nests two deep (`data.agents[].models[]`), the others carry one array
   // at the top. Following the shape rather than guessing keeps this the same walk the lister
   // does, so a listing that reads is a listing that probes.

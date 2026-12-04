@@ -169,7 +169,7 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
-  // CodeBuddy answers with the subset its agent may run, and a backend may name a model
+  // Tencent answers with the subset its agent may run, and a backend may name a model
   // outside it. Dropping the marker would leave the running model as the one row missing.
   const std::string rendered =
       llm::FormatModelList(EntriesOf({"alpha", "beta"}), "tencent", "https://x.invalid/v2",

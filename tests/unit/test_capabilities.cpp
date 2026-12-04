@@ -12,7 +12,7 @@ using namespace pu::tests;
 
 namespace {
 
-std::string CodeBuddyBody() {
+std::string TencentBody() {
   std::string body = "{\"code\":0,\"data\":{";
   body += "\"agents\":[{\"name\":\"cli\",\"models\":[\"glm-5.1\",\"glm-5.3\"]}],";
   body += "\"models\":[";
@@ -26,20 +26,20 @@ std::string CodeBuddyBody() {
   return body;
 }
 
-std::vector<model::ModelEntry> ListCodeBuddy(const std::string& body, MockHttpClient& mock) {
+std::vector<model::ModelEntry> ListTencent(const std::string& body, MockHttpClient& mock) {
   mock.simulate_get = [body](const std::string&, const std::vector<std::string>&) {
     return pu::http::Response{200, body};
   };
-  const llm::CodeBuddyModelLister lister;
+  const llm::TencentModelLister lister;
   return lister.ListModels("https://copilot.tencent.com/v2", "k", mock);
 }
 
 }  // namespace
 
-TEST_CASE("[capabilities] a codebuddy entry carries what the host says about it",
+TEST_CASE("[capabilities] a tencent entry carries what the host says about it",
           "[capabilities]") {
   auto [http, mock] = MakeMockHttpClient();
-  const std::vector<model::ModelEntry> models = ListCodeBuddy(CodeBuddyBody(), *mock);
+  const std::vector<model::ModelEntry> models = ListTencent(TencentBody(), *mock);
 
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].id == "glm-5.1");
@@ -96,7 +96,7 @@ TEST_CASE("[capabilities] an id an agent names but the catalogue does not still 
   auto [http, mock] = MakeMockHttpClient();
   const std::string body = "{\"code\":0,\"data\":{\"agents\":[{\"models\":[\"orphan\"]}],\"models\":[]}}";
 
-  const std::vector<model::ModelEntry> models = ListCodeBuddy(body, *mock);
+  const std::vector<model::ModelEntry> models = ListTencent(body, *mock);
 
   REQUIRE(models.size() == 1);
   REQUIRE(models[0].id == "orphan");

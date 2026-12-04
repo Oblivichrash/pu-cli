@@ -38,7 +38,7 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 
 }  // namespace
 
-TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[codebuddy]") {
+TEST_CASE("The Tencent header set is the one the gateway is called by", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
@@ -79,7 +79,7 @@ TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[code
   }
 }
 
-TEST_CASE("tencent can send a responses wire with its own route styling", "[codebuddy][responses]") {
+TEST_CASE("tencent can send a responses wire with its own route styling", "[tencent][responses]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.wire = model::WireProtocol::kResponses;
@@ -111,7 +111,7 @@ TEST_CASE("tencent can send a responses wire with its own route styling", "[code
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Conversation-ID"));
 }
 
-TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[codebuddy]") {
+TEST_CASE("A tencent backend is the OpenAI protocol at the Tencent host", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
@@ -138,7 +138,7 @@ TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Conversation-ID"));
 }
 
-TEST_CASE("A codebuddy provider keeps one conversation across its turns", "[codebuddy]") {
+TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
@@ -168,7 +168,7 @@ TEST_CASE("A codebuddy provider keeps one conversation across its turns", "[code
   REQUIRE(HeaderValue(mock_ptr->last_headers, "X-Conversation-Message-ID") != first_message);
 }
 
-TEST_CASE("Two codebuddy providers are two conversations", "[codebuddy]") {
+TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
@@ -193,13 +193,13 @@ TEST_CASE("Two codebuddy providers are two conversations", "[codebuddy]") {
           HeaderValue(second_ptr->last_headers, "X-Conversation-ID"));
 }
 
-TEST_CASE("Every backend type carries a thinking level", "[codebuddy][openai][ollama]") {
+TEST_CASE("Every backend type carries a thinking level", "[tencent][openai][ollama]") {
   // Ollama takes one as a top-level `think`, the OpenAI-compatible types as
   // `reasoning_effort` / `extra_body`; the level is no longer a per-type carve-out.
   REQUIRE(model::DefaultHostFor(model::GatewayId::kOllama) == "http://localhost:11434");
 }
 
-TEST_CASE("A configured host is not overridden", "[codebuddy]") {
+TEST_CASE("A configured host is not overridden", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.host = "http://127.0.0.1:9999/v1";
@@ -221,7 +221,7 @@ TEST_CASE("A configured host is not overridden", "[codebuddy]") {
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Domain"));
 }
 
-TEST_CASE("CreateBackend refuses a backend that names no host", "[codebuddy]") {
+TEST_CASE("CreateBackend refuses a backend that names no host", "[tencent]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
   cfg.model = "deepseek-v4-flash";

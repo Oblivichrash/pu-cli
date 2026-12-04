@@ -30,8 +30,8 @@ add_executable(pu_tests
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp
-    unit/test_codebuddy_backend.cpp
-    unit/test_codebuddy_catalog.cpp
+    unit/test_tencent_backend.cpp
+    unit/test_tencent_catalog.cpp
     unit/test_command_router.cpp
     unit/test_conversation.cpp
     unit/test_encoding.cpp
