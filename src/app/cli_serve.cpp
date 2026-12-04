@@ -56,9 +56,25 @@ bool NamesADestination(const std::string& bind_address) {
          bind_address != "[::]";
 }
 
+bool IsLoopbackBind(const std::string& bind_address) {
+  boost::system::error_code ec;
+  const auto address = net::ip::make_address(bind_address, ec);
+  return !ec && address.is_loopback();
+}
+
+bool ExposeAllowed() {
+  const char* value = std::getenv("PU_SERVE_ALLOW_EXPOSE");
+  return value != nullptr && std::string(value) == "1";
+}
+
 }  // namespace
 
 int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runtime) {
+  if (!IsLoopbackBind(bind_address) && !ExposeAllowed()) {
+    spdlog::error("refusing to bind {} for unauthenticated pu serve; set PU_SERVE_ALLOW_EXPOSE=1 to expose it behind a TLS proxy or VPN", bind_address);
+    return 1;
+  }
+
   try {
     runtime.Initialize();
   } catch (const std::exception& e) {
