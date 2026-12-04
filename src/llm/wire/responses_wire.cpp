@@ -58,6 +58,9 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 const WireShape& ResponsesWire() {
   static const WireShape shape{
       .protocol = model::WireProtocol::kResponses,
+      .name = "responses",
+      .endpoint_path = "/responses",
+      .attachments = model::AttachmentWire::kChatCompletionsBlocks,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

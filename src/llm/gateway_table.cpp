@@ -38,19 +38,18 @@ std::vector<std::string> NoListingHeaders() { return {}; }
 // A route that takes everything the wire offers, which is every row but the two CodeBuddy ones.
 // Spelled as one call so a field added to `WireVariant` reaches them all rather than the nine
 // rows this file writes out.
-model::WireVariant ListedRoute(model::WireProtocol protocol, std::string_view default_host,
-                           std::string_view endpoint_path, model::AttachmentWire attachments) {
+model::WireVariant ListedRoute(model::WireProtocol protocol, std::string_view default_host) {
   const WireShape& shape = Wire(protocol);
   return model::WireVariant{
       .protocol = protocol,
       .default_host = default_host,
-      .endpoint_path = endpoint_path,
+      .endpoint_path = shape.endpoint_path,
       .make_probe_body = shape.probe_body,
       .make_provider = shape.make_provider,
       .make_listing = shape.make_listing,
       .listing_headers = shape.listing_headers,
       .transcription_path = {},
-      .attachments = attachments,
+      .attachments = shape.attachments,
   };
 }
 
@@ -109,22 +108,20 @@ std::unique_ptr<pu::ModelLister> MakeCodeBuddyListing() {
 // One array per product. A wire owns its host and path, so two products on one protocol need an
 // array each: they dial different addresses.
 const std::array<model::WireVariant, 1> kOllamaWires = {{
-    ListedRoute(model::WireProtocol::kOllamaNative, "http://localhost:11434", "/api/chat",
-            model::AttachmentWire::kOllamaNativeImages),
+    ListedRoute(model::WireProtocol::kOllamaNative, "http://localhost:11434"),
 }};
 
 // The cloud service answers both this and the native route; this build claims the one whose
 // catalogue the lister reads.
 const std::array<model::WireVariant, 1> kOllamaCloudWires = {{
-    ListedRoute(model::WireProtocol::kChatCompletions, "https://ollama.com/v1", "/chat/completions",
-            model::AttachmentWire::kChatCompletionsBlocks),
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://ollama.com/v1"),
 }};
 
 const std::array<model::WireVariant, 2> kOpenAIWires = {{
     {
         .protocol = model::WireProtocol::kChatCompletions,
         .default_host = "https://api.openai.com/v1",
-        .endpoint_path = "/chat/completions",
+        .endpoint_path = Wire(model::WireProtocol::kChatCompletions).endpoint_path,
         .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
         .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
         .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
@@ -149,13 +146,11 @@ const std::array<model::WireVariant, 2> kOpenAIWires = {{
 }};
 
 const std::array<model::WireVariant, 1> kDeepSeekWires = {{
-    ListedRoute(model::WireProtocol::kChatCompletions, "https://api.deepseek.com/v1",
-            "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://api.deepseek.com/v1"),
 }};
 
 const std::array<model::WireVariant, 1> kNimWires = {{
-    ListedRoute(model::WireProtocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
-            "/chat/completions", model::AttachmentWire::kChatCompletionsBlocks),
+    ListedRoute(model::WireProtocol::kChatCompletions, "https://integrate.api.nvidia.com/v1"),
 }};
 
 // The product whose two routes differ in more than the path: `chat` sends the key as a bearer
@@ -174,7 +169,7 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
         .transcription_path = {},
-        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+        .attachments = Wire(model::WireProtocol::kChatCompletions).attachments,
         .static_headers = kCodeBuddyStaticHeaders,
         .per_turn_headers = &CodeBuddyTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
@@ -182,14 +177,14 @@ const std::array<model::WireVariant, 2> kTencentWires = {{
     {
         .protocol = model::WireProtocol::kMessages,
         .default_host = "https://copilot.tencent.com/v1",
-        .endpoint_path = "/messages",
+        .endpoint_path = Wire(model::WireProtocol::kMessages).endpoint_path,
         .make_probe_body = Wire(model::WireProtocol::kMessages).probe_body,
         .make_provider = Wire(model::WireProtocol::kMessages).make_provider,
         // `/v3/config` is the product's catalogue and both routes read it with this lister.
         .make_listing = &MakeCodeBuddyListing,
         .listing_headers = &CodeBuddyListingHeaders,
         .transcription_path = {},
-        .attachments = model::AttachmentWire::kMessagesBlocks,
+        .attachments = Wire(model::WireProtocol::kMessages).attachments,
         // This route is billed the same way, and sends none of the CLI headers above: the wire
         // reads a key from `x-api-key` and calls itself a browser nowhere in the request.
         .billing = {model::BillingKind::kReported, "credit", "credits"},
@@ -203,20 +198,19 @@ const std::array<model::WireVariant, 1> kLlamaWires = {{
     {
         .protocol = model::WireProtocol::kChatCompletions,
         .default_host = "http://localhost:8080/v1",
-        .endpoint_path = "/chat/completions",
+        .endpoint_path = Wire(model::WireProtocol::kChatCompletions).endpoint_path,
         .make_probe_body = Wire(model::WireProtocol::kChatCompletions).probe_body,
         .make_provider = Wire(model::WireProtocol::kChatCompletions).make_provider,
         .make_listing = Wire(model::WireProtocol::kChatCompletions).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = "/audio/transcriptions",
-        .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+        .attachments = Wire(model::WireProtocol::kChatCompletions).attachments,
     },
 }};
 
 // The Messages wire carries a block list rather than a string: a picture and a file both arrive.
 const std::array<model::WireVariant, 1> kAnthropicWires = {{
-    ListedRoute(model::WireProtocol::kMessages, "https://api.anthropic.com/v1", "/messages",
-            model::AttachmentWire::kMessagesBlocks),
+    ListedRoute(model::WireProtocol::kMessages, "https://api.anthropic.com/v1"),
 }};
 
 // One row per product. A product that answers several routes lists them, so adding a route does
@@ -337,37 +331,6 @@ const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol) {
   return wires.front();
 }
 
-namespace {
-
-// The path a protocol answers at when no product states one. A product's row exists to say what
-// is *unusual* about it; a route the row does not list is the usual case, which is this table.
-std::string_view ProtocolPath(WireProtocol protocol) {
-  switch (protocol) {
-    case WireProtocol::kChatCompletions: return "/chat/completions";
-    case WireProtocol::kOllamaNative: return "/api/chat";
-    case WireProtocol::kMessages: return "/messages";
-    case WireProtocol::kResponses: return "/responses";
-    case WireProtocol::kCount: break;
-  }
-  return {};
-}
-
-// How a protocol carries a picture or a file, which its wire states once and every product on
-// it shares: a product cannot make `chat` carry documents, because the document block does not
-// exist in that wire's shape.
-AttachmentWire ProtocolAttachments(WireProtocol protocol) {
-  switch (protocol) {
-    case WireProtocol::kChatCompletions: return AttachmentWire::kChatCompletionsBlocks;
-    case WireProtocol::kOllamaNative: return AttachmentWire::kOllamaNativeImages;
-    case WireProtocol::kMessages: return AttachmentWire::kMessagesBlocks;
-    case WireProtocol::kResponses: return AttachmentWire::kChatCompletionsBlocks;
-    case WireProtocol::kCount: break;
-  }
-  return AttachmentWire::kNone;
-}
-
-}  // namespace
-
 const WireVariant& RouteOn(GatewayId id, WireProtocol protocol) {
   const WireVariant& listed = WireFor(id, protocol);
   // A listed route is the product's own answer and outranks anything derived here.
@@ -386,13 +349,13 @@ const WireVariant& RouteOn(GatewayId id, WireProtocol protocol) {
     slot = WireVariant{
         .protocol = protocol,
         .default_host = first.default_host,
-        .endpoint_path = ProtocolPath(protocol),
+        .endpoint_path = shape.endpoint_path,
         .make_probe_body = shape.probe_body,
         .make_provider = shape.make_provider,
         .make_listing = first.make_listing,
         .listing_headers = first.listing_headers,
         .transcription_path = {},
-        .attachments = ProtocolAttachments(protocol),
+        .attachments = shape.attachments,
         .static_headers = first.static_headers,
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,

@@ -67,6 +67,9 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
 const WireShape& OpenAIWire() {
   static const WireShape shape{
       .protocol = model::WireProtocol::kChatCompletions,
+      .name = "chat",
+      .endpoint_path = "/chat/completions",
+      .attachments = model::AttachmentWire::kChatCompletionsBlocks,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

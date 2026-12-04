@@ -44,6 +44,9 @@ struct ReplyShape {
 // hold every wire side by side.
 struct WireShape {
   model::WireProtocol protocol;
+  std::string_view name;
+  std::string_view endpoint_path;
+  model::AttachmentWire attachments;
   ReplyShape reply;
   std::string (*probe_body)(const model::Backend&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const model::Backend&,

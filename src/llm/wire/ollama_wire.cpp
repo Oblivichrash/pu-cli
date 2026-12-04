@@ -43,6 +43,9 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 const WireShape& OllamaWire() {
   static const WireShape shape{
       .protocol = model::WireProtocol::kOllamaNative,
+      .name = "ollama",
+      .endpoint_path = "/api/chat",
+      .attachments = model::AttachmentWire::kOllamaNativeImages,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

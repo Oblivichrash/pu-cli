@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/model/gateway.hpp"
 
+#include "pu/llm/wire_shape.hpp"
+
 #include "pu/model/backend.hpp"
 #include "pu/core/text.hpp"
 
@@ -15,34 +17,31 @@
 // `model` be looked up from below `llm` while the factories stay above.
 namespace pu::model {
 
-namespace {
-
-// The names are the protocols a reader would recognise, not the products that publish them.
-constexpr std::array<std::string_view, static_cast<std::size_t>(kWireProtocolCount)> kProtocolNames = {
-    "chat",       // kChatCompletions
-    "ollama",     // kOllamaNative
-    "messages",   // kMessages
-    "responses",  // kResponses
-};
-
-}  // namespace
-
-std::span<const std::string_view> ProtocolNames() { return kProtocolNames; }
+std::span<const std::string_view> ProtocolNames() {
+  static const std::array<std::string_view, static_cast<std::size_t>(kWireProtocolCount)> names = [] {
+    std::array<std::string_view, static_cast<std::size_t>(kWireProtocolCount)> out{};
+    const std::span<const llm::WireShape> wires = llm::Wires();
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = wires[i].name;
+    return out;
+  }();
+  return names;
+}
 
 std::string_view ProtocolName(WireProtocol protocol) {
-  return kProtocolNames[static_cast<std::size_t>(protocol)];
+  return llm::Wires()[static_cast<std::size_t>(protocol)].name;
 }
 
 std::optional<WireProtocol> ParseProtocol(std::string_view name) {
-  for (std::size_t i = 0; i < kProtocolNames.size(); ++i) {
-    if (kProtocolNames[i] == name) return static_cast<WireProtocol>(i);
+  const std::span<const std::string_view> names = ProtocolNames();
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    if (names[i] == name) return static_cast<WireProtocol>(i);
   }
   return std::nullopt;
 }
 
 std::string_view ProtocolNamesList() {
   static const std::string list = text::Join(
-      kProtocolNames, ", ", [](std::string_view name) { return std::string(name); });
+      ProtocolNames(), ", ", [](std::string_view name) { return std::string(name); });
   return list;
 }
 
