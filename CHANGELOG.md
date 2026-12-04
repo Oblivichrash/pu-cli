@@ -48,7 +48,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   A row now says what is unusual about a product, not what it is permitted. The one refusal
   A product's row now supplies its host, catalogue, headers and billing for every wire it speaks.
 - What a product costs, and the headers only it sends, moved from the product to the route.
-  `billing` on a `WireVariant` answers first and the product's own value is the fallback, so
+  `billing` on a `RouteSpec` answers first and the product's own value is the fallback, so
   two routes of one product can bill differently. Tencent's client fingerprint split in two:
   `static_headers` is what every request repeats, `per_turn_headers` is the part rebuilt per
   request with fresh ids. That split deleted `MakeCodeBuddyProvider`, which existed only to
@@ -82,7 +82,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   factories that build its turn and its catalogue were spread over `projection.cpp`,
   `gateway_table.cpp` and `model_listing.cpp` — three files that each held all four wires side
   by side, so dropping a protocol meant editing three files to remove one of four things from
-  each. Each wire now exports a `WireShape` from `src/llm/wire/`, and the product table names
+  each. Each wire now exports a `ProtocolSpec` from `src/llm/protocols/`, and the product table names
   them through `Wire(protocol)`. Adding a protocol is adding a file and a row; removing one is
   the same list backwards.
 

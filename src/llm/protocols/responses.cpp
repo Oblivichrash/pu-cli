@@ -2,7 +2,7 @@
 //
 // The OpenAI Responses wire: a turn is a list of *items* rather than of messages, the system
 // prompt is `instructions`, and the reply is a stream of events whose `type` names each one.
-#include "pu/llm/wire_shape.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/responses_provider.hpp"
 #include "pu/llm/model_listing.hpp"
@@ -55,12 +55,12 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 
 }  // namespace
 
-const WireShape& ResponsesWire() {
-  static const WireShape shape{
-      .protocol = model::WireProtocol::kResponses,
+const ProtocolSpec& ResponsesSpec() {
+  static const ProtocolSpec shape{
+      .protocol = model::Protocol::kResponses,
       .name = "responses",
       .endpoint_path = "/responses",
-      .attachments = model::AttachmentWire::kChatCompletionsBlocks,
+      .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

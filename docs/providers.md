@@ -89,23 +89,23 @@ a picture as an `input_image` item and no file at all, so its `attachments` is
 
 ### Adding a protocol
 
-Each wire is one file under `src/llm/wire/`, holding everything that wire brings: how its reply
+Each wire is one file under `src/llm/protocols/`, holding everything that wire brings: how its reply
 is read, what a one-turn probe posts to it, the factories that build a turn and a listing, and
 the headers a listing carries. A fifth wire is five edits:
 
-1. `WireProtocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
-   is the count, so a value appended after it is not counted and `Wires()` is not checked
+1. `Protocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
+   is the count, so a value appended after it is not counted and `ProtocolSpecs()` is not checked
    against it.
-2. `src/llm/wire/xxx_wire.cpp`, exporting `XxxWire()` with a `ReplyShape` (which members of a
+2. `src/llm/protocols/xxx_wire.cpp`, exporting `XxxWire()` with a `ReplyShape` (which members of a
    frame carry the reply and the counts), the probe body and the factories. Copy the smallest
    existing one — `ollama_wire.cpp` — and change what the wire actually differs in.
-3. `XxxWire()` in the `kWires` array in `src/llm/wire/wire_shape.cpp`, in enum order. The
-   array's size is asserted against `kWireProtocolCount`, so a value without a row fails the
+3. `XxxWire()` in the `kWires` array in `src/llm/protocols/protocol_spec.cpp`, in enum order. The
+   array's size is asserted against `kProtocolCount`, so a value without a row fails the
    build rather than reading every reply as empty.
 4. `XxxProvider : StreamingProvider` in `src/llm/` if the wire needs its own parser, as
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
-5. A `WireVariant` in the product's array in `src/llm/gateway_table.cpp`, naming its
+5. A `RouteSpec` in the product's array in `src/llm/gateway_table.cpp`, naming its
    `default_host`, `endpoint_path` and `attachments`; a row that takes everything the wire
    brings is one `ListedRoute` call. A product's array lists every route it answers, and its
    first element is what a backend that names no `wire` gets.

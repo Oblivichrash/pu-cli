@@ -76,11 +76,11 @@ add_library(pu_llm STATIC
     src/llm/streaming_provider.cpp
     src/llm/transcribe.cpp
     # One file per wire: its reply shape, its probe body, its factories and its catalogue.
-    src/llm/wire/anthropic_wire.cpp
-    src/llm/wire/ollama_wire.cpp
-    src/llm/wire/openai_wire.cpp
-    src/llm/wire/responses_wire.cpp
-    src/llm/wire/wire_shape.cpp
+    src/llm/protocols/messages.cpp
+    src/llm/protocols/ollama_native.cpp
+    src/llm/protocols/chat_completions.cpp
+    src/llm/protocols/responses.cpp
+    src/llm/protocols/protocol_spec.cpp
 )
 target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)

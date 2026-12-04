@@ -562,27 +562,27 @@ boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
 // does not.
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
   const model::Backend current = call.runtime.CurrentBackend();
-  const model::AttachmentWire wire = model::GatewayAttachments(current.gateway, current.Protocol());
+  const model::AttachmentFormat wire = model::RouteAttachments(current.gateway, current.ProtocolId());
   boost::json::array kinds;
   std::string name;
   switch (wire) {
-    case model::AttachmentWire::kNone:
+    case model::AttachmentFormat::kNone:
       name = "none";
       break;
-    case model::AttachmentWire::kChatCompletionsBlocks:
+    case model::AttachmentFormat::kChatCompletionsBlocks:
       // A content-block list with `image_url` and no document block: a picture arrives, a file
       // does not.
       name = "openai_blocks";
       kinds.emplace_back("image");
       kinds.emplace_back("text");
       break;
-    case model::AttachmentWire::kMessagesBlocks:
+    case model::AttachmentFormat::kMessagesBlocks:
       name = "anthropic_blocks";
       kinds.emplace_back("image");
       kinds.emplace_back("text");
       kinds.emplace_back("file");
       break;
-    case model::AttachmentWire::kOllamaNativeImages:
+    case model::AttachmentFormat::kOllamaNativeImages:
       // The words stay a string and pictures ride beside them; a file has nowhere to go.
       name = "ollama_images";
       kinds.emplace_back("image");
@@ -634,7 +634,7 @@ boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
     // So the page can offer the second question only where there is one to ask. The first name
     // is what the product answers when the file names no wire.
     boost::json::array routes;
-    for (const model::WireVariant& variant : gateway.wires) {
+    for (const model::RouteSpec& variant : gateway.routes) {
       routes.emplace_back(model::ProtocolName(variant.protocol));
     }
     wires[name] = std::move(routes);
@@ -660,7 +660,7 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
     // The catalogue is per route: the routes of one product can hold different models, and an
     // unnamed route is the product's first.
     const std::string wire_name = QueryValue(call.query, "wire");
-    std::optional<model::WireProtocol> wire;
+    std::optional<model::Protocol> wire;
     if (!wire_name.empty()) {
       wire = model::ParseProtocol(wire_name);
       if (!wire) {
@@ -747,7 +747,7 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
   // A product may answer more than one route; naming none keeps the route in force when the
   // product is the same and takes the product's first when it is not, which is exactly what a
   // menu that lists products does.
-  std::optional<model::WireProtocol> wire = next.gateway == *id ? next.wire : std::nullopt;
+  std::optional<model::Protocol> wire = next.gateway == *id ? next.wire : std::nullopt;
   if (const std::string wire_name = json::ValueOrDefault<std::string>(body, "wire", ""); !wire_name.empty()) {
     wire = model::ParseProtocol(wire_name);
     if (!wire) {

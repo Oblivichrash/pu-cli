@@ -4,7 +4,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/llm/wire_shape.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include <array>
 #include <cstddef>
@@ -174,9 +174,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     // a message made only of words is one more shape to be wrong about, and some of them refuse
     // it.
     projected.as_object()["content"] = message.Text();
-  } else if (capabilities.attachments == AttachmentWire::kChatCompletionsBlocks) {
+  } else if (capabilities.attachments == AttachmentFormat::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
-  } else if (capabilities.attachments == AttachmentWire::kOllamaNativeImages) {
+  } else if (capabilities.attachments == AttachmentFormat::kOllamaNativeImages) {
     // Ollama keeps the words a string and takes the pictures beside them. A file has no place
     // here at all, so it is refused rather than folded into the string as if it were text.
     projected.as_object()["content"] = message.Text();
@@ -197,7 +197,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else if (capabilities.attachments == AttachmentWire::kMessagesBlocks) {
+  } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
     // Anthropic's block list is built by its own provider, which has its own translation for
     // tool calls; a message that reaches here with that wire named is a misconfiguration rather
     // than a conversation.
@@ -294,12 +294,12 @@ void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const 
 
 }  // namespace
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
                            const std::function<void(std::string_view, std::string_view)>& on_key) {
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();
   if (frame == nullptr) return;
-  WalkReply(*frame, Wires()[static_cast<std::size_t>(protocol)].reply, on_key);
+  WalkReply(*frame, ProtocolSpecs()[static_cast<std::size_t>(protocol)].reply, on_key);
 }
 
 }  // namespace pu::llm

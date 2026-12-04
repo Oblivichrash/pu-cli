@@ -177,7 +177,7 @@ Three facts about a vendor that look alike are three different things: a **proto
 `Gateway` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, wires}`,
 and `Gateways()` / `FindGateway()` / `GatewayForId()` answer from one explicit table. A
 fourth kind of fact sits inside the first: a product may answer more than one **wire**, so
-`wires` is an array of `WireVariant` — a protocol, its default host and endpoint path, the
+`wires` is an array of `RouteSpec` — a protocol, its default host and endpoint path, the
 four makers that differ per protocol, and the product facts that ride a specific route:
 `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
 it may have to send, `static_headers` and `per_turn_headers`. Every gateway lives in
@@ -187,12 +187,12 @@ readable as a set — side by side, a field one gateway fills and another drops 
 and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
-spells the shape's makers out once, so a maker added to `WireVariant` reaches every such
+spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
 row rather than the ones a tired hand remembered. The three that differ — `openai` with
 its second route, `tencent` with two wires and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
 
-A row lists what is unusual, not what is permitted: `model::RouteOn` answers for a protocol
+A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol
 a product never listed by assembling one from the wire table and caching it, so the only
 question left is whether the product can speak it at all — `NeedsProductStyling`, which is
 true for a product whose requests must carry `static_headers` or `per_turn_headers` and

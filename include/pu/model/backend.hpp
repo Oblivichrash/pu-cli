@@ -21,8 +21,8 @@ namespace pu::model {
 
 struct Backend {
   GatewayId gateway = GatewayId::kOllama;
-  // Absent is the product's first route; `ReadWire` refuses one the product does not carry.
-  std::optional<WireProtocol> wire;
+  // Absent is the product's first route; `ReadProtocol` refuses one the product does not carry.
+  std::optional<Protocol> wire;
   // Empty until a gateway's own host fills it. ReadBackendFields does, and so does every caller
   // that builds a backend from a name.
   std::string host;
@@ -63,14 +63,14 @@ struct Backend {
     return transcription_host.has_value() ? *transcription_host : host;
   }
 
-  // The route this backend travels on. `RouteOn` rather than `WireFor`: a backend may name a
+  // The route this backend travels on. `EffectiveRoute` rather than `RouteSpecFor`: a backend may name a
   // wire its product's row does not list, in which case the route is the bare protocol, and
   // falling back to the product's first route would send the turn on the wrong wire.
-  const WireVariant& Route() const {
-    return wire.has_value() ? RouteOn(gateway, *wire) : WireFor(gateway, std::nullopt);
+  const RouteSpec& Route() const {
+    return wire.has_value() ? EffectiveRoute(gateway, *wire) : RouteSpecFor(gateway, std::nullopt);
   }
 
-  WireProtocol Protocol() const { return Route().protocol; }
+  Protocol ProtocolId() const { return Route().protocol; }
 };
 
 // Required rather than defaulted: a file that never named a gateway is one whose author meant a
@@ -84,11 +84,11 @@ inline GatewayId ReadGateway(const boost::json::value& j) {
 }
 
 // The route named by `"wire"`. Any protocol this build speaks is accepted on any product.
-inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, GatewayId gateway) {
+inline std::optional<Protocol> ReadProtocol(const boost::json::value& j, GatewayId gateway) {
   if (!json::HasKey(j, "wire")) return std::nullopt;
   const std::string name = json::ValueOrDefault<std::string>(j, "wire", "");
   if (name.empty()) return std::nullopt;
-  const std::optional<WireProtocol> parsed = ParseProtocol(name);
+  const std::optional<Protocol> parsed = ParseProtocol(name);
   if (!parsed) {
     throw GenericError("Unknown wire: " + name + "; name one of " +
                        std::string(ProtocolNamesList()));
@@ -100,7 +100,7 @@ inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, Gateway
 // through so their defaults cannot drift apart.
 inline void ReadBackendFields(Backend& cfg, const boost::json::value& j) {
   cfg.gateway = ReadGateway(j);
-  cfg.wire = ReadWire(j, cfg.gateway);
+  cfg.wire = ReadProtocol(j, cfg.gateway);
   cfg.host = json::ValueOrDefault<std::string>(j, "host", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key") && j.at("api_key").is_string()) {
@@ -139,7 +139,7 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
   };
   // Only a route other than the product's first is written: naming the default would say what
   // its absence already says.
-  if (cfg.wire && *cfg.wire != DefaultWire(cfg.gateway).protocol)
+  if (cfg.wire && *cfg.wire != DefaultRoute(cfg.gateway).protocol)
     j.as_object()["wire"] = ProtocolName(*cfg.wire);
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;

@@ -675,7 +675,7 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
         config_path_, config::BackendUpdate{
                          .gateway = model::GatewayName(backend.gateway),
                          // Only a second route is spelled out; the first is the absence of the key.
-                         .wire = backend.wire && *backend.wire != model::DefaultWire(backend.gateway).protocol
+                         .wire = backend.wire && *backend.wire != model::DefaultRoute(backend.gateway).protocol
                                      ? std::string(model::ProtocolName(*backend.wire))
                                      : std::string(),
                          .model = backend.model,

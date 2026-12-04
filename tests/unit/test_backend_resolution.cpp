@@ -233,10 +233,10 @@ TEST_CASE("A gateway name is one product, and the table answers for all of them"
 
 TEST_CASE("A product names its routes, and only some have more than one", "[backend]") {
   for (const model::Gateway& gateway : model::Gateways()) {
-    REQUIRE_FALSE(gateway.wires.empty());
-    REQUIRE(model::CarriesWire(gateway.id, gateway.wires.front().protocol));
-    for (const model::WireVariant& variant : gateway.wires) {
-      REQUIRE(model::CarriesWire(gateway.id, variant.protocol));
+    REQUIRE_FALSE(gateway.routes.empty());
+    REQUIRE(model::CarriesProtocol(gateway.id, gateway.routes.front().protocol));
+    for (const model::RouteSpec& variant : gateway.routes) {
+      REQUIRE(model::CarriesProtocol(gateway.id, variant.protocol));
       REQUIRE_FALSE(variant.default_host.empty());
       REQUIRE_FALSE(variant.endpoint_path.empty());
       REQUIRE(std::string(model::ProtocolName(variant.protocol)) ==
@@ -244,34 +244,34 @@ TEST_CASE("A product names its routes, and only some have more than one", "[back
                   static_cast<size_t>(variant.protocol)]));
     }
     // Absent a wire a backend takes the first route, so the two must agree.
-    REQUIRE(model::DefaultHostFor(gateway.id) == gateway.wires.front().default_host);
+    REQUIRE(model::DefaultHostFor(gateway.id) == gateway.routes.front().default_host);
   }
 }
 
 TEST_CASE("Two products answer two wires, and each route keeps its own address", "[backend]") {
   REQUIRE(model::Gateways().size() == 8);
-  REQUIRE(model::CarriesWire(model::GatewayId::kTencent, model::WireProtocol::kChatCompletions));
-  REQUIRE(model::CarriesWire(model::GatewayId::kTencent, model::WireProtocol::kMessages));
-  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::WireProtocol::kChatCompletions) ==
+  REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kChatCompletions));
+  REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kMessages));
+  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::Protocol::kChatCompletions) ==
           "https://copilot.tencent.com/v2");
-  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::WireProtocol::kMessages) ==
+  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::Protocol::kMessages) ==
           "https://copilot.tencent.com/v1");
-  REQUIRE(model::CarriesWire(model::GatewayId::kOpenAI, model::WireProtocol::kResponses));
+  REQUIRE(model::CarriesProtocol(model::GatewayId::kOpenAI, model::Protocol::kResponses));
 }
 
 // A row says what is unusual about a product, not what the product is allowed to speak: a
 // protocol the row never mentions is still reachable, and is assembled from the wire table.
 TEST_CASE("A route the row does not list is still a route", "[backend]") {
-  REQUIRE_FALSE(model::CarriesWire(model::GatewayId::kOllama, model::WireProtocol::kMessages));
-  const model::WireVariant& derived =
-      model::RouteOn(model::GatewayId::kOllama, model::WireProtocol::kMessages);
-  REQUIRE(derived.protocol == model::WireProtocol::kMessages);
+  REQUIRE_FALSE(model::CarriesProtocol(model::GatewayId::kOllama, model::Protocol::kMessages));
+  const model::RouteSpec& derived =
+      model::EffectiveRoute(model::GatewayId::kOllama, model::Protocol::kMessages);
+  REQUIRE(derived.protocol == model::Protocol::kMessages);
   REQUIRE(derived.endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_host.empty());
 
-  const model::WireVariant& styled =
-      model::RouteOn(model::GatewayId::kTencent, model::WireProtocol::kResponses);
-  REQUIRE(styled.protocol == model::WireProtocol::kResponses);
+  const model::RouteSpec& styled =
+      model::EffectiveRoute(model::GatewayId::kTencent, model::Protocol::kResponses);
+  REQUIRE(styled.protocol == model::Protocol::kResponses);
   REQUIRE_FALSE(styled.static_headers.empty());
   REQUIRE(styled.per_turn_headers != nullptr);
   REQUIRE(styled.default_host == "https://copilot.tencent.com/v2");

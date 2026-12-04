@@ -238,7 +238,7 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
   // the gateway row. The copy that mattered was the one missing: three wires answered a body
   // shaped for a fourth, so the probe reported a refusal the product never gave.
   auto probe = [](model::GatewayId type, const std::string& host,
-                  std::optional<model::WireProtocol> wire = std::nullopt) {
+                  std::optional<model::Protocol> wire = std::nullopt) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
                                  const std::vector<std::string>&, pu::http::WriteCallback cb) {
@@ -264,7 +264,7 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
 
   // A Responses turn is a list of items, and the system prompt is a field rather than an item.
   const boost::json::object responses =
-      probe(model::GatewayId::kOpenAI, "https://x.example/v1", model::WireProtocol::kResponses);
+      probe(model::GatewayId::kOpenAI, "https://x.example/v1", model::Protocol::kResponses);
   REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
   REQUIRE(responses.at("input").as_array()[0].as_object().at("content").as_array()[0]
               .as_object().at("type") == "input_text");

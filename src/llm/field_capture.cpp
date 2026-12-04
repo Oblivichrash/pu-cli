@@ -18,7 +18,7 @@ namespace pu::llm {
 
 namespace {
 
-model::WireProtocol ProtocolOf(const model::Backend& backend) { return backend.Protocol(); }
+model::Protocol ProtocolOf(const model::Backend& backend) { return backend.ProtocolId(); }
 
 // The gateway's own headers plus the bearer, which is what both probes send. A gateway that
 // names none still gets the content type a POST needs.
@@ -61,7 +61,7 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
 // Every key one frame carries, filed under the wire path the gateway's own format reaches it
 // by: `usage.prompt_tokens_details` for an OpenAI nested member, `message` for Ollama's. The
 // format is the gateway's protocol, passed in rather than guessed from the frame.
-void CollectReplyKeys(const boost::json::value& frame, model::WireProtocol protocol,
+void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
                       std::map<std::string, std::set<std::string>>& keys) {
   ForEachReplyKeyAtPath(
       frame, protocol,
@@ -95,7 +95,7 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
     out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
   }
 
-  const model::WireProtocol protocol = ProtocolOf(backend);
+  const model::Protocol protocol = ProtocolOf(backend);
   ForEachFrame(raw, [&](const boost::json::value& frame) {
     ++report.frames;
     CollectReplyKeys(frame, protocol, report.keys);

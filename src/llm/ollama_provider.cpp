@@ -23,7 +23,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = false,
     .sends_tool_name = true,
     .omits_empty_tool_call_id = true,
-    .attachments = llm::AttachmentWire::kOllamaNativeImages,
+    .attachments = llm::AttachmentFormat::kOllamaNativeImages,
 };
 
 }  // namespace

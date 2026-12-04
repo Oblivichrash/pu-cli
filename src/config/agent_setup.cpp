@@ -60,7 +60,7 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   json::object backend;
   backend["gateway"] = std::string(model::GatewayName(choice.gateway));
   // The first route is the absence of the key.
-  if (choice.wire && *choice.wire != model::DefaultWire(choice.gateway).protocol)
+  if (choice.wire && *choice.wire != model::DefaultRoute(choice.gateway).protocol)
     backend["wire"] = std::string(model::ProtocolName(*choice.wire));
   if (!Trimmed(choice.host).empty()) backend["host"] = Trimmed(choice.host);
   backend["model"] = Trimmed(choice.model);

@@ -28,7 +28,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = true,
     .sends_tool_name = false,
     .omits_empty_tool_call_id = false,
-    .attachments = llm::AttachmentWire::kChatCompletionsBlocks,
+    .attachments = llm::AttachmentFormat::kChatCompletionsBlocks,
 };
 
 }  // namespace

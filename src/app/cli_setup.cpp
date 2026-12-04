@@ -109,10 +109,10 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   for (std::size_t i = 0; i < all.size(); ++i) {
     std::cerr << "  " << (i + 1) << ") " << std::left << std::setw(static_cast<int>(widest))
               << all[i].name << std::right;
-    if (all[i].wires.size() > 1) {
+    if (all[i].routes.size() > 1) {
       std::cerr << "  ";
-      for (std::size_t w = 0; w < all[i].wires.size(); ++w) {
-        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].wires[w].protocol);
+      for (std::size_t w = 0; w < all[i].routes.size(); ++w) {
+        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].routes[w].protocol);
       }
     }
     std::cerr << "\n";
@@ -144,24 +144,24 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   std::cerr << "Which wire for " << row.name << "?\n";
   // The product's own routes first, then every other protocol this build speaks, so what the
   // row lists reads as the answer and the rest as the remainder.
-  std::vector<model::WireProtocol> offered;
-  for (const model::WireVariant& variant : row.wires) offered.push_back(variant.protocol);
+  std::vector<model::Protocol> offered;
+  for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
   for (const std::string_view name : model::ProtocolNames()) {
-    const std::optional<model::WireProtocol> protocol = model::ParseProtocol(name);
+    const std::optional<model::Protocol> protocol = model::ParseProtocol(name);
     if (!protocol) continue;
     if (std::find(offered.begin(), offered.end(), *protocol) != offered.end()) continue;
     offered.push_back(*protocol);
   }
   for (std::size_t w = 0; w < offered.size(); ++w) {
     std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
-    if (w >= row.wires.size()) std::cerr << "  (this product's row does not list it)";
+    if (w >= row.routes.size()) std::cerr << "  (this product's row does not list it)";
     // What the choice costs, where it is made: the routes of one product carry different
     // kinds of message.
-    switch (model::GatewayAttachments(choice.gateway, offered[w])) {
-      case model::AttachmentWire::kMessagesBlocks:
+    switch (model::RouteAttachments(choice.gateway, offered[w])) {
+      case model::AttachmentFormat::kMessagesBlocks:
         std::cerr << "  (pictures and documents)";
         break;
-      case model::AttachmentWire::kNone:
+      case model::AttachmentFormat::kNone:
         std::cerr << "  (text only)";
         break;
       default:
@@ -171,9 +171,9 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     std::cerr << "\n";
   }
   const std::optional<std::string> wire_answer =
-      Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
+      Ask("Wire", std::string(model::ProtocolName(row.routes.front().protocol)));
   if (!wire_answer) return std::nullopt;
-  const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
+  const std::optional<model::Protocol> wire = model::ParseProtocol(*wire_answer);
   if (!wire) {
     std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
               << "\n";

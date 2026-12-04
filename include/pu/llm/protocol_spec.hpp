@@ -42,11 +42,11 @@ struct ReplyShape {
 // turn is built against it, and how its catalogue is read. One file per wire, exporting one of
 // these, so adding a wire is adding a file and a row rather than editing four files that each
 // hold every wire side by side.
-struct WireShape {
-  model::WireProtocol protocol;
+struct ProtocolSpec {
+  model::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
-  model::AttachmentWire attachments;
+  model::AttachmentFormat attachments;
   ReplyShape reply;
   std::string (*probe_body)(const model::Backend&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const model::Backend&,
@@ -55,12 +55,12 @@ struct WireShape {
   std::vector<std::string> (*listing_headers)();
 };
 
-const WireShape& OpenAIWire();
-const WireShape& OllamaWire();
-const WireShape& AnthropicWire();
-const WireShape& ResponsesWire();
+const ProtocolSpec& ChatCompletionsSpec();
+const ProtocolSpec& OllamaNativeSpec();
+const ProtocolSpec& MessagesSpec();
+const ProtocolSpec& ResponsesSpec();
 
-std::span<const WireShape> Wires();
+std::span<const ProtocolSpec> ProtocolSpecs();
 
 // The pieces more than one wire builds with. A probe asks the smallest question a product
 // answers, and three of the four wires spell that question the same way; a turn is filled from
@@ -71,7 +71,7 @@ boost::json::value ProbeMessages(std::string_view prompt);
 // Copies the fields every provider's config carries. Anthropic's has no `seed`, so it is left
 // to each caller rather than filled here.
 inline llm::RequestStyle RequestStyleFor(const model::Backend& cfg) {
-  const model::WireVariant& route = cfg.Route();
+  const model::RouteSpec& route = cfg.Route();
   llm::RequestStyle style;
   for (const std::string_view line : route.static_headers) style.static_headers.emplace_back(line);
   style.turn_headers = route.per_turn_headers;
