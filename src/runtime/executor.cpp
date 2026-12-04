@@ -27,6 +27,12 @@ namespace pu {
 
 namespace {
 
+// How long an approval may sit unanswered before it is refused. The page shows the command with
+// Approve and Deny, and a reader who wandered off is exactly the case this bounds; ten minutes is
+// long enough to read a command and think, short enough that the turn the server is holding is
+// not held for the rest of the afternoon.
+constexpr std::chrono::seconds kApprovalTimeout{600};
+
 std::string StopNotice(const std::string& finish_reason) {
   if (finish_reason.empty()) return "";
   if (finish_reason == "length") {
@@ -232,17 +238,55 @@ bool Executor::AskApproval(const std::string& command, std::string& note) {
   }
   if (on_approval_ask) on_approval_ask(command);
 
+  // Waited with a deadline, never a bare `wait`. The ask is a frame on a socket: the page can be
+  // closed, reloaded, or lose the network between the question and the answer, and a bare wait
+  // would park this thread -- the only thread the turn runs on -- until the process died, with
+  // the page blinking and the server holding a turn it can never finish. Refused on timeout,
+  // because silence is not consent.
+  //
+  // `approval_abandoned_` is not cleared here, and that is the whole point: a page closes when it
+  // closes, and one that closed between the tool call being chosen and this gate being reached
+  // must still release the turn. Clearing it at the top would throw that signal away and put the
+  // turn back on the timeout this exists to avoid. It is cleared below, in the one place that has
+  // acted on it, so an abandon buys one refusal and not a turn's worth of them.
   std::unique_lock<std::mutex> lock(approval_mtx_);
-  approval_cv_.wait(lock, [this] { return approval_answered_; });
+  const bool released = approval_cv_.wait_for(lock, kApprovalTimeout, [this] {
+    return approval_answered_ || approval_abandoned_;
+  });
+  if (!released) {
+    note = "Nobody answered this approval request in time, so the command did not run.";
+    spdlog::warn("No answer to the approval of `{}` after {}s", command,
+                 kApprovalTimeout.count());
+    return false;
+  }
+  if (approval_abandoned_) {
+    // Consumed, not left standing: this gate has already released what the abandon was for, and
+    // keeping it would refuse every later ask in the same turn for a page that is not coming back
+    // anyway.
+    approval_abandoned_ = false;
+    note = "The page asking for this approval went away, so the command did not run.";
+    return false;
+  }
   note = approval_answer_note_;
   return approval_allowed_;
 }
 
+void Executor::AbandonApproval() {
+  {
+    std::lock_guard<std::mutex> lock(approval_mtx_);
+    approval_abandoned_ = true;
+  }
+  approval_cv_.notify_all();
+}
+
 ExecutionResult Executor::Execute(const std::string& input, Conversation& conversation,
-                                  Turn turn) {
+                                  Turn turn, std::vector<ContentBlock> attachments) {
   ChatMessage user_turn;
   user_turn.role = kUserRole;
-  user_turn.content = input;
+  user_turn.SetText(input);
+  // The attachments ride on this message rather than following it: a prompt and the picture it
+  // asks about are one turn, and a second message would be a second question.
+  for (ContentBlock& block : attachments) user_turn.content.push_back(std::move(block));
   conversation.Append(user_turn);
 
   // A turn's tally starts at nothing. What a tool spends on its behalf is added here, so a
@@ -311,7 +355,7 @@ void Executor::AppendAssistantTurn(Conversation& conversation, const ChatResult&
 
   ChatMessage assistant_msg;
   assistant_msg.role = kAssistantRole;
-  assistant_msg.content = chat_result.content;
+  assistant_msg.SetText(chat_result.content);
   assistant_msg.reasoning = chat_result.reasoning;
   assistant_msg.tool_calls = std::move(calls);
   conversation.Append(assistant_msg);
@@ -481,7 +525,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
     ChatMessage tool_msg;
     tool_msg.role = "tool";
-    tool_msg.content = std::move(tool_result);
+    tool_msg.SetText(std::move(tool_result));
     tool_msg.tool_name = call.name;
     tool_msg.tool_call_id = call.id;
     receipts.push_back(std::move(tool_msg));
@@ -498,7 +542,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
   if (!user_note_.empty() && turn.cancel_token) {
     ChatMessage note_msg;
     note_msg.role = "user";
-    note_msg.content = "[user note during the turn] " + user_note_;
+    note_msg.SetText("[user note during the turn] " + user_note_);
     conversation.Append(note_msg);
     user_note_.clear();
   }

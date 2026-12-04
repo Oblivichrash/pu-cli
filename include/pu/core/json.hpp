@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pu {
@@ -24,6 +25,13 @@ using string = boost::json::string;
 // boost::json::parse throws boost::system::system_error on malformed input.
 using boost::json::parse;
 using boost::json::serialize;
+
+// Boost 1.83 reads value{object{...}} as an initializer_list and writes a one-element array
+// instead of the object. Parentheses select the object constructor on 1.83 and newer Boost,
+// so a value built from a whole object goes through here rather than through braces.
+inline value ObjectValue(object obj) {
+  return value(std::move(obj));
+}
 
 // `j`'s member `key` as `T`, or `def` when `j` is not an object, the member is absent or
 // null, or it holds another type — a file written elsewhere can hold a differing type.

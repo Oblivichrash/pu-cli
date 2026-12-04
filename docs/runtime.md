@@ -31,7 +31,7 @@ Key responsibilities:
 ### Web server lifecycle
 
 `pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end
-(`RunServe` in `src/serve/serve.cpp`), on the host and port that the command line, the
+(`RunServe` in `src/serve/serve_runner.cpp`), on the host and port that the command line, the
 environment, or the workspace's own `serve` block names:
 
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
@@ -66,7 +66,7 @@ environment, or the workspace's own `serve` block names:
    posts each frame back through the connection. The runner holds only the token that
    steers the turn; the worker reads it by value, so a `cancel` on the strand reaches a
    turn in flight without waiting for it. The message schema, the REST route table, and
-   the status each refusal carries are in [web-api.md](web-api.md).
+   the status each refusal carries are in [web/api.md](web/api.md).
 7. On Ctrl+C the acceptor is closed, the `io_context` is stopped — which aborts every
    pending read and write, so no connection thread is left blocked — the runner is
    stopped, the server removes its line from the registry, and `Runtime::Shutdown()`
@@ -150,16 +150,13 @@ the session.
 
 ### Static page serving
 
-Page resolution and the served-file allowlist are in [web-ui.md](web-ui.md).
+Page resolution and the served-file allowlist are in [web/ui.md](web/ui.md).
 
 ### Single-session auto-persistence
 
-`Runtime` maintains a single `std::shared_ptr<Session> current_session_`. On
-`Initialize()` it loads `<workspace>/.pu/session.json` (if the file exists) via
-`Session::Deserialize`. After every `ProcessInput()` call and on `Shutdown()`, the
-session is serialized back to the same file via `Session::Serialize`. There is no
-manual save/load/list/export; persistence is fully automatic and scoped to the
-data directory.
+`Runtime` holds one `current_session_`, loaded from `<workspace>/.pu/session.json` on
+`Initialize()` and written back after every `ProcessInput()` and on `Shutdown()`. There is no
+manual save, load, list or export.
 
 The two paths are `<workspace>/.pu/session.json` and `<workspace>/.pu/logs/`, where
 `<workspace>` is the directory the run is about: the one `-C` names, and the directory
@@ -172,7 +169,10 @@ The file carries `schema_version` beside `conversation` and `session_spec`, and 
 stamped with a version this build does not accept is refused rather than read
 best-effort: `pu` reports the reason and starts a fresh conversation, and the next save
 replaces the file. The session file contains no system prompt — the prompt is
-configuration and is read from `agents.json` on every start.
+configuration and is read from `agents.json` on every start. Because it is read on every
+start rather than carried in the conversation, each turn rebuilds it and puts it in front
+of the history it sends; a protocol that keeps it somewhere else on the wire, as Anthropic
+does, folds it into that place from the same message, so the two cannot disagree.
 
 **What each turn cost is kept beside the conversation, not inside it.** `usage` is a
 sibling of `conversation` in the file, keyed by the assistant node the turn produced:
@@ -199,9 +199,23 @@ describes exactly one.
 
 The conversation is a chain: `conversation.history` holds `nodes`, each with its id,
 timestamp, its parent and one role payload, plus the `leaf` that marks the current
-position. A payload's `content` is a single string, and reasoning is a list of blocks,
-each with the provider's `text`, an optional `signature` and the provider's own `raw`
-encoding when it round-trips (see [providers.md](providers.md)).
+position. A payload's `content` is a list of blocks — text, and a picture or a file the
+message carries — and reasoning is a second list, each block with the provider's `text`,
+an optional `signature` and the provider's own `raw` encoding when it round-trips (see
+[providers.md](providers.md)). An attachment block names a pager buffer in `source` and
+holds no bytes: the store is what knows whether a payload is still there, and what a
+provider is sent is that buffer's bytes encoded for the wire it asks for.
+
+**Attachments.** Picture bytes reach the conversation one way: `pu ask --image`,
+`pu chat --file`, or the model calling `read_file`. All three hand the bytes to
+`Pager::Attach`, which stores them under `retain_payload_bytes` and refuses anything over
+`max_payload_bytes` at the moment it is attached rather than one round later. A stored
+payload is never paged — `Buffer::IsPayload()` is what keeps a picture out of a line index —
+and its id is the only thing the transcript keeps. The runtime hands the projection a
+lookup that turns an id into bytes, so `pu_llm` never learns what a buffer is; each
+provider's own encoding runs over those bytes for the wire it speaks, because data URLs,
+Anthropic `base64` blocks and Ollama's `images` array do not agree on what an attachment
+looks like.
 
 A node's id is its own, not a position: the earlier `id = size() + 1` scheme made a
 rewind representable only by rewriting the file, and a branch not at all.
@@ -263,78 +277,54 @@ which owns what a turn is.
 
 ### Tool execution
 
-A tool runs as a child process and answers with one merged stream. Its stdout and stderr are
-the same pipe, so the caller cannot tell them apart afterward and the result carries a single
-output field rather than two that would sometimes be empty for reasons the tool does not
-control.
+A tool runs as a child process in its own process group, and answers with stdout and stderr
+merged into one stream: the result carries a single output field, not two that would sometimes
+be empty. A stop kills the group and a stop token is honored while the stream is being read,
+so a quiet command is still interrupted. The shapes that follow from that — why the group, why
+not `popen`, why the read is a poll tick — are in `src/core/process.cpp`, beside the code.
 
-The child is put in its own process group. A stop then kills the group, which takes the shell
-and any grandchildren with it — killing the immediate pid alone would leave a `bash -c` shell's
-children running with the pipe still open, and the read that is supposed to see the token would
-keep waiting on them.
-
-The stream is read through `fdopen` on the pipe rather than `popen`, so `pclose` is not
-available: it answers for `popen`'s own pid table, and on a stream it did not open returns
-success regardless of what the child did. `fclose` closes the descriptor and `waitpid` reaps
-the child explicitly, which is the only way the exit status is known.
-
-Reading with `fgets` would park on the pipe until the child writes, so a command that stays
-quiet would keep a stop token unchecked until it finished on its own. The read instead runs on
-a poll tick: output when there is any, the token when there is not. Windows keeps the `popen`
-path and honors a stop token only between reads of the merged stream, which is no worse than
-what the stream reader does with a cancel.
+**`read_file`.** The tool that lets a model open a file into its own conversation, which is
+how a turn sees a picture without being told about one. It resolves the path against the
+sandbox root and refuses one that lands outside it, then splits by media type: a picture is
+stored with `Pager::Attach` and the receipt names the buffer, a text file goes through the
+same store `execute_bash` writes to and comes back one page at a time, and anything else is
+refused with a pointer to `execute_bash` rather than guessed at. Which tools an agent has is
+its `tools` list ([configuration.md](configuration.md)).
 
 ### Delegation
 
 `ask_dir` is the one tool that runs a turn rather than a command, and the only place a
-`Runtime` is built by another `Runtime`. `Runtime::Delegate()` (`src/runtime/runtime.cpp`)
-constructs a second instance, sets its `workspace_root_` to the target directory, marks it
-`ephemeral_` and `delegated_`, initializes it, and calls `ProcessInput` — the same path the
-user's own turn takes, so a delegated turn has the same executor, the same tool loop and the
-same receipts. Nothing about the child is a special case of the loop; it is a second loop.
+`Runtime` is built by another `Runtime`. `Runtime::Delegate()` constructs a second instance,
+points its `workspace_root_` at the target directory, marks it `ephemeral_` and `delegated_`,
+initializes it and calls `ProcessInput` — the same path the user's own turn takes, so the child
+gets the same executor, tool loop and receipts. It is a second loop, not a special case of one.
 
-**One hop, by construction.** The child's `delegated_` flag is what withholds the tool: at
-`RegisterBuiltinTools()` the `ask_dir` tool is registered `if (has("ask_dir") && !delegated_)`,
-so a delegated turn's toolbox has no way to delegate further. The rule is a fact about which
-toolbox was built rather than a counter that a call could get wrong, and it is the only rule a
-chain needs: a delegation that is the last hop cannot come back round to a workspace it already
-left, so nothing carries a list of visited directories to compare against.
+**One hop, by construction.** `RegisterBuiltinTools()` registers `ask_dir` only
+`if (has("ask_dir") && !delegated_)`, so the child's toolbox has no way to delegate further. The
+rule is a fact about which toolbox was built rather than a counter a call could get wrong, and
+it is the only rule a chain needs: a last hop cannot come back round to a workspace it left, so
+nothing carries a list of visited directories. A directory target must already carry its own
+`.pu/agents.json` — nothing creates one — and that file, not the parent's, decides the child's
+sandbox, approval patterns and model, which is why a parent cannot widen or narrow its reach.
 
-**The child owns its own rules.** A directory target must already carry `.pu/agents.json`;
-nothing creates one. That file — not the parent's — decides the child's sandbox, approval
-patterns and model, which is why a parent cannot widen or narrow its child's
-reach, and why `Inside()` in the parent only ever guards the `ask` string itself.
+**Stop and deadline cross the boundary.** The `Delegation` carries `cancel_token` (the asking
+turn's own, handed down rather than copied, so one button stops both) and `timeout` (a ceiling
+on the whole child; zero means the asking turn's platform default). `AskDirTool` supplies the
+ceiling — `kDelegatedTurnBudget`, ten minutes, generous because a sub-agent reading a repository
+is doing the work it was asked for. A ceiling has no token to cancel and a process going down
+has none either, so `Runtime::StopRequested()` folds all three — the turn's token, its deadline
+and `platform::ShutdownRequested()` — into one question, which `Executor` asks through
+`SetStopCheck()` at the top of each round and again before each tool call. Both are needed: one
+alone buys a reply the user already stopped, or a tool call they will never read the result of.
 
-**Stop and deadline cross the boundary.** These are not tickets the asking turn can hold, so
-the `Delegation` struct carries them in two forms rather than one:
+The token is injected per turn rather than captured: a `Toolbox` outlives a turn, but the serve
+loop makes a new token per request, so `ProcessInput` hands the current one to
+`AskDirTool::SetCancelToken()` before the loop starts.
 
-| Field | What it is |
-| :---- | :--------- |
-| `cancel_token` | the asking turn's own token, handed down rather than copied — one button stops both turns |
-| `timeout` | a ceiling on the whole delegated turn; zero means the asking turn's own platform default |
-
-`AskDirTool` supplies the ceiling (`kDelegatedTurnBudget`, ten minutes, generous because a
-sub-agent reading a repository is doing the work it was asked for). A ceiling has no token to
-cancel, and a process going down has none either, so `Runtime::StopRequested()` folds all
-three — the turn's token, the deadline it was given, and `platform::ShutdownRequested()` —
-into one question, and `Executor::SetStopCheck()` is where the executor asks it. It is asked
-at two places, and both are needed: at the top of each round, before the model is called, and
-before each tool call in the round. One check alone buys a reply the user already stopped, or
-a tool call they will never read the result of. The round counter increments when a round
-opens, so a turn stopped before asking anything still reports the round it abandoned.
-
-**The token is injected per turn, not captured.** A `Toolbox` outlives a turn — `ProcessInput`
-reuses the one `Initialize()` built — but the cancel token belongs to the turn, and the serve
-loop makes a new one per request. So `ProcessInput` walks `Toolbox::Tools()` and hands the
-current token to `AskDirTool::SetCancelToken()` before the loop starts; a token captured in
-the constructor would be the previous turn's.
-
-**What comes back.** `DelegationResult` carries the child's answer, its error, its usage, and
-a `stopped` flag that separates a stop from a fault: a stopped child produces "was still
-answering when the turn was stopped, so its answer was dropped", and one that outlived its
-deadline produces a message naming the budget and suggesting a smaller question. Neither is
-`has_error` on the asking turn's behalf — they are a result the parent model can read and act
-on, which is what keeps a stop from being reported as a broken child.
+**What comes back.** `DelegationResult` carries the child's answer, error, usage and a `stopped`
+flag that separates a stop from a fault, so neither is reported to the parent model as
+`has_error`: a stopped child and one that outlived its deadline are both results it can read and
+act on, rather than a broken child.
 
 ### The tool loop
 
@@ -537,7 +527,7 @@ hands each streamed chunk back through the connection, which queues it and write
 the connection's strand, producing the typewriter effect in the browser. The
 `ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
 `id`. Commands and non-streaming backends deliver their full text as a single chunk
-frame. The frame schema is owned by [web-api.md](web-api.md) and implemented by
+frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
 `web/ws.js`.
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous
@@ -557,7 +547,7 @@ the frames produced while the swap happens are held for the socket that attaches
 
 The page itself is plain scripts with no build step, so the load order in `web/index.html`
 *is* the dependency order. The modules and the static page resolution are in
-[web-ui.md](web-ui.md).
+[web/ui.md](web/ui.md).
 
 ---
 

@@ -30,6 +30,11 @@ namespace websocket = beast::websocket;
 namespace net = boost::asio;
 using tcp = net::ip::tcp;
 
+// The bytes a message carries beside its words. The runtime's own type, named once here so a
+// job, the frame that built it and the runner that stores it agree on the shape without any of
+// them reaching into `Runtime` for the spelling.
+using Attachment = Runtime::Attachment;
+
 class SessionRunner;
 
 // The address a request came from, as far as a socket can name its peer: empty when it cannot.
@@ -158,7 +163,8 @@ class SessionRunner {
   SessionRunner(const SessionRunner&) = delete;
   SessionRunner& operator=(const SessionRunner&) = delete;
 
-  void Submit(std::string text, std::shared_ptr<WebSocketConnection> conn);
+  void Submit(std::string text, std::vector<Attachment> attachments,
+              std::shared_ptr<WebSocketConnection> conn);
   void Stop();
 
   void CancelTurn();
@@ -188,6 +194,10 @@ class SessionRunner {
  private:
   struct Job {
     std::string text;
+    // What the message carries beside its words, in the order the page listed it. Empty for a
+    // message that is only words, which is most of them; the runner refuses one this cannot
+    // store rather than sending a prompt whose picture went missing.
+    std::vector<Attachment> attachments;
     std::shared_ptr<WebSocketConnection> conn;
     // The turn this job runs, so its record can be found while it is still being written.
     std::string turn_id;

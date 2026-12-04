@@ -6,7 +6,7 @@ is reference material: which layer decides the provider is in
 
 ## Which provider a request reaches
 
-A gateway answers for a backend type. `src/config/gateway.cpp` holds the gateway table, and
+A gateway answers for a backend type. `src/llm/gateway_table.cpp` holds the gateway table, and
 a row states that gateway's name, default host, provider and catalogue read; `CreateBackend`
 and `ListModels` (`config/backend.hpp`) only look the type up in that table, so neither spells
 a gateway's endpoint or provider itself. Adding a gateway is a row, and removing one is the
@@ -26,11 +26,30 @@ compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible gateways,
 are the one `openai` gateway with a different `host`.
 
 `llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It
-speaks the same wire and needs no key, so it is one helper call in `gateway_table.cpp`; the
-separate name exists because the answer to "which product answered this" is `llamacpp`, and a
-call priced as an OpenAI one would be a wrong answer rather than a default. The
-Anthropic-shaped route the same server also answers is not used: it would demand a version
-header and a `max_tokens` a local model has no use for.
+speaks the same wire, so it is one helper call in `gateway_table.cpp`; the separate name
+exists because the answer to "which product answered this" is `llamacpp`, and a call priced as
+an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the
+same server also answers is not used: it would demand a version header and a `max_tokens` a
+local model has no use for.
+
+A key is optional where a reader runs the server, not absent. Every row names a variable, so
+the key a turn sends comes from the same place whatever the product; what differs is
+`key_required`, which is what `setup` and `check` read. It is false for `llamacpp`, whose
+`--api-key` flag most copies are started without (`LLAMA_API_KEY`), and for `ollama`, which a
+proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable when
+the file names no key, and neither demands one: an unset variable leaves the turn keyless,
+which is what such a server wants, and a server started with a key answers `401` without it.
+
+It is also the one row that transcribes. `POST {host}/audio/transcriptions` takes a multipart
+upload and answers the words in it, converting the upload to an `input_audio` chat turn on the
+way — so dictation and a picture in a prompt reach the model by the same route. The row carries
+the path and `GatewayTranscriptionPath` reads it, which is how a caller asks whether a product
+transcribes instead of asking whether it is `llamacpp`. Two things the route does not promise:
+it exists only while a model with an audio projector (`-mmproj`) is loaded, and the format it
+reads is `miniaudio`'s — wav, mp3 or flac. A model loaded without one answers `501`, which is
+the whole of the "no audio model here" case and the reason the page drops its microphone button
+rather than retrying. Note that `serve` and this default host both want port 8080, so a
+`llamacpp` backend beside a running server needs one of the two moved.
 
 A gateway is spelled in one place for the same reason as before — a stored session, an
 `agents.json` entry and an `/api/session` answer all name it, and answering "is it
@@ -44,11 +63,97 @@ base URL plus a header set. Its gateway behavior is recorded in
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
 reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is
-a top-level field rather than a message. Sharing the OpenAI parser with a name table would
+a top-level field rather than a message — folded out of the system message the turn built,
+not read from a second copy on the provider's config, since a second copy is a thing a caller
+can leave empty while the request looks correct. Sharing the OpenAI parser with a name table would
 have been a diff of every branch, so `AnthropicProvider` is a subclass of its own and the one
 place in this tree where the block representation and the string representation meet. The
-session still stores a message as a string plus a `tool_calls` array; this provider builds the
-block list on the way out and folds the block events back in on the way home.
+session stores a message as a block list, so what this provider builds on the way out is
+that list translated into Anthropic's block names and folded back in on the way home.
+
+A product answers one or more **wires**, and `tencent` answers two. Its `chat` wire is the
+stream above at a different base URL plus a header set; its `messages` wire is the Anthropic
+protocol at the product's other path. The two do not carry the same things: only the `messages`
+route takes a `document` block, which is the only route by which a file reaches that product.
+The catalogue is the product's and not the wire's, so both routes read it the same way, and it
+is the `messages` route that needs neither the CLI header set nor a `max_tokens`, both of which
+`api.anthropic.com` does require.
+
+`openai` answers two as well: `chat` at `/chat/completions`, and `responses` at `/responses`.
+The Responses wire is a route rather than a product of its own because the account, the key and
+the catalogue are the same: a turn is a list of *items* rather than of messages, the system
+prompt is `instructions` rather than a leading message, a tool is declared flat with no
+`function` wrapper, and the reply is a stream of events whose `type` names each one. It carries
+a picture as an `input_image` item and no file at all, so its `attachments` is
+`kChatCompletionsBlocks`.
+
+### Adding a protocol
+
+Each wire is one file under `src/llm/wire/`, holding everything that wire brings: how its reply
+is read, what a one-turn probe posts to it, the factories that build a turn and a listing, and
+the headers a listing carries. A fifth wire is five edits:
+
+1. `WireProtocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
+   is the count, so a value appended after it is not counted and `Wires()` is not checked
+   against it.
+2. `src/llm/wire/xxx_wire.cpp`, exporting `XxxWire()` with a `ReplyShape` (which members of a
+   frame carry the reply and the counts), the probe body and the factories. Copy the smallest
+   existing one — `ollama_wire.cpp` — and change what the wire actually differs in.
+3. `XxxWire()` in the `kWires` array in `src/llm/wire/wire_shape.cpp`, in enum order. The
+   array's size is asserted against `kWireProtocolCount`, so a value without a row fails the
+   build rather than reading every reply as empty.
+4. `XxxProvider : StreamingProvider` in `src/llm/` if the wire needs its own parser, as
+   `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
+   `include/pu/llm/streaming_provider.hpp` declares.
+5. A `WireVariant` in the product's array in `src/llm/gateway_table.cpp`, naming its
+   `default_host`, `endpoint_path` and `attachments`; a row that takes everything the wire
+   brings is one `ListedRoute` call. A product's array lists every route it answers, and its
+   first element is what a backend that names no `wire` gets.
+
+A product is a row, a route is an array element: `tencent` is one product whose two routes are
+its `chat` and `messages` wires, and `openai` is one product whose two routes are `chat` and
+`responses`. Adding a route to a product never adds a name a reader has to learn.
+
+A row is not a fence. Naming a protocol a product's array does not mention still works: the
+route is assembled from the wire table's own path and attachment facts, and cached, so `ollama`
+answers `messages` and `deepseek` answers `responses` without either row growing an entry. What
+a row is for is the part that is a fact about the product rather than about the protocol — its
+default host, a path of its own, and its `billing`. Product facts that only some requests can
+carry live on the route: `static_headers` is the fingerprint every request repeats,
+`per_turn_headers` is the part that changes per request. A product with either of those cannot
+answer a wire it never listed, because there is nothing to synthesise them from, and
+`NeedsProductStyling` is the one check that refuses a `wire`.
+
+## Attachments
+
+A message that carries a picture or a file is the one place the three wires disagree about the
+shape of a thing they all accept. The bytes are the same at every point: an attachment block in
+the session names a pager buffer, the runtime hands the provider a lookup from that id to raw
+bytes, and encoding happens per wire. Base64 appears on all three, but never in the same field:
+
+| Wire | Where the bytes go | Encoded as |
+|---|---|---|
+| Anthropic content blocks | an `image` or `document` block, with `source.type: "base64"` and the media type beside it; a document also carries the name as its `title` | base64 in `source.data` |
+| OpenAI content blocks | a `user` message's content list: `image_url` items beside the text | a `data:<media_type>;base64,` URL in `image_url.url` |
+| Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
+
+A file is carried only by the two block-list wires. Neither the OpenAI nor the Ollama wire has
+a document block, so a `file` block is refused there with a `RequestRefused` naming the gateway
+that would take it, rather than folded into the text as if it were words. A message carrying
+only words is still sent as one string on every wire, because a block list for plain text is one
+more shape for a gateway to be wrong about. A picture whose buffer the store has since dropped
+is refused at projection time rather than sent as an empty base64 string.
+
+Which wire a gateway speaks is its own table row's `attachments`, not its protocol: two products
+on the same wire format can differ, and the page reads that column (`/api/capabilities`) rather
+than inferring it from the protocol name. A gateway whose row states `kNone` takes no attachment
+at all, and a turn carrying one is refused with that answer rather than with a wire's.
+
+Whether the model can see a picture is not this build's question: an attachment reaches the
+gateway in the form the gateway accepts, and a model with no projector answers about the words.
+The one refusal that is this build's is the size bound — `max_payload_bytes` in
+[configuration.md](configuration.md) — which is stated where the attachment is made rather
+than by a provider on the way out.
 
 ## Field by field
 
@@ -93,7 +198,7 @@ payload split over several `data:` lines is joined until what they hold parses �
 gateway that writes `data:{...}` with no space reads the same as one that writes
 `data: {...}`. Ollama's NDJSON frames nothing, so a blank line there says nothing.
 
-`core::SseParser` (`include/pu/core/sse.hpp`) is that format's implementation, and it is a
+`core::SseParser` (`include/pu/core/sse_parser.hpp`) is that format's implementation, and it is a
 pure function of the bytes fed to it: a caller tests it without a socket, and the same
 parser serves a chat gateway and `pu sse` because the framing belongs to the format rather
 than to whoever is sending. The details a caller has to know, none of which the format

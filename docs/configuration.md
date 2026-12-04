@@ -2,7 +2,7 @@
 
 Every field `pu` reads. Where a value belongs to the build rather than to a file (a
 gateway's default host, the variable a key is read from), it is a fact of the gateway
-table in `src/config/gateway.cpp`, not of this document.
+table in `src/llm/gateway_table.cpp`, not of this document.
 
 ## `agents.json`
 
@@ -41,12 +41,12 @@ wizard are the same shape.
 
 | Field | Description |
 |-------|-------------|
-| `name` | Identifier used by `/backend <agent>`, `--agent`, and the session |
+| `name` | Identifier used by `/backend <agent>` and the session |
 | `description` | Optional text shown when the agent connects |
 | `backend` | Required object; see below |
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
-| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
+| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name nothing configures is found when `ask_dir` is called, not here: the agent that would answer may be a directory this workspace does not hold, so a file is in no position to say it does not exist. A circle is refused when it closes, by the child that would be asked to answer a question already being worked on further up the chain |
 | `system_prompt` | Optional; this agent's system prompt, merged with the injected context |
 
@@ -55,7 +55,8 @@ wizard are the same shape.
 | Field | Default | Description |
 |-------|---------|-------------|
 | `gateway` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a backend never reaches a host its author did not choose |
-| `host` | per gateway | Base URL; omitted, it falls back to the gateway's own `default_host`, which the load error and [providers.md](providers.md) both answer. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
+| `wire` | the product's first | Which of that product's routes this backend takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product — a row lists the routes that are unusual for it, not the ones it may speak. The single refusal left is a product whose requests must carry its own client headers asked for a route its row never mentions, since there is nothing to synthesise those headers from |
+| `host` | per route | Base URL; omitted, it falls back to the route's own `default_host`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `api_key` | unset | Sent as `Authorization: Bearer` when set |
 | `temperature` | `0.7` | |
@@ -99,8 +100,9 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the `openai` protocol against the CodeBuddy cloud gateway; the
-gateway's contract is in
+`tencent` is the CodeBuddy cloud gateway, and it answers two wires: `chat` at `/v2/chat/completions`
+and `messages` at `/v1/messages`. Only the second takes a `document` block, so a file reaches
+this product on `"wire": "messages"` and nowhere else; the gateway's contract is in
 [design/codebuddy-cloud-api.md](design/codebuddy-cloud-api.md). Its
 supported models are the account's, so a request naming one the account may not
 use is answered by the gateway itself.
@@ -108,7 +110,8 @@ use is answered by the gateway itself.
 ```json
 "backend": {
   "gateway": "tencent",
-  "host": "https://copilot.tencent.com/v2",
+  "wire": "messages",
+  "host": "https://copilot.tencent.com/v1",
   "model": "deepseek-v4-flash",
   "api_key": "${TENCENT_API_KEY}"
 }
@@ -117,6 +120,38 @@ use is answered by the gateway itself.
 `host`, `model`, `api_key`, `system_prompt`, and the MCP `url`/`headers` values
 support `${ENV_VAR}` expansion; an unset variable expands to an empty string and
 logs a warning.
+
+**Dictation on a server of its own**
+
+Speech input is a route rather than a model property, and this build ships one: `llamacpp`
+answers `POST {host}/audio/transcriptions` while a model with an audio projector is loaded.
+No cloud gateway's row here states one, so a cloud backend's microphone button is removed
+rather than left broken. A backend can point dictation at a *different* server than the one
+it chats with — the model that hears need not be the one that reads the turns:
+
+```json
+"backend": {
+  "gateway": "tencent",
+  "host": "https://copilot.tencent.com/v2",
+  "model": "deepseek-v4.1-flash",
+  "transcription_host": "http://localhost:8099",
+  "transcription_path": "/v1/audio/transcriptions",
+  "transcription_model": "whisper-1",
+  "transcription_api_key": "${AUDIO_API_KEY}"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `transcription_host` | The server that turns a recording into words. Absent means the chat `host`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
+| `transcription_path` | The route on that server. Absent is the gateway row's route when no host is named (so a bare `llamacpp` backend needs nothing here); a dedicated host defaults to `/v1/audio/transcriptions` when the page writes the host, and is the file's to state otherwise |
+| `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
+| `transcription_api_key` | The key the audio server is asked with. Absent means `api_key` |
+
+The recording is posted, turned into text, and dropped: nothing is stored and no audio joins
+the conversation. `transcription_host`, `transcription_path` and `transcription_api_key`
+expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left
+as written.
 
 **`security`**
 
@@ -141,6 +176,10 @@ The shape a page takes is in [paging.md](paging.md).
 | `capture_bytes` | `262144` | Bytes of one command's output kept for paging; beyond it the command still runs and the rest is counted rather than kept. Raised to 1024 when set below it |
 | `retain_bytes` | `4194304` | Bytes kept across all retained runs; the oldest are dropped first |
 | `retain_buffers` | `8` | Runs kept readable. A cursor whose run has been dropped is refused, not pointed at a neighbour |
+| `retain_payload_bytes` | `20971520` | Bytes kept across the payloads a message carries — pictures and files, not command output. One bound per payload would let a screenshot evict the log a model is still reading, so this is counted apart from `retain_bytes` |
+| `max_image_bytes` | `5242880` | The largest single picture stored. A picture over it is refused when it is attached, rather than sent and failing a round later. Raised to 1024 when set below it |
+| `max_audio_bytes` | `33554432` | The largest single recording stored or transcribed — about seventeen minutes of 16 kHz mono PCM. Kept apart from `max_image_bytes` because the two differ by an order of magnitude and one number serving both would have to be chosen for the larger. A recording over it is refused with `413` before it is sent anywhere. Raised to 1024 when set below it |
+| `max_payload_bytes` | `5242880` | The bound for a payload whose media type is neither a picture nor a recording. The type decides which of the three applies, read from the top-level type alone: `image/*` uses `max_image_bytes`, `audio/*` and `video/*` use `max_audio_bytes`, anything else lands here. Raised to 1024 when set below it |
 
 The budget buys lines for the end the call asked for, so a model reading a log can size
 `capture_bytes` for it without that costing a file's opening bytes.
@@ -256,7 +295,8 @@ everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes n
 
 It asks in the order a reader can answer: the gateway first, because it decides both the
 default address and whether a key is needed at all; then the URL, where blank means the
-gateway's own; then the key, asked only when the gateway has one to ask for. The catalogue is
+gateway's own; then the key, asked for every gateway because every one of them names a
+variable to read it from. The catalogue is
 then fetched with the answers so far and printed with numbers beside what the catalogue says
 about each model — the same capability line `pu models --caps` prints, including `tools`,
 `images`, `reasoning`, a forced `effort`, and the input window. A model the catalogue says
@@ -265,9 +305,12 @@ as one that failed to print. The number is a keystroke where the id would be a s
 
 The key question names the variable the gateway reads, and blank there means that variable:
 the catalogue is listed with it, and the written file names no key at all, so the secret stays
-in the environment where it already was. Only a variable that is unset is refused — nothing
-would answer the question then, and the turn would fail on its first request somewhere far
-from this prompt. A key typed in is written to the file.
+in the environment where it already was. A variable that is unset is refused only where the
+gateway cannot answer without a key — `openai` and its siblings — because nothing would answer
+the question then and the turn would fail on its first request somewhere far from this prompt.
+A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started
+with a key or without, so a blank answer there is a valid file rather than a mistake, and the
+question says as much (`API key (optional; ...)`). A key typed in is written to the file.
 
 A listing that fails is not the end of the run: the model can be typed, which is what a
 machine with no route to the gateway needs. A blank model is refused, because there is nothing

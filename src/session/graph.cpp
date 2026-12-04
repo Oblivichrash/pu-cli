@@ -17,6 +17,42 @@ ToolCallStatus StatusFrom(const std::string& name) {
   return ToolCallStatus::kPending;
 }
 
+// A block list, written. The bytes are not in it: a block names a pager buffer, so a saved
+// conversation describes what it carried without holding it.
+boost::json::array BlocksToJson(const std::vector<ContentBlock>& blocks) {
+  boost::json::array out;
+  for (const ContentBlock& block : blocks) {
+    boost::json::object entry{{"kind", BlockKindName(block.kind)}};
+    if (!block.text.empty()) entry["text"] = block.text;
+    if (!block.data.empty()) entry["data"] = block.data;
+    if (!block.media_type.empty()) entry["media_type"] = block.media_type;
+    if (!block.name.empty()) entry["name"] = block.name;
+    if (!block.source.empty()) entry["source"] = block.source;
+    out.push_back(std::move(entry));
+  }
+  return out;
+}
+
+std::vector<ContentBlock> BlocksFromJson(const boost::json::value& value) {
+  std::vector<ContentBlock> blocks;
+  if (!value.is_array()) return blocks;
+  for (const boost::json::value& entry : value.as_array()) {
+    if (!entry.is_object()) continue;
+    ContentBlock block;
+    block.kind = BlockKindFromName(json::ValueOrDefault<std::string>(entry, "kind", ""));
+    block.text = json::ValueOrDefault<std::string>(entry, "text", "");
+    block.data = json::ValueOrDefault<std::string>(entry, "data", "");
+    block.media_type = json::ValueOrDefault<std::string>(entry, "media_type", "");
+    block.name = json::ValueOrDefault<std::string>(entry, "name", "");
+    block.source = json::ValueOrDefault<std::string>(entry, "source", "");
+    // A block with nothing in it is not a block. An entry that carries neither words nor a
+    // payload nor a buffer name is what a hand-edited file leaves behind.
+    if (block.text.empty() && block.data.empty() && block.source.empty()) continue;
+    blocks.push_back(std::move(block));
+  }
+  return blocks;
+}
+
 boost::json::value SerializeNode(const MessageNode& node) {
   boost::json::object out = {
       {"id", node.id},
@@ -26,10 +62,10 @@ boost::json::value SerializeNode(const MessageNode& node) {
 
   if (const auto* user = std::get_if<UserPayload>(&node.payload)) {
     out["role"] = kUserRole;
-    out["content"] = user->content;
+    out["content"] = BlocksToJson(user->content);
   } else if (const auto* assistant = std::get_if<AssistantPayload>(&node.payload)) {
     out["role"] = kAssistantRole;
-    out["content"] = assistant->content;
+    out["content"] = BlocksToJson(assistant->content);
     if (!assistant->reasoning.empty()) {
       boost::json::array blocks;
       for (const Reasoning& block : assistant->reasoning) {
@@ -51,11 +87,11 @@ boost::json::value SerializeNode(const MessageNode& node) {
     }
   } else if (const auto* system = std::get_if<SystemPayload>(&node.payload)) {
     out["role"] = kSystemRole;
-    out["content"] = system->content;
+    out["content"] = BlocksToJson(system->content);
   } else {
     const auto& receipt = std::get<ToolPayload>(node.payload);
     out["role"] = kToolRole;
-    out["content"] = receipt.content;
+    out["content"] = BlocksToJson(receipt.content);
     out["tool_call_id"] = receipt.tool_call_id;
     out["tool_name"] = receipt.tool_name;
     // Stored rather than re-read: the receipt's text is what the model was shown, and the
@@ -79,7 +115,10 @@ bool DeserializeNode(const boost::json::value& value, MessageNode& out) {
   }
 
   const std::string role = json::ValueOrDefault<std::string>(value, "role", "");
-  const std::string content = json::ValueOrDefault<std::string>(value, "content", "");
+  // Absent rather than empty is a message that says nothing, which some nodes legitimately do.
+  const std::vector<ContentBlock> content =
+      json::HasKey(value, "content") ? BlocksFromJson(value.at("content"))
+                                      : std::vector<ContentBlock>{};
 
   if (role == kUserRole) {
     UserPayload user;

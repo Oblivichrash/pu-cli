@@ -4,10 +4,10 @@
 #include <boost/program_options.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/sse.hpp"
-#include "pu/tools/models.hpp"
-#include "pu/tools/probe.hpp"
-#include "pu/tools/sse.hpp"
+#include "pu/core/sse_parser.hpp"
+#include "pu/tools/models_command.hpp"
+#include "pu/tools/probe_command.hpp"
+#include "pu/tools/sse_command.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -76,21 +76,26 @@ std::string TopLevelPage(const CommandLine& line);
 // The frame every command that needs a Runtime runs inside; see
 // docs/layout.md#the-tree. `ephemeral` settles it before
 // Initialize, so it belongs to the command's signature rather than to its body.
-int WithInitializedRuntime(const std::string& agent, Runtime& runtime,
-                           const std::function<int()>& body, bool ephemeral = false);
+int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
+                           bool ephemeral = false);
 
 // `show_usage` moves what the turn cost onto stderr, off by default so that stdout stays the
 // answer alone.
-int RunAsk(const std::string& agent, const std::string& prompt, Runtime& runtime,
-           bool show_usage = false);
-int RunChat(const std::string& agent, Runtime& runtime);
+// `attachments` are files to put on the message beside the prompt, in the order they were named.
+// A path that cannot be read is a mistake in the invocation rather than a turn to send, so it is
+// refused before anything reaches a provider.
+int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage = false,
+           const std::vector<std::string>& attachments = {});
+// `attachments` are files to put on the first message of the session -- the picture a `chat`
+// opens with, so a conversation that starts from one does not need `ask` to say it. Later turns
+// open their own with `read_file`.
+int RunChat(Runtime& runtime, const std::vector<std::string>& attachments = {});
 // A developer tool, kept off the top-level listing: it captures a provider's raw bytes for
 // someone writing a gateway adapter, which is not a question `agents.json` has an answer to.
 // `gateway` reads a product without an agents.json entry; `listing` reads the catalogue where
 // `models` reads and prints it, and is kept for the raw report rather than the ids.
-int RunProbe(const std::string& agent, const std::string& gateway, const std::string& model,
-             const std::string& prompt, const std::string& out_dir, bool save, bool listing,
-             Runtime& runtime);
+int RunProbe(const std::string& gateway, const std::string& model, const std::string& prompt,
+             const std::string& out_dir, bool save, bool listing, Runtime& runtime);
 // What `models` prints, and how much of it. The three shapes are exclusive answers to the same
 // listing, so they are one choice rather than three flags that could be set together: `kIds`
 // answers "what can I pick", `kCaps` "which of these two", and `kEntry` "how do I write this
@@ -108,8 +113,8 @@ using ModelShape = pu::tools::ModelShape;
 model::Backend ReadOnlyBackend(const std::string& gateway, const std::string& model,
                                Runtime& runtime);
 
-int RunModels(const std::string& agent, const std::string& gateway, const std::string& model,
-              ModelShape shape, const std::string& entry_id, bool verify, Runtime& runtime);
+int RunModels(const std::string& gateway, const std::string& model, ModelShape shape,
+              const std::string& entry_id, bool verify, Runtime& runtime);
 int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runtime);
 // docs/configuration.md#reading-it-back-pu-check
 // `workspace` is the directory the run is about — `-C` when one was given, the current

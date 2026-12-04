@@ -187,7 +187,8 @@ void SessionRunner::FinishTurn() {
   turns_.back()->state["finished"] = true;
 }
 
-void SessionRunner::Submit(std::string text, std::shared_ptr<WebSocketConnection> conn) {
+void SessionRunner::Submit(std::string text, std::vector<Attachment> attachments,
+                           std::shared_ptr<WebSocketConnection> conn) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     // Built field by field rather than with a brace-init list: the list has to name every
@@ -195,6 +196,7 @@ void SessionRunner::Submit(std::string text, std::shared_ptr<WebSocketConnection
     // a reader sees.
     Job job;
     job.text = std::move(text);
+    job.attachments = std::move(attachments);
     job.conn = std::move(conn);
     job.turn_id = session::NewMessageId();
     jobs_.push_back(std::move(job));
@@ -341,7 +343,7 @@ void SessionRunner::RunJob(Job& job) {
         say({{"type", "thinking"},
              {"payload", {{"text", std::string(thought)}, {"turn_id", job.turn_id}}}});
       },
-      cancel);
+      cancel, std::move(job.attachments));
 
   const bool page_asked = cancel_requested_.exchange(false, std::memory_order_acq_rel);
   {

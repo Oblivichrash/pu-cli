@@ -38,7 +38,7 @@ async function loadHistory() {
         createSystemMessage(turn.text);
       } else if (turn.role === "user") {
         createMessage("user", [{ type: BLOCK_TYPES.TEXT, content: turn.text }], turn.turn,
-                      turn.text);
+                      turn.text, undefined, turn.attachments);
       } else {
         createMessage("assistant", turn.blocks, undefined, undefined, turn.usage);
       }
@@ -185,23 +185,28 @@ async function loadSession() {
 // not the same fact: a gateway that says it has no models is answering, and a gateway that could
 // not be reached is not. A caller choosing a model has to tell them apart -- one means there is
 // nothing to pick, the other means nobody knows what there is -- and a bare `[]` would say both.
-async function loadModelsFor(gateway) {
+async function loadModelsFor(gateway, wire) {
   if (!gateway) return null;
   const sent = gateway;
-  if (PU.modelCache && PU.modelCache.get(sent)) return PU.modelCache.get(sent);
+  const route = wire || "";
+  const cacheKey = route ? sent + "\u0000" + route : sent;
+  if (PU.modelCache && PU.modelCache.get(cacheKey)) return PU.modelCache.get(cacheKey);
   let reply;
   try {
-    reply = await fetchJson("/api/models?gateway=" + encodeURIComponent(sent));
+    const query = "/api/models?gateway=" + encodeURIComponent(sent) +
+        (route ? "&wire=" + encodeURIComponent(route) : "");
+    reply = await fetchJson(query);
   } catch (e) {
     console.error("loadModels error:", e);
     return { models: [], error: String(e && e.message ? e.message : e) };
   }
   const entry = { models: reply.models || [], error: reply.error || "" };
   if (!PU.modelCache) PU.modelCache = new Map();
-  if (!entry.error) PU.modelCache.set(sent, entry);
-  if (PU.composer.gatewaySelect && sent === PU.composer.gatewaySelect.value) {
-    renderModels(entry.models, PU.backendModelShown, entry.error);
-  }
+  if (!entry.error) PU.modelCache.set(cacheKey, entry);
+  const { gatewaySelect, wireSelect } = PU.composer;
+  const lookingAt = gatewaySelect && sent === gatewaySelect.value &&
+      (!wireSelect || route === wireSelect.value || (!route && !wireSelect.value));
+  if (lookingAt) renderModels(entry.models, PU.backendModelShown, entry.error);
   return entry;
 }
 
@@ -214,6 +219,10 @@ async function loadBackends() {
       fetchJson("/api/backend"),
       fetchJson("/api/gateways"),
     ]);
+    // Asked beside the backend because it is a fact about the backend in force: a switch to a
+    // gateway that carries no document takes `file` off the picker, and leaving it there would
+    // offer a file the next turn refuses.
+    refreshAttachCapabilities();
     if (!answer.success) {
       setBackendError(answer.error || "The backend in force could not be read.");
       return;
@@ -225,6 +234,7 @@ async function loadBackends() {
     // Each gateway's own address, kept where the menu can read it. An address belongs to the
     // gateway it was typed for, so the box cannot be left holding the one just left behind.
     if (catalogue.success && catalogue.hosts) PU.gatewayHosts = catalogue.hosts;
+    if (catalogue.success && catalogue.wires) PU.gatewayWires = catalogue.wires;
     // The settings that belong to the model are kept where its form reads them. They travel with
     // the backend because that is what they are properties of, and a `null` here is a setting
     // nobody stated rather than a zero.
@@ -240,7 +250,8 @@ async function loadBackends() {
     };
     // No catalogue is asked for here: the model in force is drawn as the one option, and the
     // gateway's own list arrives when the menu is opened.
-    renderBackendChoices(backend.gateway, gateways, backend.model, null, "", backend.host);
+    renderBackendChoices(backend.gateway, gateways, backend.model, null, "", backend.host,
+                         backend.wire || "");
   } catch (e) {
     console.error("loadBackends error:", e);
     setBackendError(String(e && e.message ? e.message : e));
@@ -281,13 +292,40 @@ function renderModels(models, current, error) {
 // The gateway menu and the model menu are drawn from one answer: what this build carries, and the
 // backend in force. The model is written here and not again by the label, so the dialog holds one
 // story about which model runs.
-function renderBackendChoices(gateway, gateways, model, models, modelError, host) {
+function renderBackendChoices(gateway, gateways, model, models, modelError, host, wire) {
   renderGateways(gateways, gateway);
+  PU.wireShown = wire || "";
+  renderWireChoices(gateway, PU.wireShown);
   if (model) PU.backendModelShown = model;
   renderModels(models, model, modelError);
   // `host` is forwarded even when the answer carried none: an empty address is the server saying
   // the gateway's default applies, which is a value the field has to show rather than keep.
   setBackendLabel(gateway, null, host === undefined ? "" : host);
+}
+
+// The routes a product answers, drawn beside its name. A product with one route hides the field:
+// a menu of one is a question with nothing to answer, and the product's first route is what a
+// file naming no wire already means. The first option is left empty for the same reason -- it is
+// the product's default, and the server writes no `wire` key for it.
+function renderWireChoices(gateway, wire) {
+  const field = document.getElementById("gw-wire-field");
+  const { wireSelect } = PU.composer;
+  const wires = (PU.gatewayWires && PU.gatewayWires[gateway]) || [];
+  if (!field || !wireSelect) return;
+  field.hidden = wires.length <= 1;
+  const drawn = Array.from(wireSelect.options, (o) => o.value).join("\n");
+  if (drawn !== wires.join("\n")) {
+    wireSelect.textContent = "";
+    for (const name of wires) wireSelect.append(new Option(name, name));
+  }
+  if (wires.includes(wire)) wireSelect.value = wire;
+  else wireSelect.value = wires.length > 0 ? wires[0] : "";
+}
+
+// The route a product answers when a file names none.
+function wireDefaultFor(gateway) {
+  const wires = (PU.gatewayWires && PU.gatewayWires[gateway]) || [];
+  return wires.length > 0 ? wires[0] : "";
 }
 
 function setBackendError(message) {
@@ -322,10 +360,11 @@ async function postBackend(payload, what) {
 // `host` is only sent when the caller names one. An address belongs to the gateway it was typed
 // for, so a switch to a different gateway posts none and takes whatever that gateway's table
 // says; the address on screen is the old gateway's and means nothing to the new one.
-async function chooseBackend(gateway, model, host) {
+async function chooseBackend(gateway, model, host, wire) {
   if (!gateway) return;
   const sent = gateway;
-  const entry = await loadModelsFor(sent);
+  const route = wire || "";
+  const entry = await loadModelsFor(sent, route);
   // Three cases, not two. A catalogue that arrived is something to choose from, even when it is
   // empty; a catalogue that could not be read says nothing about what the gateway serves, so the
   // name already in force stands. Flattening the last into the first would hand the new gateway a
@@ -343,6 +382,9 @@ async function chooseBackend(gateway, model, host) {
     return;
   }
   const payload = { gateway: sent, model: chosen };
+  // Only a route other than the product's first is sent, because naming the default would say
+  // what its absence already says.
+  if (route && route !== wireDefaultFor(sent)) payload.wire = route;
   // Present and empty is the reader asking for the gateway's default back, which is not the same
   // request as not mentioning the address at all.
   if (host !== undefined) payload.host = host;
@@ -368,15 +410,16 @@ async function chooseBackend(gateway, model, host) {
 // not serve. `host` goes as typed, including empty: an emptied field is the reader asking for the
 // gateway's own address back, a request that only means something when it is said out loud.
 async function saveGateway() {
-  const { gatewaySelect, hostInput } = PU.composer;
+  const { gatewaySelect, hostInput, wireSelect } = PU.composer;
   if (!gatewaySelect) return false;
   const gateway = gatewaySelect.value;
+  const wire = wireSelect && !document.getElementById("gw-wire-field").hidden ? wireSelect.value : "";
   const host = hostInput ? hostInput.value.trim() : "";
   if (!gateway) {
     setBackendError("Pick a gateway.");
     return false;
   }
-  return chooseBackend(gateway, PU.backendModelShown || "", host);
+  return chooseBackend(gateway, PU.backendModelShown || "", host, wire);
 }
 
 // The model's own form, on Save: the name and the settings that belong to it. The gateway is not

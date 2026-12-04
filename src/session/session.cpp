@@ -47,7 +47,9 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     receipt.content = msg.content;
     // The one place a result enters the conversation, so the one place worth reading the
     // envelope: what a page came from is a fact about the text, and the text is fixed here.
-    receipt.origin = paging::OriginOf(receipt.content);
+    // The receipt's origin is a fact about its text, and a receipt is one text block: a
+    // result that carried a picture was never a page, so reading the words is enough.
+    receipt.origin = paging::OriginOf(JoinedText(receipt.content));
     return receipt;
   }
 
@@ -63,7 +65,7 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
 }
 
 ChatMessage Normalized(const ChatMessage& msg) {
-  bool valid = text::IsValidUtf8(msg.content) && text::IsValidUtf8(msg.tool_name) &&
+  bool valid = text::IsValidUtf8(msg.Text()) && text::IsValidUtf8(msg.tool_name) &&
                text::IsValidUtf8(msg.tool_call_id);
   for (const ReasoningBlock& block : msg.reasoning) {
     if (!text::IsValidUtf8(block.text)) valid = false;
@@ -71,7 +73,14 @@ ChatMessage Normalized(const ChatMessage& msg) {
   if (valid) return msg;
 
   ChatMessage clean = msg;
-  clean.content = text::SanitizeUtf8(msg.content);
+  for (ContentBlock& block : clean.content) {
+    // Only the words. A payload is bytes and is stored as it came: rewriting it would corrupt
+    // the picture, and the point of the block is that the bytes are not text.
+    if (block.IsText()) block.text = text::SanitizeUtf8(block.text);
+    block.media_type = text::SanitizeUtf8(block.media_type);
+    block.name = text::SanitizeUtf8(block.name);
+    block.source = text::SanitizeUtf8(block.source);
+  }
   clean.tool_name = text::SanitizeUtf8(msg.tool_name);
   clean.tool_call_id = text::SanitizeUtf8(msg.tool_call_id);
   for (ReasoningBlock& block : clean.reasoning) block.text = text::SanitizeUtf8(block.text);
@@ -96,7 +105,7 @@ void Conversation::Append(const std::string& role, const std::string& content) {
   ChatMessage msg;
   msg.timestamp = CurrentTimestamp();
   msg.role = role;
-  msg.content = content;
+  msg.SetText(content);
   Append(msg);
 }
 

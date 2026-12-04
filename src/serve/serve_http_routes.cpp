@@ -31,6 +31,7 @@
 #include "pu/core/json.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
 #include "pu/agent_tools/tool.hpp"
@@ -200,6 +201,179 @@ const std::string& GetWebDir() {
 
 namespace {
 
+// A stored attachment's bytes. An id the store no longer holds is a 404 rather than an empty
+// body: a picture the reader cannot see and a picture that is blank are different answers, and
+// only one of them is true.
+void ServeAttachment(Runtime& runtime, const std::string& id,
+                     http::response<http::string_body>& res) {
+  const auto buffer = id.empty() ? nullptr : runtime.Pager().FindPayload(id);
+  if (buffer == nullptr) {
+    res.result(http::status::not_found);
+    res.prepare_payload();
+    return;
+  }
+  res.result(http::status::ok);
+  res.body() = buffer->payload();
+  res.set(http::field::content_type, buffer->media_type().empty() ? "application/octet-stream"
+                                                                  : buffer->media_type());
+  // Immutable by construction: a payload never changes once stored, and its id names this one.
+  res.set(http::field::cache_control, "private, max-age=31536000, immutable");
+  res.prepare_payload();
+}
+
+// The percent-escapes a header can carry and a name cannot. A filename arrives encoded because a
+// header field cannot hold a newline or an unescaped quote; this turns it back into the name the
+// reader chose, without pretending to be a full URL decoder -- there is no `+`-for-space rule in
+// a header, and applying one here would rewrite a real `+` in a filename.
+std::string PercentDecode(std::string_view text) {
+  std::string decoded;
+  decoded.reserve(text.size());
+  for (std::size_t at = 0; at < text.size(); ++at) {
+    if (text[at] == '%' && at + 2 < text.size()) {
+      const auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      const int high = hex(text[at + 1]);
+      const int low = hex(text[at + 2]);
+      if (high >= 0 && low >= 0) {
+        decoded.push_back(static_cast<char>(high * 16 + low));
+        at += 2;
+        continue;
+      }
+    }
+    decoded.push_back(text[at]);
+  }
+  return decoded;
+}
+
+// Stores the bytes a page sent and answers with the id that names them, which is all a later
+// message keeps: the `run` frame carries ids, and `/api/attachment` above turns one back into
+// bytes. The reply is JSON rather than a bare id so a refusal has somewhere to say why.
+//
+// What may be sent is the gateway's answer, not this function's: a gateway that takes no
+// attachment refuses the turn and names one that does, and a type refused here that a gateway
+// would have carried is a file the reader uploaded for nothing. The store keeps the bytes and
+// says nothing about kinds; the bound it applies is per medium, so a recording and a screenshot
+// are not held to one number.
+void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& req,
+                     http::response<http::string_body>& res) {
+  std::string type = req[http::field::content_type].empty()
+                         ? std::string{}
+                         : std::string(req[http::field::content_type]);
+  // A browser sends `image/png`, but a caller that names a charset is still naming the same
+  // kind, and `image/png; boundary=...` is not a different picture.
+  if (const std::size_t semi = type.find(';'); semi != std::string::npos) {
+    type.resize(semi);
+  }
+  // A page that sent no type at all said nothing it can be held to, and the projection reads a
+  // block with an empty media type as one no gateway can carry. Named here, where the bytes
+  // still have a caller to answer.
+  if (type.empty()) type = "application/octet-stream";
+  const std::string name = [&] {
+    const auto& field = req[http::field::content_disposition];
+    if (field.empty()) return std::string{};
+    // `filename="shot.png"`, which is the one parameter this reads. A name is a label a reader
+    // sees, never a path anything opens, so quoting is enough.
+    const std::string_view text(field.data(), field.size());
+    const std::size_t at = text.find("filename=");
+    if (at == std::string_view::npos) return std::string{};
+    std::string_view value = text.substr(at + 9);
+    if (!value.empty() && value.front() == '"') value = value.substr(1, value.rfind('"') - 1);
+    // The page percent-encodes the name, because a header cannot carry a newline or a quote.
+    // Decoded here so the caption the reader sees is the name they chose.
+    return PercentDecode(value);
+  }();
+
+  // The store's own bound answers this: a body over its medium's bound comes back empty, and
+  // a 413 says which limit it hit rather than storing something no provider would take.
+  const auto stored = runtime.Pager().Attach(std::string(req.body()), type, name);
+  if (stored == nullptr) {
+    res.result(http::status::payload_too_large);
+    res.body() = boost::json::serialize(boost::json::object{{
+        "error", "That file is larger than this workspace's bound for " + type + " (" +
+                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+    }});
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+  res.result(http::status::ok);
+  res.body() = boost::json::serialize(
+      boost::json::value{{"id", stored->id()}, {"media_type", type}, {"name", name}});
+  res.set(http::field::content_type, "application/json");
+  res.prepare_payload();
+}
+
+// Turns a recording into the words it holds.
+//
+// The page sends the audio itself, as bytes, for the same reason it sends an attachment that
+// way: it has no JSON spelling for a megabyte of samples that is worth the encoding, and the
+// content type already says what the container is. What comes back is the transcript as a
+// string and nothing else — the recording is not stored, not attached to the message and not
+// sent to the model. The turn that follows is the typed one it would have been anyway, which
+// is the whole point of dictation: the reader saves keystrokes, not a channel.
+void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& req,
+                     http::response<http::string_body>& res) {
+  std::string type = req[http::field::content_type].empty()
+                         ? std::string{}
+                         : std::string(req[http::field::content_type]);
+  if (const std::size_t semi = type.find(';'); semi != std::string::npos) type.resize(semi);
+  if (!type.starts_with("audio/")) {
+    res.result(http::status::unsupported_media_type);
+    res.body() = R"({"error":"Transcription takes recorded audio"})";
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+  if (req.body().empty()) throw RequestRefused("No audio arrived");
+
+  // The bound this medium is held to, which for a recording is the audio one: a route that
+  // refused it against the picture bound would cut a minute of speech short for no reason. The
+  // recording is not stored, so the bound it is checked against is read and not applied to a
+  // payload -- which is why this asks the pager rather than looking one up.
+  if (req.body().size() > runtime.Pager().PayloadBound(type)) {
+    res.result(http::status::payload_too_large);
+    res.body() = boost::json::serialize(boost::json::object{{
+        "error", "That recording is larger than this workspace's bound for " + type + " (" +
+                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+    }});
+    res.set(http::field::content_type, "application/json");
+    res.prepare_payload();
+    return;
+  }
+
+  // The language the page asked for, if it asked. The browser knows the reader's locale and
+  // this does not, so a transcript in the wrong language is a fact the page can prevent and
+  // the server cannot recover from.
+  const std::string target = std::string(req.target());
+  const std::size_t question = target.find('?');
+  const std::string language =
+      question == std::string::npos
+          ? std::string{}
+          : QueryValue(target.substr(question + 1), "language");
+
+  std::string transcript;
+  try {
+    transcript = llm::Transcribe(runtime.CurrentBackend(), runtime.Http(), std::string(req.body()),
+                                 type, language);
+  } catch (const llm::TranscriptionUnavailable& e) {
+    // Not a failure of this request: the backend in force is one that does not transcribe at
+    // all. 501 says exactly that, and the page stops offering the microphone.
+    SendError(res, 501, e.what());
+    return;
+  } catch (const llm::TranscriptionRefused& e) {
+    // The route is there and the server would not use it — most often a model loaded without
+    // an audio projector. 502, because the refusal came from the far side of this hop.
+    SendError(res, 502, e.what());
+    return;
+  }
+
+  SendJson(res, 200, boost::json::object{{"text", transcript}});
+}
+
 void ServeFile(const std::string& target, http::response<http::string_body>& res) {
   const std::filesystem::path base = GetWebDir();
   const std::filesystem::path path = base / (target == "/" ? "index.html" : target.substr(1));
@@ -289,9 +463,24 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     boost::json::value item = {
         {"id", msg.id},
         {"role", msg.role},
-        {"content", msg.content},
+        {"content", msg.Text()},
         {"timestamp", msg.timestamp},
     };
+    // What this message carries, beside the words rather than inside them: the page draws the
+    // text it always drew and attaches the rest, so a reader of the field above is unaffected.
+    for (const ContentBlock& block : msg.content) {
+      if (block.IsText()) continue;
+      boost::json::array& attached =
+          item.as_object().contains("attachments")
+              ? item.as_object()["attachments"].as_array()
+              : (item.as_object()["attachments"] = boost::json::array()).as_array();
+      attached.push_back(boost::json::value{
+          {"kind", BlockKindName(block.kind)},
+          {"media_type", block.media_type},
+          {"name", block.name},
+          {"source", block.source},
+      });
+    }
     if (msg.HasToolCalls()) {
       item.as_object()["tool_calls"] = msg.tool_calls;
 
@@ -310,8 +499,9 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     }
 
     if (msg.role == kToolRole) {
-      const agent_tools::ToolResult parsed = agent_tools::ParseToolResult(msg.content);
-      item.as_object()["output"] = parsed.valid ? parsed.output : msg.content;
+      const std::string text = msg.Text();
+      const agent_tools::ToolResult parsed = agent_tools::ParseToolResult(text);
+      item.as_object()["output"] = parsed.valid ? parsed.output : text;
       item.as_object()["error"] = parsed.error;
       // The same field the live frame carries, so a reloaded turn draws a page as a page.
       if (parsed.valid && !parsed.page.is_null()) item.as_object()["page"] = parsed.page;
@@ -361,6 +551,66 @@ boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
   return BackendAsJson(call);
 }
 
+// What the gateway in force will carry, so a page can set what it offers before the file is
+// chosen rather than after the turn is refused. Read from the gateway's table row, which is the
+// one place the answer lives: a page that asked "is this OpenAI?" to decide whether to offer a
+// document would be reading a proxy for the answer instead of the answer, and would be wrong the
+// day two products on that wire disagreed.
+//
+// `attachments` names the wire; `kinds` is that wire in the words a page uses for it, because
+// "image" and "file" are the two things a message can carry and every wire either has one or
+// does not.
+boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
+  const model::Backend current = call.runtime.CurrentBackend();
+  const model::AttachmentWire wire = model::GatewayAttachments(current.gateway, current.Protocol());
+  boost::json::array kinds;
+  std::string name;
+  switch (wire) {
+    case model::AttachmentWire::kNone:
+      name = "none";
+      break;
+    case model::AttachmentWire::kChatCompletionsBlocks:
+      // A content-block list with `image_url` and no document block: a picture arrives, a file
+      // does not.
+      name = "openai_blocks";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      break;
+    case model::AttachmentWire::kMessagesBlocks:
+      name = "anthropic_blocks";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      kinds.emplace_back("file");
+      break;
+    case model::AttachmentWire::kOllamaNativeImages:
+      // The words stay a string and pictures ride beside them; a file has nowhere to go.
+      name = "ollama_images";
+      kinds.emplace_back("image");
+      kinds.emplace_back("text");
+      break;
+  }
+  // The one accept string a file picker wants, built here rather than in the page: a page that
+  // assembled it would restate which kinds each wire carries, and this is that fact's home.
+  std::string accept;
+  for (const boost::json::value& kind : kinds) {
+    const std::string k = boost::json::value_to<std::string>(kind);
+    if (!accept.empty()) accept += ",";
+    if (k == "image") {
+      accept += "image/*";
+    } else if (k == "file") {
+      accept += "application/pdf,application/json,text/*";
+    } else {
+      accept += "text/*";
+    }
+  }
+  return boost::json::object{
+      {"gateway", model::GatewayName(current.gateway)},
+      {"attachments", name},
+      {"kinds", std::move(kinds)},
+      {"accept", accept},
+  };
+}
+
 // Every gateway this build can speak through, in table order. The list is the code's own, so
 // this asks a provider nothing.
 //
@@ -373,15 +623,25 @@ boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
 boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
   boost::json::array gateways;
   boost::json::object hosts;
+  boost::json::object wires;
   for (const model::Gateway& gateway : model::Gateways()) {
     const std::string name(gateway.name);
     gateways.emplace_back(name);
     // A `${VAR}` placeholder is a valid thing for the file to hold and is not an address to dial,
     // but it is still what the gateway's own table says, and the page shows what the table says
     // rather than guessing an expansion it cannot perform.
-    hosts[name] = std::string(gateway.default_host);
+    hosts[name] = std::string(model::DefaultHostFor(gateway.id));
+    // So the page can offer the second question only where there is one to ask. The first name
+    // is what the product answers when the file names no wire.
+    boost::json::array routes;
+    for (const model::WireVariant& variant : gateway.wires) {
+      routes.emplace_back(model::ProtocolName(variant.protocol));
+    }
+    wires[name] = std::move(routes);
   }
-  return boost::json::object{{"gateways", std::move(gateways)}, {"hosts", std::move(hosts)}};
+  return boost::json::object{{"gateways", std::move(gateways)},
+                             {"hosts", std::move(hosts)},
+                             {"wires", std::move(wires)}};
 }
 
 // What one gateway serves, asked when the page opens the model list rather than once at load.
@@ -397,25 +657,38 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
   if (gateway == nullptr) {
     error = "No gateway is named '" + gateway_name + "'.";
   } else {
+    // The catalogue is per route: the routes of one product can hold different models, and an
+    // unnamed route is the product's first.
+    const std::string wire_name = QueryValue(call.query, "wire");
+    std::optional<model::WireProtocol> wire;
+    if (!wire_name.empty()) {
+      wire = model::ParseProtocol(wire_name);
+      if (!wire || model::NeedsProductStyling(gateway->id, *wire)) {
+        return boost::json::object{
+            {"gateway", gateway_name},
+            {"models", std::move(models)},
+            {"error", std::string(gateway_name) + " does not answer the '" + wire_name + "' wire"},
+        };
+      }
+    }
+    const std::string default_host = model::DefaultHostFor(gateway->id, wire);
     model::Backend backend;
     backend.gateway = gateway->id;
+    backend.wire = wire;
     // The address this gateway is actually reached at, which is the configured one when it is
     // already in force and the catalogue's default otherwise. Asking the default while the agent
     // file names another address would list nothing for a gateway that answers perfectly well,
     // and would spend the connect timeout learning it.
     const model::Backend current = call.runtime.CurrentBackend();
-    backend.host = current.gateway == gateway->id && !current.host.empty()
-                       ? current.host
-                       : std::string(gateway->default_host);
+    const bool same_route = current.gateway == gateway->id && current.wire == wire;
+    backend.host = same_route && !current.host.empty() ? current.host : default_host;
     // A configured address may still be a `${VAR}` placeholder; the file is where one is expanded,
     // and a placeholder is not an address to dial.
-    if (backend.host.find("${") != std::string::npos) backend.host = std::string(gateway->default_host);
-    const std::string key_env(gateway->api_key_env);
-    if (!key_env.empty()) {
-      if (const char* key = std::getenv(key_env.c_str()); key != nullptr && *key != '\0') {
-        backend.api_key = std::string(key);
-      }
-    }
+    if (backend.host.find("${") != std::string::npos) backend.host = default_host;
+    // The key the listing is read with, from the variable the row names. A gateway whose key is
+    // optional is not a special case here: an unset variable answers nullopt and the listing
+    // goes out without one, which is what a server started without a key wants.
+    backend.api_key = model::ApiKeyFromEnvironment(gateway->id);
     try {
       for (const model::ModelEntry& entry : llm::ListModels(backend, call.runtime.Http())) {
         models.emplace_back(entry.id);
@@ -436,21 +709,21 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
 // here would write this run's key into the agent file -- but the rest is checked now rather than
 // at the first turn, because an address that cannot work is a mistake to answer at the press
 // that made it.
-std::string HostFromBody(const boost::json::value& body) {
-  if (!json::HasKey(body, "host")) return {};
-  const boost::json::value& raw = body.at("host");
+std::string HostFromBody(const boost::json::value& body, const char* field = "host") {
+  if (!json::HasKey(body, field)) return {};
+  const boost::json::value& raw = body.at(field);
   if (raw.is_null()) return {};
-  if (!raw.is_string()) throw RequestRefused("'host' must be a string");
+  if (!raw.is_string()) throw RequestRefused(std::string("'") + field + "' must be a string");
   const std::string host = boost::json::value_to<std::string>(raw);
   if (host.empty()) return {};
   // A placeholder is left whole: it is not an address yet, and parsing it as one would refuse the
   // only spelling that lets a file name an environment rather than a literal.
   if (host.find("${") != std::string::npos) return host;
   if (host.find_first_of(" \t\r\n") != std::string::npos) {
-    throw RequestRefused("'host' must not contain spaces");
+    throw RequestRefused(std::string("'") + field + "' must not contain spaces");
   }
   if (host.rfind("http://", 0) != 0 && host.rfind("https://", 0) != 0) {
-    throw RequestRefused("'host' must start with http:// or https://");
+    throw RequestRefused(std::string("'") + field + "' must start with http:// or https://");
   }
   return host;
 }
@@ -471,18 +744,35 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
   // gateway's default back.
   const std::string host = HostFromBody(body);
   model::Backend next = call.runtime.CurrentBackend();
-  if (next.gateway != *id) {
-    // The old gateway's address means nothing to a new one: a menu that swapped the scheme and
+  // A product may answer more than one route; naming none keeps the route in force when the
+  // product is the same and takes the product's first when it is not, which is exactly what a
+  // menu that lists products does.
+  std::optional<model::WireProtocol> wire = next.gateway == *id ? next.wire : std::nullopt;
+  if (const std::string wire_name = json::ValueOrDefault<std::string>(body, "wire", ""); !wire_name.empty()) {
+    wire = model::ParseProtocol(wire_name);
+    if (!wire) {
+      throw RequestRefused("Unknown wire: " + wire_name + "; name one of " + std::string(model::ProtocolNamesList()));
+    }
+    if (model::NeedsProductStyling(*id, *wire)) {
+      throw RequestRefused(gateway + " answers the " + wire_name +
+                           " wire only with requests carrying its own client headers, which "
+                           "this build has no row for");
+    }
+  }
+  const bool route_changed = next.gateway != *id || next.wire != wire;
+  if (route_changed) {
+    // The old route's address means nothing to a new one: a menu that swapped the scheme and
     // kept the address would point the new gateway at the old one's port.
-    next.host = host.empty() ? model::DefaultHostFor(*id) : host;
+    next.host = host.empty() ? model::DefaultHostFor(*id, wire) : host;
   } else if (!host.empty()) {
     next.host = host;
   } else if (json::HasKey(body, "host")) {
-    // An explicit empty host on the gateway already in force is the reader asking for the default
+    // An explicit empty host on the route already in force is the reader asking for the default
     // back, not a request that forgot the field.
-    next.host = model::DefaultHostFor(*id);
+    next.host = model::DefaultHostFor(*id, wire);
   }
   next.gateway = *id;
+  next.wire = wire;
   next.model = model;
   // The sampling settings, each one optional in the request for the same reason it is optional
   // in the file: absent leaves what is in force, an explicit null clears it back to the
@@ -544,6 +834,27 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.context_window = v; });
+  // Dictation, when the reader points it at a server of its own. Only a host is a form field
+  // here: the path, model and key are the file's to state, since a path guessed at a typed host
+  // is the wrong server's route and a key is not a form's to set. An explicit null or an empty
+  // string clears it back to "the host this backend's turns go to", which is what a gateway
+  // whose row carries a transcription route wants and what every other row leaves unavailable.
+  const std::string dictation = HostFromBody(body, "transcription_host");
+  if (json::HasKey(body, "transcription_host")) {
+    next.transcription_host =
+        dictation.empty() ? std::optional<std::string>{} : std::optional<std::string>(dictation);
+    // A dedicated host needs a route that belongs to *it*, and the gateway's row describes the
+    // chat product: the OpenAI-compatible transcription server is `/v1/audio/transcriptions`,
+    // and no chat row says so. Written with the host so the file never names one without the
+    // other, and cleared with it for the same reason. A file that already states a route for a
+    // host it is keeping commands an edge case -- a second host on the same page would be a
+    // second field -- so this keeps the stored route rather than overwriting it with a guess.
+    if (dictation.empty()) {
+      next.transcription_path.clear();
+    } else if (next.transcription_path.empty()) {
+      next.transcription_path = "/v1/audio/transcriptions";
+    }
+  }
   // The level is a property of the model the way the cap is: which gateway answers decides what
   // "high" puts on the wire, so it belongs to the choice of model rather than to a session knob.
   // `auto` and an explicit null both mean "no level of our own", which is the state the file
@@ -657,6 +968,7 @@ constexpr Route kRoutes[] = {
     {"/api/backend", http::verb::get, &HandleApiBackend, "", Audience::kAnyone, 200, false},
     {"/api/backend", http::verb::post, &HandleApiSetBackend, "", Audience::kAnyone, 200, true},
     {"/api/gateways", http::verb::get, &HandleApiGateways, "", Audience::kAnyone, 200, false},
+    {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/models", http::verb::get, &HandleApiModels, "", Audience::kAnyone, 200, false},
     {"/api/rewind", http::verb::post, &HandleApiRewind, "", Audience::kAnyone, 200, true},
     {"/api/settings", http::verb::get, &HandleApiSettings, "", Audience::kAnyone, 200, false},
@@ -714,6 +1026,53 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
 
   if (IsPageFile(target)) {
     ServeFile(std::string(target), res);
+    return;
+  }
+
+  // The one address a stored attachment has. Bytes, not JSON: the page puts this in an `img`
+  // and the browser does the rest, and the store is the only thing that knows whether the buffer
+  // is still there.
+  if (target == "/api/attachment") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    std::lock_guard<std::mutex> session_lock(io_mutex);
+    if (req.method() == http::verb::post) {
+      // Writing is last-come-last-served: a page that closed mid-upload leaves bytes nothing
+      // refers to, and the payload store's own eviction is what bounds that rather than a
+      // reference count this would have to repair.
+      StoreAttachment(runtime, req, res);
+      return;
+    }
+    ServeAttachment(runtime, QueryValue(std::string(query), "id"), res);
+    return;
+  }
+
+  // The one address a recording is handed to. Bytes for the same reason an attachment is, and
+  // answered with JSON for a different one: what a reader wants back is the words, and those
+  // are a string rather than a file.
+  if (target == "/api/transcribe") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    if (req.method() != http::verb::post) {
+      res.result(http::status::method_not_allowed);
+      res.prepare_payload();
+      return;
+    }
+    // The session lock is not taken here on purpose: transcribing is a round trip to another
+    // server, and holding the conversation's mutex across it would stop a running turn's
+    // frames for as long as the model takes to listen. Nothing in this handler touches the
+    // session — it reads the backend and answers with text.
+    try {
+      TranscribeAudio(runtime, req, res);
+    } catch (const std::exception& e) {
+      SendError(res, ErrorStatus(e), e.what());
+    }
     return;
   }
 

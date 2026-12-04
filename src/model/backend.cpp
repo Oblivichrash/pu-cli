@@ -4,7 +4,6 @@
 #include "pu/model/gateway.hpp"
 #include "pu/core/base.hpp"
 
-#include <cstdlib>
 #include <memory>
 #include <utility>
 
@@ -24,13 +23,7 @@ Backend BackendForGateway(std::string_view gateway) {
   Backend cfg;
   cfg.gateway = *id;
   cfg.host = DefaultHostFor(*id);
-  const std::string_view env = ApiKeyEnvFor(*id);
-  if (!env.empty()) {
-    const std::string name(env);
-    if (const char* value = std::getenv(name.c_str()); value != nullptr && *value != '\0') {
-      cfg.api_key = std::string(value);
-    }
-  }
+  cfg.api_key = ApiKeyFromEnvironment(*id);
   return cfg;
 }
 

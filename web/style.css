@@ -491,10 +491,109 @@ text the two colours alone are too close to carry that. */
 
 #composer-row {
   display: flex;
-  gap: 12px;
-  /* The press is drawn inside the field, so the row is what the corner is measured from and the
-     field is given the room it needs on the right for the mark to sit in without covering text. */
+  /* Three marks are drawn inside the field, so the row is what their corners are measured from
+     and the field is given the room they need on the right without covering text. */
   position: relative;
+}
+/* The dictation mark and the paperclip share the field's lower-right corner with the send disc,
+   each one step further left: all three are things done to a message, so they belong where the
+   message is written rather than in a block beside it. Muted and unfilled until hovered, because
+   attaching and dictating are the rarer presses and the accent belongs to the one that ends the
+   turn. */
+#voice, #attach {
+  position: absolute;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+#attach { right: 42px; }
+#voice { right: 74px; }
+#attach:hover, #voice:hover { color: var(--ink); }
+#attach .icon, #voice .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Listening is the one state of these three marks that is about the page rather than the message:
+   the microphone is open and the browser is hearing the room. The accent dot is the same one a
+   running turn uses, so "something is happening" reads the same way twice. */
+#voice.listening { color: var(--accent); }
+#voice.listening::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes voice-pulse { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { #voice.listening::after { animation: none; } }
+
+/* What is waiting to be sent. It sits above the field and grows upward, so the place the eye
+   returns to is the same place before and after an attachment. */
+#attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#attach-strip[hidden] { display: none; }
+.attach-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 3px;
+  background: var(--paper, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-size: 12px;
+  max-width: 220px;
+}
+.attach-chip img {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 1px;
+  flex: 0 0 auto;
+}
+.attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* The press is named by the chip it removes, in the label rather than in a title alone: a row of
+   identical crosses is a row a screen reader cannot tell apart. */
+.attach-remove {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 1px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attach-remove:hover { color: var(--ink); background: var(--border); }
+/* A drop that is over the composer says so. The outline is drawn inside the padding the composer
+   already had, so nothing moves to make room for it. */
+#composer.dropping {
+  outline: 1px dashed var(--accent);
+  outline-offset: -5px;
 }
 #input {
   flex: 1;
@@ -503,7 +602,11 @@ text the two colours alone are too close to carry that. */
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 2px;
-  padding: 10px 44px 10px 14px;
+  /* Three marks sit in the right of the field, each 28px wide with 8px beside it: the send disc
+     at 8px from the edge, the paperclip at 42px, the microphone at 74px -- so the text stops
+     before the leftmost of them, which is the one that is there only when the browser can
+     dictate. */
+  padding: 10px 110px 10px 14px;
   font-size: 15px;
   font-family: inherit;
   outline: none;
@@ -1139,8 +1242,8 @@ dialog:not([open]) { display: none; }
   :root { --column: 100%; }
   header { padding: 10px 12px; gap: 8px; }
   .msg { font-size: 14px; }
-  /* The field takes the row, and the mark stays in its corner: the button is inside the field
-     now, so there is no second row for it to share and nothing to wrap. */
+  /* The field takes the row and the marks stay in its corner: none of the buttons is a flex item,
+     so there is no second row for them to share and nothing to wrap. */
   #composer-row { flex-wrap: nowrap; }
   #input { flex-basis: 100%; }
   /* Nothing is dropped from the bar: what is left on the right is the tool count and the usage
@@ -1171,4 +1274,49 @@ dialog:not([open]) { display: none; }
     background: #262320;
   }
   .server-name:hover { background: rgba(255, 255, 255, 0.06); }
+}
+
+/* What a message carried, under its words. The column is the bubble's own, so a picture sits
+   where the sentence about it does rather than floating out of the frame. */
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.attachment-image {
+  margin: 0;
+  max-width: 320px;
+}
+
+.attachment-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  /* A hairline so a picture whose edge is the paper's colour still reads as a picture. */
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.attachment-image figcaption {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+/* A file this page cannot draw: its name and type, in the same row a picture would take. */
+.attachment-file {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--wash);
+  font-size: 12px;
+}
+
+.attachment-type {
+  opacity: 0.6;
 }

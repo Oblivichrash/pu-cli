@@ -1,62 +1,105 @@
 # Release notes
 
-Notable changes, newest first. This file is a summary; a change's reasoning is in
-the commit that made it, and its current behaviour is in the relevant document
-(see [Where Things Live](CONTRIBUTING.md#where-things-live)).
+Notable changes, newest first. Reasoning for older changes is in the commit that made them;
+current behaviour is in the document that owns it (see [Where Things Live](CONTRIBUTING.md#where-things-live)).
 
 ## Unreleased
 
+### Added
+
+- A gateway can answer more than one wire, chosen per backend through `wire`. Before this,
+  a second protocol on the same product had to be a second gateway, so the product's name
+  repeated in a list that was about products. `tencent-messages` is now `tencent` with
+  `"wire": "messages"` and `openai-responses` is `openai` with `"wire": "responses"`; a
+  config naming either old name is refused, as any unknown gateway always was. The first
+  route is the one a backend naming no wire gets, so a file that is silent means what it
+  meant before. The `/messages` route is still the only one of `tencent`'s two that takes a
+  `document` block, and the `responses` route still makes a turn a list of items with the
+  system prompt as `instructions` and a reply streamed as typed events.
+- `GET /api/gateways` answers a `wires` map beside `hosts`, and `/api/models` and
+  `POST /api/backend` take a `wire`, so the Web UI can offer a product's second route — a
+  question the CLI wizard already asked.
+- A backend can name the server that hears: `transcription_host`, `transcription_path`,
+  `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
+  `llamacpp` row, so a cloud chat backend had no microphone; now the model that turns a
+  recording into words can be a different one, on a different server, with its own key. The
+  Web UI's `POST /api/backend` writes the host (and the route that belongs to it), and an
+  empty one erases both. The recording still never joins the conversation.
+
 ### Changed
 
-- **The request is the transcript, whole.** Two steps used to run between the stored
-  conversation and the model: one retired the oldest tool-call pairs once there were more than
-  ten, and one replaced an argument body over 16 KiB with a stand-in. Both took history out of
-  the request, and both are gone. What is sent now is every stored message, in the order it was
-  stored and at the same length; the only rewrite left is the one that empties the text of a
-  page a newer run of the same command has already answered. Keeping a conversation inside a
-  model's window is the caller's problem, answered by handing the bulk of the work to another
-  agent rather than by cutting turns the model has already had.
-- **The retry policy is what the code does, and nothing more.** `Retry-After` was
-  parsed by `ParseRetryAfter`, capped by `RetryPolicy::max_retry_after` and
-  reported through `SseParser::OnRetry` — and `src` called none of the three:
-  `WithRetry` passed a wait of zero and no caller held a response header at the
-  moment it waited. `providers.md` promised the header was honoured, so the
-  promise and the machinery are both gone and the backoff is stated to be
-  exponential and nothing else.
-- **`docs/ARCHITECTURE.md` is gone.** It restated the dependency stack that
-  `layout.md` derives from `CMakeLists.txt` and the runtime facts that
-  `runtime.md` owns. The stack and the tech list went to `layout.md`; the request
-  path, MCP servers and persistence went to `runtime.md`; eighteen references
-  across thirteen files were repointed.
-- **`docs/design/cli-agent-workflow.md` is an archive.** Fourteen of its nineteen
-  defects have been fixed; the five still open are stated, with the order to take
-  them in, at the top of `docs/design/next.md`. The workflow document is kept for
-  the commands that found each defect, not for its status table.
-- **`pu sse`'s formatter moved out of the bottom library.** `FormatSseEvent` and
-  `RunSse` were compiled into `pu_core_util`, which every library above it links,
-  so `pu_llm` and `pu_paging` carried a dependency on the way `pu sse` prints.
-  They now live in `pu_tool_cli`, one layer above, which only `pu` and `pu-sse`
-  link. Nothing observable changed.
-- **The two `tools` directories are no longer ambiguous.** The tools the model
-  calls — `bash`, `write_file`, `ask_dir` — live in `agent_tools/` and build to
-  `pu_agent_tools`. The commands `pu` ships — `pu-probe`, `pu-models`, `pu-sse` —
-  live in `tools/`, which is the name that used to mean the former. Nothing
-  observable changed: the same headers, the same namespaces, the same three
-  executables. What changed is that a directory name now says who calls it.
+- The build accepts Boost 1.83 again. The pager's `read_more` object was built with a braced
+  `json::value` initializer that Boost 1.83 reads as a one-element array; it now goes through
+  `pu::json::ObjectValue`, which selects the object constructor on 1.83 and newer Boost.
+- Linux CI uses the packaged Boost again instead of building Boost from source.
+- Boost.System is no longer a dependency. It has been headers only since 1.69, so nothing links
+  it and no package installs it; `Boost::headers` covers it. The `libboost-system-dev` package
+  was also what installed a Boost config the build could not use.
+- Any protocol can be named for any product. A row used to be a fence: naming a `wire` a
+  product's row did not list was refused as if the product could not speak it, when the row
+  had simply never said anything about it. A route a row does not list is now assembled from
+  the wire table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
+  A row now says what is unusual about a product, not what it is permitted. The one refusal
+  left is a product whose requests must carry its own client headers, asked for a wire its row
+  never mentions — `tencent` for `responses`, today — since there is nothing to synthesise
+  those headers from.
+- What a product costs, and the headers only it sends, moved from the product to the route.
+  `billing` on a `WireVariant` answers first and the product's own value is the fallback, so
+  two routes of one product can bill differently. Tencent's client fingerprint split in two:
+  `static_headers` is what every request repeats, `per_turn_headers` is the part rebuilt per
+  request with fresh ids. That split deleted `MakeCodeBuddyProvider`, which existed only to
+  bolt the headers onto a provider the wire had already built.
+
+- `GatewayId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`. One
+  value is one product, and a value named after one of a product's clients says which client a
+  row belongs to when nothing in the table does.
+- An attachment is accepted by the gateway that will carry it, not by a list of media types in
+  the upload route. `POST /api/attachment` stores any type, and a kind the gateway in force does
+  not carry is refused at the turn, naming the gateways that would take it. `GET
+  /api/capabilities` answers what the gateway carries, and the page sets its file picker from
+  that answer. A document is now reachable from the Web UI on a gateway with a document block.
+- Anthropic backends receive the system prompt and environment context the turn built. They
+  were read from a configuration field nothing filled while the history copy was discarded, so
+  the request carried neither while the transcript showed both.
+- Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent.
+  `delegate --agent` is unchanged. A session naming an agent the file no longer has is
+  corrected and reported.
+- The model now receives the whole stored transcript, in order, with no tool-pair retirement or
+  large-argument substitution. Superseded tool pages keep a receipt or tombstone.
+- Retry backoff is exponential only. The unused `Retry-After` machinery and its documentation
+  promise are gone.
+- `docs/ARCHITECTURE.md`, the CLI defect archive, and `docs/design/next.md` are gone. Their
+  current facts live in `docs/`, and the history remains in git.
+- SSE command bodies moved out of the base library. `pu_llm` and `pu_paging` no longer link a
+  formatter they do not use.
+- `agent_tools/` and `tools/` now have unambiguous names: the former holds tools the model
+  calls, and the latter holds commands a human invokes.
+- A wire is one file. How each protocol's reply is read, what a probe posts to it, and the
+  factories that build its turn and its catalogue were spread over `projection.cpp`,
+  `gateway_table.cpp` and `model_listing.cpp` — three files that each held all four wires side
+  by side, so dropping a protocol meant editing three files to remove one of four things from
+  each. Each wire now exports a `WireShape` from `src/llm/wire/`, and the product table names
+  them through `Wire(protocol)`. Adding a protocol is adding a file and a row; removing one is
+  the same list backwards.
 
 ### Added
 
-- **A local `llama.cpp` server is a gateway of its own.** `llamacpp` speaks the
-  OpenAI wire at the paths this table already dials and reads no key, so it is
-  the shared row — but under its own name, because the answer to "which product
-  answered this" is `llamacpp` and a call priced as an OpenAI one would be a
-  wrong answer rather than a default. Its default host is
-  `http://localhost:8080/v1`, and the `/v1` is part of it: the endpoint path is
-  appended to whatever the host says. The Anthropic-shaped route the same server
-  also answers is deliberately not this row — it would demand a version header
-  and a `max_tokens` a local model has no use for. An entry that says
-  `"gateway": "openai"` pointed at a local port still works and now reads as
-  what it says.
+- `read_file` lets a model open a text or image file inside the sandbox. Text is paged; images
+  are attached to the next request.
+- Messages carry content block lists, so an image can sit beside a question. Attachments live
+  in the pager; the session keeps only their ids.
+- The Web UI shows attachments returned by `/api/history` and `/api/attachment`.
+- Added the `llamacpp` gateway for local `llama.cpp` servers at `http://localhost:8080/v1`.
+- Dictation posts WAV audio to `POST /api/transcribe` and inserts the returned transcript into
+  the composer. The button is shown only when the local backend supports audio.
+
+### Documentation and project layout
+
+- Shortened `README.md`; command details now live in `docs/commands.md`.
+- Renamed ambiguous `sse`, `models`, `probe`, and `setup` files to name their roles.
+- Renamed CMake libraries: `pu_base`, `pu_sse_impl`, and `pu_cli` replace `pu_core_util`,
+  `pu_tool_cli`, and `pu_core`. No compatibility aliases are kept.
+- Moved Web UI and API documents under `docs/web/`.
 
 ## 0.7.2
 
@@ -600,7 +643,7 @@ in [runtime.md](docs/runtime.md#paging-and-the-request-view).
   file it cannot load exits 1; a warning is not a failure.
 - Peer messaging: a `send_to_peer` tool, `POST /api/peer/message`, and
   `.pu/peers.json` with `PU_PEER_TOKEN` overriding the shared secret
-  ([docs/configuration.md](docs/configuration.md#peersjson), [docs/web-api.md](docs/web-api.md)).
+  ([docs/configuration.md](docs/configuration.md#peersjson), [docs/web/api.md](docs/web/api.md)).
 - A status bar reading the session at the shell's width.
 - The Web panel's Session block holds the agent and thinking selects.
 

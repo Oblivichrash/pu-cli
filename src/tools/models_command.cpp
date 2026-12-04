@@ -3,7 +3,7 @@
 // no session, writes no transcript, and adopts nothing -- asking what a product carries leaves
 // the workspace where it was.
 
-#include "pu/tools/models.hpp"
+#include "pu/tools/models_command.hpp"
 
 #include <iostream>
 #include <optional>

@@ -10,10 +10,10 @@
 // Nothing here opens a session. The wizard finishes by writing the file; the command that
 // asked for it then runs as it always did, reading the file it just found.
 
-#include "pu/app/setup.hpp"
+#include "pu/app/cli_setup.hpp"
 
 #include "pu/config/agents.hpp"
-#include "pu/config/setup.hpp"
+#include "pu/config/agent_setup.hpp"
 #include "pu/core/base.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
@@ -22,7 +22,6 @@
 #include "pu/model/gateway.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <optional>
@@ -59,7 +58,7 @@ std::optional<std::string> Ask(const std::string& question, const std::string& f
 // first run has no reason to remember how a gateway spells itself, and a number is one
 // keystroke.
 std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
-                                                   const std::vector<model::GatewayId>& offered) {
+                                                   std::span<const model::Gateway> offered) {
   if (answer.empty()) return std::nullopt;
   bool digits = true;
   for (const char c : answer) {
@@ -71,7 +70,7 @@ std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
   if (digits && answer.size() <= 4) {
     const int index = std::stoi(answer);
     if (index >= 1 && static_cast<std::size_t>(index) <= offered.size()) {
-      return offered[static_cast<std::size_t>(index) - 1];
+      return offered[static_cast<std::size_t>(index) - 1].id;
     }
     return std::nullopt;
   }
@@ -95,20 +94,28 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // The table is the list, in the order it is written: a gateway added to the table is one
   // the first run offers, and one the wizard leaves out by being written somewhere else is
   // one a reader has to know the name of before they can use it.
-  std::vector<model::GatewayId> offered;
-  {
-    const std::span<const model::Gateway> all = model::Gateways();
-    offered.reserve(all.size());
-    for (const model::Gateway& gateway : all) offered.push_back(gateway.id);
-  }
-  if (offered.empty()) {
+  const std::span<const model::Gateway> all = model::Gateways();
+  if (all.empty()) {
     std::cerr << "No gateways are built into this binary.\n";
     return std::nullopt;
   }
 
+  std::size_t widest = 0;
+  for (const model::Gateway& gateway : all) widest = std::max(widest, gateway.name.size());
+
   std::cerr << "Which gateway?\n";
-  for (std::size_t i = 0; i < offered.size(); ++i) {
-    std::cerr << "  " << (i + 1) << ") " << model::GatewayName(offered[i]) << "\n";
+  // A product that answers several routes says so beside its name, which is the question this
+  // list leads to.
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    std::cerr << "  " << (i + 1) << ") " << std::left << std::setw(static_cast<int>(widest))
+              << all[i].name << std::right;
+    if (all[i].wires.size() > 1) {
+      std::cerr << "  ";
+      for (std::size_t w = 0; w < all[i].wires.size(); ++w) {
+        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].wires[w].protocol);
+      }
+    }
+    std::cerr << "\n";
   }
   std::cerr << "\n";
 
@@ -116,52 +123,106 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // says which one <enter> takes, where a `1` would have described the list by a position
   // the reader then has to look up two lines above. The list is numbered so a number is
   // still one keystroke away.
-  const std::optional<std::string> gateway_answer =
-      Ask("Gateway", model::GatewayName(offered.front()));
+  const std::optional<std::string> gateway_answer = Ask("Gateway", std::string(all.front().name));
   if (!gateway_answer) return std::nullopt;
-  const std::optional<model::GatewayId> gateway = ParseGatewayAnswer(*gateway_answer, offered);
-  if (!gateway) {
+  const std::optional<model::GatewayId> chosen =
+      ParseGatewayAnswer(*gateway_answer, all);
+  if (!chosen) {
     std::cerr << "Not a gateway: " << *gateway_answer << ". One of: " << model::GatewayNames()
               << "\n";
     return std::nullopt;
   }
 
   config::SetupChoice choice;
-  choice.gateway = *gateway;
+  choice.gateway = *chosen;
+
+  // Asked for every product, because any wire this build speaks may be chosen on any product:
+  // a reader pointing a product at a proxy that answers another protocol is not a mistake, and
+  // the product's own routes are offered first. The question states a default, so a reader who
+  // wants the product's usual wire presses enter.
+  const model::Gateway& row = model::GatewayForId(choice.gateway);
+  std::cerr << "Which wire for " << row.name << "?\n";
+  // The product's own routes first, then every other protocol this build speaks, so what the
+  // row lists reads as the answer and the rest as the remainder.
+  std::vector<model::WireProtocol> offered;
+  for (const model::WireVariant& variant : row.wires) offered.push_back(variant.protocol);
+  for (const std::string_view name : model::ProtocolNames()) {
+    const std::optional<model::WireProtocol> protocol = model::ParseProtocol(name);
+    if (!protocol) continue;
+    if (std::find(offered.begin(), offered.end(), *protocol) != offered.end()) continue;
+    offered.push_back(*protocol);
+  }
+  for (std::size_t w = 0; w < offered.size(); ++w) {
+    std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
+    if (w >= row.wires.size()) std::cerr << "  (this product's row does not list it)";
+    // What the choice costs, where it is made: the routes of one product carry different
+    // kinds of message.
+    switch (model::GatewayAttachments(choice.gateway, offered[w])) {
+      case model::AttachmentWire::kMessagesBlocks:
+        std::cerr << "  (pictures and documents)";
+        break;
+      case model::AttachmentWire::kNone:
+        std::cerr << "  (text only)";
+        break;
+      default:
+        std::cerr << "  (pictures, no documents)";
+        break;
+    }
+    std::cerr << "\n";
+  }
+  const std::optional<std::string> wire_answer =
+      Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
+  if (!wire_answer) return std::nullopt;
+  const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
+  if (!wire) {
+    std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
+              << "\n";
+    return std::nullopt;
+  }
+  if (model::NeedsProductStyling(choice.gateway, *wire)) {
+    std::cerr << row.name << " answers the " << model::ProtocolName(*wire)
+              << " wire only with requests carrying its own client headers, which this build "
+                 "has no row for\n";
+    return std::nullopt;
+  }
+  choice.wire = wire;
+
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an
   // answer the reader can see the result of: "blank for the gateway's own" names a value they
   // would have to remember from two questions ago, and a default that has to be remembered is
-  // one that gets typed wrong.
-  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway));
+  // one that gets typed wrong. The default follows the route, since two routes of one product
+  // are reached at different addresses.
+  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.wire));
   if (!host) return std::nullopt;
   choice.host = *host;
-  // Only asked where it is used. A product with no key has no reason to be shown a question
-  // it must leave blank, and a blank answer there would look like a mistake rather than the
-  // correct one.
+  // Asked for every gateway, because every row names a variable and a reader may set any of
+  // them. What differs is the wording: a product that authenticates would have nothing to
+  // answer a blank, where a server the reader runs themselves may have been started with a key
+  // or without, so the question says the answer may be empty rather than implying it may not.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.gateway);
-  if (!env_name.empty()) {
-    const std::optional<std::string> key =
-        Ask("API key (or leave blank to read " + std::string(env_name) + ")", std::string());
-    if (!key) return std::nullopt;
-    choice.api_key = *key;
-  }
+  const std::string hint = model::GatewayKeyRequired(choice.gateway)
+                               ? "API key (or leave blank to read " + std::string(env_name) + ")"
+                               : "API key (optional; blank if the server has none, or leave "
+                                 "blank to read " +
+                                     std::string(env_name) + ")";
+  const std::optional<std::string> key = Ask(hint, std::string());
+  if (!key) return std::nullopt;
+  choice.api_key = *key;
 
   // The catalogue, read with what has been answered so far. A listing that fails is not fatal:
   // a model whose id the reader knows can still be typed, and a wizard that stopped at the
   // first network error would be unusable on a machine behind a proxy.
   model::Backend probe;
   probe.gateway = choice.gateway;
-  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway) : choice.host;
+  probe.wire = choice.wire;
+  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.wire) : choice.host;
   // A blank answer means "use the variable the question named", so the listing asks with that
   // key: a wizard that could not list the catalogue for a key the environment already holds
   // would send the reader back to typing an id they came here to avoid.
   if (!choice.api_key.empty()) {
     probe.api_key = choice.api_key;
-  } else if (!env_name.empty()) {
-    if (const char* from_env = std::getenv(std::string(env_name).c_str());
-        from_env != nullptr && *from_env != '\0') {
-      probe.api_key = std::string(from_env);
-    }
+  } else {
+    probe.api_key = model::ApiKeyFromEnvironment(choice.gateway);
   }
 
   std::vector<model::ModelEntry> listed;

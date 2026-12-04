@@ -31,14 +31,14 @@ TEST_CASE("Message ids do not repeat", "[context][message]") {
 
 TEST_CASE("MakeNode assigns an id and keeps the payload", "[context][message]") {
   session::UserPayload user;
-  user.content = "hello";
+  user.content = TextContent("hello");
 
   const session::MessageNode node = session::MakeNode(std::move(user));
 
   REQUIRE_FALSE(node.id.empty());
   REQUIRE(node.parent.empty());
   REQUIRE(std::holds_alternative<session::UserPayload>(node.payload));
-  REQUIRE(std::get<session::UserPayload>(node.payload).content == "hello");
+  REQUIRE(JoinedText(std::get<session::UserPayload>(node.payload).content) == "hello");
 }
 
 TEST_CASE("Each role payload is distinguishable by type", "[context][message]") {
@@ -55,7 +55,7 @@ TEST_CASE("Each role payload is distinguishable by type", "[context][message]") 
 
 TEST_CASE("A tool call starts pending and a completed one no longer blocks", "[context][message]") {
   session::AssistantPayload assistant;
-  assistant.content = "let me check";
+  assistant.content = TextContent("let me check");
   assistant.reasoning.push_back(session::Reasoning{"weighing", R"(sig-1)", nullptr});
   assistant.tool_calls.push_back(
       session::ToolCallRecord{"call_1", "read_file", boost::json::object{}});
@@ -92,7 +92,7 @@ TEST_CASE("Only a tool payload responds to a tool call", "[context][message]") {
   session::ToolPayload receipt;
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "read_file";
-  receipt.content = "file contents";
+  receipt.content = TextContent("file contents");
   const session::MessageNode node = session::MakeNode(std::move(receipt));
 
   const session::ToolPayload& payload = std::get<session::ToolPayload>(node.payload);

@@ -11,7 +11,7 @@
 // `pu sse` and the standalone `pu-sse`. A second copy would be a second one to fix.
 //
 
-#include "pu/tools/sse.hpp"
+#include "pu/tools/sse_command.hpp"
 
 #include <boost/json.hpp>
 

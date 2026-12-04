@@ -131,7 +131,15 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
     const std::string peer = PeerAddress(socket, ec);
     auto conn = std::make_shared<WebSocketConnection>(std::move(socket), strand, runtime, *runner);
     auto buffer = std::make_shared<beast::flat_buffer>();
-    auto req = std::make_shared<http::request<http::string_body>>();
+    // A parser of our own rather than the `async_read` overload that builds one, because that
+    // one caps the body at its default of a megabyte. A page sends pictures, and the store's own
+    // bound is `paging.max_payload_bytes` -- five mebibytes by default. The ceiling here is set
+    // above that bound so an oversized upload reaches `Pager::Attach` and is refused with a 413
+    // that says which limit it hit, instead of the connection being reset mid-body and the page
+    // reporting a network failure for a file that was merely too large.
+    constexpr std::size_t kMaxRequestBodyBytes = 8u << 20;
+    auto parser = std::make_shared<http::request_parser<http::string_body>>();
+    parser->body_limit(kMaxRequestBodyBytes);
     // The request line and headers are read asynchronously: a socket parked in a blocking
     // read would hold the one thread the whole server runs on, and a browser's idle
     // preconnect would stall every other page until it gave up.
@@ -145,16 +153,35 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
     // `strand` is captured by value: the accept handler has returned by the time this runs,
     // and its locals are gone.
     http::async_read(
-        conn->mutable_socket(), *buffer, *req,
-        net::bind_executor(strand, [&runtime, &io_mutex, runner, strand, conn, buffer, req,
+        conn->mutable_socket(), *buffer, *parser,
+        net::bind_executor(strand, [&runtime, &io_mutex, runner, strand, conn, buffer, parser,
                                     header_timer, peer, bound_port](beast::error_code ec,
                                                                          std::size_t) {
           header_timer->cancel();
+          if (ec == http::error::body_limit) {
+            // Answered rather than dropped: the caller sent a body this server will not read,
+            // and a 413 is a fact it can act on.
+            auto too_large = std::make_shared<http::response<http::string_body>>(
+                http::status::payload_too_large, 11u);
+            too_large->set(http::field::content_type, "application/json");
+            too_large->body() = R"({"error":"That request is larger than this server accepts"})";
+            too_large->prepare_payload();
+            // `too_large` is captured by the completion handler for the same reason `res` is
+            // below: the serializer holds a reference to the message it is writing, and a
+            // handler that does not keep the message alive lets it die under the write.
+            http::async_write(conn->mutable_socket(), *too_large,
+                              net::bind_executor(strand, [conn, too_large](beast::error_code,
+                                                                           std::size_t) {
+                                conn->Close();
+                              }));
+            return;
+          }
           if (ec) {
             spdlog::warn("HTTP read error: {}", ec.message());
             conn->Close();
             return;
           }
+          auto req = std::make_shared<http::request<http::string_body>>(parser->release());
           // The answer is built on this thread, so a request that cannot be answered still
           // ends the connection rather than the process.
           try {

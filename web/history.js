@@ -88,7 +88,10 @@ function groupHistory(history) {
       turns.push({ role: "system", text: content });
     } else if (msg.role === "user") {
       closeReply();
-      turns.push({ role: "user", text: content, turn: msg.id });
+      // What the turn carried is kept beside its words: a picture and a question are one
+      // message, and drawing the question alone would make a reloaded turn look like it was
+      // asked about nothing.
+      turns.push({ role: "user", text: content, turn: msg.id, attachments: msg.attachments });
     } else if (msg.role === "tool") {
       applyToolResult(currentReply().blocks, msg);
     } else if (msg.role === "assistant") {

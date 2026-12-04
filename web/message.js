@@ -98,7 +98,7 @@ function copyFallback(text) {
   return ok;
 }
 
-function createMessage(role, blocks, turn, text, usage) {
+function createMessage(role, blocks, turn, text, usage, attachments) {
   const el = document.createElement("div");
   el.className = "msg " + role;
   // The words as the store has them, not as the page drew them: the editor offers a copy from
@@ -118,6 +118,9 @@ function createMessage(role, blocks, turn, text, usage) {
   bubble.appendChild(container);
 
   if (blocks) renderBlocks(blocks, container);
+  // Under the words, because an attachment is something the message showed rather than something
+  // it says. A message with none draws nothing.
+  renderAttachments(attachments, container);
 
   // The cost of the turn closes the message from inside the bubble: it is the last line of what
   // was said, in the paper's own side inset, and nothing sits under the frame. A line outside

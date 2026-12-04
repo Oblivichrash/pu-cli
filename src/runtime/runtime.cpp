@@ -16,12 +16,14 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/agent_tools/ask_dir_tool.hpp"
+#include "pu/agent_tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/base.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
+#include "pu/llm/streaming_provider.hpp"
 #include "pu/agent_tools/bash.hpp"
 #include "pu/agent_tools/write_file.hpp"
 #include "pu/runtime/mcp_tool.hpp"
@@ -137,12 +139,10 @@ void Runtime::Initialize(const std::string& config_path) {
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
-  const std::string active_agent =
-      default_agent_override_.empty() ? agents_cfg.name : default_agent_override_;
-  if (active_agent != agents_cfg.name) {
-    throw GenericError("Requested agent is not configured: " + active_agent +
-                       "; configured: " + agents_cfg.name);
-  }
+  // One file, one agent. There is no second name to choose between, so the file's own is the
+  // one that runs -- and no command-line flag can name another, because none could name one
+  // that exists.
+  const std::string& active_agent = agents_cfg.name;
 
   agent_manager_ = std::make_unique<AgentManager>();
   agent_manager_->SetActiveAgent(active_agent);
@@ -174,17 +174,14 @@ void Runtime::Initialize(const std::string& config_path) {
 
   if (current_session_) {
     auto& spec = current_session_->Spec();
-    const bool agent_chosen_here = !default_agent_override_.empty();
-    const std::string remembered = agent_chosen_here ? active_agent : spec.agent_name;
-    const auto* stored = agent_manager_->AgentConfig(remembered);
-    if (stored == nullptr) {
-      spdlog::warn("Session names an agent that is not configured: {}", remembered);
+    // A session remembers which agent spoke, and that is the agent the file names. The one
+    // thing that can differ is a session written by a run against a file that has since been
+    // renamed: the name it carries is then not a choice but a leftover, so it is corrected and
+    // said out loud rather than silently honoured.
+    if (spec.agent_name != active_agent) {
+      spdlog::warn("Session names an agent that is not configured: {}; using {}", spec.agent_name,
+                   active_agent);
       spec.agent_name = active_agent;
-    } else {
-      spec.agent_name = stored->name;
-      if (stored->name != active_agent) {
-        RebuildToolbox(*stored);
-      }
     }
   }
 
@@ -205,6 +202,12 @@ void Runtime::Shutdown() {
 
 void Runtime::SaveCurrentSession() {
   if (!current_session_ || ephemeral_) return;
+  // A run that changed nothing has nothing to write. `models`, `probe` and `check` open a
+  // runtime to read what it would answer, and an unconditional save left a session file in
+  // every directory they were run in -- a read-only question that edited the workspace. The
+  // graph is the one thing a turn appends to, so an empty one means this run never said
+  // anything and the file on disk is still the truth.
+  if (current_session_->Messages().Graph().Size() == 0) return;
   auto path = workspace_root_ / ".pu" / "session.json";
   std::filesystem::create_directories(path.parent_path());
   std::ofstream file(path);
@@ -237,13 +240,8 @@ const config::AgentEntry& Runtime::ActiveAgent() const {
 }
 
 model::Backend Runtime::ConfiguredBackend() const {
-  if (current_session_) {
-    const auto& spec = current_session_->Spec();
-    if (const auto* configured = agent_manager_->AgentConfig(spec.agent_name)) {
-      return configured->backend;
-    }
-  }
-
+  // Through the index rather than a copy, because a switch rewrites the entry in place and
+  // every later read of the backend has to see the rewrite.
   return ActiveAgent().backend;
 }
 
@@ -340,7 +338,8 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
                                       TokenCallback content_callback,
                                       ToolCallbacks tool_callbacks,
                                       TokenCallback reasoning_callback,
-                                      CancelToken command_stop_token) {
+                                      CancelToken command_stop_token,
+                                      std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
   try {
     BeginRequest();
@@ -356,7 +355,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 
     auto session = DefaultSession();
 
-    if (!input.empty() && input[0] == '/') {
+    if (commands && !input.empty() && input[0] == '/') {
       const CommandReply reply = command_router_->Route(input, *session);
       result.content = reply.text;
       result.was_command = true;
@@ -367,8 +366,41 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
       return result;
     }
 
+    // Stored before the turn starts, so a block that names a buffer is never handed to a
+    // projection that cannot find it. A payload over the bound is refused here, where the file's
+    // name is still in hand and the refusal can say it.
+    std::vector<ContentBlock> carried;
+    carried.reserve(attachments.size());
+    for (Attachment& attachment : attachments) {
+      const auto stored = pager_.Attach(std::move(attachment.bytes), attachment.media_type,
+                                        attachment.name);
+      if (stored == nullptr) {
+        result.has_error = true;
+        result.error_message =
+            "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
+            std::to_string(pager_.budget().max_payload_bytes) +
+            "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
+            "something smaller";
+        return result;
+      }
+      ContentBlock block;
+      block.kind = attachment.kind;
+      block.media_type = attachment.media_type;
+      block.name = attachment.name;
+      block.source = stored->id();
+      carried.push_back(std::move(block));
+    }
+
     const model::Backend backend = CurrentBackend();
     auto provider = session->CreateProvider(backend, http_client_);
+    // Where an attachment's bytes are. The runtime holds the pager, so the projection asks
+    // here; the `llm` layer never learns what a buffer is.
+    if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
+      streaming->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
+        const auto buffer = pager_.FindPayload(block.source);
+        return buffer ? buffer->payload() : std::string{};
+      });
+    }
     auto exec_result =
         executor_->Execute(input, session->Messages(),
                            {.provider = provider.get(),
@@ -377,7 +409,8 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
                             .tool_callbacks = tool_callbacks,
                             .reasoning_callback = reasoning_callback,
                             .cancel_token = cancel_token,
-                            .command_stop_token = command_stop_token});
+                            .command_stop_token = command_stop_token},
+                           std::move(carried));
     result = std::move(exec_result);
     RecordTurnUsage(*session, result, backend);
     SaveCurrentSession();
@@ -527,6 +560,9 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
   if (has("write_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::WriteFileTool>());
+  // The store this tool writes to is the one the projection reads back from, so a picture it
+  // opens is a picture the next request can carry; one pager per runtime is why that holds.
+  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::ReadFileTool>(pager_));
   // A runtime that is itself answering a delegated turn gets no way to ask one further: the
   // chain that could grow is the one a tool starts, and this is where it does not start.
   if (has("ask_dir") && !delegated_) {
@@ -635,15 +671,23 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
     const std::string thinking = backend.thinking == ThinkingLevel::kServerDefault
                                      ? std::string("default")
                                      : ThinkingLevelName(backend.thinking);
-    config::UpdateAgentBackend(config_path_, config::BackendUpdate{
-                                                 .gateway = model::GatewayName(backend.gateway),
-                                                 .model = backend.model,
+    config::UpdateAgentBackend(
+        config_path_, config::BackendUpdate{
+                         .gateway = model::GatewayName(backend.gateway),
+                         // Only a second route is spelled out; the first is the absence of the key.
+                         .wire = backend.wire && *backend.wire != model::DefaultWire(backend.gateway).protocol
+                                     ? std::string(model::ProtocolName(*backend.wire))
+                                     : std::string(),
+                         .model = backend.model,
                                                  .host = backend.host,
                                                  .temperature = backend.temperature,
                                                  .max_tokens = backend.max_tokens,
                                                  .top_p = backend.top_p,
                                                  .seed = backend.seed,
                                                  .context_window = backend.context_window,
+                                                 .transcription_host =
+                                                     backend.transcription_host.value_or(""),
+                                                 .transcription_path = backend.transcription_path,
                                                  .thinking = thinking,
                                              });
   } catch (const std::exception& e) {

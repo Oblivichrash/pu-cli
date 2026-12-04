@@ -1,7 +1,7 @@
 # The Web UI
 
 The page `pu serve` hands out: the modules it is built from, and how the files reach a
-browser. The socket protocol and the REST routes are in [web-api.md](web-api.md); this
+browser. The socket protocol and the REST routes are in [api.md](api.md); this
 document owns what the page itself is.
 
 ## Browser modules
@@ -32,6 +32,9 @@ own name.
 | `web/blocks.js` | The block kinds, and which kind a tool call is drawn as |
 | `web/block-node.js` | Picking the element a block type becomes, and the folding a block shares |
 | `web/message.js` | The frame around a message: role label, container, the press a reader makes on one — a user turn goes back into the composer to be edited, an assistant turn goes to the clipboard — and the guards that keep that press from firing on a link, a tool card, or a passage the reader has selected. A press that acted silently would look like nothing happened, so a copy with no text to copy says so in a system message |
+| `web/attachment.js` | What a message carries besides its words, drawn under them: `renderAttachments`, with `picture` for what a browser can show and `fileChip` — a name and a size — for what it cannot, since a broken image reads as a bug rather than as a file nobody can draw. The bytes are not in the transcript: a block names a pager buffer and `/api/attachment` is the one place that answers with them, which keeps a four-megabyte reply from being fetched and re-parsed on every reload |
+| `web/attach-input.js` | The three ways a message gains a file — paste, drop, the paperclip — all ending in `addFile`, so the one place that uploads is the one place a change to the upload looks at. The bytes go up as they arrive and the `run` frame carries only the ids the server handed back: a turn's frame stays as small as its words. What may be chosen is `refreshAttachCapabilities`, which reads `/api/capabilities` and sets both the filter `attachableType` applies and the picker's `accept`: the gateway says what it carries, and a list kept here would be a second copy of the gateway table. An answer that has not arrived yet lets everything through, because the turn is where a gateway refuses what it cannot carry and a page guessing first is the opinion that gets it wrong |
+| `web/voice-input.js` | Dictation, as the fourth way in and the only one that produces words: the page records a clip, `POST /api/transcribe` turns it into text, and that text goes into the field, so the sentence then travels the same path a typed one does and no frame, block kind, or stored byte changes. The recording is dropped; the model never sees it. Recording is done here rather than by the browser's `SpeechRecognition` because that one is cloud-backed in Chrome and Edge, and a page attached to a local server has no business sending the reader's voice elsewhere. `MediaRecorder` is not used either — it yields webm/opus, and the server reads wav, mp3 or flac — so the page assembles 16 kHz mono PCM and writes the RIFF header itself. Where the backend has no audio model the button is removed rather than left broken |
 | `web/transcript.js` | The assistant message in flight, block patching, the chunk handlers |
 | `web/approval.js` | The card parked above the composer while a tool call waits for an answer |
 | `web/panel.js` | What the page draws from the server's answer: the gateway and the model as two separate readings in the status bar (two, because they are two choices side by side, and a press on one must not be read as a press on the other), the tool list, and the usage reading — the count and its hairline, with this turn's figures and the conversation's total in that item's tooltip |

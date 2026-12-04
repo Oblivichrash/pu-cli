@@ -77,8 +77,8 @@ function stopReply() {
 // back needs the bubble it draws to carry the number the store gave it, and that number is not
 // `chainLength + 1` until `refreshChainLength` has come back -- reading it here would race the
 // refresh and number the replacement turn wrongly.
-function sendText(text, existing, forcedTurn) {
-  if (!text) return false;
+function sendText(text, existing, forcedTurn, attachments) {
+  if (!text && (!attachments || attachments.length === 0)) return false;
   if (!PU.ws || PU.ws.readyState !== WebSocket.OPEN) {
     createSystemMessage("Not connected to the server.");
     return false;
@@ -95,7 +95,13 @@ function sendText(text, existing, forcedTurn) {
   el.dataset.text = text;
   startAssistantMessage();
   setSendButtonState(true);
-  sendFrame("run", { text });
+  // The ids ride on the frame and the bytes do not: the store already has them, and a picture
+  // sent twice is a picture uploaded twice. Empty for the message that carries only words, so
+  // the frame a text-only turn sends is the one it always sent.
+  const frame = { text };
+  if (attachments && attachments.length > 0) frame.attachments = attachments;
+  sendFrame("run", frame);
+  if (typeof clearAttachments === "function") clearAttachments();
   return true;
 }
 
@@ -113,12 +119,15 @@ function sendMessage() {
 
   const input = PU.composer.inputEl;
   const text = input.value.trim();
-  if (!text) return;
+  // A message with a picture and no words is still a question, so the field being empty no
+  // longer means there is nothing to send.
+  const pending = typeof attachmentIds === "function" ? attachmentIds() : [];
+  if (!text && pending.length === 0) return;
   if (PU.ws && PU.ws.readyState === WebSocket.OPEN) {
     input.value = "";
     input.style.height = "auto";
   }
-  sendText(text);
+  sendText(text, undefined, undefined, pending);
 }
 
 // --- Editing -----------------------------------------------------------------------------

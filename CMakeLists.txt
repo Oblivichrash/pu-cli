@@ -1,15 +1,11 @@
 cmake_minimum_required(VERSION 3.21)
 project(pu-cli VERSION 0.7.3 LANGUAGES CXX)
 
-if(POLICY CMP0167)
-    cmake_policy(SET CMP0167 NEW)
-endif()
-
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(spdlog REQUIRED)
-find_package(Boost 1.84 REQUIRED COMPONENTS system program_options json)
+find_package(Boost 1.83 REQUIRED COMPONENTS json program_options)
 find_package(OpenSSL REQUIRED)
 
 set(PU_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -35,42 +31,38 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
-add_library(pu_core_util STATIC
+add_library(pu_base STATIC
     src/core/beast_http_client.cpp
     src/core/logging.cpp
     src/core/platform.cpp
     src/core/process.cpp
     src/core/retry.cpp
-    src/core/sse.cpp
+    src/core/sse_parser.cpp
     src/core/workspace_path.cpp
 )
-target_link_libraries(pu_core_util PUBLIC
+target_link_libraries(pu_base PUBLIC
     spdlog::spdlog
     Boost::json
-    Boost::system
+    Boost::headers
     OpenSSL::SSL
     OpenSSL::Crypto
 )
 if(WIN32)
-    target_link_libraries(pu_core_util PRIVATE crypt32)
+    target_link_libraries(pu_base PRIVATE crypt32)
 endif()
-pu_configure_target(pu_core_util)
-add_library(pu::core_util ALIAS pu_core_util)
+pu_configure_target(pu_base)
 
-# The commands `pu` ships, as libraries rather than as `main`s: `pu sse` and `pu-sse` run the
-# same code, so each command's body has to be reachable from both entry points. Above
-# `pu_core_util` rather than inside it, because a formatter for an event is not a base
-# utility — putting it at the bottom would give every library that links the bottom a
-# dependency it does not have.
-add_library(pu_tool_cli STATIC
-    src/tools/sse.cpp
+# `pu sse` and `pu-sse` share this body. It sits above `pu_base` so the base library does not
+# depend on how one command formats output.
+add_library(pu_sse_impl STATIC
+    src/tools/sse_command.cpp
 )
-target_link_libraries(pu_tool_cli PUBLIC pu_core_util)
-pu_configure_target(pu_tool_cli)
-add_library(pu::tool_cli ALIAS pu_tool_cli)
+target_link_libraries(pu_sse_impl PUBLIC pu_base)
+pu_configure_target(pu_sse_impl)
 
 add_library(pu_llm STATIC
     src/llm/anthropic_provider.cpp
+    src/llm/content.cpp
     src/llm/field_capture.cpp
     src/llm/gateway_table.cpp
     src/llm/model_check.cpp
@@ -80,9 +72,17 @@ add_library(pu_llm STATIC
     src/llm/openai_protocol.cpp
     src/llm/openai_provider.cpp
     src/llm/projection.cpp
+    src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
+    src/llm/transcribe.cpp
+    # One file per wire: its reply shape, its probe body, its factories and its catalogue.
+    src/llm/wire/anthropic_wire.cpp
+    src/llm/wire/ollama_wire.cpp
+    src/llm/wire/openai_wire.cpp
+    src/llm/wire/responses_wire.cpp
+    src/llm/wire/wire_shape.cpp
 )
-target_link_libraries(pu_llm PUBLIC pu_core_util)
+target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)
 add_library(pu::llm ALIAS pu_llm)
 
@@ -98,7 +98,7 @@ add_library(pu_config STATIC
     src/config/agents.cpp
     src/config/backend_from_agent.cpp
     src/config/serve_registry.cpp
-    src/config/setup.cpp
+    src/config/agent_setup.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_model)
 pu_configure_target(pu_config)
@@ -106,7 +106,7 @@ add_library(pu::config ALIAS pu_config)
 
 # `pu probe` and the standalone `pu-probe` share this one implementation.
 add_library(pu_probe STATIC
-    src/tools/probe.cpp
+    src/tools/probe_command.cpp
 )
 target_link_libraries(pu_probe PUBLIC pu_config)
 pu_configure_target(pu_probe)
@@ -114,7 +114,7 @@ pu_configure_target(pu_probe)
 # `pu models` and the standalone `pu-models` share this one implementation.
 add_library(pu_models STATIC
     src/tools/agents_source.cpp
-    src/tools/models.cpp
+    src/tools/models_command.cpp
 )
 target_link_libraries(pu_models PUBLIC pu_config)
 pu_configure_target(pu_models)
@@ -122,7 +122,7 @@ pu_configure_target(pu_models)
 add_library(pu_paging STATIC
     src/paging/paging.cpp
 )
-target_link_libraries(pu_paging PUBLIC pu_core_util)
+target_link_libraries(pu_paging PUBLIC pu_base)
 pu_configure_target(pu_paging)
 add_library(pu::paging ALIAS pu_paging)
 
@@ -151,6 +151,7 @@ add_library(pu_agent_tools STATIC
     src/agent_tools/bash.cpp
     src/agent_tools/delegation.cpp
     src/agent_tools/policy.cpp
+    src/agent_tools/read_file.cpp
     src/agent_tools/toolbox.cpp
     src/agent_tools/write_file.cpp
 )
@@ -177,7 +178,7 @@ target_link_libraries(pu_serve PUBLIC pu_runtime)
 pu_configure_target(pu_serve)
 add_library(pu::serve ALIAS pu_serve)
 
-add_library(pu_core STATIC
+add_library(pu_cli STATIC
     src/app/agent_summary.cpp
     src/app/ask.cpp
     src/app/cli.cpp
@@ -187,30 +188,29 @@ add_library(pu_core STATIC
     src/app/cli_output.cpp
     src/app/cli_serve.cpp
     src/app/cli_sse.cpp
-    src/app/models.cpp
-    src/app/probe.cpp
-    src/app/setup.cpp
+    src/app/cli_models.cpp
+    src/app/cli_probe.cpp
+    src/app/cli_setup.cpp
 )
-target_link_libraries(pu_core PUBLIC
-    pu_tool_cli
+target_link_libraries(pu_cli PUBLIC
+    pu_sse_impl
     pu_serve
     pu_probe
     pu_models
     Boost::program_options
 )
-pu_configure_target(pu_core)
-add_library(pu::core ALIAS pu_core)
+pu_configure_target(pu_cli)
 
 add_executable(pu
     src/app/main.cpp
 )
-target_link_libraries(pu PRIVATE pu_core)
+target_link_libraries(pu PRIVATE pu_cli)
 pu_configure_target(pu)
 
 add_executable(pu-sse
     src/tools/sse_main.cpp
 )
-target_link_libraries(pu-sse PRIVATE pu_tool_cli Boost::program_options)
+target_link_libraries(pu-sse PRIVATE pu_sse_impl Boost::program_options)
 pu_configure_target(pu-sse)
 add_executable(pu::sse ALIAS pu-sse)
 
@@ -229,13 +229,21 @@ pu_configure_target(pu-models)
 
 # The page is found relative to the executable, so a build tree without a sibling web/ serves
 # nothing.
-add_custom_command(TARGET pu POST_BUILD
+#
+# `POST_BUILD` alone copies only when `pu` is linked, so editing a stylesheet and running the
+# build again left the old file being served with every source green -- a page that is not the
+# one in the tree, and no build output saying so. The files are listed as inputs of a target of
+# their own, so touching one makes the copy run whether or not anything was compiled.
+file(GLOB PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
+add_custom_target(pu-web-assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/web
             $<TARGET_FILE_DIR:pu>/web
+    DEPENDS ${PU_WEB_ASSETS}
     COMMENT "Copying web assets beside pu"
     VERBATIM
 )
+add_dependencies(pu-web-assets pu)
 
 option(BUILD_TESTS "Build unit tests" ON)
 if(BUILD_TESTS)

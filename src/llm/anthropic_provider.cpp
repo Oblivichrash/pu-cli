@@ -3,6 +3,7 @@
 
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
+#include "pu/core/text.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
@@ -17,7 +18,7 @@ namespace {
 // naming the call it answers.
 boost::json::value ToolResultBlock(const ChatMessage& message) {
   boost::json::value block = {{"type", "tool_result"}, {"tool_use_id", message.tool_call_id}};
-  if (!message.content.empty()) block.as_object()["content"] = message.content;
+  if (!message.Text().empty()) block.as_object()["content"] = message.Text();
   return block;
 }
 
@@ -48,7 +49,20 @@ boost::json::value ToolUseBlock(const boost::json::value& call) {
 // One stored message as one Anthropic message. A `tool` role becomes a user turn holding a
 // `tool_result` block, because this API has no separate role for one; a message whose only
 // content is a tool call carries no `text` block, since an empty one is rejected.
-boost::json::value ProjectMessage(const ChatMessage& message) {
+// The bytes of an attachment, or a refusal. Same rule as the shared projection: a picture whose
+// buffer is gone is reported, not sent as an empty base64 string.
+std::string PayloadOf(const ContentBlock& block, const llm::PayloadLookup& lookup) {
+  if (block.HasPayload()) return block.data;
+  if (lookup) {
+    std::string payload = lookup(block);
+    if (!payload.empty()) return payload;
+  }
+  throw RequestRefused("the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+                       "' is no longer in the store, so this turn cannot send it. Run the "
+                       "command that read it again, or start a new conversation");
+}
+
+boost::json::value ProjectMessage(const ChatMessage& message, const llm::PayloadLookup& lookup) {
   if (message.role == kToolRole) {
     boost::json::array blocks;
     blocks.push_back(ToolResultBlock(message));
@@ -56,6 +70,35 @@ boost::json::value ProjectMessage(const ChatMessage& message) {
   }
 
   boost::json::array blocks;
+  // A picture, or a document, before the words: this API states a block list in the order the
+  // content appeared, and an attachment a turn opened with came before its question.
+  //
+  // Both attachment kinds carry the same `source` object — the media type and the bytes encoded
+  // as this wire's `base64` — and differ only in the outer `type` and, for a document, a title.
+  // Built once here because two copies of `EncodeBase64(PayloadOf(...))` is how one of them
+  // ends up sending raw bytes while the other sends base64.
+  const auto attachment_source = [&](const ContentBlock& block) {
+    return boost::json::object{{"type", "base64"},
+                               {"media_type", block.media_type},
+                               {"data", text::EncodeBase64(PayloadOf(block, lookup))}};
+  };
+
+  for (const ContentBlock& block : message.content) {
+    if (block.kind == BlockKind::kText) continue;
+    if (block.kind == BlockKind::kImage) {
+      blocks.push_back(boost::json::value{
+          {"type", "image"},
+          {"source", attachment_source(block)},
+      });
+    } else {
+      // This wire's own document block: the bytes, and the name a reader sees.
+      blocks.push_back(boost::json::value{
+          {"type", "document"},
+          {"source", attachment_source(block)},
+          {"title", block.name},
+      });
+    }
+  }
   // The thinking first, before the text and the calls, which is the order this API states a
   // block list in and the order the reply carried. It was dropped entirely: the OpenAI and
   // Ollama paths re-send theirs, this one built its own block list and had no branch for it, so
@@ -66,8 +109,8 @@ boost::json::value ProjectMessage(const ChatMessage& message) {
     blocks.push_back(boost::json::value{
         {"type", "thinking"}, {"thinking", block.text}, {"signature", block.signature}});
   }
-  if (!message.content.empty()) {
-    blocks.push_back(boost::json::value{{"type", "text"}, {"text", message.content}});
+  if (!message.Text().empty()) {
+    blocks.push_back(boost::json::value{{"type", "text"}, {"text", message.Text()}});
   }
   if (message.HasToolCalls()) {
     for (const boost::json::value& call : message.tool_calls.as_array()) {
@@ -131,17 +174,21 @@ std::string AnthropicProvider::BuildRequest(std::span<const ChatMessage> history
     req.as_object().erase("temperature");
   }
 
-  if (!config_.system_prompt.empty()) req.as_object()["system"] = config_.system_prompt;
-
+  // The system prompt is a field of its own on this API and a message with that role is
+  // refused, so the one message carrying it is folded into the field rather than sent as a
+  // message. It comes from the history and nowhere else: a copy kept on this config was a
+  // second source that no caller filled, so the fold below read it as absent and this API
+  // received no system prompt at all while the transcript said otherwise.
+  std::string system_text;
   boost::json::array messages;
   for (const ChatMessage& message : history) {
-    // The system prompt is a field of its own on this API, and a message with that role is
-    // refused, so one that reached here is folded into the field rather than dropped.
     if (message.role == kSystemRole) {
+      system_text = message.Text();
       continue;
     }
-    messages.push_back(ProjectMessage(message));
+    messages.push_back(ProjectMessage(message, PayloadForTurn()));
   }
+  if (!system_text.empty()) req.as_object()["system"] = std::move(system_text);
   req.as_object()["messages"] = std::move(messages);
 
   if (!tools.empty()) {

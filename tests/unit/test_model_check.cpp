@@ -121,7 +121,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
     calls = 0;
     model::Backend cfg =
-        BackendOfType(model::GatewayId::kCodeBuddy, "https://copilot.tencent.com/v2");
+        BackendOfType(model::GatewayId::kTencent, "https://copilot.tencent.com/v2");
     cfg.thinking = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
@@ -142,7 +142,7 @@ TEST_CASE("[model_check] a level the backend sets is what the probe carries",
   AnswerWithContent(*mock, "p");
 
   model::Backend cfg =
-      BackendOfType(model::GatewayId::kCodeBuddy, "https://copilot.tencent.com/v2");
+      BackendOfType(model::GatewayId::kTencent, "https://copilot.tencent.com/v2");
   cfg.thinking = ThinkingLevel::kMedium;
 
   model::ModelEntry needs_level{"glm-5.1", {}};

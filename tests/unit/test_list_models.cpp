@@ -10,7 +10,7 @@
 #include "pu/model/backend.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/tools/exit_code.hpp"
-#include "pu/tools/models.hpp"
+#include "pu/tools/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -172,9 +172,9 @@ TEST_CASE("[list_models] codebuddy offers the account's catalogue, then what onl
     return pu::http::Response{200, body};
   };
 
-  const std::string host = model::DefaultHostFor(model::GatewayId::kCodeBuddy);
+  const std::string host = model::DefaultHostFor(model::GatewayId::kTencent);
   const auto models =
-      llm::ListModels(BackendOfType(model::GatewayId::kCodeBuddy, host), *mock);
+      llm::ListModels(BackendOfType(model::GatewayId::kTencent, host), *mock);
 
   REQUIRE(mock->last_get_url == "https://copilot.tencent.com/v3/config");
   // `data.models` first, in its own order, then the names only the agent lists. A reader
@@ -201,7 +201,7 @@ TEST_CASE("[list_models] a model in both codebuddy lists keeps the wider entry's
   };
 
   const auto models = llm::ListModels(
-      BackendOfType(model::GatewayId::kCodeBuddy, model::DefaultHostFor(model::GatewayId::kCodeBuddy)),
+      BackendOfType(model::GatewayId::kTencent, model::DefaultHostFor(model::GatewayId::kTencent)),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"glm-5.2"});
   REQUIRE(models.at(0).caps.max_input_tokens == 128000);
@@ -222,7 +222,7 @@ TEST_CASE("[list_models] codebuddy with both lists null is an empty listing, not
   };
 
   const auto models = llm::ListModels(
-      BackendOfType(model::GatewayId::kCodeBuddy, model::DefaultHostFor(model::GatewayId::kCodeBuddy)),
+      BackendOfType(model::GatewayId::kTencent, model::DefaultHostFor(model::GatewayId::kTencent)),
       *mock);
   REQUIRE(models.empty());
 }
@@ -235,7 +235,7 @@ TEST_CASE("[list_models] a codebuddy key rides the config read too", "[list_mode
   };
 
   (void)llm::ListModels(
-      BackendOfType(model::GatewayId::kCodeBuddy, "https://copilot.tencent.com/v2", "ck_x"),
+      BackendOfType(model::GatewayId::kTencent, "https://copilot.tencent.com/v2", "ck_x"),
       *mock);
   REQUIRE(HasHeader(mock->last_headers, "Authorization"));
 }

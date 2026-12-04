@@ -60,7 +60,7 @@ TEST_CASE("A session written by this version loads", "[session][schema]") {
   auto restored = Session::Deserialize(boost::json::parse(boost::json::serialize(saved)));
   REQUIRE(restored != nullptr);
   REQUIRE(restored->Messages().History().size() == 2);
-  REQUIRE(restored->Messages().History()[1].content == "hi");
+  REQUIRE(restored->Messages().History()[1].Text() == "hi");
 }
 
 TEST_CASE("A payload stores content as one string and reasoning as ordered blocks",
@@ -70,7 +70,7 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.content = "checking";
+  assistant.SetText("checking");
   assistant.reasoning.push_back(ReasoningBlock{"", {}, boost::json::parse(R"({"raw":true})")});
   assistant.reasoning.push_back(ReasoningBlock{"plain", "sig", nullptr});
   session.Messages().Append(assistant);
@@ -82,8 +82,13 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 
   const boost::json::value* assistant_node = nullptr;
   for (const boost::json::value& node : nodes) {
-    REQUIRE(node.at("content").is_string());
-    if (node.at("content") == "checking") assistant_node = &node;
+    // A node says what it carried as a list of blocks; a message of words alone is one of them,
+    // and the text is where it always was.
+    REQUIRE(node.at("content").is_array());
+    const boost::json::array& blocks = node.at("content").as_array();
+    REQUIRE(blocks.size() == 1);
+    REQUIRE(blocks[0].at("kind") == "text");
+    if (blocks[0].at("text") == "checking") assistant_node = &node;
   }
 
   REQUIRE(assistant_node != nullptr);
@@ -102,7 +107,7 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.content = "checking";
+  assistant.SetText("checking");
   assistant.reasoning.push_back(ReasoningBlock{"because", {}, nullptr});
   assistant.tool_calls =
       boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{"path":"."}}}])");
@@ -112,12 +117,12 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
   receipt.role = "tool";
   receipt.tool_name = "ls";
   receipt.tool_call_id = "call_1";
-  receipt.content = "file.txt";
+  receipt.SetText("file.txt");
   ws.Append(receipt);
 
   ChatMessage note;
   note.role = "system";
-  note.content = "a note from the caller";
+  note.SetText("a note from the caller");
   ws.Append(note);
 
   auto restored =
@@ -174,8 +179,9 @@ TEST_CASE("The parent survives a save and load", "[session][schema]") {
 
   const auto node_with_text = [&](const std::string& text) -> const boost::json::value& {
     for (const boost::json::value& node : nodes) {
-      if (boost::json::value_to<std::string>(node.at("content")) == text) {
-        return node;
+      const boost::json::array& blocks = node.at("content").as_array();
+      for (const boost::json::value& block : blocks) {
+        if (boost::json::value_to<std::string>(block.at("text")) == text) return node;
       }
     }
     return nodes.at(0);
@@ -194,9 +200,9 @@ TEST_CASE("The parent survives a save and load", "[session][schema]") {
   REQUIRE(restored != nullptr);
   const std::vector<ChatMessage> history = restored->Messages().History();
   REQUIRE(history.size() == 3);
-  REQUIRE(history[0].content == "one");
-  REQUIRE(history[1].content == "two");
-  REQUIRE(history[2].content == "three");
+  REQUIRE(history[0].Text() == "one");
+  REQUIRE(history[1].Text() == "two");
+  REQUIRE(history[2].Text() == "three");
 }
 
 TEST_CASE("A leaf naming no node is refused", "[session][schema]") {
@@ -293,9 +299,9 @@ TEST_CASE("The view follows the parent links, not the order of the file", "[sess
   REQUIRE(restored != nullptr);
   const std::vector<ChatMessage> history = restored->Messages().History();
   REQUIRE(history.size() == 3);
-  REQUIRE(history[0].content == "one");
-  REQUIRE(history[1].content == "two");
-  REQUIRE(history[2].content == "three");
+  REQUIRE(history[0].Text() == "one");
+  REQUIRE(history[1].Text() == "two");
+  REQUIRE(history[2].Text() == "three");
 }
 
 TEST_CASE("A version that is not a number is refused", "[session][schema]") {

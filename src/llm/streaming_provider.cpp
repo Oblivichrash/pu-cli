@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/streaming_provider.hpp"
 
-#include "pu/core/sse.hpp"
+#include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>

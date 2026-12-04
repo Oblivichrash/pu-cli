@@ -75,6 +75,14 @@ paging::Budget ParsePaging(const json::value& j) {
   budget.retain_bytes = json::ValueOrDefault<std::size_t>(j, "retain_bytes", budget.retain_bytes);
   budget.retain_buffers =
       json::ValueOrDefault<std::size_t>(j, "retain_buffers", budget.retain_buffers);
+  budget.retain_payload_bytes = json::ValueOrDefault<std::size_t>(
+      j, "retain_payload_bytes", budget.retain_payload_bytes);
+  budget.max_payload_bytes =
+      json::ValueOrDefault<std::size_t>(j, "max_payload_bytes", budget.max_payload_bytes);
+  budget.max_image_bytes =
+      json::ValueOrDefault<std::size_t>(j, "max_image_bytes", budget.max_image_bytes);
+  budget.max_audio_bytes =
+      json::ValueOrDefault<std::size_t>(j, "max_audio_bytes", budget.max_audio_bytes);
 
   // A page is a page: a request is clamped to `max_lines`, so a `page_lines` above it
   // would be silently narrowed. Nothing retained keeps nothing, and a store that keeps
@@ -86,6 +94,12 @@ paging::Budget ParsePaging(const json::value& j) {
   budget.capture_bytes = std::max<std::size_t>(1024, budget.capture_bytes);
   budget.retain_bytes = std::max<std::size_t>(1024, budget.retain_bytes);
   budget.retain_buffers = std::max<std::size_t>(1, budget.retain_buffers);
+  // A payload bound of zero would evict every attachment the moment a second arrived, and a
+  // maximum of zero would refuse all of them. Both are legal to ask for and neither is a store.
+  budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
+  budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
+  budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
+  budget.max_audio_bytes = std::max<std::size_t>(1024, budget.max_audio_bytes);
   return budget;
 }
 
@@ -105,16 +119,18 @@ model::Backend ParseBackend(const json::value& j) {
     // an explicit one, even one that expanded to empty, is the author's answer and is left as
     // they wrote it, so a typo in a variable name stays visible instead of being papered over
     // by a second lookup.
-    const std::string_view env = model::ApiKeyEnvFor(cfg.gateway);
-    if (!env.empty()) {
-      const std::string name(env);
-      if (const char* value = std::getenv(name.c_str()); value != nullptr && *value != '\0') {
-        cfg.api_key = std::string(value);
-      }
-    }
+    cfg.api_key = model::ApiKeyFromEnvironment(cfg.gateway);
   }
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
+  // The dictation host, path and key expand like every other address here for the same
+  // reason: a config that spells a key out is a file holding a secret, and one that names a
+  // variable is not. `transcription_model` is deliberately left literal -- it is a model id,
+  // not an address, and a `${}` in it would be an id nobody ships.
+  if (cfg.transcription_host) cfg.transcription_host = ExpandEnvVars(*cfg.transcription_host);
+  cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
+  if (cfg.transcription_api_key)
+    cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
   return cfg;
 }
 
@@ -160,7 +176,8 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (!json::HasKey(j, "backend") || !j.at("backend").is_object())
     throw pu::GenericError("Missing backend: an agent file describes one agent's backend");
   entry.backend = ParseBackend(j.at("backend"));
-  if (entry.backend.host.empty()) entry.backend.host = model::DefaultHostFor(entry.backend.gateway);
+  if (entry.backend.host.empty())
+    entry.backend.host = model::DefaultHostFor(entry.backend.gateway, entry.backend.wire);
   if (entry.backend.model.empty()) throw pu::GenericError("Missing model in backend");
 
   if (json::HasKey(j, "security") && j.at("security").is_object())
@@ -207,8 +224,8 @@ namespace {
 // Which product that is, is the table's fact rather than this file's: the row says so, and a
 // gateway added tomorrow gets the right answer without a line here.
 std::string AgentNameFor(const model::ModelEntry& model, const std::string& gateway) {
-  const model::Gateway* row = model::FindGateway(gateway);
-  if (row != nullptr && row->prefixes_agent_name) return gateway + "-" + model.id;
+  const std::optional<model::GatewayId> id = model::ParseGatewayId(gateway);
+  if (id && model::GatewayPrefixesAgentName(*id)) return gateway + "-" + model.id;
   return model.id;
 }
 
@@ -428,6 +445,12 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
   boost::json::object& backend = root.at("backend").as_object();
   backend["gateway"] = update.gateway;
   backend["model"] = update.model;
+  // The route follows the address' rule: stated, it is written; not stated, the key is gone.
+  if (update.wire.empty()) {
+    backend.erase("wire");
+  } else {
+    backend["wire"] = update.wire;
+  }
   // The address is written as the reader spelled it. `${VAR}` is left standing so the file keeps
   // naming the environment rather than this run's expansion of it, and an empty value deletes the
   // key: a host key holding "" would pin the empty address, while no key at all is what lets the
@@ -466,6 +489,16 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
     backend["context_window"] = *update.context_window;
   } else {
     backend.erase("context_window");
+  }
+  if (update.transcription_host.empty()) {
+    backend.erase("transcription_host");
+  } else {
+    backend["transcription_host"] = update.transcription_host;
+  }
+  if (update.transcription_path.empty()) {
+    backend.erase("transcription_path");
+  } else {
+    backend["transcription_path"] = update.transcription_path;
   }
 
   const std::string text = boost::json::serialize(root);
@@ -624,7 +657,7 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
 const std::vector<std::string>& BuiltinToolNames() {
   // The names `RegisterBuiltinTools` registers. A tool added there and not here is one a
   // `tools` list cannot name, which is the direction that fails loudly rather than silently.
-  static const std::vector<std::string> names{"bash", "write_file", "ask_dir"};
+  static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
   return names;
 }
 
@@ -659,9 +692,24 @@ const std::set<std::string>& ReadAgentKeys() {
 const std::set<std::string>& ReadBackendKeys() {
   // `ReadBackendFields` in `model::Backend` is what reads these; the system prompt is added by
   // `ParseBackend`, which is why it is here rather than there.
-  static const std::set<std::string> keys{"gateway",    "host",        "model",
-                                          "api_key",    "temperature", "system_prompt",
-                                          "max_tokens", "thinking",    "context_window"};
+  static const std::set<std::string> keys{"gateway",
+                                          "wire",
+                                          "host",
+                                          "model",
+                                          "api_key",
+                                          "temperature",
+                                          "system_prompt",
+                                          "max_tokens",
+                                          "top_p",
+                                          "seed",
+                                          "stop",
+                                          "response_schema",
+                                          "thinking",
+                                          "context_window",
+                                          "transcription_host",
+                                          "transcription_path",
+                                          "transcription_model",
+                                          "transcription_api_key"};
   return keys;
 }
 

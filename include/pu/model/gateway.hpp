@@ -25,117 +25,154 @@ namespace pu::model {
 
 struct Backend;
 
-// A stored agents.json names one of these, and the spelling is what the file carries. One
-// value is one product: `openai` and `deepseek` speak the same protocol and are still two
-// entries, because a host is a property of the product rather than of the caller.
+// A product is what a reader has an account with: one address, one key, one catalogue. It is
+// not a wire, because one product may answer several.
 enum class GatewayId {
   kOllama,
   kOllamaCloud,
   kOpenAI,
   kDeepSeek,
   kNim,
-  kCodeBuddy,
+  kTencent,
   kAnthropic,
   kLlamaCpp,
 };
 
-std::string DefaultHostFor(GatewayId id);
-
-// The wire format a product speaks. Two products sharing one protocol share its factories
-// and its reply shape, and differ in host, headers and catalogue. A value, not a string:
-// every reader of a protocol asks which one it is, and a spelling only ever goes wrong at
-// run time.
+// The wire a turn travels on, named after the protocol rather than a product. `kOllamaNative`
+// says by its name that it is one server's own API and not one others adopt. `kCount` is last.
 enum class WireProtocol {
-  // `choices[0].delta` carries the reply, `usage` the counts.
-  kOpenAI,
-  // `message` is the reply, and the counts sit beside `done` on the frame itself.
-  kOllama,
-  // Blocks arrive as `content_block_delta` events named by the frame's `event:`, and the
-  // counts are split across `message_start` and `message_delta`.
-  kAnthropic,
+  kChatCompletions,
+  kOllamaNative,
+  kMessages,
+  kResponses,
+  kCount,
 };
 
-// The path a chat turn is posted to, from the gateway table.
+inline constexpr int kWireProtocolCount = static_cast<int>(WireProtocol::kCount);
+
+enum class BillingKind {
+  kNone,
+  kReported,
+};
+
+struct Billing {
+  BillingKind kind = BillingKind::kNone;
+  std::string_view field;
+  std::string_view unit;
+};
+
+// How a wire carries a picture or a document.
+enum class AttachmentWire {
+  kNone,
+  kChatCompletionsBlocks,
+  kMessagesBlocks,
+  kOllamaNativeImages,
+};
+
+// The names a file, a command line and an API answer use. The enum value is the index into
+// `ProtocolNames()`.
+std::span<const std::string_view> ProtocolNames();
+std::string_view ProtocolName(WireProtocol protocol);
+std::optional<WireProtocol> ParseProtocol(std::string_view name);
+
+// The names, as one comma-separated list, for a refusal that has to say what it would accept.
+std::string_view ProtocolNamesList();
+
+// One route a product answers. Everything that differs between the routes of one product lives
+// here, so the router never branches on which product it is looking at.
+struct WireVariant {
+  WireProtocol protocol;
+  std::string_view default_host;
+  std::string_view endpoint_path;
+  std::string (*make_probe_body)(const Backend&, std::string_view prompt);
+  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Backend&,
+                                                    std::shared_ptr<pu::http::HttpClient>);
+  std::unique_ptr<pu::ModelLister> (*make_listing)();
+  std::vector<std::string> (*listing_headers)();
+  std::string_view transcription_path;
+  AttachmentWire attachments = AttachmentWire::kNone;
+  // What the product's own client says about itself on every request, fixed because it
+  // describes the caller rather than the turn: a proxy that asks for a browser's
+  // `X-Requested-With` asks the same question every time. Empty for every row but one.
+  std::span<const std::string_view> static_headers{};
+  // The headers a product derives from the turn itself -- an id that makes a retry idempotent,
+  // a session the far side groups turns by -- which is why they are a call rather than a list.
+  // Given the conversation's id, which the router mints once per run. Null where the protocol's
+  // own headers are the whole answer, which is every row but one.
+  std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
+  // What this call costs, read in the protocol layer through `ResponseShape`. Absent where the
+  // product reports no price, which is what `BillingKind::kNone` says.
+  Billing billing{};
+};
+
+std::string DefaultHostFor(GatewayId id, std::optional<WireProtocol> protocol = std::nullopt);
+
 std::string_view GatewayEndpointPath(GatewayId id);
+
+std::string_view GatewayTranscriptionPath(GatewayId id);
 
 const char* GatewayName(GatewayId id);
 std::string GatewayNames();
 
 std::optional<GatewayId> ParseGatewayId(std::string_view name);
 
-// The variable a gateway's key is read from when the config names none, empty for a gateway
-// that needs no key.
 std::string_view ApiKeyEnvFor(GatewayId id);
 
-// How a product prices a call. A product fact, not a protocol fact: `deepseek` and
-// `codebuddy` speak the same wire and only one of them reports a price.
-enum class BillingKind {
-  // The product says nothing about what a call costs. Absent is not free: a gateway that
-  // prices nothing and one that prices a call at zero are different answers, and only this
-  // value can tell them apart.
-  kNone,
-  // The product reports what this call cost, in its own unit. The number is kept as sent;
-  // comparing two products' numbers would be comparing two different currencies.
-  kReported,
-};
+std::optional<std::string> ApiKeyFromEnvironment(GatewayId id);
 
-struct Billing {
-  BillingKind kind = BillingKind::kNone;
-  // The field under `usage` that carries it. Empty for a gateway that reports none.
-  std::string_view field;
-  // What the number is in, as the product names it: "credits" today. No conversion is done
-  // with it — it exists so a reader can tell one product's unit from another's.
-  std::string_view unit;
-};
+bool GatewayKeyRequired(GatewayId id);
 
-// One gateway is one product, not one protocol: it names the vendor's endpoint, and it
-// carries the product-level facts a protocol cannot know — the default host, the
-// catalogue's shape, and how that product bills (one reports `credit`, another reports
-// nothing at all). Two vendors that both speak OpenAI's wire format are still two
-// gateways.
+bool GatewayPrefixesAgentName(GatewayId id);
+
+// What this call costs on the route in force. A product's two routes may be billed differently,
+// and one of them may report nothing, so this is a route's fact rather than a product's.
+Billing GatewayBilling(GatewayId id, std::optional<WireProtocol> protocol = std::nullopt);
+
 struct Gateway {
   GatewayId id;
   std::string_view name;
-  std::string_view default_host;
-  // The environment variable a turn reads its key from when the config names none, empty for
-  // a gateway that needs no key. A probe of one gateway is then one word on the command line.
   std::string_view api_key_env;
-  // The wire format this product speaks. Two products sharing a protocol share its
-  // factories and its reply shape; they differ in host, headers and catalogue.
-  WireProtocol protocol;
-  // The path a chat turn is posted to. One fact per gateway, so a caller that posts
-  // without a provider (the probe) reads it here rather than restating the providers'.
-  std::string_view endpoint_path;
-  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Backend&,
-                                                    std::shared_ptr<pu::http::HttpClient>);
-  std::unique_ptr<pu::ModelLister> (*make_listing)();
-  // The headers a listing read carries beyond the bearer token, empty for a gateway that
-  // needs none. A probe reads the same endpoint as the lister, so it reads them here rather
-  // than restating them.
-  std::vector<std::string> (*listing_headers)();
-  // How a call's price arrives, or that none does. A gateway that prices a call fills this
-  // in; one that says nothing leaves it `kNone`.
-  Billing billing{};
-  // Whether a catalogue id is this product's name for it rather than the model's own name.
-  // An id behind a proxy is only unique within that proxy, so the product's name goes in
-  // front of it; a vendor's own API is the one place the id is globally meaningful, and it is
-  // left alone. Both were a comparison on the gateway's spelling before this field existed,
-  // which put one product's presentation rule in the layer that reads every one.
+  bool key_required = true;
   bool prefixes_agent_name = false;
+  // A product's billing when every route shares it. A route that states its own overrides this,
+  // so the two halves of a product that prices its wires differently say so where they differ.
+  Billing billing{};
+  // Never empty: a product whose one route has no peculiarity still lists it.
+  std::span<const WireVariant> wires;
 };
 
-// The rows are written where the factories they name are visible — `llm/gateway_table.cpp` —
-// and installed through `InstallGatewayTable` before anything looks a gateway up. A program
-// does that once, from its own entry point, and the reader below then has a table to read.
 void InstallGatewayTable();
 
-// Adding a gateway is a line in the table in src/llm/gateway_table.cpp. There is no file per
-// gateway: the table holds every one, which is what keeps a gateway's name, host and
-// provider in one place instead of one place each.
 std::span<const Gateway> Gateways();
 
 const Gateway* FindGateway(std::string_view name);
 
 const Gateway& GatewayForId(GatewayId id);
+
+// The route `protocol` names, or the product's first route when it has no such route. Absence of
+// a wire means the first route, which is what a file naming only a product gets.
+const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol);
+
+// The route `protocol` names, synthesised when the product's row does not list it: a reader may
+// be talking to a proxy that answers a protocol its vendor's row never mentions, and a route
+// the table does not carry is still a route the build knows how to speak. The synthesised route
+// is the bare protocol -- its own factories and path -- carrying none of the product's styling.
+const WireVariant& RouteOn(GatewayId id, WireProtocol protocol);
+
+// Whether asking `id` for `protocol` would send a request that cannot succeed: the product's
+// requests carry its own client headers, and the wire asked for is not one its row lists, so
+// nothing would supply them. Every other combination is allowed.
+bool NeedsProductStyling(GatewayId id, WireProtocol protocol);
+
+// The route a product defaults to: the first it lists.
+inline const WireVariant& DefaultWire(GatewayId id) { return WireFor(id, std::nullopt); }
+
+// Whether the product answers this protocol. A file naming a wire its product does not carry is
+// refused at load: falling back would send the turn to a route that carries other things.
+bool CarriesWire(GatewayId id, WireProtocol protocol);
+
+AttachmentWire GatewayAttachments(GatewayId id, WireProtocol protocol);
+
+std::string GatewaysTakingFiles();
 
 }  // namespace pu::model

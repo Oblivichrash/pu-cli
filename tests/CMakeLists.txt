@@ -17,8 +17,10 @@ add_executable(pu_tests
     unit/test_answer.cpp
     unit/test_anthropic_backend.cpp
     unit/test_approval_gate.cpp
+    unit/test_approval_abandon.cpp
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
+    unit/test_read_file.cpp
     unit/test_backend_resolution.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
@@ -38,6 +40,7 @@ add_executable(pu_tests
     unit/test_graph.cpp
     unit/test_http_deadline.cpp
     unit/test_http_errors.cpp
+    unit/test_json.cpp
     unit/test_list_models.cpp
     unit/test_listen_options.cpp
     unit/test_logging.cpp
@@ -57,6 +60,7 @@ add_executable(pu_tests
     unit/test_projection.cpp
     unit/test_reply_keys.cpp
     unit/test_request.cpp
+    unit/test_responses_backend.cpp
     unit/test_rewind.cpp
     unit/test_retry.cpp
     unit/test_run.cpp
@@ -67,6 +71,7 @@ add_executable(pu_tests
     unit/test_session_schema.cpp
     unit/test_sse.cpp
     unit/test_transcript_chain.cpp
+    unit/test_transcribe.cpp
     unit/test_usage_ledger.cpp
     unit/test_usage_total.cpp
 )
@@ -96,7 +101,7 @@ target_compile_definitions(pu_tests PRIVATE
 add_dependencies(pu_tests pu_echo_server)
 
 target_link_libraries(pu_tests PRIVATE
-    pu_core
+    pu_cli
     Catch2::Catch2
 )
 

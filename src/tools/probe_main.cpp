@@ -9,7 +9,7 @@
 // not about a conversation.
 //
 
-#include "pu/tools/probe.hpp"
+#include "pu/tools/probe_command.hpp"
 
 #include <boost/program_options.hpp>
 

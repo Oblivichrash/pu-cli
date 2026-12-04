@@ -156,7 +156,7 @@ TEST_CASE("CommandRouter gives /backend the host its type implies", "[router]") 
   reply = f.Route("/backend tencent deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultHostFor(model::GatewayId::kCodeBuddy)) != std::string::npos);
+  REQUIRE(output.find(model::DefaultHostFor(model::GatewayId::kTencent)) != std::string::npos);
 
   reply = f.Route("/backend ollama llama3");
   REQUIRE(reply.ok);

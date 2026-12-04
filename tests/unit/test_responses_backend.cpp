@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "pu/llm/responses_provider.hpp"
+
+#include "pu/core/base.hpp"
+#include "pu/core/json.hpp"
+#include "tests/mocks/provider_harness.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace pu;
+using namespace pu::tests;
+
+namespace {
+
+using Harness = ProviderHarness<ResponsesProvider, ResponsesProvider::Config>;
+
+ResponsesProvider::Config RemoteConfig() {
+  ResponsesProvider::Config config;
+  config.model = "gpt-5";
+  config.api_key = "test-key";
+  return config;
+}
+
+// One event as the transport hands it over: the frame's `data:` payload, which is where this
+// API states its own `type`.
+void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
+  std::string chunk;
+  for (const std::string& event : events) chunk += "data: " + event + "\n\n";
+  mock.simulate_response = [chunk](const std::string&, const std::string&,
+                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+}
+
+}  // namespace
+
+TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
+  Harness harness(RemoteConfig());
+  harness.Send();
+
+  REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/responses");
+}
+
+TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",
+          "[responses]") {
+  // This API refuses a message whose role is `system`, the same way the Anthropic wire does, so
+  // the prompt is folded into `instructions` -- and folded rather than dropped, which is what
+  // reading a second source that nothing fills would produce.
+  Harness harness(RemoteConfig());
+  ChatMessage rules;
+  rules.id = 1;
+  rules.role = "system";
+  rules.SetText("These are the rules.");
+  ChatMessage hello;
+  hello.id = 2;
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {rules, hello};
+  harness->Chat(ChatRequest(history, {}));
+  const auto body = harness.Body();
+
+  REQUIRE(body.at("instructions") == "These are the rules.");
+  const auto& items = body.at("input").as_array();
+  REQUIRE(items.size() == 1);
+  REQUIRE(items.front().at("role") == "user");
+  REQUIRE(items.front().at("content").as_array().front().at("type") == "input_text");
+}
+
+TEST_CASE("ResponsesProvider sends a tool result as a function_call_output item", "[responses]") {
+  // This wire has no `tool` role: a result is an item of its own that names the call it answers.
+  Harness harness(RemoteConfig());
+  ChatMessage ask;
+  ask.id = 1;
+  ask.role = "user";
+  ask.SetText("Read the file.");
+  ChatMessage result;
+  result.id = 2;
+  result.role = "tool";
+  result.SetText("int main() {}");
+  result.tool_call_id = "call_01";
+  std::vector<ChatMessage> history = {ask, result};
+  harness->Chat(ChatRequest(history, {}));
+  const auto body = harness.Body();
+
+  const auto& items = body.at("input").as_array();
+  REQUIRE(items.size() == 2);
+  REQUIRE(items.at(1).at("type") == "function_call_output");
+  REQUIRE(items.at(1).at("call_id") == "call_01");
+  REQUIRE(items.at(1).at("output") == "int main() {}");
+}
+
+TEST_CASE("ResponsesProvider declares its tools flat, with no function wrapper", "[responses]") {
+  Harness harness(RemoteConfig());
+  ToolDefinition tool;
+  tool.name = "read_file";
+  tool.description = "Read a file";
+  tool.parameters = boost::json::object{{"type", "object"}};
+  std::vector<ToolDefinition> declared = {tool};
+  harness->Chat(ChatRequest({}, declared));
+  const auto body = harness.Body();
+
+  const auto& tools = body.at("tools").as_array();
+  REQUIRE(tools.size() == 1);
+  REQUIRE(tools.front().at("type") == "function");
+  REQUIRE(tools.front().at("name") == "read_file");
+  REQUIRE_FALSE(tools.front().as_object().contains("function"));
+}
+
+TEST_CASE("ResponsesProvider reads the words from output_text.delta events", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.created","response":{"model":"gpt-5"}})",
+                            R"({"type":"response.output_text.delta","delta":"Hello "})",
+                            R"({"type":"response.output_text.delta","delta":"there"})",
+                            R"({"type":"response.completed","response":{"model":"gpt-5","status":"completed","usage":{"input_tokens":11,"output_tokens":2,"total_tokens":13}}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.content == "Hello there");
+  REQUIRE(result.usage.has_value());
+  REQUIRE(result.usage->prompt_tokens == 11);
+  REQUIRE(result.usage->completion_tokens == 2);
+  REQUIRE(result.usage->total_tokens == 13);
+  REQUIRE(result.model == "gpt-5");
+}
+
+TEST_CASE("ResponsesProvider takes a tool call once, from the item that completed it",
+          "[responses]") {
+  // A call is reported twice: on `output_item.done` and again inside the completed response's
+  // output list. Taking both is a tool run twice.
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file"}})",
+                            R"({"type":"response.function_call_arguments.delta","delta":"{\"path\":"})",
+                            R"({"type":"response.output_item.done","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"a.txt\"}"}})",
+                            R"({"type":"response.completed","response":{"status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.tool_calls.size() == 1);
+  REQUIRE(result.tool_calls.front().name == "read_file");
+  REQUIRE(result.tool_calls.front().id == "call_1");
+  REQUIRE(result.tool_calls.front().arguments.at("path") == "a.txt");
+}
+
+TEST_CASE("ResponsesProvider reports a failure stated as its own event", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.failed","response":{"status":"failed","error":{"message":"bad model"}}})",
+                        });
+
+  REQUIRE_THROWS_AS(harness.Send(), GenericError);
+}

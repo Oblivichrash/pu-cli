@@ -10,6 +10,10 @@
 // `model` be included by code that only formats a table, without that code pulling in a
 // provider or an HTTP client.
 //
+// Dictation is the third such reach and lives in `transcribe.hpp`: it is a different question
+// (a recording, not a turn) with a different failure and its own route, and a caller that only
+// builds providers should not have to include it.
+//
 
 #include <memory>
 #include <string>

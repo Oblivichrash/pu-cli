@@ -90,20 +90,26 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
 }
 
 TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
-  config.system_prompt = "You are terse.";
-
-  Harness harness(std::move(config));
-  std::vector<ChatMessage> history = {
-      ChatMessage{.id = 1, .role = "system", .content = "These are the rules."},
-      ChatMessage{.id = 2, .role = "user", .content = "Hello"},
-  };
+  // The prompt reaches this provider the way it reaches every other one: in the history, as
+  // the message `BuildRequestPath` puts in front of the turn. A config field would be a second
+  // source, and the one thing worse than no system prompt is a provider that believes it sent
+  // one -- which is what an unfilled second source produces.
+  Harness harness(RemoteConfig());
+  ChatMessage rules;
+  rules.id = 1;
+  rules.role = "system";
+  rules.SetText("These are the rules.");
+  ChatMessage hello;
+  hello.id = 2;
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {rules, hello};
   harness->Chat(ChatRequest(history, {}));
   const auto body = harness.Body();
 
-  REQUIRE(body.at("system") == "You are terse.");
+  REQUIRE(body.at("system") == "These are the rules.");
   // The message with that role is folded into the field rather than sent as one, because a
-  // message with `role: "system"` is refused here.
+  // message with `role: "system"` is refused here -- but folded, not dropped.
   const auto& messages = body.at("messages").as_array();
   REQUIRE(messages.size() == 1);
   REQUIRE(messages.front().at("role") == "user");
@@ -112,10 +118,16 @@ TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message",
 TEST_CASE("AnthropicProvider turns a tool message into a tool_result block on a user turn",
           "[anthropic]") {
   Harness harness(RemoteConfig());
-  std::vector<ChatMessage> history = {
-      ChatMessage{.id = 1, .role = "user", .content = "Read the file."},
-      ChatMessage{.id = 2, .role = "tool", .content = "int main() {}", .tool_call_id = "toolu_01"},
-  };
+  ChatMessage read;
+  read.id = 1;
+  read.role = "user";
+  read.SetText("Read the file.");
+  ChatMessage contents;
+  contents.id = 2;
+  contents.role = "tool";
+  contents.SetText("int main() {}");
+  contents.tool_call_id = "toolu_01";
+  std::vector<ChatMessage> history = {read, contents};
   harness->Chat(ChatRequest(history, {}));
   const auto body = harness.Body();
 
@@ -236,9 +248,11 @@ TEST_CASE("AnthropicProvider names stop sequences in its own spelling", "[anthro
 
 TEST_CASE("AnthropicProvider sends tools with input_schema and no type wrapper", "[anthropic]") {
   Harness harness(RemoteConfig());
-  std::vector<ChatMessage> history = {
-      ChatMessage{.id = 1, .role = "user", .content = "Read a file."},
-  };
+  ChatMessage read;
+  read.id = 1;
+  read.role = "user";
+  read.SetText("Read a file.");
+  std::vector<ChatMessage> history = {read};
   std::vector<ToolDefinition> tools = {
       ToolDefinition{"read_file", "Read a file", boost::json::value{{"type", "object"}}},
   };

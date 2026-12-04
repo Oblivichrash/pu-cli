@@ -8,7 +8,7 @@
 // nothing that knows what a conversation is.
 //
 
-#include "pu/tools/sse.hpp"
+#include "pu/tools/sse_command.hpp"
 
 #include <boost/program_options.hpp>
 

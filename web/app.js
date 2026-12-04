@@ -10,6 +10,7 @@ PU.composer.messagesEl = document.getElementById("messages");
 PU.composer.inputEl = document.getElementById("input");
 PU.composer.sendBtn = document.getElementById("send");
 PU.composer.gatewaySelect = document.getElementById("gw-type");
+PU.composer.wireSelect = document.getElementById("gw-wire");
 PU.composer.hostInput = document.getElementById("gw-host");
 PU.composer.settingsRows = document.getElementById("settings-rows");
 PU.composer.settingsReset = document.getElementById("settings-reset");
@@ -27,14 +28,29 @@ PU.composer.settingsReset.addEventListener("click", resetSettings);
 // default, which is the address the server would dial if the file named none, and the reader may
 // then edit it -- a proxy, a local mirror, a gateway served on another port. Without this the box
 // would be filled once at open and go on showing the address of a gateway they had left.
+// The address and the wire both follow the gateway, and the wire decides the address's default:
+// a product's two routes can sit on different bases, so switching route without switching
+// address would leave the box holding the other route's endpoint. The order matters -- the wire
+// menu is redrawn first so the address reads the route that will actually be dialled.
 const followGateway = () => {
   const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
-  const hosts = PU.gatewayHosts || {};
   if (!gateway) return;
-  if (PU.composer.hostInput) PU.composer.hostInput.value = hosts[gateway] || "";
-  loadModelsFor(gateway);
+  renderWireChoices(gateway, wireDefaultFor(gateway));
+  followWire();
 };
 PU.composer.gatewaySelect.addEventListener("change", followGateway);
+
+// A route change is the same question one level down: the address it names, and the catalogue it
+// serves. A backend still being written is not a reason to keep the old route's list on screen.
+const followWire = () => {
+  const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
+  const wire = PU.composer.wireSelect ? PU.composer.wireSelect.value : "";
+  PU.wireShown = wire;
+  const hosts = PU.gatewayHosts || {};
+  if (PU.composer.hostInput) PU.composer.hostInput.value = hosts[gateway] || "";
+  loadModelsFor(gateway, wire);
+};
+if (PU.composer.wireSelect) PU.composer.wireSelect.addEventListener("change", followWire);
 PU.composer.sendBtn.addEventListener("click", sendMessage);
 
 PU.composer.inputEl.addEventListener("compositionstart", () => { PU.composer.composing = true; });
@@ -53,6 +69,14 @@ PU.composer.inputEl.addEventListener("keydown", (e) => {
   }
 });
 PU.composer.inputEl.addEventListener("input", resizeComposerInput);
+
+// The three ways a message gains a file: paste, drop, and the button beside the field. Wired
+// here with the rest of the entry point, so `attach-input.js` holds the behaviour and this file
+// keeps holding the order things start in.
+installAttachInput();
+// Dictation is a fourth way in, and the only one that produces words rather than a file. Wired
+// here with the others so `voice-input.js` holds the behaviour and this file the order.
+installVoiceInput();
 
 // The transcript has one loader: the socket's first open runs `resyncAfterReconnect()`,
 // which reads the store once the session is attached. Reading it here as well made the two

@@ -101,6 +101,20 @@ TEST_CASE("serve API /api/session names the backend it is talking to", "[serve][
   REQUIRE(j.at("backend_model") == "test-model");
 }
 
+// The page drops its microphone when `/api/transcribe` answers 501, so what this route says a
+// backend that cannot hear is the whole of whether the button is offered. A gateway whose row
+// states no route is a 501 rather than a 404: the route is there on this server, and the answer
+// is about the product behind it.
+TEST_CASE("serve API /api/transcribe names a backend that cannot listen", "[serve][api]") {
+  ServeHarness harness;  // ollama: its row carries no transcription path.
+  auto client = harness.Client();
+
+  const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
+
+  CHECK(res.status == 501);
+  CHECK(res.body.find("ollama") != std::string::npos);
+}
+
 TEST_CASE("serve API /api/rewind steps back a turn the page asked", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
@@ -159,8 +173,8 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
   receipt.role = "tool";
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "execute_bash";
-  receipt.content = boost::json::serialize(boost::json::object{
-      {"success", true}, {"blocked", false}, {"output", "hi\n"}, {"error", ""}, {"exit_code", 0}});
+  receipt.SetText(boost::json::serialize(boost::json::object{
+      {"success", true}, {"blocked", false}, {"output", "hi\n"}, {"error", ""}, {"exit_code", 0}}));
   conversation.Append(receipt);
 
   auto j = HistoryOf(client);
@@ -226,7 +240,7 @@ TEST_CASE("serve API /api/history keeps a result it cannot parse", "[serve][api]
   receipt.role = "tool";
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "execute_bash";
-  receipt.content = "plain text from a tool";
+  receipt.SetText("plain text from a tool");
   conversation.Append(receipt);
 
   auto j = HistoryOf(client);
@@ -261,12 +275,13 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
   receipt.role = "tool";
   receipt.tool_call_id = "call_1";
   receipt.tool_name = "execute_bash";
-  receipt.content =
+  const std::string page =
       R"({"success":true,"blocked":false,"output":"one\ntwo","error":"","exit_code":0,)"
       R"("lines":{"first":1,"last":2,"of":3500},)"
       R"("stored":{"printed":3500,"kept":80,"dropped":3420,"printed_bytes":200000,)"
       R"("kept_bytes":5000,"kept_from":"the end"},)"
       R"("buffer":{"id":"b1","source":"cat log","rank":0}})";
+  receipt.SetText(page);
   conversation.Append(receipt);
 
   auto j = HistoryOf(client);
@@ -335,6 +350,73 @@ boost::json::value BackendInFile(const fs::path& home) {
 }
 
 }  // namespace
+
+// A backend that names a dictation server of its own is dialled there, not at the chat host. The
+// recording cannot arrive at a port with nothing behind it -- but the answer is about that far
+// side rather than about the gateway's row, which is the whole of what naming a host changes:
+// `ollama` has no route of its own, and this backend still asked one.
+TEST_CASE("serve API /api/transcribe follows the backend's dictation host", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const int dead_port = pu::tests::FindFreePort();
+  REQUIRE(dead_port > 0);
+
+  const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
+  const auto set = client.PostFull(
+      "/api/backend", boost::json::object{
+                          {"gateway", "ollama"},
+                          {"model", "test-model"},
+                          {"transcription_host", dictation},
+                      });
+  REQUIRE(set.status == 200);
+  // The route is written with the host, into the file the next start reads: the table would not
+  // have known a route for that host, so nothing but this write could have supplied one.
+  const boost::json::value& written = BackendInFile(harness.Home());
+  CHECK(boost::json::value_to<std::string>(written.at("transcription_host")) == dictation);
+  CHECK(boost::json::value_to<std::string>(written.at("transcription_path")) ==
+        "/v1/audio/transcriptions");
+
+  // The clear is the other half of the same rule: emptying the field takes the route with it,
+  // so the file never names a route that belongs to a host it no longer has.
+  const auto cleared =
+      client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+                                                          {"model", "test-model"},
+                                                          {"transcription_host", ""}});
+  REQUIRE(cleared.status == 200);
+  const boost::json::value& after = BackendInFile(harness.Home());
+  CHECK(after.as_object().if_contains("transcription_host") == nullptr);
+  CHECK(after.as_object().if_contains("transcription_path") == nullptr);
+}
+
+// The recording is dialled at the named server rather than at the chat one, and the answer is
+// that server's: nothing is listening where the file points, so the refusal names the transport
+// rather than the gateway's row. `501` would be the row's answer -- "this product cannot listen"
+// -- and is exactly what naming a host rules out.
+TEST_CASE("serve API /api/transcribe posts the recording to the dictation host", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const int dead_port = pu::tests::FindFreePort();
+  REQUIRE(dead_port > 0);
+  const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
+
+  REQUIRE(client
+              .PostFull("/api/backend",
+                        boost::json::object{{"gateway", "ollama"},
+                                            {"model", "test-model"},
+                                            {"transcription_host", dictation}})
+              .status == 200);
+
+  const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
+
+  CHECK(res.status != 501);
+  CHECK(res.status == 500);
+  CHECK(res.body.find("connect") != std::string::npos);
+  // The chat backend was never asked: its catalogue, its turns and this route are three facts,
+  // and a recording that reached it would have been a second copy of the request.
+  CHECK(harness.BackendRequests() == 0);
+}
 
 TEST_CASE("serve API /api/backend writes a thinking level into the agent file", "[serve][api]") {
   ServeHarness harness;
@@ -520,9 +602,9 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   const auto j = ParseJson(client.Get("/api/gateways"));
   const auto& gateways = j.at("gateways").as_array();
   // The table itself, in its order: a build that lost one of these could not be told to use it.
-  REQUIRE(gateways.size() >= 8);
-  const std::vector<std::string> wanted = {"ollama", "ollama-cloud", "openai", "deepseek",
-                                           "nvidia", "tencent", "anthropic", "llamacpp"};
+  REQUIRE(gateways.size() == 8);
+  const std::vector<std::string> wanted = {"ollama",  "ollama-cloud", "openai",   "deepseek",
+                                           "nvidia",  "tencent",      "anthropic", "llamacpp"};
   for (const std::string& name : wanted) {
     bool saw = false;
     for (const auto& gateway : gateways) {
@@ -530,6 +612,13 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
     }
     REQUIRE(saw);
   }
+  // A product that answers more than one route says so, because that is the question the page
+  // has to ask and the one it must not ask of a product with a single answer.
+  const auto& wires = j.at("wires").as_object();
+  CHECK(wires.size() == gateways.size());
+  CHECK(wires.at("tencent").as_array().size() == 2);
+  CHECK(wires.at("openai").as_array().size() == 2);
+  CHECK(wires.at("deepseek").as_array().size() == 1);
 }
 
 TEST_CASE("serve API /api/gateways says what each gateway's address is",
@@ -918,4 +1007,104 @@ TEST_CASE("serve page files are found beside the executable", "[serve][page]") {
   const HttpResponse root = client.GetRaw("/");
   CHECK(root.status == 200);
   CHECK(root.body == "<!doctype html>beside the executable");
+}
+
+TEST_CASE("serve API /api/attachment answers with the stored bytes", "[serve][api]") {
+  // The page puts this address in an `img`, so the body is the picture rather than JSON around
+  // it, and the media type is the block's own.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
+  const auto stored = harness.RuntimeRef().Pager().Attach(png, "image/png", "shot.png");
+  REQUIRE(stored != nullptr);
+
+  // The harness answers a status and a body; the media type is the block's own and is stated
+  // where the bytes go out, which the live server can only be checked for by hand.
+  const HttpResponse response = client.GetRaw("/api/attachment?id=" + stored->id());
+  REQUIRE(response.status == 200);
+  REQUIRE(response.body == png);
+}
+
+TEST_CASE("serve API /api/attachment answers 404 for a buffer it no longer holds",
+          "[serve][api]") {
+  // A reader that cannot see the picture and a reader shown a blank one are different answers,
+  // and only the first is true.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const HttpResponse response = client.GetRaw("/api/attachment?id=a0000-p99");
+  REQUIRE(response.status == 404);
+}
+TEST_CASE("serve API /api/attachment stores an upload under the name it was given",
+          "[serve][api]") {
+  // The name reaches the route percent-encoded, because a browser encodes it and a header is not
+  // a query string: the spelling on the wire is `my%20shot.png` and the name the page shows back
+  // is `my shot.png`. A decoder that stops at the first `%` or forgets the `+` rule of forms
+  // passes the round trip as long as the case avoids both, so this one uses neither.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
+  const auto stored = client.PostFile("/api/attachment", png, "image/png", "my%20shot.png");
+  REQUIRE(stored.status == 200);
+
+  const auto reply = ParseJson(stored.body);
+  CHECK(reply.at("media_type").as_string() == "image/png");
+  CHECK(reply.at("name").as_string() == "my shot.png");
+
+  // The bytes come back unchanged, which is the only proof the route stored what it was sent
+  // and not a re-encoding of it.
+  const HttpResponse back =
+      client.GetRaw("/api/attachment?id=" + std::string(reply.at("id").as_string()));
+  REQUIRE(back.status == 200);
+  CHECK(back.body == png);
+}
+
+TEST_CASE("serve API /api/attachment stores a type no gateway on this build carries",
+          "[serve][api]") {
+  // The store has no opinion about kinds: which ones a turn can use is the gateway's answer,
+  // and it is given at the turn rather than at the upload. A type refused here that some gateway
+  // would have carried is a file the reader uploaded for nothing, and the gateway set changes
+  // with the backend rather than with the build.
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const HttpResponse stored =
+      client.PostFile("/api/attachment", "#!/bin/sh\n", "application/x-sh", "run.sh");
+  CHECK(stored.status == 200);
+}
+
+TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carries",
+          "[serve][api]") {
+  // The page sets what its picker offers from this answer rather than from a list of its own,
+  // which would be a second copy of the gateway table. Anthropic's block list has a document
+  // block and Ollama's has nowhere to put one, so the answer differs by gateway and this pins
+  // both sides of the difference.
+  {
+    ServeHarness harness("anthropic");
+    auto client = harness.Client();
+
+    const HttpResponse answer = client.GetRaw("/api/capabilities");
+    REQUIRE(answer.status == 200);
+    const auto body = ParseJson(answer.body);
+    const auto& kinds = body.at("kinds").as_array();
+    CHECK(std::find_if(kinds.begin(), kinds.end(), [](const boost::json::value& kind) {
+            return kind.as_string() == "file";
+          }) != kinds.end());
+    CHECK(body.at("accept").as_string().find("application/pdf") != std::string::npos);
+  }
+  {
+    ServeHarness harness("ollama");
+    auto client = harness.Client();
+
+    const auto body = ParseJson(client.GetRaw("/api/capabilities").body);
+    const auto& kinds = body.at("kinds").as_array();
+    // No `file`: a conversation carrying one is refused at the turn, so offering it here would
+    // be offering an upload that cannot be sent.
+    CHECK(std::find_if(kinds.begin(), kinds.end(), [](const boost::json::value& kind) {
+            return kind.as_string() == "file";
+          }) == kinds.end());
+    CHECK(body.at("accept").as_string().find("application/pdf") == std::string::npos);
+  }
 }

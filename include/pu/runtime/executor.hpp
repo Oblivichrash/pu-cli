@@ -140,6 +140,13 @@ class Executor {
     approval_cv_.notify_all();
   }
 
+  // For a page that went away while its question was on screen. Sticky until the gate consumes
+  // it, because a page can close between the tool call being chosen and the gate being reached,
+  // and a signal that arrived before the waiter parked would otherwise be lost -- putting the
+  // turn back on the timeout this exists to avoid. Bought once: the gate that acts on it clears
+  // it, so a second ask in the same turn is answered on its own merits.
+  void AbandonApproval();
+
   // Everything one turn needs beyond its input and the conversation it writes to. Named
   // fields because half of these are callbacks and two of them share a type: a positional
   // call site could not tell the two `TokenCallback`s apart. Every field starts empty, so a
@@ -156,7 +163,10 @@ class Executor {
     CancelToken command_stop_token = nullptr;
   };
 
-  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn);
+  // `attachments` ride on the message this turn appends rather than following it: a prompt and
+  // the picture it asks about are one turn, and a second message would be a second question.
+  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
+                          std::vector<ContentBlock> attachments = {});
 
   std::string BuildStaticSystemContext() const;
   // Folds what tools spent into the turn's own account, so a receipt covers the whole turn.
@@ -185,6 +195,7 @@ class Executor {
   std::mutex approval_mtx_;
   std::condition_variable approval_cv_;
   bool approval_answered_ = false;
+  bool approval_abandoned_ = false;
   bool approval_allowed_ = false;
   std::string approval_answer_note_;
 

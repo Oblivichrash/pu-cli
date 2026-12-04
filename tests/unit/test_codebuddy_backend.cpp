@@ -39,8 +39,8 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 
 TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
-  cfg.host = model::DefaultHostFor(model::GatewayId::kCodeBuddy);
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -48,7 +48,12 @@ TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[code
   auto provider = llm::CreateBackend(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
-  std::vector<ChatMessage> history = {{1, "now", "user", "Hello"}};
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
   provider->Chat(ChatRequest(history, {}));
   const std::vector<std::string>& headers = mock_ptr->last_headers;
 
@@ -75,8 +80,8 @@ TEST_CASE("The CodeBuddy header set is the one the gateway is called by", "[code
 
 TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
-  cfg.host = model::DefaultHostFor(model::GatewayId::kCodeBuddy);
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -84,11 +89,16 @@ TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[
   auto provider = llm::CreateBackend(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
-  std::vector<ChatMessage> history = {{1, "now", "user", "Hello"}};
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
   provider->Chat(ChatRequest(history, {}));
 
   REQUIRE(mock_ptr->last_url ==
-          model::DefaultHostFor(model::GatewayId::kCodeBuddy) + "/chat/completions");
+          model::DefaultHostFor(model::GatewayId::kTencent) + "/chat/completions");
   REQUIRE(mock_ptr->last_body.find("\"stream\":true") != std::string::npos);
   REQUIRE(HeaderValue(mock_ptr->last_headers, "Authorization") == "Bearer key");
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Agent-Intent"));
@@ -97,8 +107,8 @@ TEST_CASE("A codebuddy backend is the OpenAI protocol at the CodeBuddy host", "[
 
 TEST_CASE("A codebuddy provider keeps one conversation across its turns", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
-  cfg.host = model::DefaultHostFor(model::GatewayId::kCodeBuddy);
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -106,7 +116,12 @@ TEST_CASE("A codebuddy provider keeps one conversation across its turns", "[code
   auto provider = llm::CreateBackend(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
-  std::vector<ChatMessage> history = {{1, "now", "user", "Hello"}};
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
   provider->Chat(ChatRequest(history, {}));
   const std::string first_conversation = HeaderValue(mock_ptr->last_headers, "X-Conversation-ID");
   const std::string first_request = HeaderValue(mock_ptr->last_headers, "X-Request-ID");
@@ -122,8 +137,8 @@ TEST_CASE("A codebuddy provider keeps one conversation across its turns", "[code
 
 TEST_CASE("Two codebuddy providers are two conversations", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
-  cfg.host = model::DefaultHostFor(model::GatewayId::kCodeBuddy);
+  cfg.gateway = model::GatewayId::kTencent;
+  cfg.host = model::DefaultHostFor(model::GatewayId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -132,7 +147,12 @@ TEST_CASE("Two codebuddy providers are two conversations", "[codebuddy]") {
   auto [second_http, second_ptr] = MakeMockHttpClient();
   auto second = llm::CreateBackend(cfg, std::move(second_http));
 
-  std::vector<ChatMessage> history = {{1, "now", "user", "Hello"}};
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
   first->Chat(ChatRequest(history, {}));
   second->Chat(ChatRequest(history, {}));
 
@@ -148,7 +168,7 @@ TEST_CASE("Every backend type carries a thinking level", "[codebuddy][openai][ol
 
 TEST_CASE("A configured host is not overridden", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
+  cfg.gateway = model::GatewayId::kTencent;
   cfg.host = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
 
@@ -156,7 +176,12 @@ TEST_CASE("A configured host is not overridden", "[codebuddy]") {
   auto provider = llm::CreateBackend(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
-  std::vector<ChatMessage> history = {{1, "now", "user", "Hello"}};
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
   provider->Chat(ChatRequest(history, {}));
 
   REQUIRE(mock_ptr->last_url == "http://127.0.0.1:9999/v1/chat/completions");
@@ -165,7 +190,7 @@ TEST_CASE("A configured host is not overridden", "[codebuddy]") {
 
 TEST_CASE("CreateBackend refuses a backend that names no host", "[codebuddy]") {
   model::Backend cfg;
-  cfg.gateway = model::GatewayId::kCodeBuddy;
+  cfg.gateway = model::GatewayId::kTencent;
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();

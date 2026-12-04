@@ -2,7 +2,12 @@
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
+#include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
+#include "pu/llm/wire_shape.hpp"
+
+#include <array>
+#include <cstddef>
 
 namespace pu::llm {
 
@@ -101,18 +106,107 @@ boost::json::value OllamaThinkValue(ThinkingLevel level) {
   return ThinkingLevelName(level);
 }
 
+namespace {
+
+// A block's bytes, or a refusal. An attachment whose buffer was evicted cannot be sent, and
+// sending an empty one would be a picture the model reads as blank rather than as missing.
+std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
+  if (block.HasPayload()) return block.data;
+  if (lookup) {
+    std::string payload = lookup(block);
+    if (!payload.empty()) return payload;
+  }
+  throw RequestRefused("the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+                       "' is no longer in the store, so this turn cannot send it. Run the "
+                       "command that read it again, or start a new conversation");
+}
+
+std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
+  // `base64` in the header is a promise about what follows it, and the store holds bytes. Every
+  // provider decodes this part, so an unencoded picture is a request no gateway accepts.
+  return "data:" + block.media_type + ";base64," + text::EncodeBase64(PayloadOf(block, lookup));
+}
+
+// OpenAI's content-block list: text blocks for the words, an `image_url` for a picture, and a
+// text block naming the file for anything else. That wire has no document block, so a file is
+// carried as what it is -- text with a heading that says where it came from -- and a binary
+// body is refused rather than mangled into a string.
+boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup& lookup) {
+  boost::json::array blocks;
+  for (const ContentBlock& block : message.content) {
+    switch (block.kind) {
+      case BlockKind::kText:
+        blocks.push_back(boost::json::value{{"type", "text"}, {"text", block.text}});
+        break;
+      case BlockKind::kImage:
+        blocks.push_back(boost::json::value{
+            {"type", "image_url"},
+            {"image_url", boost::json::object{{"url", DataUrl(block, lookup)}}},
+        });
+        break;
+      case BlockKind::kFile:
+        throw RequestRefused("a file attachment cannot be sent to this gateway: it has no "
+                             "document block, and the block list is where a file would go. "
+                             "Remove the file from the message, or use a gateway that carries "
+                             "one");
+    }
+  }
+  if (blocks.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", ""}});
+  return blocks;
+}
+
+}  // namespace
+
 boost::json::value ProjectMessage(const ChatMessage& message,
-                                  const ProviderCapabilities& capabilities) {
+                                  const ProviderCapabilities& capabilities,
+                                  const PayloadLookup& lookup) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
   const bool has_tool_calls = message.HasToolCalls();
   const bool has_reasoning = !message.reasoning.empty();
+  const bool has_attachments = HasAttachment(message.content);
 
   boost::json::value projected = {{"role", role}};
 
   if (has_tool_calls && !capabilities.allows_content_with_tool_calls) {
     projected.as_object()["content"] = boost::json::value();
+  } else if (!has_attachments) {
+    // The overwhelming case, and it stays one string: a gateway that receives a block list for
+    // a message made only of words is one more shape to be wrong about, and some of them refuse
+    // it.
+    projected.as_object()["content"] = message.Text();
+  } else if (capabilities.attachments == AttachmentWire::kChatCompletionsBlocks) {
+    projected.as_object()["content"] = OpenAIContent(message, lookup);
+  } else if (capabilities.attachments == AttachmentWire::kOllamaNativeImages) {
+    // Ollama keeps the words a string and takes the pictures beside them. A file has no place
+    // here at all, so it is refused rather than folded into the string as if it were text.
+    projected.as_object()["content"] = message.Text();
+    boost::json::array images;
+    for (const ContentBlock& block : message.content) {
+      switch (block.kind) {
+        case BlockKind::kText:
+          break;
+        case BlockKind::kImage:
+          // This wire names no encoding: `images` is an array of base64 strings by
+          // definition, so the bytes are encoded here as they are for a data URL.
+          images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
+          break;
+        case BlockKind::kFile:
+          throw RequestRefused("a file attachment cannot be sent to this gateway: it carries "
+                               "pictures beside a string and nothing else. Remove the file from "
+                               "the message, or use a gateway with a document block");
+      }
+    }
+    if (!images.empty()) projected.as_object()["images"] = std::move(images);
+  } else if (capabilities.attachments == AttachmentWire::kMessagesBlocks) {
+    // Anthropic's block list is built by its own provider, which has its own translation for
+    // tool calls; a message that reaches here with that wire named is a misconfiguration rather
+    // than a conversation.
+    throw RequestRefused("this gateway's attachment wire is not built here yet");
   } else {
-    projected.as_object()["content"] = message.content;
+    // A product that takes no attachment at all. Said plainly, and with no advice to remove the
+    // file: the file is not the mistake, the gateway is.
+    throw RequestRefused("this gateway takes no attachments. Remove the attachment, or switch "
+                         "to a gateway that carries one");
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
@@ -141,11 +235,12 @@ boost::json::value ProjectMessage(const ChatMessage& message,
 }
 
 boost::json::array ProjectMessages(std::span<const ChatMessage> history,
-                                   const ProviderCapabilities& capabilities) {
+                                   const ProviderCapabilities& capabilities,
+                                   const PayloadLookup& lookup) {
   boost::json::array messages;
   messages.reserve(history.size());
   for (const ChatMessage& message : history) {
-    messages.push_back(ProjectMessage(message, capabilities));
+    messages.push_back(ProjectMessage(message, capabilities, lookup));
   }
   return messages;
 }
@@ -163,66 +258,38 @@ void EmitKeys(const boost::json::object& object, std::string_view path, std::str
   EmitKeys(object, std::string(path) + "." + std::string(member), on_key);
 }
 
-// OpenAI's reply: the frame carries `choices[0]`, whose `delta` (streaming) or `message`
-// (whole) holds the reply, and `usage` holds the counts. A nested usage member names a
-// second path, so `cached_tokens` is filed under `usage.prompt_tokens_details`.
-void WalkOpenAIReply(const boost::json::object& frame, const KeySink& on_key) {
+void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const KeySink& on_key) {
   EmitKeys(frame, "top-level", on_key);
 
-  const auto choices = frame.find("choices");
-  if (choices != frame.end() && choices->value().is_array() && !choices->value().as_array().empty()) {
-    if (const boost::json::object* choice = choices->value().as_array().at(0).if_object()) {
-      EmitKeys(*choice, "choice", on_key);
-      for (std::string_view container : {"delta", "message"}) {
-        const auto piece = choice->find(container);
-        if (piece != choice->end() && piece->value().is_object()) {
-          EmitKeys(piece->value().as_object(), "delta", on_key);
-          break;
+  if (!shape.list.empty()) {
+    const auto list = frame.find(shape.list);
+    if (list != frame.end() && list->value().is_array() && !list->value().as_array().empty()) {
+      if (const boost::json::object* entry = list->value().as_array().at(0).if_object()) {
+        EmitKeys(*entry, shape.whole, on_key);
+        for (std::string_view container : shape.either) {
+          const auto piece = entry->find(container);
+          if (piece != entry->end() && piece->value().is_object()) {
+            EmitKeys(piece->value().as_object(), "delta", on_key);
+            break;
+          }
         }
       }
     }
   }
 
-  const auto usage = frame.find("usage");
-  if (usage != frame.end() && usage->value().is_object()) {
-    for (const auto& member : usage->value().as_object()) {
-      on_key("usage", member.key());
-      if (member.value().is_object()) {
-        EmitKeys(member.value().as_object(), "usage", member.key(), on_key);
-      }
+  for (std::string_view container : shape.containers) {
+    const auto piece = frame.find(container);
+    if (piece == frame.end() || !piece->value().is_object()) continue;
+    const boost::json::object& object = piece->value().as_object();
+    EmitKeys(object, container, on_key);
+    if (container != shape.deepening) continue;
+    // A member that nests one level further, filed at the path that reaches it.
+    for (const auto& member : object) {
+      if (!member.value().is_object()) continue;
+      on_key(container, member.key());
+      EmitKeys(member.value().as_object(), container, member.key(), on_key);
     }
   }
-}
-
-// Ollama's reply: every key is on the frame itself, and the reply rides in `message`. There
-// is no `choices` and no `usage`: counts sit beside `done` at the top, so they are filed at
-// the frame's own path along with everything else.
-void WalkOllamaReply(const boost::json::object& frame, const KeySink& on_key) {
-  EmitKeys(frame, "top-level", on_key);
-
-  const auto message = frame.find("message");
-  if (message != frame.end() && message->value().is_object()) {
-    EmitKeys(message->value().as_object(), "message", on_key);
-  }
-}
-
-// Anthropic's reply: which keys are meaningful depends on which event the frame is, since the
-// reply, the counts and the block metadata never share a frame. Each branch files the object
-// it read under the name that says which event it came from.
-void WalkAnthropicReply(const boost::json::object& frame, const KeySink& on_key) {
-  EmitKeys(frame, "top-level", on_key);
-
-  const auto filed = [&](const char* name) {
-    const auto member = frame.find(name);
-    if (member != frame.end() && member->value().is_object()) {
-      EmitKeys(member->value().as_object(), name, on_key);
-    }
-  };
-  filed("message");
-  filed("delta");
-  filed("content_block");
-  filed("usage");
-  filed("error");
 }
 
 }  // namespace
@@ -232,17 +299,7 @@ void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol prot
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();
   if (frame == nullptr) return;
-  switch (protocol) {
-    case model::WireProtocol::kOllama:
-      WalkOllamaReply(*frame, on_key);
-      return;
-    case model::WireProtocol::kOpenAI:
-      WalkOpenAIReply(*frame, on_key);
-      return;
-    case model::WireProtocol::kAnthropic:
-      WalkAnthropicReply(*frame, on_key);
-      return;
-  }
+  WalkReply(*frame, Wires()[static_cast<std::size_t>(protocol)].reply, on_key);
 }
 
 }  // namespace pu::llm

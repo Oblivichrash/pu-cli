@@ -7,7 +7,7 @@
 // table to find a gateway, and nothing else. A model list is not a conversation, so answering
 // "what can I pick" needs a gateway and nothing that knows what a turn is.
 
-#include "pu/tools/models.hpp"
+#include "pu/tools/models_command.hpp"
 
 #include <boost/program_options.hpp>
 

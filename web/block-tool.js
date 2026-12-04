@@ -24,6 +24,24 @@ function summarizeArgs(args) {
   return count === 0 ? "" : count + " args";
 }
 
+// The arguments as rows, one per field, rather than as one serialized object: braces and
+// quoted keys say "this is JSON", which the reader already knows, and they push the command
+// itself off to the right of the characters that carry no meaning. A field is named the way
+// the tool names it. Arguments that did not arrive as an object -- a call whose JSON could
+// not be parsed -- are the raw string, and that is the only thing there is to show.
+function argumentRows(args) {
+  if (typeof args === "string") return [["Arguments", args]];
+  if (!args || typeof args !== "object") return [];
+  const rows = [];
+  for (const [key, value] of Object.entries(args)) {
+    if (value === null || value === undefined) continue;
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    if (!text) continue;
+    rows.push([key, text]);
+  }
+  return rows;
+}
+
 // A page's account of itself, in the one line a collapsed card has room for: which lines of the
 // command's output these are, and how much of it the command printed. Empty for a result that is
 // not a page -- the whole output is in hand, and saying so would be noise on every ordinary call.
@@ -86,9 +104,10 @@ class ToolBlock extends HTMLElement {
 
   #fillBody(block) {
     this.body.replaceChildren();
-    // Tool output is a command's raw product, so it is set as text: its markup is data.
-    this.body.appendChild(
-        labelledPre("tool-args", "Arguments", JSON.stringify(block.args ?? null, null, 2), ""));
+    // Tool arguments are values the model sent, so they are set as text: their markup is data.
+    for (const [label, text] of argumentRows(block.args)) {
+      this.body.appendChild(labelledPre("tool-args", label, text, ""));
+    }
     if (block.status === "running" || block.status === "pending") return;
     this.body.appendChild(labelledPre(
         "tool-result",

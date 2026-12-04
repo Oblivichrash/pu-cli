@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -159,6 +160,49 @@ inline std::string SanitizeUtf8(std::string_view text) {
     index += *length;
   }
   return result;
+}
+
+// The standard alphabet with padding, which is what every provider's `data:` URL expects: a
+// picture is bytes, and a JSON string cannot carry a byte that is not valid UTF-8.
+//
+// Written here rather than pulled in because it is twenty lines and the alternative is a
+// dependency in a layer that formats text for everyone above it.
+inline std::string EncodeBase64(std::string_view bytes) {
+  constexpr std::string_view kAlphabet =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  // Four characters per three bytes, rounded up; the padding fills the last group.
+  out.reserve(((bytes.size() + 2) / 3) * 4);
+
+  std::size_t index = 0;
+  while (index + 3 <= bytes.size()) {
+    const std::uint32_t group = (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index])) << 16) |
+                                (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index + 1])) << 8) |
+                                static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index + 2]));
+    out.push_back(kAlphabet[(group >> 18) & 0x3f]);
+    out.push_back(kAlphabet[(group >> 12) & 0x3f]);
+    out.push_back(kAlphabet[(group >> 6) & 0x3f]);
+    out.push_back(kAlphabet[group & 0x3f]);
+    index += 3;
+  }
+
+  const std::size_t remaining = bytes.size() - index;
+  if (remaining == 1) {
+    const std::uint32_t group =
+        static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index])) << 16;
+    out.push_back(kAlphabet[(group >> 18) & 0x3f]);
+    out.push_back(kAlphabet[(group >> 12) & 0x3f]);
+    out.append("==");
+  } else if (remaining == 2) {
+    const std::uint32_t group =
+        (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index])) << 16) |
+        (static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[index + 1])) << 8);
+    out.push_back(kAlphabet[(group >> 18) & 0x3f]);
+    out.push_back(kAlphabet[(group >> 12) & 0x3f]);
+    out.push_back(kAlphabet[(group >> 6) & 0x3f]);
+    out.push_back('=');
+  }
+  return out;
 }
 
 inline std::string_view Trim(std::string_view text) {

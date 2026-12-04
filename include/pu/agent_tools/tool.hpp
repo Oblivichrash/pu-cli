@@ -31,8 +31,9 @@ struct ToolContext {
   const Control* control = nullptr;
 
   // The approval gate: a command matching the policy's approval patterns asks here
-  // and parks until the answer arrives. Null where there is nobody to ask, which
-  // makes every gate open - the CLI has no channel to ask on.
+  // and waits for the answer, but only for as long as the ask is worth waiting on --
+  // an unanswered question is refused rather than parked on forever. Null where there
+  // is nobody to ask, which makes every gate open - the CLI has no channel to ask on.
   struct Approval {
     // Returns the user's decision and their optional words beside it.
     std::function<bool(const std::string& command, std::string& note)> ask;
