@@ -28,6 +28,16 @@ OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
 
 }  // namespace
 
+TEST_CASE("OpenAIProvider uses the configured endpoint path", "[openai]") {
+  auto config = RemoteConfig();
+  config.endpoint_path = "/custom/chat";
+
+  Harness harness(std::move(config));
+  harness.Send();
+
+  REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/custom/chat");
+}
+
 TEST_CASE("OpenAIProvider request building", "[openai]") {
   auto config = RemoteConfig();
   config.temperature = 0.7f;

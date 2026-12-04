@@ -46,6 +46,7 @@ class ResponsesProvider : public StreamingProvider {
  public:
   struct Config {
     std::string host = "https://api.openai.com/v1";
+    std::string endpoint_path = "/responses";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -66,7 +67,6 @@ class ResponsesProvider : public StreamingProvider {
   ~ResponsesProvider() override = default;
 
  protected:
-  std::string EndpointPath() const override { return "/responses"; }
   std::string LogTag() const override { return "Responses"; }
 
   std::string BuildRequest(std::span<const ChatMessage> history,

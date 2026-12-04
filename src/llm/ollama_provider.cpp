@@ -29,7 +29,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
 }  // namespace
 
 OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,

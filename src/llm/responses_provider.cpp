@@ -92,7 +92,7 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string ResponsesProvider::BuildRequest(std::span<const ChatMessage> history,

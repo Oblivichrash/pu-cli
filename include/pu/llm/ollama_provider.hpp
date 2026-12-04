@@ -18,6 +18,7 @@ class OllamaProvider : public StreamingProvider {
  public:
   struct Config {
     std::string host = "http://localhost:11434";
+    std::string endpoint_path = "/api/chat";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -35,7 +36,6 @@ class OllamaProvider : public StreamingProvider {
   ~OllamaProvider() override = default;
 
  protected:
-  std::string EndpointPath() const override { return "/api/chat"; }
   std::string LogTag() const override { return "Ollama"; }
 
   std::string BuildRequest(std::span<const ChatMessage> history,

@@ -52,6 +52,7 @@ class OpenAIProtocol : public StreamingProvider {
  public:
   struct Config {
     std::string host = "https://api.openai.com/v1";
+    std::string endpoint_path = "/chat/completions";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -74,8 +75,6 @@ class OpenAIProtocol : public StreamingProvider {
 
  protected:
   OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
-
-  std::string EndpointPath() const override { return "/chat/completions"; }
   std::string LogTag() const override { return "OpenAI"; }
 
   std::string BuildRequest(std::span<const ChatMessage> history,

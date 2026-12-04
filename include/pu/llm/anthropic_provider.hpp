@@ -41,6 +41,7 @@ class AnthropicProvider : public StreamingProvider {
 
   struct Config {
     std::string host = "https://api.anthropic.com/v1";
+    std::string endpoint_path = "/messages";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -59,7 +60,6 @@ class AnthropicProvider : public StreamingProvider {
   ~AnthropicProvider() override = default;
 
  protected:
-  std::string EndpointPath() const override { return "/messages"; }
   std::string LogTag() const override { return "Anthropic"; }
 
   std::vector<std::string> Headers() const override;

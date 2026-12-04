@@ -79,6 +79,7 @@ inline llm::RequestStyle RequestStyleFor(const model::Backend& cfg) {
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const model::Backend& cfg) {
   protocol.host = cfg.host;
+  protocol.endpoint_path = cfg.Route().endpoint_path;
   protocol.request_style = RequestStyleFor(cfg);
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;

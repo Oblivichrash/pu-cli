@@ -26,11 +26,10 @@ class StreamingProvider : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) final;
 
  protected:
-  StreamingProvider(std::string host, std::string api_key,
+  StreamingProvider(std::string host, std::string endpoint_path, std::string api_key,
                     std::shared_ptr<pu::http::HttpClient> http,
                     llm::RequestStyle request_style = {});
 
-  virtual std::string EndpointPath() const = 0;
   virtual std::string LogTag() const = 0;
   // One event's payload. The framing — which lines are data, where an event ends — belongs to
   // the format, and `core::SseParser` owns it; a provider reads payloads.
@@ -115,6 +114,7 @@ class StreamingProvider : public LLMProvider {
   void Attempt(const ChatRequest& request);
 
   std::string host_;
+  std::string endpoint_path_;
   std::string api_key_;
   llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
