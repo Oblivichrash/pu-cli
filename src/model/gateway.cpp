@@ -20,8 +20,8 @@ namespace pu::model {
 std::span<const std::string_view> ProtocolNames() {
   static const std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> names = [] {
     std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> out{};
-    const std::span<const llm::ProtocolSpec> wires = llm::ProtocolSpecs();
-    for (std::size_t i = 0; i < out.size(); ++i) out[i] = wires[i].name;
+    const std::span<const llm::ProtocolSpec> protocols = llm::ProtocolSpecs();
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = protocols[i].name;
     return out;
   }();
   return names;
@@ -79,7 +79,7 @@ bool GatewayPrefixesAgentName(GatewayId id) { return GatewayForId(id).prefixes_a
 
 Billing GatewayBilling(GatewayId id, std::optional<Protocol> protocol) {
   // The route's own price where it states one, else the product's, so a product that prices its
-  // wires alike says so once and one that does not says so where they differ.
+  // protocols alike says so once and one that does not says so where they differ.
   const RouteSpec& route = RouteSpecFor(id, protocol);
   if (route.billing.kind != BillingKind::kNone) return route.billing;
   return GatewayForId(id).billing;

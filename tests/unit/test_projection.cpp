@@ -255,7 +255,7 @@ llm::PayloadLookup StoreOf(const std::string& source, const std::string& bytes) 
 
 }  // namespace
 
-TEST_CASE("A message of words alone stays one string on every wire", "[projection]") {
+TEST_CASE("A message of words alone stays one string on every protocol", "[projection]") {
   // The common case, and it must not become a block list: a gateway handed one for a message
   // made only of text is one more shape to be wrong about.
   const ChatMessage message = Text("user", "hello");
@@ -266,7 +266,7 @@ TEST_CASE("A message of words alone stays one string on every wire", "[projectio
   }
 }
 
-TEST_CASE("An image becomes an image_url block on the openai wire", "[projection]") {
+TEST_CASE("An image becomes an image_url block on the openai protocol", "[projection]") {
   const ChatMessage message = WithPicture();
   const boost::json::value projected =
       llm::ProjectMessage(message, OpenAiLike(), StoreOf("a1-p1", "ABC"));
@@ -276,12 +276,12 @@ TEST_CASE("An image becomes an image_url block on the openai wire", "[projection
   REQUIRE(blocks.size() == 2);
   REQUIRE(boost::json::value_to<std::string>(blocks[0].at("type")) == "text");
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("type")) == "image_url");
-  // The bytes travel as the data URL this wire expects, under the media type the block named.
+  // The bytes travel as the data URL this protocol expects, under the media type the block named.
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("image_url").at("url")) ==
           "data:image/png;base64,QUJD");
 }
 
-TEST_CASE("An image rides beside the words on the ollama wire", "[projection]") {
+TEST_CASE("An image rides beside the words on the ollama protocol", "[projection]") {
   const ChatMessage message = WithPicture();
   const boost::json::value projected =
       llm::ProjectMessage(message, OllamaLike(), StoreOf("a1-p1", "ABC"));
@@ -293,7 +293,7 @@ TEST_CASE("An image rides beside the words on the ollama wire", "[projection]") 
   REQUIRE(boost::json::value_to<std::string>(projected.at("images").as_array()[0]) == "QUJD");
 }
 
-TEST_CASE("A file is refused by a wire that cannot carry one", "[projection]") {
+TEST_CASE("A file is refused by a protocol that cannot carry one", "[projection]") {
   // No document block, so it is refused rather than folded into the words: a conversation that
   // silently lost its attachment is a turn answered from a question nobody asked.
   ChatMessage message;

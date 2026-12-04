@@ -50,7 +50,7 @@ Hosted gateways use the same shape with a key in the environment; see
 | [docs/commands.md](docs/commands.md) | Every command, flag, and the tools installed beside `pu` |
 | [docs/configuration.md](docs/configuration.md) | `agents.json`, environment variables, logging |
 | [docs/runtime.md](docs/runtime.md) | One `Runtime`: lifecycle, request path, MCP, cancellation |
-| [docs/providers.md](docs/providers.md) | What each gateway puts on the wire |
+| [docs/providers.md](docs/providers.md) | What each gateway puts on the protocol |
 | [docs/paging.md](docs/paging.md) | Paged tool output and attachment storage |
 | [docs/web/api.md](docs/web/api.md) | `pu serve`: WebSocket protocol and REST endpoints |
 | [docs/web/ui.md](docs/web/ui.md) | The browser modules and how the page is served |
@@ -60,7 +60,7 @@ Hosted gateways use the same shape with a key in the environment; see
 | [docs/upgrading.md](docs/upgrading.md) | Keys that moved, and what older sessions do |
 | [docs/releases.md](docs/releases.md) | How a release is cut |
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
-| [docs/design/tencent-cloud-api.md](docs/design/tencent-cloud-api.md) | A frozen wire-format record |
+| [docs/design/tencent-cloud-api.md](docs/design/tencent-cloud-api.md) | A frozen protocol-format record |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and migration between versions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 

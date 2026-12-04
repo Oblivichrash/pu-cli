@@ -55,7 +55,7 @@ wizard are the same shape.
 | Field | Default | Description |
 |-------|---------|-------------|
 | `gateway` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a backend never reaches a host its author did not choose |
-| `wire` | the product's first | Which of that product's routes this backend takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product. A product's row supplies its host, catalogue, headers and billing; the wire supplies its path and protocol |
+| `protocol` | the product's first | Which of that product's routes this backend takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product. A product's row supplies its host, catalogue, headers and billing; the protocol supplies its path and protocol |
 | `host` | per route | Base URL; omitted, it falls back to the route's own `default_host`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `api_key` | unset | Sent as `Authorization: Bearer` when set |
@@ -100,9 +100,9 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the Tencent cloud gateway, and it answers two wires: `chat` at `/v2/chat/completions`
+`tencent` is the Tencent cloud gateway, and it answers two protocols: `chat` at `/v2/chat/completions`
 and `messages` at `/v1/messages`. Only the second takes a `document` block, so a file reaches
-this product on `"wire": "messages"` and nowhere else; the gateway's contract is in
+this product on `"protocol": "messages"` and nowhere else; the gateway's contract is in
 [design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its
 supported models are the account's, so a request naming one the account may not
 use is answered by the gateway itself.
@@ -110,7 +110,7 @@ use is answered by the gateway itself.
 ```json
 "backend": {
   "gateway": "tencent",
-  "wire": "messages",
+  "protocol": "messages",
   "host": "https://copilot.tencent.com/v1",
   "model": "deepseek-v4-flash",
   "api_key": "${TENCENT_API_KEY}"

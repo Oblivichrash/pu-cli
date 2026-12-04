@@ -131,5 +131,5 @@ log a model is still reading.
 
 A payload has no lines, no page and no cursor, so anything that pages reads `IsPayload()`
 before it reads a line, and a message keeps only the buffer's id. What a gateway is sent is
-that buffer's bytes encoded for its own wire, which is [providers.md](providers.md)'s question
+that buffer's bytes encoded for its own protocol, which is [providers.md](providers.md)'s question
 rather than this document's.

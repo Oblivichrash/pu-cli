@@ -7,17 +7,17 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Added
 
-- A gateway can answer more than one wire, chosen per backend through `wire`. Before this,
+- A gateway can answer more than one protocol, chosen per backend through `protocol`. Before this,
   a second protocol on the same product had to be a second gateway, so the product's name
   repeated in a list that was about products. `tencent-messages` is now `tencent` with
-  `"wire": "messages"` and `openai-responses` is `openai` with `"wire": "responses"`; a
+  `"protocol": "messages"` and `openai-responses` is `openai` with `"protocol": "responses"`; a
   config naming either old name is refused, as any unknown gateway always was. The first
-  route is the one a backend naming no wire gets, so a file that is silent means what it
+  route is the one a backend naming no protocol gets, so a file that is silent means what it
   meant before. The `/messages` route is still the only one of `tencent`'s two that takes a
   `document` block, and the `responses` route still makes a turn a list of items with the
   system prompt as `instructions` and a reply streamed as typed events.
-- `GET /api/gateways` answers a `wires` map beside `hosts`, and `/api/models` and
-  `POST /api/backend` take a `wire`, so the Web UI can offer a product's second route — a
+- `GET /api/gateways` answers a `protocols` map beside `hosts`, and `/api/models` and
+  `POST /api/backend` take a `protocol`, so the Web UI can offer a product's second route — a
   question the CLI wizard already asked.
 - A backend can name the server that hears: `transcription_host`, `transcription_path`,
   `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
@@ -41,18 +41,18 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - Boost.System is no longer a dependency. It has been headers only since 1.69, so nothing links
   it and no package installs it; `Boost::headers` covers it. The `libboost-system-dev` package
   was also what installed a Boost config the build could not use.
-- Any protocol can be named for any product. A row used to be a fence: naming a `wire` a
+- Any protocol can be named for any product. A row used to be a fence: naming a `protocol` a
   product's row did not list was refused as if the product could not speak it, when the row
   had simply never said anything about it. A route a row does not list is now assembled from
-  the wire table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
+  the protocol table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
   A row now says what is unusual about a product, not what it is permitted. The one refusal
-  A product's row now supplies its host, catalogue, headers and billing for every wire it speaks.
+  A product's row now supplies its host, catalogue, headers and billing for every protocol it speaks.
 - What a product costs, and the headers only it sends, moved from the product to the route.
   `billing` on a `RouteSpec` answers first and the product's own value is the fallback, so
   two routes of one product can bill differently. Tencent's client fingerprint split in two:
   `static_headers` is what every request repeats, `per_turn_headers` is the part rebuilt per
   request with fresh ids. That split deleted `MakeCodeBuddyProvider`, which existed only to
-  bolt the headers onto a provider the wire had already built.
+  bolt the headers onto a provider the protocol had already built.
 
 - `GatewayId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`. One
   value is one product, and a value named after one of a product's clients says which client a
@@ -78,12 +78,12 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   formatter they do not use.
 - `agent_tools/` and `tools/` now have unambiguous names: the former holds tools the model
   calls, and the latter holds commands a human invokes.
-- A wire is one file. How each protocol's reply is read, what a probe posts to it, and the
+- A protocol is one file. How each protocol's reply is read, what a probe posts to it, and the
   factories that build its turn and its catalogue were spread over `projection.cpp`,
-  `gateway_table.cpp` and `model_listing.cpp` — three files that each held all four wires side
+  `gateway_table.cpp` and `model_listing.cpp` — three files that each held all four protocols side
   by side, so dropping a protocol meant editing three files to remove one of four things from
-  each. Each wire now exports a `ProtocolSpec` from `src/llm/protocols/`, and the product table names
-  them through `Wire(protocol)`. Adding a protocol is adding a file and a row; removing one is
+  each. Each protocol now exports a `ProtocolSpec` from `src/llm/protocols/`, and the product table names
+  them through `Spec(protocol)`. Adding a protocol is adding a file and a row; removing one is
   the same list backwards.
 
 ### Added
@@ -125,7 +125,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   is not there.
 
 - **Anthropic is a gateway of its own, not an OpenAI row with a different host.**
-  `anthropic` speaks the Messages wire format, which differs from the OpenAI one in
+  `anthropic` speaks the Messages protocol format, which differs from the OpenAI one in
   four ways that are not renamings: content is a list of blocks rather than a string
   beside a `tool_calls` array, the reply is dispatched on the SSE `event:` name that
   OpenAI never sets, the system prompt is a top-level field rather than a message,
@@ -150,7 +150,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   into a caller whose `on_content` already fired; only a failure before the first
   byte is safe to repeat, and this build does not yet distinguish the two.
 
-- **Sampling knobs and structured output reach the wire.** `top_p`, `seed` and
+- **Sampling knobs and structured output reach the protocol.** `top_p`, `seed` and
   `stop` are backend fields that are sent only when set, so an absent one leaves
   the provider's own default in place rather than substituting this build's.
   `response_schema` is sent as OpenAI's `response_format` with `strict: true`;
@@ -178,7 +178,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   drawn exactly like a whole answer, because the envelope was dropped when the turn ended.
   `block-tool.js` now says `lines A–B of N` and, when something was dropped, which end was
   kept; a replayed turn carries `page` through `history.js`, so it draws the same as a live
-  one. The field names were traced from the writer to the reader and the wire form is covered
+  one. The field names were traced from the writer to the reader and the protocol form is covered
   by a test against the real serve stack, but the front end itself is not executed by any
   test — this repository has no JavaScript runtime in its toolchain.
 
@@ -308,7 +308,7 @@ in [runtime.md](docs/runtime.md#paging-and-the-request-view).
   question whose whole context the caller supplies. A conversation that is kept is what `chat`
   and `serve` are for. `ask` now sends the prompt and nothing else, and leaves the file alone.
 
-- **`ask_dir` is drawn as a subtask block rather than a tool call.** It arrives over the wire
+- **`ask_dir` is drawn as a subtask block rather than a tool call.** It arrives over the protocol
   as a tool call and still is one, but what it holds is a whole conversation elsewhere: drawn
   as a step, the name or directory asked sat inside a collapsed block's argument JSON, and the
   answer was easy to read as work this turn did. The block names the agent or directory and the
@@ -351,7 +351,7 @@ in [runtime.md](docs/runtime.md#paging-and-the-request-view).
   one package still installs everything.
 
 - **`pu-probe` is a standalone tool, installed beside `pu`.** A probe asks what a gateway
-  sends, which is a question about a wire format and not about a conversation: the subcommand
+  sends, which is a question about a protocol format and not about a conversation: the subcommand
   could only be reached through a binary that links a session, a transcript and a pager.
   The capture now lives beside the reader in the layer with no session of its own, and both
   `pu probe` and `pu-probe` call it, so the field names one reports are the field names the

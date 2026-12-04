@@ -20,7 +20,7 @@ using MessageId = std::string;
 
 inline MessageId NewMessageId() { return uuid::Generate(); }
 
-// The role names a message carries are the wire's vocabulary and live in `llm_types`, so a
+// The role names a message carries are the protocol's vocabulary and live in `llm_types`, so a
 // provider can read them without naming a session. They are in `pu`, which this namespace is
 // nested in, so a transcript header sees them without a using-declaration.
 

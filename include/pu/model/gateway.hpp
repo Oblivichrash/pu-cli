@@ -26,7 +26,7 @@ namespace pu::model {
 struct Backend;
 
 // A product is what a reader has an account with: one address, one key, one catalogue. It is
-// not a wire, because one product may answer several.
+// not a protocol, because one product may answer several.
 enum class GatewayId {
   kOllama,
   kOllamaCloud,
@@ -38,7 +38,7 @@ enum class GatewayId {
   kLlamaCpp,
 };
 
-// The wire a turn travels on, named after the protocol rather than a product. `kOllamaNative`
+// The protocol a turn travels on, named after the protocol rather than a product. `kOllamaNative`
 // says by its name that it is one server's own API and not one others adopt. `kCount` is last.
 enum class Protocol {
   kChatCompletions,
@@ -61,7 +61,7 @@ struct Billing {
   std::string_view unit;
 };
 
-// How a wire carries a picture or a document.
+// How a protocol carries a picture or a document.
 enum class AttachmentFormat {
   kNone,
   kChatCompletionsBlocks,
@@ -133,7 +133,7 @@ struct Gateway {
   bool key_required = true;
   bool prefixes_agent_name = false;
   // A product's billing when every route shares it. A route that states its own overrides this,
-  // so the two halves of a product that prices its wires differently say so where they differ.
+  // so the two halves of a product that prices its protocols differently say so where they differ.
   Billing billing{};
   // Never empty: a product whose one route has no peculiarity still lists it.
   std::span<const RouteSpec> routes;
@@ -148,18 +148,18 @@ const Gateway* FindGateway(std::string_view name);
 const Gateway& GatewayForId(GatewayId id);
 
 // The route `protocol` names, or the product's first route when it has no such route. Absence of
-// a wire means the first route, which is what a file naming only a product gets.
+// a protocol means the first route, which is what a file naming only a product gets.
 const RouteSpec& RouteSpecFor(GatewayId id, std::optional<Protocol> protocol);
 
-// The route `protocol` names, synthesised when the product's row does not list it: the wire
+// The route `protocol` names, synthesised when the product's row does not list it: the protocol
 // supplies the protocol path and factories, and the product supplies host, catalogue, headers
-// and billing. Any gateway can therefore speak any wire.
+// and billing. Any gateway can therefore speak any protocol.
 const RouteSpec& EffectiveRoute(GatewayId id, Protocol protocol);
 
 // The route a product defaults to: the first it lists.
 inline const RouteSpec& DefaultRoute(GatewayId id) { return RouteSpecFor(id, std::nullopt); }
 
-// Whether the product answers this protocol. A file naming a wire its product does not carry is
+// Whether the product answers this protocol. A file naming a protocol its product does not carry is
 // refused at load: falling back would send the turn to a route that carries other things.
 bool CarriesProtocol(GatewayId id, Protocol protocol);
 

@@ -2,7 +2,7 @@
 #pragma once
 
 //
-// The Anthropic Messages wire format.
+// The Anthropic Messages protocol format.
 //
 // It differs from the OpenAI one in four ways that are not renamings:
 //

@@ -243,12 +243,12 @@ TEST_CASE("A product names its routes, and only some have more than one", "[back
               std::string(model::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
     }
-    // Absent a wire a backend takes the first route, so the two must agree.
+    // Absent a protocol a backend takes the first route, so the two must agree.
     REQUIRE(model::DefaultHostFor(gateway.id) == gateway.routes.front().default_host);
   }
 }
 
-TEST_CASE("Two products answer two wires, and each route keeps its own address", "[backend]") {
+TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[backend]") {
   REQUIRE(model::Gateways().size() == 8);
   REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kChatCompletions));
   REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kMessages));
@@ -260,7 +260,7 @@ TEST_CASE("Two products answer two wires, and each route keeps its own address",
 }
 
 // A row says what is unusual about a product, not what the product is allowed to speak: a
-// protocol the row never mentions is still reachable, and is assembled from the wire table.
+// protocol the row never mentions is still reachable, and is assembled from the protocol table.
 TEST_CASE("A route the row does not list is still a route", "[backend]") {
   REQUIRE_FALSE(model::CarriesProtocol(model::GatewayId::kOllama, model::Protocol::kMessages));
   const model::RouteSpec& derived =
@@ -283,7 +283,7 @@ TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]
   REQUIRE(nim.host == "https://integrate.api.nvidia.com/v1");
 
   // Two products on one protocol keep their own hosts, which is why the gateway names the
-  // product and not the wire format.
+  // product and not the protocol format.
   REQUIRE(model::BackendForGateway("deepseek").host == "https://api.deepseek.com/v1");
   REQUIRE(model::BackendForGateway("openai").host == "https://api.openai.com/v1");
 }

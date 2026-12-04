@@ -61,12 +61,12 @@ const PU = {
   // Each gateway's default address, from /api/gateways. Read when the menu changes, so the
   // address box follows the gateway rather than keeping the one just left behind.
   gatewayHosts: {},
-  // Each gateway's wires, in the order it declares them; the first is what a file naming no
-  // `wire` gets. A product with one entry has nothing to ask, so the form hides the menu.
-  gatewayWires: {},
-  // The wire in force, empty when the product's first route answers. Kept apart from
+  // Each gateway's protocols, in the order it declares them; the first is what a file naming no
+  // `protocol` gets. A product with one entry has nothing to ask, so the form hides the menu.
+  gatewayProtocols: {},
+  // The protocol in force, empty when the product's first route answers. Kept apart from
   // `gatewayShown` because the two questions are answered separately.
-  wireShown: "",
+  protocolShown: "",
   backendModelShown: "",
   // Which control in the model form holds the name: the menu when the catalogue had entries, a
   // typed box when it had none. Set by the fill that shows one and hides the other, so Save reads
@@ -103,7 +103,7 @@ const PU = {
     sendBtn: null,
     messagesEl: null,
     gatewaySelect: null,
-    wireSelect: null,
+    protocolSelect: null,
     // The settings the server offered, as it last reported them: the rows are drawn from this
     // and the status bar reads it, so a setting added on the server needs no change here.
     settings: [],

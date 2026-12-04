@@ -79,11 +79,11 @@ TEST_CASE("The Tencent header set is the one the gateway is called by", "[tencen
   }
 }
 
-TEST_CASE("tencent can send a responses wire with its own route styling", "[tencent][responses]") {
+TEST_CASE("tencent can send a responses protocol with its own route styling", "[tencent][responses]") {
   model::Backend cfg;
   cfg.gateway = model::GatewayId::kTencent;
-  cfg.wire = model::Protocol::kResponses;
-  cfg.host = model::DefaultHostFor(cfg.gateway, cfg.wire);
+  cfg.protocol = model::Protocol::kResponses;
+  cfg.host = model::DefaultHostFor(cfg.gateway, cfg.protocol);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 

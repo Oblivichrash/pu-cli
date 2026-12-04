@@ -17,7 +17,7 @@
 // away. The one exception is a block built from a caller's bytes and not yet stored, where `data`
 // is what the caller handed over.
 //
-// A block that is not text names its own media type, because the wire needs it: `image/png` and
+// A block that is not text names its own media type, because the protocol needs it: `image/png` and
 // `text/plain` are different blocks to every provider that has both, and a reader that guesses
 // from the bytes is a reader that guesses wrong on a `.dat` that happens to start with `{`.
 //
@@ -50,7 +50,7 @@ struct ContentBlock {
   BlockKind kind = BlockKind::kText;
   std::string text;        // kText: the words
   // Raw bytes, empty when `source` names a buffer instead. Not base64: a block is a holder for
-  // what a message carried, and the encoding is the wire's business -- the projection that
+  // what a message carried, and the encoding is the protocol's business -- the projection that
   // builds a data URL is the one that knows its header says `base64`.
   std::string data;
   std::string media_type;  // kImage/kFile: "image/png", "text/plain"

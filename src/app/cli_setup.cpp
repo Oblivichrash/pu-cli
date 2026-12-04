@@ -136,12 +136,12 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   config::SetupChoice choice;
   choice.gateway = *chosen;
 
-  // Asked for every product, because any wire this build speaks may be chosen on any product:
+  // Asked for every product, because any protocol this build speaks may be chosen on any product:
   // a reader pointing a product at a proxy that answers another protocol is not a mistake, and
   // the product's own routes are offered first. The question states a default, so a reader who
-  // wants the product's usual wire presses enter.
+  // wants the product's usual protocol presses enter.
   const model::Gateway& row = model::GatewayForId(choice.gateway);
-  std::cerr << "Which wire for " << row.name << "?\n";
+  std::cerr << "Which protocol for " << row.name << "?\n";
   // The product's own routes first, then every other protocol this build speaks, so what the
   // row lists reads as the answer and the rest as the remainder.
   std::vector<model::Protocol> offered;
@@ -170,23 +170,23 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     }
     std::cerr << "\n";
   }
-  const std::optional<std::string> wire_answer =
-      Ask("Wire", std::string(model::ProtocolName(row.routes.front().protocol)));
-  if (!wire_answer) return std::nullopt;
-  const std::optional<model::Protocol> wire = model::ParseProtocol(*wire_answer);
-  if (!wire) {
-    std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
+  const std::optional<std::string> protocol_answer =
+      Ask("Protocol", std::string(model::ProtocolName(row.routes.front().protocol)));
+  if (!protocol_answer) return std::nullopt;
+  const std::optional<model::Protocol> protocol = model::ParseProtocol(*protocol_answer);
+  if (!protocol) {
+    std::cerr << "Not a protocol: " << *protocol_answer << ". One of: " << model::ProtocolNamesList()
               << "\n";
     return std::nullopt;
   }
-  choice.wire = wire;
+  choice.protocol = protocol;
 
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an
   // answer the reader can see the result of: "blank for the gateway's own" names a value they
   // would have to remember from two questions ago, and a default that has to be remembered is
   // one that gets typed wrong. The default follows the route, since two routes of one product
   // are reached at different addresses.
-  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.wire));
+  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.protocol));
   if (!host) return std::nullopt;
   choice.host = *host;
   // Asked for every gateway, because every row names a variable and a reader may set any of
@@ -208,8 +208,8 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // first network error would be unusable on a machine behind a proxy.
   model::Backend probe;
   probe.gateway = choice.gateway;
-  probe.wire = choice.wire;
-  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.wire) : choice.host;
+  probe.protocol = choice.protocol;
+  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.protocol) : choice.host;
   // A blank answer means "use the variable the question named", so the listing asks with that
   // key: a wizard that could not list the catalogue for a key the environment already holds
   // would send the reader back to typing an id they came here to avoid.

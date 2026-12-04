@@ -43,7 +43,7 @@ struct ResponseShape {
 
 namespace pu {
 
-// The OpenAI wire format: the path a turn is posted to, the body it is asked in, and the
+// The OpenAI protocol format: the path a turn is posted to, the body it is asked in, and the
 // SSE stream it is answered with. It is a layer of the provider rather than a thing beside
 // it because it reads the stream through the pipeline's own virtuals and writes into the
 // pipeline's accumulators; what it does not hold is a host or a set of headers, which is

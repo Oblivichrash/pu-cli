@@ -117,7 +117,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   needs_level.caps.only_reasoning = true;
   needs_level.caps.default_effort = "medium";
 
-  // Both values a backend can hold that put no level on the wire: unset, and disabled.
+  // Both values a backend can hold that put no level on the protocol: unset, and disabled.
   for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
     calls = 0;
     model::Backend cfg =

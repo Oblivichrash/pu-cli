@@ -728,7 +728,7 @@ TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][stre
 TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
   // What the product says a call costs, and where: the provider is told by the gateway that
-  // built it, because the wire does not say whether a price is there or what it is in.
+  // built it, because the protocol does not say whether a price is there or what it is in.
   config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
 
   Harness harness(std::move(config));
@@ -757,7 +757,7 @@ TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cached_tokens == 9);
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == 0.05);
-  // The unit comes from the product the file names, not from the wire: the number alone does
+  // The unit comes from the product the file names, not from the protocol: the number alone does
   // not say what it is denominated in.
   REQUIRE(result.usage->cost->unit == "credits");
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));

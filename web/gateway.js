@@ -9,12 +9,12 @@
 // The form opens on what is in force rather than on what was last typed. Every open starts from
 // the server's answer, so a draft abandoned last time cannot return as if it had been saved.
 function gatewayFill() {
-  const { gatewaySelect, hostInput, wireSelect } = PU.composer;
+  const { gatewaySelect, hostInput, protocolSelect } = PU.composer;
   if (gatewaySelect) gatewaySelect.value = PU.gatewayShown || "";
   // The route is drawn before the address, because the address is the route's default and
   // drawing them the other way round would leave the box holding the route about to be left.
-  renderWireChoices(PU.gatewayShown || "", PU.wireShown || "");
-  if (wireSelect && PU.wireShown) wireSelect.value = PU.wireShown;
+  renderProtocolChoices(PU.gatewayShown || "", PU.protocolShown || "");
+  if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
   if (hostInput) hostInput.value = PU.backendHostShown || "";
   setBackendError("");
 }
@@ -35,7 +35,7 @@ function gatewayOpen() {
   }
   gatewayFill();
   loadModelsFor(PU.gatewayShown || (PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : ""),
-                PU.wireShown || "");
+                PU.protocolShown || "");
   dialog.showModal();
 }
 
@@ -73,7 +73,7 @@ async function gatewaySave() {
   if (ok) gatewayClose();
 }
 
-function wireGatewayDialog() {
+function protocolGatewayDialog() {
   const dialog = gatewayDialog();
   if (!dialog) return;
   // A button presses itself: Enter and Space arrive as a `click`, so there is no key handler to
@@ -125,7 +125,7 @@ function fieldValue(id) {
   return el ? el.value : "";
 }
 
-// A float arriving over the wire is the nearest double to a float32, so 0.7 comes back as
+// A float arriving over the protocol is the nearest double to a float32, so 0.7 comes back as
 // 0.699999988079071: the server's number is right and its decimal is an artefact of the conversion,
 // and printing it would show the reader a precision nobody chose. Six places is more than any
 // sampling setting needs and short enough that the artefact is gone; the number itself is not
@@ -303,7 +303,7 @@ async function modelSave() {
   if (ok) modelClose();
 }
 
-function wireModelDialog() {
+function modelDialogEvents() {
   const dialog = modelDialog();
   if (!dialog) return;
   const open = document.getElementById("status-model");
@@ -337,7 +337,7 @@ function wireModelDialog() {
   });
 }
 
-wireGatewayDialog();
-wireModelDialog();
+protocolGatewayDialog();
+modelDialogEvents();
 
 

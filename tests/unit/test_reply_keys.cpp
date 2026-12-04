@@ -64,7 +64,7 @@ TEST_CASE("an Ollama frame files its own keys at the top level and its reply und
   REQUIRE(keys.at("message").count("content") == 1);
   REQUIRE(keys.at("message").count("tool_calls") == 1);
   // `done`, `model` and the counts sit on the frame itself. Ollama has no `choices` and no
-  // `usage`, so these are the top level of this wire format, not a fallback for a shape the
+  // `usage`, so these are the top level of this protocol format, not a fallback for a shape the
   // walk failed to recognize.
   REQUIRE(keys.at("top-level").count("done") == 1);
   REQUIRE(keys.at("top-level").count("model") == 1);

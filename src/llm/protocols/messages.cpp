@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The Anthropic Messages wire: content is a block list, the reply is dispatched on the SSE
+// The Anthropic Messages protocol: content is a block list, the reply is dispatched on the SSE
 // `event:` name, `max_tokens` is required, and every route wants a version header.
 #include "pu/llm/protocol_spec.hpp"
 

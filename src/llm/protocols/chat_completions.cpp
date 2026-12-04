@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The OpenAI Chat Completions wire: everything this tree knows about it lives here, so that
-// the wire can be read, changed or removed without visiting the other three.
+// The OpenAI Chat Completions protocol: everything this tree knows about it lives here, so that
+// the protocol can be read, changed or removed without visiting the other three.
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/core/base.hpp"
@@ -40,10 +40,10 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
   });
 }
 
-// The config the OpenAI wire's provider reads, filled from the backend and the route's own
-// facts. A schema and a seed are wire facts here rather than protocol ones: Ollama has no
+// The config the OpenAI protocol's provider reads, filled from the backend and the route's own
+// facts. A schema and a seed are protocol facts here rather than protocol ones: Ollama has no
 // `response_format`, so they are filled for the products that do rather than in the filler
-// every wire shares. The headers and the billing come from the route rather than from the
+// every protocol shares. The headers and the billing come from the route rather than from the
 // product's row: what a request says about its caller, and what the call costs, are facts about
 // one route and a product's two may not share them.
 OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
@@ -67,7 +67,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
 const ProtocolSpec& ChatCompletionsSpec() {
   static const ProtocolSpec shape{
       .protocol = model::Protocol::kChatCompletions,
-      .name = "chat",
+      .name = "chat-completions",
       .endpoint_path = "/chat/completions",
       .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
       .reply = kReply,

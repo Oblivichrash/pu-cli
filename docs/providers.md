@@ -26,7 +26,7 @@ compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible gateways,
 are the one `openai` gateway with a different `host`.
 
 `llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It
-speaks the same wire, so it is one helper call in `gateway_table.cpp`; the separate name
+speaks the same protocol, so it is one helper call in `gateway_table.cpp`; the separate name
 exists because the answer to "which product answered this" is `llamacpp`, and a call priced as
 an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the
 same server also answers is not used: it would demand a version header and a `max_tokens` a
@@ -71,16 +71,16 @@ place in this tree where the block representation and the string representation 
 session stores a message as a block list, so what this provider builds on the way out is
 that list translated into Anthropic's block names and folded back in on the way home.
 
-A product answers one or more **wires**, and `tencent` answers two. Its `chat` wire is the
-stream above at a different base URL plus a header set; its `messages` wire is the Anthropic
+A product answers one or more **protocols**, and `tencent` answers two. Its `chat` protocol is the
+stream above at a different base URL plus a header set; its `messages` protocol is the Anthropic
 protocol at the product's other path. The two do not carry the same things: only the `messages`
 route takes a `document` block, which is the only route by which a file reaches that product.
-The catalogue is the product's and not the wire's, so both routes read it the same way, and it
+The catalogue is the product's and not the protocol's, so both routes read it the same way, and it
 is the `messages` route that needs neither the CLI header set nor a `max_tokens`, both of which
 `api.anthropic.com` does require.
 
 `openai` answers two as well: `chat` at `/chat/completions`, and `responses` at `/responses`.
-The Responses wire is a route rather than a product of its own because the account, the key and
+The Responses protocol is a route rather than a product of its own because the account, the key and
 the catalogue are the same: a turn is a list of *items* rather than of messages, the system
 prompt is `instructions` rather than a leading message, a tool is declared flat with no
 `function` wrapper, and the reply is a stream of events whose `type` names each one. It carries
@@ -89,65 +89,65 @@ a picture as an `input_image` item and no file at all, so its `attachments` is
 
 ### Adding a protocol
 
-Each wire is one file under `src/llm/protocols/`, holding everything that wire brings: how its reply
+Each protocol is one file under `src/llm/protocols/`, holding everything that protocol brings: how its reply
 is read, what a one-turn probe posts to it, the factories that build a turn and a listing, and
-the headers a listing carries. A fifth wire is five edits:
+the headers a listing carries. A fifth protocol is five edits:
 
 1. `Protocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
    is the count, so a value appended after it is not counted and `ProtocolSpecs()` is not checked
    against it.
-2. `src/llm/protocols/xxx_wire.cpp`, exporting `XxxWire()` with a `ReplyShape` (which members of a
+2. `src/llm/protocols/xxx_protocol.cpp`, exporting `XxxSpec()` with a `ReplyShape` (which members of a
    frame carry the reply and the counts), the probe body and the factories. Copy the smallest
-   existing one — `ollama_wire.cpp` — and change what the wire actually differs in.
-3. `XxxWire()` in the `kWires` array in `src/llm/protocols/protocol_spec.cpp`, in enum order. The
+   existing one — `ollama_protocol.cpp` — and change what the protocol actually differs in.
+3. `XxxSpec()` in the `kProtocolSpecRows` array in `src/llm/protocols/protocol_spec.cpp`, in enum order. The
    array's size is asserted against `kProtocolCount`, so a value without a row fails the
    build rather than reading every reply as empty.
-4. `XxxProvider : StreamingProvider` in `src/llm/` if the wire needs its own parser, as
+4. `XxxProvider : StreamingProvider` in `src/llm/` if the protocol needs its own parser, as
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
 5. A `RouteSpec` in the product's array in `src/llm/gateway_table.cpp`, naming its
-   `default_host`, `endpoint_path` and `attachments`; a row that takes everything the wire
+   `default_host`, `endpoint_path` and `attachments`; a row that takes everything the protocol
    brings is one `ListedRoute` call. A product's array lists every route it answers, and its
-   first element is what a backend that names no `wire` gets.
+   first element is what a backend that names no `protocol` gets.
 
 A product is a row, a route is an array element: `tencent` is one product whose two routes are
-its `chat` and `messages` wires, and `openai` is one product whose two routes are `chat` and
+its `chat` and `messages` protocols, and `openai` is one product whose two routes are `chat` and
 `responses`. Adding a route to a product never adds a name a reader has to learn.
 
 A row is not a fence. Naming a protocol a product's array does not mention still works: the
-route is assembled from the wire table's own path and attachment facts, and cached, so `ollama`
+route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`
 answers `messages` and `deepseek` answers `responses` without either row growing an entry. What
 a row is for is the part that is a fact about the product rather than about the protocol — its
 default host, a path of its own, and its `billing`. Product facts that only some requests can
 carry live on the route: `static_headers` is the fingerprint every request repeats,
 `per_turn_headers` is the part that changes per request. A product with either of those cannot
-answer a wire it never listed, because there is nothing to synthesise them from, and
-`NeedsProductStyling` is the one check that refuses a `wire`.
+answer a protocol it never listed, because there is nothing to synthesise them from, and
+`NeedsProductStyling` is the one check that refuses a `protocol`.
 
 ## Attachments
 
-A message that carries a picture or a file is the one place the three wires disagree about the
+A message that carries a picture or a file is the one place the three protocols disagree about the
 shape of a thing they all accept. The bytes are the same at every point: an attachment block in
 the session names a pager buffer, the runtime hands the provider a lookup from that id to raw
-bytes, and encoding happens per wire. Base64 appears on all three, but never in the same field:
+bytes, and encoding happens per protocol. Base64 appears on all three, but never in the same field:
 
-| Wire | Where the bytes go | Encoded as |
+| Protocol | Where the bytes go | Encoded as |
 |---|---|---|
 | Anthropic content blocks | an `image` or `document` block, with `source.type: "base64"` and the media type beside it; a document also carries the name as its `title` | base64 in `source.data` |
 | OpenAI content blocks | a `user` message's content list: `image_url` items beside the text | a `data:<media_type>;base64,` URL in `image_url.url` |
 | Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
 
-A file is carried only by the two block-list wires. Neither the OpenAI nor the Ollama wire has
+A file is carried only by the two block-list protocols. Neither the OpenAI nor the Ollama protocol has
 a document block, so a `file` block is refused there with a `RequestRefused` naming the gateway
 that would take it, rather than folded into the text as if it were words. A message carrying
-only words is still sent as one string on every wire, because a block list for plain text is one
+only words is still sent as one string on every protocol, because a block list for plain text is one
 more shape for a gateway to be wrong about. A picture whose buffer the store has since dropped
 is refused at projection time rather than sent as an empty base64 string.
 
-Which wire a gateway speaks is its own table row's `attachments`, not its protocol: two products
+Which protocol a gateway speaks is its own table row's `attachments`, not its protocol: two products
 on the same wire format can differ, and the page reads that column (`/api/capabilities`) rather
 than inferring it from the protocol name. A gateway whose row states `kNone` takes no attachment
-at all, and a turn carrying one is refused with that answer rather than with a wire's.
+at all, and a turn carrying one is refused with that answer rather than with a protocol's.
 
 Whether the model can see a picture is not this build's question: an attachment reaches the
 gateway in the form the gateway accepts, and a model with no projector answers about the words.
@@ -231,7 +231,7 @@ counterpart for a request.
 A name left empty in a shape means the field does not exist on that gateway.
 
 **What a call cost is a product's answer, not a protocol's.** Two gateways share the OpenAI
-wire and only one of them reports a price, so the field it arrives in is a property of the
+protocol and only one of them reports a price, so the field it arrives in is a property of the
 product: `config::Gateway::billing` names the field and the unit, and a gateway that prices
 nothing leaves it `kNone`. Tencent reports `credit`, an amount of its own credits for this
 call — not an account balance, and not comparable to another product's number. No conversion
@@ -332,7 +332,7 @@ multimodal input or output.
 Reasoning is stored as an ordered list of blocks, not one string, so a turn that
 thinks, calls a tool, then thinks again keeps that order. A block carries the
 `text`, an optional `signature` the provider wants replayed, and the provider's own
-`raw` JSON when it round-trips. Whether a block list reaches the wire as one string
+`raw` JSON when it round-trips. Whether a block list reaches the protocol as one string
 or as a list is decided per provider, as the signatures row says.
 
 ### What each backend says about a context window

@@ -58,7 +58,7 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
   parser.Finish();
 }
 
-// Every key one frame carries, filed under the wire path the gateway's own format reaches it
+// Every key one frame carries, filed under the protocol path the gateway's own format reaches it
 // by: `usage.prompt_tokens_details` for an OpenAI nested member, `message` for Ollama's. The
 // format is the gateway's protocol, passed in rather than guessed from the frame.
 void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,

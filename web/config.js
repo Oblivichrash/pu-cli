@@ -51,7 +51,7 @@ function configOpen(selector) {
 // handled here rather than left to the browser's own `cancel`, which arrives on the dialog only when
 // the platform chooses to deliver it; a page that binds Escape for an approval needs the two never
 // to both see the key.
-function wireConfigDialog() {
+function configDialogEvents() {
   const dialog = configDialog();
   const opener = document.getElementById("config-open");
   if (opener) opener.addEventListener("click", () => configOpen());
@@ -75,4 +75,4 @@ function wireConfigDialog() {
   });
 }
 
-wireConfigDialog();
+configDialogEvents();

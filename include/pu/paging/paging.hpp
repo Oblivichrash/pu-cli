@@ -173,7 +173,7 @@ struct Matches {
 Matches Search(const Buffer& buffer, std::string_view needle, std::size_t context,
                std::size_t max_lines);
 
-// A page's wire form: the three scopes a result carries beside its text. `OriginOf` in
+// A page's protocol form: the three scopes a result carries beside its text. `OriginOf` in
 // origin.hpp reads the origin back out of it, and `SupersededReceipt` rewrites it, so the
 // writer and the readers stay in one module even though the struct they share is in a header
 // the session can include without the store.

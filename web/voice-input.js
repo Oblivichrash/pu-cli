@@ -3,7 +3,7 @@
 //
 // What goes into the field is a string, and a string is already the composer's whole vocabulary:
 // the transcript goes into the field and then through the same `sendMessage` a typed sentence
-// does. Nothing about the conversation, the wire, or the store changes, because the sentence
+// does. Nothing about the conversation, the protocol, or the store changes, because the sentence
 // that reaches them is the same sentence. The recording is only the spelling: it is posted to
 // `/api/transcribe` and dropped, and the model is never handed audio it would have to read.
 //

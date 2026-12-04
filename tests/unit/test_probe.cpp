@@ -233,12 +233,12 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   REQUIRE_FALSE(listing.Succeeded());
 }
 
-TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
+TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
   // A probe has no provider to ask for a request, and a body it hard-codes is a second copy of
-  // the gateway row. The copy that mattered was the one missing: three wires answered a body
+  // the gateway row. The copy that mattered was the one missing: three protocols answered a body
   // shaped for a fourth, so the probe reported a refusal the product never gave.
   auto probe = [](model::GatewayId type, const std::string& host,
-                  std::optional<model::Protocol> wire = std::nullopt) {
+                  std::optional<model::Protocol> protocol = std::nullopt) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
                                  const std::vector<std::string>&, pu::http::WriteCallback cb) {
@@ -246,7 +246,7 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
       cb(frame.data(), frame.size());
     };
     model::Backend backend = BackendOfType(type, host);
-    backend.wire = wire;
+    backend.protocol = protocol;
     llm::CaptureFields(backend, *mock, "pong", std::nullopt);
     return boost::json::parse(mock->last_body).as_object();
   };
@@ -256,7 +256,7 @@ TEST_CASE("[probe] a probe body is what its own wire sends", "[probe]") {
   REQUIRE(openai.contains("stream_options"));
   REQUIRE_FALSE(openai.contains("max_tokens"));
 
-  // The cap is required on this wire, so a probe that left it out would measure the 400 rather
+  // The cap is required on this protocol, so a probe that left it out would measure the 400 rather
   // than the model.
   const boost::json::object anthropic = probe(model::GatewayId::kAnthropic, "https://x.example");
   REQUIRE(anthropic.at("max_tokens").as_int64() > 0);

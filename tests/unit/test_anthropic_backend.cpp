@@ -82,7 +82,7 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
   REQUIRE(messages.size() == 1);
   REQUIRE(messages.front().at("role") == "user");
 
-  // A string in memory is a `text` block on this wire.
+  // A string in memory is a `text` block on this protocol.
   const auto& blocks = messages.front().at("content").as_array();
   REQUIRE(blocks.size() == 1);
   REQUIRE(blocks.front().at("type") == "text");

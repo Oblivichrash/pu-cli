@@ -27,7 +27,7 @@ namespace pu::cli {
 namespace {
 
 // The media type a path's own bytes name. Read from the extension rather than sniffed: the
-// wire wants the type the sender asserts, and a magic-byte guess would disagree with the file
+// protocol wants the type the sender asserts, and a magic-byte guess would disagree with the file
 // the user named in the cases where they differ.
 std::string MediaTypeOf(const std::filesystem::path& path) {
   const std::string ext = path.extension().string();
@@ -67,7 +67,7 @@ std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
     attachment.name = path.filename().string();
   }
   attachment.bytes = std::move(bytes);
-  // A picture is a picture and everything else is a file. The kind decides which wire block
+  // A picture is a picture and everything else is a file. The kind decides which protocol block
   // carries it, and a gateway that has none for a file refuses the turn rather than guessing.
   attachment.kind = attachment.media_type.rfind("image/", 0) == 0 ? BlockKind::kImage
                                                                   : BlockKind::kFile;

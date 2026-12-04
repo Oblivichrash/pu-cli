@@ -60,8 +60,8 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   json::object backend;
   backend["gateway"] = std::string(model::GatewayName(choice.gateway));
   // The first route is the absence of the key.
-  if (choice.wire && *choice.wire != model::DefaultRoute(choice.gateway).protocol)
-    backend["wire"] = std::string(model::ProtocolName(*choice.wire));
+  if (choice.protocol && *choice.protocol != model::DefaultRoute(choice.gateway).protocol)
+    backend["protocol"] = std::string(model::ProtocolName(*choice.protocol));
   if (!Trimmed(choice.host).empty()) backend["host"] = Trimmed(choice.host);
   backend["model"] = Trimmed(choice.model);
   // Written only when it is set: a local product's file says nothing about a key rather than

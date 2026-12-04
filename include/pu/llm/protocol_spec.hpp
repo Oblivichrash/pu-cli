@@ -26,9 +26,9 @@ namespace pu::llm {
 
 // Which members of a reply frame hold something worth filing, and under which name.
 //
-// Every wire states the same thing differently, but says it the same way each time: the keys
+// Every protocol states the same thing differently, but says it the same way each time: the keys
 // at the top level are part of the answer, and the interesting half of an event is an object
-// under a member whose name says which event it came from. So a wire is the list of those
+// under a member whose name says which event it came from. So a protocol is the list of those
 // members, plus the places where they do not arrive in one step.
 struct ReplyShape {
   std::span<const std::string_view> containers{};
@@ -38,10 +38,10 @@ struct ReplyShape {
   std::string_view deepening{};
 };
 
-// Everything one wire brings: how its reply is read, what a one-turn probe posts to it, how a
-// turn is built against it, and how its catalogue is read. One file per wire, exporting one of
-// these, so adding a wire is adding a file and a row rather than editing four files that each
-// hold every wire side by side.
+// Everything one protocol brings: how its reply is read, what a one-turn probe posts to it, how a
+// turn is built against it, and how its catalogue is read. One file per protocol, exporting one of
+// these, so adding a protocol is adding a file and a row rather than editing four files that each
+// hold every protocol side by side.
 struct ProtocolSpec {
   model::Protocol protocol;
   std::string_view name;
@@ -62,9 +62,9 @@ const ProtocolSpec& ResponsesSpec();
 
 std::span<const ProtocolSpec> ProtocolSpecs();
 
-// The pieces more than one wire builds with. A probe asks the smallest question a product
-// answers, and three of the four wires spell that question the same way; a turn is filled from
-// the backend the same way on every wire that carries the field.
+// The pieces more than one protocol builds with. A probe asks the smallest question a product
+// answers, and three of the four protocols spell that question the same way; a turn is filled from
+// the backend the same way on every protocol that carries the field.
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 

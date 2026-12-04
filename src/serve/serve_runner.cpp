@@ -160,13 +160,13 @@ void SessionRunner::AppendFrame(boost::json::value frame) {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     if (!turns_.empty()) ApplyToState(turns_.back()->state, type, payload);
   }
-  std::string wire = boost::json::serialize(frame);
+  std::string protocol = boost::json::serialize(frame);
   // A WebSocket text frame must be valid UTF-8, and a failure the transport reported carries
   // the platform's own message, which on Windows is in the console codepage rather than UTF-8.
   // Sending it raw used to make the frame invalid and the client drop the socket, so a turn
   // that failed looked like a page that had gone away.
-  if (!text::IsValidUtf8(wire)) wire = text::SanitizeUtf8(wire);
-  auto text = std::make_shared<const std::string>(std::move(wire));
+  if (!text::IsValidUtf8(protocol)) protocol = text::SanitizeUtf8(protocol);
+  auto text = std::make_shared<const std::string>(std::move(protocol));
   // A page that is here sees the turn as it happens. One that attaches later is handed the
   // state above, which is also what a subscriber reads, and not having to wait for a reload is
   // the whole reason the state exists.

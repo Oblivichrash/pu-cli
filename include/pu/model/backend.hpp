@@ -22,7 +22,7 @@ namespace pu::model {
 struct Backend {
   GatewayId gateway = GatewayId::kOllama;
   // Absent is the product's first route; `ReadProtocol` refuses one the product does not carry.
-  std::optional<Protocol> wire;
+  std::optional<Protocol> protocol;
   // Empty until a gateway's own host fills it. ReadBackendFields does, and so does every caller
   // that builds a backend from a name.
   std::string host;
@@ -38,9 +38,9 @@ struct Backend {
   std::optional<float> top_p;
   // For repeatable turns, where a provider honours it. Absent for the same reason as `top_p`.
   std::optional<int> seed;
-  // Sent as the wire's `stop`. Empty means none, which does not override a provider's default.
+  // Sent as the protocol's `stop`. Empty means none, which does not override a provider's default.
   std::vector<std::string> stop;
-  // Sent as the wire's `response_format`. Present, a gateway that honours it either answers
+  // Sent as the protocol's `response_format`. Present, a gateway that honours it either answers
   // conforming JSON or refuses the turn -- and a refused turn is better than a malformed tool
   // argument discovered two layers up.
   std::optional<boost::json::value> response_schema;
@@ -64,10 +64,10 @@ struct Backend {
   }
 
   // The route this backend travels on. `EffectiveRoute` rather than `RouteSpecFor`: a backend may name a
-  // wire its product's row does not list, in which case the route is the bare protocol, and
-  // falling back to the product's first route would send the turn on the wrong wire.
+  // protocol its product's row does not list, in which case the route is the bare protocol, and
+  // falling back to the product's first route would send the turn on the wrong protocol.
   const RouteSpec& Route() const {
-    return wire.has_value() ? EffectiveRoute(gateway, *wire) : RouteSpecFor(gateway, std::nullopt);
+    return protocol.has_value() ? EffectiveRoute(gateway, *protocol) : RouteSpecFor(gateway, std::nullopt);
   }
 
   Protocol ProtocolId() const { return Route().protocol; }
@@ -83,14 +83,14 @@ inline GatewayId ReadGateway(const boost::json::value& j) {
   return *parsed;
 }
 
-// The route named by `"wire"`. Any protocol this build speaks is accepted on any product.
-inline std::optional<Protocol> ReadProtocol(const boost::json::value& j, GatewayId gateway) {
-  if (!json::HasKey(j, "wire")) return std::nullopt;
-  const std::string name = json::ValueOrDefault<std::string>(j, "wire", "");
+// The route named by `"protocol"`. Any protocol this build speaks is accepted on any product.
+inline std::optional<Protocol> ReadProtocol(const boost::json::value& j) {
+  if (!json::HasKey(j, "protocol")) return std::nullopt;
+  const std::string name = json::ValueOrDefault<std::string>(j, "protocol", "");
   if (name.empty()) return std::nullopt;
   const std::optional<Protocol> parsed = ParseProtocol(name);
   if (!parsed) {
-    throw GenericError("Unknown wire: " + name + "; name one of " +
+    throw GenericError("Unknown protocol: " + name + "; name one of " +
                        std::string(ProtocolNamesList()));
   }
   return parsed;
@@ -100,7 +100,7 @@ inline std::optional<Protocol> ReadProtocol(const boost::json::value& j, Gateway
 // through so their defaults cannot drift apart.
 inline void ReadBackendFields(Backend& cfg, const boost::json::value& j) {
   cfg.gateway = ReadGateway(j);
-  cfg.wire = ReadProtocol(j, cfg.gateway);
+  cfg.protocol = ReadProtocol(j);
   cfg.host = json::ValueOrDefault<std::string>(j, "host", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key") && j.at("api_key").is_string()) {
@@ -139,8 +139,8 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
   };
   // Only a route other than the product's first is written: naming the default would say what
   // its absence already says.
-  if (cfg.wire && *cfg.wire != DefaultRoute(cfg.gateway).protocol)
-    j.as_object()["wire"] = ProtocolName(*cfg.wire);
+  if (cfg.protocol && *cfg.protocol != DefaultRoute(cfg.gateway).protocol)
+    j.as_object()["protocol"] = ProtocolName(*cfg.protocol);
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;

@@ -33,7 +33,7 @@ boost::json::value ToolUseBlock(const boost::json::value& call) {
   if (raw.is_object()) {
     input = raw;
   } else if (raw.is_string()) {
-    // Stored arguments are a string on the OpenAI wire and an object here. A blob that does
+    // Stored arguments are a string on the OpenAI protocol and an object here. A blob that does
     // not parse is passed as the string it is rather than dropped: the tool refusing an
     // argument it cannot read is a better failure than one called with an empty object.
     const std::string text = boost::json::value_to<std::string>(raw);
@@ -74,7 +74,7 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
   // content appeared, and an attachment a turn opened with came before its question.
   //
   // Both attachment kinds carry the same `source` object — the media type and the bytes encoded
-  // as this wire's `base64` — and differ only in the outer `type` and, for a document, a title.
+  // as this protocol's `base64` — and differ only in the outer `type` and, for a document, a title.
   // Built once here because two copies of `EncodeBase64(PayloadOf(...))` is how one of them
   // ends up sending raw bytes while the other sends base64.
   const auto attachment_source = [&](const ContentBlock& block) {
@@ -91,7 +91,7 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
           {"source", attachment_source(block)},
       });
     } else {
-      // This wire's own document block: the bytes, and the name a reader sees.
+      // This protocol's own document block: the bytes, and the name a reader sees.
       blocks.push_back(boost::json::value{
           {"type", "document"},
           {"source", attachment_source(block)},

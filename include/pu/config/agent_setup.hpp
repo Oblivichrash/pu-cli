@@ -18,8 +18,8 @@ namespace pu::config {
 struct SetupChoice {
   model::GatewayId gateway = model::GatewayId::kOllama;
   // The route this product answers. Absent is the product's first, which is what a file naming
-  // no `wire` means.
-  std::optional<model::Protocol> wire;
+  // no `protocol` means.
+  std::optional<model::Protocol> protocol;
   std::string host;
   std::string model;
   // Empty for a backend that answers without one: a local Ollama has no key, and a file

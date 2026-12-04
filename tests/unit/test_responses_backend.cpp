@@ -48,7 +48,7 @@ TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
 
 TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",
           "[responses]") {
-  // This API refuses a message whose role is `system`, the same way the Anthropic wire does, so
+  // This API refuses a message whose role is `system`, the same way the Anthropic protocol does, so
   // the prompt is folded into `instructions` -- and folded rather than dropped, which is what
   // reading a second source that nothing fills would produce.
   Harness harness(RemoteConfig());
@@ -72,7 +72,7 @@ TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an ite
 }
 
 TEST_CASE("ResponsesProvider sends a tool result as a function_call_output item", "[responses]") {
-  // This wire has no `tool` role: a result is an item of its own that names the call it answers.
+  // This protocol has no `tool` role: a result is an item of its own that names the call it answers.
   Harness harness(RemoteConfig());
   ChatMessage ask;
   ask.id = 1;

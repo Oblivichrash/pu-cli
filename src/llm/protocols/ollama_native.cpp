@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The Ollama wire: `message` carries the reply, the counts sit beside `done` on the frame
+// The Ollama protocol: `message` carries the reply, the counts sit beside `done` on the frame
 // itself, and the stream is bare NDJSON lines rather than SSE events.
 #include "pu/llm/protocol_spec.hpp"
 
@@ -43,7 +43,7 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 const ProtocolSpec& OllamaNativeSpec() {
   static const ProtocolSpec shape{
       .protocol = model::Protocol::kOllamaNative,
-      .name = "ollama",
+      .name = "ollama-native",
       .endpoint_path = "/api/chat",
       .attachments = model::AttachmentFormat::kOllamaNativeImages,
       .reply = kReply,

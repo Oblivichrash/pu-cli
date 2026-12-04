@@ -62,7 +62,7 @@ boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks);
 // a level is set: `kServerDefault` is not representable, so callers must not send it.
 boost::json::value OllamaThinkValue(ThinkingLevel level);
 
-// The request a gateway receives for one message. A block this wire cannot carry is refused
+// The request a gateway receives for one message. A block this protocol cannot carry is refused
 // with `RequestRefused` rather than dropped: a conversation that silently lost its picture is
 // a turn answered from a question nobody asked.
 boost::json::value ProjectMessage(const ChatMessage& message,
@@ -73,8 +73,8 @@ boost::json::array ProjectMessages(std::span<const ChatMessage> history,
                                    const ProviderCapabilities& capabilities,
                                    const PayloadLookup& lookup = {});
 
-// The keys one reply frame carries, filed under the wire path that reaches them, so a key
-// is reported at the path a reader would look for it. Each wire format answers this for
+// The keys one reply frame carries, filed under the protocol path that reaches them, so a key
+// is reported at the path a reader would look for it. Each protocol format answers this for
 // itself: the shapes are different enough that one walk over both would have to guess which
 // one a frame is, and a guess is wrong exactly when a gateway misbehaves, which is when the
 // report matters.
