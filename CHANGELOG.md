@@ -26,6 +26,12 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   Web UI's `POST /api/backend` writes the host (and the route that belongs to it), and an
   empty one erases both. The recording still never joins the conversation.
 
+### Fixed
+
+- HTTPS requests verify the certificate against the requested hostname and send SNI for DNS hosts.
+- Remote plaintext HTTP endpoints are refused at the transport; loopback HTTP remains available for local servers.
+- `pu serve` refuses a non-loopback bind unless `PU_SERVE_ALLOW_EXPOSE=1` is set.
+
 ### Changed
 
 - The build accepts Boost 1.83 again. The pager's `read_more` object was built with a braced
@@ -40,9 +46,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   had simply never said anything about it. A route a row does not list is now assembled from
   the wire table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
   A row now says what is unusual about a product, not what it is permitted. The one refusal
-  left is a product whose requests must carry its own client headers, asked for a wire its row
-  never mentions — `tencent` for `responses`, today — since there is nothing to synthesise
-  those headers from.
+  A product's row now supplies its host, catalogue, headers and billing for every wire it speaks.
 - What a product costs, and the headers only it sends, moved from the product to the route.
   `billing` on a `WireVariant` answers first and the product's own value is the fallback, so
   two routes of one product can bill differently. Tencent's client fingerprint split in two:
