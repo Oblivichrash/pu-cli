@@ -21,6 +21,7 @@
 //
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -43,6 +44,7 @@ class AnthropicProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::RequestStyle request_style;
     // Required by this API: an absent cap is a refused request, not a default. The caller
     // names one or this build would have to invent a number the product never agreed to.
     int max_tokens = 8192;

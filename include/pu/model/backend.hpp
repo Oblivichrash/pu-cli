@@ -83,12 +83,7 @@ inline GatewayId ReadGateway(const boost::json::value& j) {
   return *parsed;
 }
 
-// The route named by `"wire"`. Any protocol this build speaks is accepted on any product: a
-// reader may be pointing a product at a proxy that answers a wire its vendor's row never
-// mentions, and the row exists to describe the usual case rather than to fence the reader in.
-// What is refused is the one combination that would fail far from here -- a product whose
-// requests carry its own client headers, asked to speak a wire its own row does not list, would
-// send a request missing them.
+// The route named by `"wire"`. Any protocol this build speaks is accepted on any product.
 inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, GatewayId gateway) {
   if (!json::HasKey(j, "wire")) return std::nullopt;
   const std::string name = json::ValueOrDefault<std::string>(j, "wire", "");
@@ -97,12 +92,6 @@ inline std::optional<WireProtocol> ReadWire(const boost::json::value& j, Gateway
   if (!parsed) {
     throw GenericError("Unknown wire: " + name + "; name one of " +
                        std::string(ProtocolNamesList()));
-  }
-  if (NeedsProductStyling(gateway, *parsed)) {
-    throw GenericError(std::string(GatewayName(gateway)) + " answers the " +
-                       std::string(ProtocolName(*parsed)) +
-                       " wire only with requests carrying its own client headers, which this "
-                       "build has no row for");
   }
   return parsed;
 }

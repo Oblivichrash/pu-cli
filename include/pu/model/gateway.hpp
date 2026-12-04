@@ -107,8 +107,6 @@ struct WireVariant {
 
 std::string DefaultHostFor(GatewayId id, std::optional<WireProtocol> protocol = std::nullopt);
 
-std::string_view GatewayEndpointPath(GatewayId id);
-
 std::string_view GatewayTranscriptionPath(GatewayId id);
 
 const char* GatewayName(GatewayId id);
@@ -153,16 +151,10 @@ const Gateway& GatewayForId(GatewayId id);
 // a wire means the first route, which is what a file naming only a product gets.
 const WireVariant& WireFor(GatewayId id, std::optional<WireProtocol> protocol);
 
-// The route `protocol` names, synthesised when the product's row does not list it: a reader may
-// be talking to a proxy that answers a protocol its vendor's row never mentions, and a route
-// the table does not carry is still a route the build knows how to speak. The synthesised route
-// is the bare protocol -- its own factories and path -- carrying none of the product's styling.
+// The route `protocol` names, synthesised when the product's row does not list it: the wire
+// supplies the protocol path and factories, and the product supplies host, catalogue, headers
+// and billing. Any gateway can therefore speak any wire.
 const WireVariant& RouteOn(GatewayId id, WireProtocol protocol);
-
-// Whether asking `id` for `protocol` would send a request that cannot succeed: the product's
-// requests carry its own client headers, and the wire asked for is not one its row lists, so
-// nothing would supply them. Every other combination is allowed.
-bool NeedsProductStyling(GatewayId id, WireProtocol protocol);
 
 // The route a product defaults to: the first it lists.
 inline const WireVariant& DefaultWire(GatewayId id) { return WireFor(id, std::nullopt); }

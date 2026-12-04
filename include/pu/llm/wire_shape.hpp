@@ -3,13 +3,16 @@
 
 #include <boost/json.hpp>
 
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "pu/core/base.hpp"
 #include "pu/llm/llm_provider.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/model/backend.hpp"
@@ -64,9 +67,19 @@ boost::json::value ProbeMessages(std::string_view prompt);
 
 // Copies the fields every provider's config carries. Anthropic's has no `seed`, so it is left
 // to each caller rather than filled here.
+inline llm::RequestStyle RequestStyleFor(const model::Backend& cfg) {
+  const model::WireVariant& route = cfg.Route();
+  llm::RequestStyle style;
+  for (const std::string_view line : route.static_headers) style.static_headers.emplace_back(line);
+  style.turn_headers = route.per_turn_headers;
+  style.conversation_id = uuid::Generate();
+  return style;
+}
+
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const model::Backend& cfg) {
   protocol.host = cfg.host;
+  protocol.request_style = RequestStyleFor(cfg);
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;
   protocol.api_key = cfg.api_key.value_or("");

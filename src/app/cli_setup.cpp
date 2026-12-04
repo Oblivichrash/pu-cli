@@ -179,12 +179,6 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
               << "\n";
     return std::nullopt;
   }
-  if (model::NeedsProductStyling(choice.gateway, *wire)) {
-    std::cerr << row.name << " answers the " << model::ProtocolName(*wire)
-              << " wire only with requests carrying its own client headers, which this build "
-                 "has no row for\n";
-    return std::nullopt;
-  }
   choice.wire = wire;
 
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an

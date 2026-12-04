@@ -663,7 +663,7 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
     std::optional<model::WireProtocol> wire;
     if (!wire_name.empty()) {
       wire = model::ParseProtocol(wire_name);
-      if (!wire || model::NeedsProductStyling(gateway->id, *wire)) {
+      if (!wire) {
         return boost::json::object{
             {"gateway", gateway_name},
             {"models", std::move(models)},
@@ -752,11 +752,6 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
     wire = model::ParseProtocol(wire_name);
     if (!wire) {
       throw RequestRefused("Unknown wire: " + wire_name + "; name one of " + std::string(model::ProtocolNamesList()));
-    }
-    if (model::NeedsProductStyling(*id, *wire)) {
-      throw RequestRefused(gateway + " answers the " + wire_name +
-                           " wire only with requests carrying its own client headers, which "
-                           "this build has no row for");
     }
   }
   const bool route_changed = next.gateway != *id || next.wire != wire;

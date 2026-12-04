@@ -75,7 +75,7 @@ TEST_CASE("OpenAIProvider does not send Authorization header when api_key is emp
 
 TEST_CASE("OpenAIProvider sends the extra headers a gateway asks for", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
-  config.extra_headers = [] { return std::vector<std::string>{"X-Domain: example.invalid"}; };
+  config.request_style.static_headers.push_back("X-Domain: example.invalid");
 
   Harness harness(std::move(config));
   harness->Chat(ChatRequest(harness.History("Hi"), {}));

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -20,6 +21,7 @@ class OllamaProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
     // Sent only when set: an absent value leaves the product's own default in place.

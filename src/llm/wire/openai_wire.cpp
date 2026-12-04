@@ -54,19 +54,6 @@ OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
   protocol.response_schema = cfg.response_schema;
   protocol.seed = cfg.seed;
   protocol.billing = route.billing;
-  if (!route.static_headers.empty() || route.per_turn_headers != nullptr) {
-    const std::string conversation_id = uuid::Generate();
-    protocol.extra_headers = [route, conversation_id] {
-      std::vector<std::string> headers;
-      for (const std::string_view line : route.static_headers)
-        headers.emplace_back(line);
-      if (route.per_turn_headers != nullptr) {
-        const std::vector<std::string> turn = route.per_turn_headers(conversation_id);
-        headers.insert(headers.end(), turn.begin(), turn.end());
-      }
-      return headers;
-    };
-  }
   return protocol;
 }
 

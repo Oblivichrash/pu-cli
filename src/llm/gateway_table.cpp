@@ -381,33 +381,26 @@ const WireVariant& RouteOn(GatewayId id, WireProtocol protocol) {
   std::optional<WireVariant>& slot = derived[static_cast<std::size_t>(protocol)];
   if (!slot.has_value()) {
     const Gateway& gateway = GatewayForId(id);
+    const WireVariant& first = gateway.wires.front();
     const llm::WireShape& shape = llm::Wires()[static_cast<std::size_t>(protocol)];
     slot = WireVariant{
         .protocol = protocol,
-        .default_host = gateway.wires.front().default_host,
+        .default_host = first.default_host,
         .endpoint_path = ProtocolPath(protocol),
         .make_probe_body = shape.probe_body,
         .make_provider = shape.make_provider,
-        .make_listing = shape.make_listing,
-        .listing_headers = shape.listing_headers,
+        .make_listing = first.make_listing,
+        .listing_headers = first.listing_headers,
         .transcription_path = {},
         .attachments = ProtocolAttachments(protocol),
+        .static_headers = first.static_headers,
+        .per_turn_headers = first.per_turn_headers,
+        .billing = first.billing,
     };
   }
   return *slot;
 }
 
-bool NeedsProductStyling(GatewayId id, WireProtocol protocol) {
-  const std::span<const WireVariant> wires = GatewayForId(id).wires;
-  bool styled = false;
-  for (const WireVariant& wire : wires) {
-    if (wire.protocol == protocol) return false;  // Listed: the row already says how to speak it.
-    if (!wire.static_headers.empty() || wire.per_turn_headers != nullptr) styled = true;
-  }
-  // A product that styles none of its routes styles none of them; asking for a wire it does not
-  // list is the bare protocol, which is what it would have got anyway.
-  return styled;
-}
 
 bool CarriesWire(GatewayId id, WireProtocol protocol) {
   for (const WireVariant& wire : GatewayForId(id).wires) {

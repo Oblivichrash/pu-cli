@@ -81,7 +81,7 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
 
   std::string raw;
   report.http_status =
-      http.PostStream(backend.host + std::string(model::GatewayEndpointPath(backend.gateway)),
+      http.PostStream(backend.host + std::string(backend.Route().endpoint_path),
                       ProbeBody(backend, prompt), ProbeHeaders(backend),
                       [&](char* ptr, size_t total) -> size_t {
                         raw.append(ptr, total);

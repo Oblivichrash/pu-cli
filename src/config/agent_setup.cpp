@@ -39,13 +39,6 @@ void ValidateSetupChoice(const SetupChoice& choice) {
   // A route that cannot be spoken is a file whose first turn fails, so it is refused while the
   // reader is still here. Any protocol is allowed on any product; what is refused is the one
   // combination that would send a request missing the headers the product's own client sends.
-  if (choice.wire && model::NeedsProductStyling(choice.gateway, *choice.wire)) {
-    throw GenericError(std::string(model::GatewayName(choice.gateway)) + " answers the " +
-                       std::string(model::ProtocolName(*choice.wire)) +
-                       " wire only with requests carrying its own client headers, which this "
-                       "build has no row for");
-  }
-
   // A product that authenticates and a file with no key is a turn that fails on the first
   // request, far from this question. Asked here, while the reader is still at it -- but only
   // the variable being unset is that failure: a variable that holds a key is the answer the

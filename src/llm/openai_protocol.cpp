@@ -38,7 +38,7 @@ namespace llm {
 }  // namespace llm
 
 OpenAIProtocol::OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http)), config_(config) {}
+    : StreamingProvider(config.host, config.api_key, std::move(http), config.request_style), config_(config) {}
 
 void OpenAIProtocol::ResetTurnState() {
   pending_tools_.clear();

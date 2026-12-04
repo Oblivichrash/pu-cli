@@ -30,6 +30,7 @@
 //
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -55,7 +56,7 @@ class ResponsesProvider : public StreamingProvider {
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    std::function<std::vector<std::string>()> extra_headers;
+    llm::RequestStyle request_style;
     // How the product that built this provider prices a call. Default `kNone`: a provider built
     // without a gateway behind it — a test, a probe — must not invent a price.
     model::Billing billing;

@@ -50,8 +50,6 @@ std::string DefaultHostFor(GatewayId id, std::optional<WireProtocol> protocol) {
   return std::string(WireFor(id, protocol).default_host);
 }
 
-std::string_view GatewayEndpointPath(GatewayId id) { return DefaultWire(id).endpoint_path; }
-
 std::string_view GatewayTranscriptionPath(GatewayId id) {
   return DefaultWire(id).transcription_path;
 }

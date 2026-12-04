@@ -3,9 +3,9 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/model/gateway.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -65,7 +65,7 @@ class OpenAIProtocol : public StreamingProvider {
     // prose, which is what a turn with no schema asked for.
     std::optional<boost::json::value> response_schema;
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    std::function<std::vector<std::string>()> extra_headers;
+    llm::RequestStyle request_style;
     llm::ResponseShape shape;
     // How the product that built this provider prices a call. Default `kNone`: a provider
     // built without a gateway behind it — a test, a probe — must not invent a price.

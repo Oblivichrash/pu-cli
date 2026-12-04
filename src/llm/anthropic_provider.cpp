@@ -142,7 +142,7 @@ boost::json::value ThinkingField(ThinkingLevel level, int max_tokens) {
 }  // namespace
 
 AnthropicProvider::AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http)),
+    : StreamingProvider(config.host, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::vector<std::string> AnthropicProvider::Headers() const {
@@ -151,6 +151,8 @@ std::vector<std::string> AnthropicProvider::Headers() const {
   std::vector<std::string> headers = {"Content-Type: application/json"};
   if (!config_.api_key.empty()) headers.push_back("x-api-key: " + config_.api_key);
   headers.push_back(std::string("anthropic-version: ") + kApiVersion);
+  const std::vector<std::string> extra = StyleHeaders();
+  headers.insert(headers.end(), extra.begin(), extra.end());
   return headers;
 }
 

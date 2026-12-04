@@ -14,6 +14,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_provider.hpp"
 
 namespace pu {
@@ -26,7 +27,8 @@ class StreamingProvider : public LLMProvider {
 
  protected:
   StreamingProvider(std::string host, std::string api_key,
-                    std::shared_ptr<pu::http::HttpClient> http);
+                    std::shared_ptr<pu::http::HttpClient> http,
+                    llm::RequestStyle request_style = {});
 
   virtual std::string EndpointPath() const = 0;
   virtual std::string LogTag() const = 0;
@@ -49,6 +51,9 @@ class StreamingProvider : public LLMProvider {
   // are rebuilt by `Chat` itself, so they are not a subclass's to clear.
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
+
+ protected:
+  std::vector<std::string> StyleHeaders() const;
 
  private:
   llm::PayloadLookup payload_lookup_;
@@ -111,6 +116,7 @@ class StreamingProvider : public LLMProvider {
 
   std::string host_;
   std::string api_key_;
+  llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;
 };

@@ -269,13 +269,12 @@ TEST_CASE("A route the row does not list is still a route", "[backend]") {
   REQUIRE(derived.endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_host.empty());
 
-  // A product with no client headers of its own can be asked for any wire.
-  REQUIRE_FALSE(model::NeedsProductStyling(model::GatewayId::kOllama, model::WireProtocol::kMessages));
-  REQUIRE_FALSE(model::NeedsProductStyling(model::GatewayId::kDeepSeek,
-                                           model::WireProtocol::kResponses));
-  // The one combination that stays refused: a product whose requests carry its own fingerprint,
-  // asked for a wire its row never mentions.
-  REQUIRE(model::NeedsProductStyling(model::GatewayId::kTencent, model::WireProtocol::kResponses));
+  const model::WireVariant& styled =
+      model::RouteOn(model::GatewayId::kTencent, model::WireProtocol::kResponses);
+  REQUIRE(styled.protocol == model::WireProtocol::kResponses);
+  REQUIRE_FALSE(styled.static_headers.empty());
+  REQUIRE(styled.per_turn_headers != nullptr);
+  REQUIRE(styled.default_host == "https://copilot.tencent.com/v2");
 }
 
 TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]") {
