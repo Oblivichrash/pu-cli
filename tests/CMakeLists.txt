@@ -34,6 +34,7 @@ add_executable(pu_tests
     unit/test_tencent_catalog.cpp
     unit/test_command_router.cpp
     unit/test_conversation.cpp
+    unit/test_delegation.cpp
     unit/test_encoding.cpp
     unit/test_executor.cpp
     unit/test_executor_stop.cpp

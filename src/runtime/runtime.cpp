@@ -429,9 +429,8 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
       request.dir.empty() ? workspace_root_ : request.dir;
 
   const std::filesystem::path table = target / ".pu" / "agents.json";
-  const std::filesystem::path inherited = target / ".pu" / "agents";
   std::error_code ec;
-  if (!std::filesystem::exists(table, ec) && !std::filesystem::is_directory(inherited, ec)) {
+  if (!std::filesystem::exists(table, ec)) {
     // The remedy rides with the refusal. A model that is told only what is missing asks the
     // same question again, because "no table here" names no action it can take; the file it
     // would have to write is the action, and it is one line of a shape it already knows.
