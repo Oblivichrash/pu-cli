@@ -109,7 +109,7 @@ inline std::vector<std::string> StringArrayOrEmpty(const value& j, boost::json::
   return out;
 }
 
-// `error` as text or object, else a top-level `message` or `msg` (CodeBuddy's name).
+// `error` as text or object, else a top-level `message` or `msg` (Tencent's name).
 inline std::string ErrorMessage(const value& j) {
   const object* obj = j.if_object();
   if (obj == nullptr) return {};

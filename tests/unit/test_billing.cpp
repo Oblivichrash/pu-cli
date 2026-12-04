@@ -3,7 +3,7 @@
 //
 // What a product says a call cost, read from the field that product names.
 //
-// Two products share the OpenAI wire and only one of them prices a call. A parser that
+// Two products share the OpenAI protocol and only one of them prices a call. A parser that
 // defaulted to zero turned "this product says nothing" into "this call was free", which is
 // the difference between a total that can be trusted and one that cannot.
 //

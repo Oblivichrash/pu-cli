@@ -10,7 +10,7 @@ PU.composer.messagesEl = document.getElementById("messages");
 PU.composer.inputEl = document.getElementById("input");
 PU.composer.sendBtn = document.getElementById("send");
 PU.composer.gatewaySelect = document.getElementById("gw-type");
-PU.composer.wireSelect = document.getElementById("gw-wire");
+PU.composer.protocolSelect = document.getElementById("gw-protocol");
 PU.composer.hostInput = document.getElementById("gw-host");
 PU.composer.settingsRows = document.getElementById("settings-rows");
 PU.composer.settingsReset = document.getElementById("settings-reset");
@@ -28,29 +28,29 @@ PU.composer.settingsReset.addEventListener("click", resetSettings);
 // default, which is the address the server would dial if the file named none, and the reader may
 // then edit it -- a proxy, a local mirror, a gateway served on another port. Without this the box
 // would be filled once at open and go on showing the address of a gateway they had left.
-// The address and the wire both follow the gateway, and the wire decides the address's default:
+// The address and the protocol both follow the gateway, and the protocol decides the address's default:
 // a product's two routes can sit on different bases, so switching route without switching
-// address would leave the box holding the other route's endpoint. The order matters -- the wire
+// address would leave the box holding the other route's endpoint. The order matters -- the protocol
 // menu is redrawn first so the address reads the route that will actually be dialled.
 const followGateway = () => {
   const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
   if (!gateway) return;
-  renderWireChoices(gateway, wireDefaultFor(gateway));
-  followWire();
+  renderProtocolChoices(gateway, protocolDefaultFor(gateway));
+  followProtocol();
 };
 PU.composer.gatewaySelect.addEventListener("change", followGateway);
 
 // A route change is the same question one level down: the address it names, and the catalogue it
 // serves. A backend still being written is not a reason to keep the old route's list on screen.
-const followWire = () => {
+const followProtocol = () => {
   const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
-  const wire = PU.composer.wireSelect ? PU.composer.wireSelect.value : "";
-  PU.wireShown = wire;
+  const protocol = PU.composer.protocolSelect ? PU.composer.protocolSelect.value : "";
+  PU.protocolShown = protocol;
   const hosts = PU.gatewayHosts || {};
   if (PU.composer.hostInput) PU.composer.hostInput.value = hosts[gateway] || "";
-  loadModelsFor(gateway, wire);
+  loadModelsFor(gateway, protocol);
 };
-if (PU.composer.wireSelect) PU.composer.wireSelect.addEventListener("change", followWire);
+if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);
 PU.composer.sendBtn.addEventListener("click", sendMessage);
 
 PU.composer.inputEl.addEventListener("compositionstart", () => { PU.composer.composing = true; });

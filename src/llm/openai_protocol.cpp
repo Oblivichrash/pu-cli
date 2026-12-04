@@ -28,7 +28,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = true,
     .sends_tool_name = false,
     .omits_empty_tool_call_id = false,
-    .attachments = llm::AttachmentWire::kChatCompletionsBlocks,
+    .attachments = llm::AttachmentFormat::kChatCompletionsBlocks,
 };
 
 }  // namespace
@@ -38,7 +38,7 @@ namespace llm {
 }  // namespace llm
 
 OpenAIProtocol::OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http)), config_(config) {}
+    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style), config_(config) {}
 
 void OpenAIProtocol::ResetTurnState() {
   pending_tools_.clear();
@@ -97,7 +97,7 @@ std::string OpenAIProtocol::BuildRequest(std::span<const ChatMessage> history,
 
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   // The top-level names this reads, kept beside the reads themselves so a name added to
-  // the wire has to pass them to go unnoticed. `done` is this protocol's own sentinel, and the
+  // the protocol has to pass them to go unnoticed. `done` is this protocol's own sentinel, and the
   // three names after it are the chunk's identity -- present on every frame of every
   // OpenAI-compatible stream, saying which completion and which kind of object this is. They
   // are listed because they arrive always, and a warning that fires on every turn is a warning

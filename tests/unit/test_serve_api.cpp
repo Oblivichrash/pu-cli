@@ -614,11 +614,11 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   }
   // A product that answers more than one route says so, because that is the question the page
   // has to ask and the one it must not ask of a product with a single answer.
-  const auto& wires = j.at("wires").as_object();
-  CHECK(wires.size() == gateways.size());
-  CHECK(wires.at("tencent").as_array().size() == 2);
-  CHECK(wires.at("openai").as_array().size() == 2);
-  CHECK(wires.at("deepseek").as_array().size() == 1);
+  const auto& protocols = j.at("protocols").as_object();
+  CHECK(protocols.size() == gateways.size());
+  CHECK(protocols.at("tencent").as_array().size() == 2);
+  CHECK(protocols.at("openai").as_array().size() == 2);
+  CHECK(protocols.at("deepseek").as_array().size() == 1);
 }
 
 TEST_CASE("serve API /api/gateways says what each gateway's address is",
@@ -1039,7 +1039,7 @@ TEST_CASE("serve API /api/attachment answers 404 for a buffer it no longer holds
 TEST_CASE("serve API /api/attachment stores an upload under the name it was given",
           "[serve][api]") {
   // The name reaches the route percent-encoded, because a browser encodes it and a header is not
-  // a query string: the spelling on the wire is `my%20shot.png` and the name the page shows back
+  // a query string: the spelling on the protocol is `my%20shot.png` and the name the page shows back
   // is `my shot.png`. A decoder that stops at the first `%` or forgets the `+` rule of forms
   // passes the round trip as long as the case avoids both, so this one uses neither.
   ServeHarness harness;

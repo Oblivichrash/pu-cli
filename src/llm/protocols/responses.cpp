@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The OpenAI Responses wire: a turn is a list of *items* rather than of messages, the system
+// The OpenAI Responses protocol: a turn is a list of *items* rather than of messages, the system
 // prompt is `instructions`, and the reply is a stream of events whose `type` names each one.
-#include "pu/llm/wire_shape.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/responses_provider.hpp"
 #include "pu/llm/model_listing.hpp"
@@ -27,13 +27,13 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
-  // From the route rather than the product's row: a product's two wires may be billed
+  // From the route rather than the product's row: a product's two protocols may be billed
   // differently, and this one may report nothing where its sibling reports credits.
   protocol.billing = cfg.Route().billing;
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 
-// The catalogue is the product's and not the wire's, so the OpenAI lister reads it here too.
+// The catalogue is the product's and not the protocol's, so the OpenAI lister reads it here too.
 std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
@@ -55,9 +55,12 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 
 }  // namespace
 
-const WireShape& ResponsesWire() {
-  static const WireShape shape{
-      .protocol = model::WireProtocol::kResponses,
+const ProtocolSpec& ResponsesSpec() {
+  static const ProtocolSpec shape{
+      .protocol = model::Protocol::kResponses,
+      .name = "responses",
+      .endpoint_path = "/responses",
+      .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

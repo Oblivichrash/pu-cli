@@ -10,14 +10,26 @@
 
 namespace pu {
 
-StreamingProvider::StreamingProvider(std::string host, std::string api_key,
-                                     std::shared_ptr<pu::http::HttpClient> http)
-    : host_(std::move(host)), api_key_(std::move(api_key)), http_(std::move(http)) {}
+StreamingProvider::StreamingProvider(std::string host, std::string endpoint_path,
+                                     std::string api_key,
+                                     std::shared_ptr<pu::http::HttpClient> http,
+                                     llm::RequestStyle request_style)
+    : host_(std::move(host)),
+      endpoint_path_(std::move(endpoint_path)),
+      api_key_(std::move(api_key)),
+      http_(std::move(http)),
+      request_style_(std::move(request_style)) {}
+
+std::vector<std::string> StreamingProvider::StyleHeaders() const {
+  return request_style_.Headers();
+}
 
 std::vector<std::string> StreamingProvider::Headers() const {
   std::vector<std::string> headers = {"Content-Type: application/json"};
   const std::string bearer = http::BearerHeader(api_key_);
   if (!bearer.empty()) headers.push_back(bearer);
+  const std::vector<std::string> extra = StyleHeaders();
+  headers.insert(headers.end(), extra.begin(), extra.end());
   return headers;
 }
 
@@ -122,7 +134,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     return total;
   };
 
-  http_->PostStream(host_ + EndpointPath(), body, headers, write_cb, request.cancel_token);
+  http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
 
   // A frame that was never closed by a blank line is still a frame, and a `[DONE]` sent
   // without one is still the end: the close terminates the last line.

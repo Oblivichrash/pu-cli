@@ -18,7 +18,7 @@ namespace pu::llm {
 
 namespace {
 
-model::WireProtocol ProtocolOf(const model::Backend& backend) { return backend.Protocol(); }
+model::Protocol ProtocolOf(const model::Backend& backend) { return backend.ProtocolId(); }
 
 // The gateway's own headers plus the bearer, which is what both probes send. A gateway that
 // names none still gets the content type a POST needs.
@@ -58,10 +58,10 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
   parser.Finish();
 }
 
-// Every key one frame carries, filed under the wire path the gateway's own format reaches it
+// Every key one frame carries, filed under the protocol path the gateway's own format reaches it
 // by: `usage.prompt_tokens_details` for an OpenAI nested member, `message` for Ollama's. The
 // format is the gateway's protocol, passed in rather than guessed from the frame.
-void CollectReplyKeys(const boost::json::value& frame, model::WireProtocol protocol,
+void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
                       std::map<std::string, std::set<std::string>>& keys) {
   ForEachReplyKeyAtPath(
       frame, protocol,
@@ -81,7 +81,7 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
 
   std::string raw;
   report.http_status =
-      http.PostStream(backend.host + std::string(model::GatewayEndpointPath(backend.gateway)),
+      http.PostStream(backend.host + std::string(backend.Route().endpoint_path),
                       ProbeBody(backend, prompt), ProbeHeaders(backend),
                       [&](char* ptr, size_t total) -> size_t {
                         raw.append(ptr, total);
@@ -95,7 +95,7 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
     out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
   }
 
-  const model::WireProtocol protocol = ProtocolOf(backend);
+  const model::Protocol protocol = ProtocolOf(backend);
   ForEachFrame(raw, [&](const boost::json::value& frame) {
     ++report.frames;
     CollectReplyKeys(frame, protocol, report.keys);
@@ -168,7 +168,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
     }
   }
 
-  // The container the shape names, wherever the gateway puts it: CodeBuddy wraps everything
+  // The container the shape names, wherever the gateway puts it: Tencent wraps everything
   // in `data` and then nests two deep (`data.agents[].models[]`), the others carry one array
   // at the top. Following the shape rather than guessing keeps this the same walk the lister
   // does, so a listing that reads is a listing that probes.

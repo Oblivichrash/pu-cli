@@ -9,7 +9,7 @@ around.
 
 - **The browser modules are not executed by any test.** Nothing in `web/` is parsed or run by
   `ctest`: this repository has no JavaScript runtime in its toolchain, so a change there is
-  checked by reading it and by testing the wire form it consumes, not by running it. What is
+  checked by reading it and by testing the protocol form it consumes, not by running it. What is
   covered is the contract underneath — a serve-stack test asserts the `page` envelope a
   replayed turn receives — and what is not is everything above it: a syntax error, a renamed
   function or a wrong DOM selector ships. The field names a module reads can be traced to their

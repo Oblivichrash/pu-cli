@@ -133,7 +133,7 @@ those would be a second place for the audience rule to live.
 
 One envelope, declared per row. `Route::key` names the member a payload is filed under
 (`messages`, `agents`, `servers`), and an empty key means the handler's own object is the
-answer; either way `success` is added by the dispatcher. The wire format is read off the
+answer; either way `success` is added by the dispatcher. The protocol format is read off the
 route table instead of being reassembled by hand in every handler, and a new listing cannot
 invent a fourth shape.
 
@@ -204,7 +204,7 @@ message carries — and reasoning is a second list, each block with the provider
 an optional `signature` and the provider's own `raw` encoding when it round-trips (see
 [providers.md](providers.md)). An attachment block names a pager buffer in `source` and
 holds no bytes: the store is what knows whether a payload is still there, and what a
-provider is sent is that buffer's bytes encoded for the wire it asks for.
+provider is sent is that buffer's bytes encoded for the protocol it asks for.
 
 **Attachments.** Picture bytes reach the conversation one way: `pu ask --image`,
 `pu chat --file`, or the model calling `read_file`. All three hand the bytes to
@@ -213,7 +213,7 @@ provider is sent is that buffer's bytes encoded for the wire it asks for.
 payload is never paged — `Buffer::IsPayload()` is what keeps a picture out of a line index —
 and its id is the only thing the transcript keeps. The runtime hands the projection a
 lookup that turns an id into bytes, so `pu_llm` never learns what a buffer is; each
-provider's own encoding runs over those bytes for the wire it speaks, because data URLs,
+provider's own encoding runs over those bytes for the protocol it speaks, because data URLs,
 Anthropic `base64` blocks and Ollama's `images` array do not agree on what an attachment
 looks like.
 
@@ -399,7 +399,7 @@ model or agent switch and a cursor has to outlive that. What a page cannot reach
 reported rather than hidden: `page` says where the page sits, `extent` says how much of
 the run survived, and `buffer` says which run it was.
 
-The page's wire form is paging's too, in both directions: `Envelope` writes the three
+The page's protocol form is paging's too, in both directions: `Envelope` writes the three
 scopes, `OriginOf` reads a receipt back, `SupersededReceipt` empties one. A writer in the
 tool and a reader in the projection is how the two drift apart, and a receipt is only ever
 read by machinery that did not write it. The origin is read once, where the result enters

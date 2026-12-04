@@ -6,9 +6,17 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
+#include "pu/core/url.hpp"
 
+#include <boost/asio/ssl/host_name_verification.hpp>
 #include <boost/beast/version.hpp>
 #include <boost/json.hpp>
+
+#include <openssl/bio.h>
+#include <openssl/err.h>
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -19,9 +27,6 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0601
 #endif
-#include <openssl/err.h>
-#include <openssl/ssl.h>
-#include <openssl/x509.h>
 #include <windows.h>
 #include <wincrypt.h>
 #endif
@@ -63,6 +68,19 @@ void AddWindowsRootStore(net::ssl::context& ctx) {
 }  // namespace
 #endif
 
+template <typename SslStream>
+void ConfigureSslStream(SslStream& stream, std::string_view host) {
+  const std::string name(host);
+  beast::error_code address_error;
+  net::ip::make_address(name, address_error);
+  if (address_error) {
+    if (::SSL_set_tlsext_host_name(stream.native_handle(), name.c_str()) != 1) {
+      throw HttpError("Cannot set TLS server name");
+    }
+  }
+  stream.set_verify_callback(net::ssl::host_name_verification(name));
+}
+
 BeastHttpClient::BeastHttpClient() : ssl_ctx_(net::ssl::context::tlsv12_client) {
   ssl_ctx_.set_default_verify_paths();
 #ifdef _WIN32
@@ -75,6 +93,17 @@ void BeastHttpClient::SetInterruptChecker(std::function<bool()> checker) {
   interrupt_checker_ = std::move(checker);
 }
 
+void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
+  BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
+  if (bio == nullptr) throw HttpError("Cannot read TLS certificate");
+  X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+  BIO_free(bio);
+  if (cert == nullptr) throw HttpError("Cannot parse TLS certificate");
+  const int added = X509_STORE_add_cert(SSL_CTX_get_cert_store(ssl_ctx_.native_handle()), cert);
+  X509_free(cert);
+  if (added != 1) throw HttpError("Cannot trust TLS certificate");
+}
+
 void BeastHttpClient::CheckCancel(CancelToken token) const {
   if (token && token->load(std::memory_order_acquire)) {
     throw HttpError("Request cancelled");
@@ -84,19 +113,6 @@ void BeastHttpClient::CheckCancel(CancelToken token) const {
   }
 }
 
-BeastHttpClient::UrlParts BeastHttpClient::ParseUrl(const std::string& url) const {
-  UrlParts parts;
-  std::regex url_regex(R"(^([a-zA-Z]+)://([^:/]+)(?::([0-9]+))?(/.*)?$)");
-  std::smatch match;
-  if (!std::regex_match(url, match, url_regex)) {
-    throw HttpError("Invalid URL: " + url);
-  }
-  parts.scheme = match[1];
-  parts.host = match[2];
-  parts.port = match[3].matched ? match[3].str() : (parts.scheme == "https" ? "443" : "80");
-  parts.target = match[4].matched ? match[4].str() : "/";
-  return parts;
-}
 
 namespace {
 
@@ -362,25 +378,29 @@ std::string SummarizeErrorBody(const std::string& body) {
 
 http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
-  auto parts = ParseUrl(url);
+  const auto parts = http::Url::Parse(url);
+  if (parts.is_http() && !parts.is_loopback()) {
+    throw HttpError("refusing plaintext http request to " + std::string(parts.host()));
+  }
 
   // A context of its own: the client is shared between the turn thread and serve request
   // threads, and two callers driving one context would run each other's operations.
   net::io_context ioc;
   tcp::resolver resolver(ioc);
   beast::tcp_stream stream(ioc);
-  const auto endpoints = resolver.resolve(parts.host, parts.port);
+  const auto endpoints = resolver.resolve(std::string(parts.host()), std::string(parts.port()));
   ConnectWithDeadline(ioc, stream, endpoints);
 
-  beast::http::request<beast::http::string_body> req(beast::http::verb::get, parts.target, 11);
-  req.set(beast::http::field::host, parts.host);
+  beast::http::request<beast::http::string_body> req(beast::http::verb::get, std::string(parts.target()), 11);
+  req.set(beast::http::field::host, std::string(parts.host()));
   AddHeaders(req, headers);
 
   beast::http::response<beast::http::string_body> res;
   beast::flat_buffer buffer;
 
-  if (parts.scheme == "https") {
+  if (parts.is_https()) {
     beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
+    ConfigureSslStream(ssl_stream, parts.host());
     HandshakeWithDeadline(ioc, ssl_stream);
     WriteWithDeadline(ioc, ssl_stream, req, kReadIdleBudget);
     res = ReadWithDeadline(ioc, ssl_stream, buffer);
@@ -415,15 +435,18 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
   try {
     CheckCancel(cancel_token);
 
-    auto parts = ParseUrl(url);
-    const bool use_ssl = parts.scheme == "https";
+    const auto parts = http::Url::Parse(url);
+  if (parts.is_http() && !parts.is_loopback()) {
+    throw HttpError("refusing plaintext http request to " + std::string(parts.host()));
+  }
+    const bool use_ssl = parts.is_https();
 
     // A context of its own, for the reason `Get` has one: this client is shared.
     net::io_context ioc;
     tcp::resolver resolver(ioc);
     beast::tcp_stream stream(ioc);
 
-    auto endpoints = resolver.resolve(parts.host, parts.port);
+    auto endpoints = resolver.resolve(std::string(parts.host()), std::string(parts.port()));
     CheckCancel(cancel_token);
     ConnectWithDeadline(ioc, stream, endpoints);
     CheckCancel(cancel_token);
@@ -433,11 +456,12 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     if (use_ssl) {
       beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
+      ConfigureSslStream(ssl_stream, parts.host());
       HandshakeWithDeadline(ioc, ssl_stream);
       CheckCancel(cancel_token);
 
-      beast::http::request<beast::http::string_body> req(verb, parts.target, 11);
-      ApplyHeaders(req, parts.host, body, headers);
+      beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
+      ApplyHeaders(req, std::string(parts.host()), body, headers);
       WriteWithDeadline(ioc, ssl_stream, req, kStreamIdleBudget);
       CheckCancel(cancel_token);
 
@@ -456,8 +480,8 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       beast::error_code ec;
       beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
     } else {
-      beast::http::request<beast::http::string_body> req(verb, parts.target, 11);
-      ApplyHeaders(req, parts.host, body, headers);
+      beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
+      ApplyHeaders(req, std::string(parts.host()), body, headers);
       WriteWithDeadline(ioc, stream, req, kStreamIdleBudget);
       CheckCancel(cancel_token);
 

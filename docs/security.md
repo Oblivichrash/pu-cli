@@ -11,7 +11,8 @@ trust boundary; the field names live in
 reaches the port can drive a turn, and a turn runs the agent's tools. The default bind is
 `127.0.0.1` for that reason: the boundary is the network interface, not a credential.
 `PU_SERVE_BIND` and `--bind` move it, and moving it to a routable address hands the tools to
-whatever can reach the port.
+whatever can reach the port. A non-loopback bind is refused unless `PU_SERVE_ALLOW_EXPOSE=1` is
+set; that is the explicit acknowledgement that an authenticating proxy or VPN is in front of it.
 
 Two audiences narrow what is reachable over that listener, and every route names the one it
 answers in the route table — a row without an audience does not compile:
@@ -51,6 +52,8 @@ the user's file.
 
 ## Secrets
 
+- HTTPS requests verify the certificate chain and the requested hostname, and send SNI for DNS hosts.
+- Plaintext HTTP is accepted only on loopback. A remote `http://` URL is refused at the transport, before any key or prompt is sent.
 - `api_key` is sent as `Authorization: Bearer` and is not written to the session file.
 - `${ENV}` in `agents.json` reads an environment variable at load, so a key can stay out of
   the file. An unset variable expands to an empty string rather than failing the load, which

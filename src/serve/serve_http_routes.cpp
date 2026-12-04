@@ -540,7 +540,7 @@ boost::json::value BackendAsJson(Call& call) {
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
   // The level the model answers at, named the way the page's menu names it: `auto` for "no level
-  // of our own", which is the word the setting has always used on the wire.
+  // of our own", which is the word the setting has always used on the protocol.
   body["thinking"] = current.thinking == ThinkingLevel::kServerDefault
                          ? std::string("auto")
                          : std::string(ThinkingLevelName(current.thinking));
@@ -555,34 +555,34 @@ boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
 // chosen rather than after the turn is refused. Read from the gateway's table row, which is the
 // one place the answer lives: a page that asked "is this OpenAI?" to decide whether to offer a
 // document would be reading a proxy for the answer instead of the answer, and would be wrong the
-// day two products on that wire disagreed.
+// day two products on that protocol disagreed.
 //
-// `attachments` names the wire; `kinds` is that wire in the words a page uses for it, because
-// "image" and "file" are the two things a message can carry and every wire either has one or
+// `attachments` names the protocol; `kinds` is that protocol in the words a page uses for it, because
+// "image" and "file" are the two things a message can carry and every protocol either has one or
 // does not.
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
   const model::Backend current = call.runtime.CurrentBackend();
-  const model::AttachmentWire wire = model::GatewayAttachments(current.gateway, current.Protocol());
+  const model::AttachmentFormat protocol = model::RouteAttachments(current.gateway, current.ProtocolId());
   boost::json::array kinds;
   std::string name;
-  switch (wire) {
-    case model::AttachmentWire::kNone:
+  switch (protocol) {
+    case model::AttachmentFormat::kNone:
       name = "none";
       break;
-    case model::AttachmentWire::kChatCompletionsBlocks:
+    case model::AttachmentFormat::kChatCompletionsBlocks:
       // A content-block list with `image_url` and no document block: a picture arrives, a file
       // does not.
       name = "openai_blocks";
       kinds.emplace_back("image");
       kinds.emplace_back("text");
       break;
-    case model::AttachmentWire::kMessagesBlocks:
+    case model::AttachmentFormat::kMessagesBlocks:
       name = "anthropic_blocks";
       kinds.emplace_back("image");
       kinds.emplace_back("text");
       kinds.emplace_back("file");
       break;
-    case model::AttachmentWire::kOllamaNativeImages:
+    case model::AttachmentFormat::kOllamaNativeImages:
       // The words stay a string and pictures ride beside them; a file has nowhere to go.
       name = "ollama_images";
       kinds.emplace_back("image");
@@ -590,7 +590,7 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
       break;
   }
   // The one accept string a file picker wants, built here rather than in the page: a page that
-  // assembled it would restate which kinds each wire carries, and this is that fact's home.
+  // assembled it would restate which kinds each protocol carries, and this is that fact's home.
   std::string accept;
   for (const boost::json::value& kind : kinds) {
     const std::string k = boost::json::value_to<std::string>(kind);
@@ -623,7 +623,7 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
 boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
   boost::json::array gateways;
   boost::json::object hosts;
-  boost::json::object wires;
+  boost::json::object protocols;
   for (const model::Gateway& gateway : model::Gateways()) {
     const std::string name(gateway.name);
     gateways.emplace_back(name);
@@ -632,16 +632,16 @@ boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
     // rather than guessing an expansion it cannot perform.
     hosts[name] = std::string(model::DefaultHostFor(gateway.id));
     // So the page can offer the second question only where there is one to ask. The first name
-    // is what the product answers when the file names no wire.
+    // is what the product answers when the file names no protocol.
     boost::json::array routes;
-    for (const model::WireVariant& variant : gateway.wires) {
+    for (const model::RouteSpec& variant : gateway.routes) {
       routes.emplace_back(model::ProtocolName(variant.protocol));
     }
-    wires[name] = std::move(routes);
+    protocols[name] = std::move(routes);
   }
   return boost::json::object{{"gateways", std::move(gateways)},
                              {"hosts", std::move(hosts)},
-                             {"wires", std::move(wires)}};
+                             {"protocols", std::move(protocols)}};
 }
 
 // What one gateway serves, asked when the page opens the model list rather than once at load.
@@ -659,28 +659,28 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
   } else {
     // The catalogue is per route: the routes of one product can hold different models, and an
     // unnamed route is the product's first.
-    const std::string wire_name = QueryValue(call.query, "wire");
-    std::optional<model::WireProtocol> wire;
-    if (!wire_name.empty()) {
-      wire = model::ParseProtocol(wire_name);
-      if (!wire || model::NeedsProductStyling(gateway->id, *wire)) {
+    const std::string protocol_name = QueryValue(call.query, "protocol");
+    std::optional<model::Protocol> protocol;
+    if (!protocol_name.empty()) {
+      protocol = model::ParseProtocol(protocol_name);
+      if (!protocol) {
         return boost::json::object{
             {"gateway", gateway_name},
             {"models", std::move(models)},
-            {"error", std::string(gateway_name) + " does not answer the '" + wire_name + "' wire"},
+            {"error", std::string(gateway_name) + " does not answer the '" + protocol_name + "' protocol"},
         };
       }
     }
-    const std::string default_host = model::DefaultHostFor(gateway->id, wire);
+    const std::string default_host = model::DefaultHostFor(gateway->id, protocol);
     model::Backend backend;
     backend.gateway = gateway->id;
-    backend.wire = wire;
+    backend.protocol = protocol;
     // The address this gateway is actually reached at, which is the configured one when it is
     // already in force and the catalogue's default otherwise. Asking the default while the agent
     // file names another address would list nothing for a gateway that answers perfectly well,
     // and would spend the connect timeout learning it.
     const model::Backend current = call.runtime.CurrentBackend();
-    const bool same_route = current.gateway == gateway->id && current.wire == wire;
+    const bool same_route = current.gateway == gateway->id && current.protocol == protocol;
     backend.host = same_route && !current.host.empty() ? current.host : default_host;
     // A configured address may still be a `${VAR}` placeholder; the file is where one is expanded,
     // and a placeholder is not an address to dial.
@@ -747,32 +747,27 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
   // A product may answer more than one route; naming none keeps the route in force when the
   // product is the same and takes the product's first when it is not, which is exactly what a
   // menu that lists products does.
-  std::optional<model::WireProtocol> wire = next.gateway == *id ? next.wire : std::nullopt;
-  if (const std::string wire_name = json::ValueOrDefault<std::string>(body, "wire", ""); !wire_name.empty()) {
-    wire = model::ParseProtocol(wire_name);
-    if (!wire) {
-      throw RequestRefused("Unknown wire: " + wire_name + "; name one of " + std::string(model::ProtocolNamesList()));
-    }
-    if (model::NeedsProductStyling(*id, *wire)) {
-      throw RequestRefused(gateway + " answers the " + wire_name +
-                           " wire only with requests carrying its own client headers, which "
-                           "this build has no row for");
+  std::optional<model::Protocol> protocol = next.gateway == *id ? next.protocol : std::nullopt;
+  if (const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", ""); !protocol_name.empty()) {
+    protocol = model::ParseProtocol(protocol_name);
+    if (!protocol) {
+      throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " + std::string(model::ProtocolNamesList()));
     }
   }
-  const bool route_changed = next.gateway != *id || next.wire != wire;
+  const bool route_changed = next.gateway != *id || next.protocol != protocol;
   if (route_changed) {
     // The old route's address means nothing to a new one: a menu that swapped the scheme and
     // kept the address would point the new gateway at the old one's port.
-    next.host = host.empty() ? model::DefaultHostFor(*id, wire) : host;
+    next.host = host.empty() ? model::DefaultHostFor(*id, protocol) : host;
   } else if (!host.empty()) {
     next.host = host;
   } else if (json::HasKey(body, "host")) {
     // An explicit empty host on the route already in force is the reader asking for the default
     // back, not a request that forgot the field.
-    next.host = model::DefaultHostFor(*id, wire);
+    next.host = model::DefaultHostFor(*id, protocol);
   }
   next.gateway = *id;
-  next.wire = wire;
+  next.protocol = protocol;
   next.model = model;
   // The sampling settings, each one optional in the request for the same reason it is optional
   // in the file: absent leaves what is in force, an explicit null clears it back to the
@@ -856,7 +851,7 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
     }
   }
   // The level is a property of the model the way the cap is: which gateway answers decides what
-  // "high" puts on the wire, so it belongs to the choice of model rather than to a session knob.
+  // "high" puts on the protocol, so it belongs to the choice of model rather than to a session knob.
   // `auto` and an explicit null both mean "no level of our own", which is the state the file
   // spells `default`; the file is where it is written, since the type cannot hold the absence.
   if (json::HasKey(body, "thinking")) {
@@ -888,7 +883,7 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
 // The other servers on this machine, so the page can name a workspace instead of a port. The one
 // that answered is not in the list: it is the page's own, and offering a switch to where the
 // reader already is is a control that does nothing. The entry carries a label and a port, never a
-// directory, so what crosses the wire is the name a project goes by rather than where it lives.
+// directory, so what crosses the protocol is the name a project goes by rather than where it lives.
 boost::json::value HandleApiServers(Call&, const boost::json::value&) {
   boost::json::array servers;
   for (const config::ServeRecord& record :

@@ -32,16 +32,9 @@ class BeastHttpClient : public HttpClient {
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 
   void SetInterruptChecker(std::function<bool()> checker);
+  void AddTrustedCertificate(const std::string& pem);
 
  private:
-  struct UrlParts {
-    std::string scheme;
-    std::string host;
-    std::string port;
-    std::string target;
-  };
-
-  UrlParts ParseUrl(const std::string& url) const;
   void CheckCancel(CancelToken token) const;
 
   // Every request builds its own `io_context`: this client is shared between the turn thread and

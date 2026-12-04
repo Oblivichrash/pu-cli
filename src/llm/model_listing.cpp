@@ -132,7 +132,7 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
   return models;
 }
 
-std::vector<model::ModelEntry> ReadCodeBuddy(const boost::json::value& parsed, const model::CatalogShape& shape,
+std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& parsed, const model::CatalogShape& shape,
                                      const std::string& url) {
   const boost::json::object* top = parsed.if_object();
   const boost::json::value* payload = nullptr;
@@ -222,7 +222,7 @@ const model::CatalogShape& OpenAIShape() {
   return shape;
 }
 
-const model::CatalogShape& CodeBuddyShape() {
+const model::CatalogShape& TencentCatalogShape() {
   static const model::CatalogShape shape = {
       .container = "agents",
       .id_key = "models",
@@ -249,8 +249,8 @@ std::optional<model::ListingTarget> OpenAIModelLister::Target(const std::string&
   return model::ListingTarget{host + OpenAIShape().path, OpenAIShape()};
 }
 
-std::optional<model::ListingTarget> CodeBuddyModelLister::Target(const std::string& host) const {
-  return model::ListingTarget{CodeBuddyCatalogUrl(host), CodeBuddyShape()};
+std::optional<model::ListingTarget> TencentModelLister::Target(const std::string& host) const {
+  return model::ListingTarget{TencentCatalogUrl(host), TencentCatalogShape()};
 }
 
 std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::string& host) const {
@@ -292,14 +292,14 @@ std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::strin
   return ReadFlat(FetchListing(url, api_key, headers, http, false), OpenAIShape(), url);
 }
 
-CodeBuddyModelLister::CodeBuddyModelLister(std::vector<std::string> headers)
+TencentModelLister::TencentModelLister(std::vector<std::string> headers)
     : headers_(std::move(headers)) {}
 
-std::vector<model::ModelEntry> CodeBuddyModelLister::ListModels(const std::string& host,
+std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string& host,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
-  const std::string url = CodeBuddyCatalogUrl(host);
-  return ReadCodeBuddy(FetchListing(url, api_key, headers_, http), CodeBuddyShape(), url);
+  const std::string url = TencentCatalogUrl(host);
+  return ReadTencentCatalog(FetchListing(url, api_key, headers_, http), TencentCatalogShape(), url);
 }
 
 std::string CapabilityLine(const model::Capabilities& caps) {

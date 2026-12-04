@@ -182,10 +182,10 @@ inline model::Backend BackendOfType(model::GatewayId type, const std::string& ho
 }
 
 // The same backend on a named route, for the products that answer more than one.
-inline model::Backend BackendOnWire(model::GatewayId type, model::WireProtocol wire,
+inline model::Backend BackendOnProtocol(model::GatewayId type, model::Protocol protocol,
                                     const std::string& host, const std::string& key = "") {
   model::Backend cfg = BackendOfType(type, host, key);
-  cfg.wire = wire;
+  cfg.protocol = protocol;
   return cfg;
 }
 

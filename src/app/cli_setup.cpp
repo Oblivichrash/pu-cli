@@ -109,10 +109,10 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   for (std::size_t i = 0; i < all.size(); ++i) {
     std::cerr << "  " << (i + 1) << ") " << std::left << std::setw(static_cast<int>(widest))
               << all[i].name << std::right;
-    if (all[i].wires.size() > 1) {
+    if (all[i].routes.size() > 1) {
       std::cerr << "  ";
-      for (std::size_t w = 0; w < all[i].wires.size(); ++w) {
-        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].wires[w].protocol);
+      for (std::size_t w = 0; w < all[i].routes.size(); ++w) {
+        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].routes[w].protocol);
       }
     }
     std::cerr << "\n";
@@ -136,32 +136,32 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   config::SetupChoice choice;
   choice.gateway = *chosen;
 
-  // Asked for every product, because any wire this build speaks may be chosen on any product:
+  // Asked for every product, because any protocol this build speaks may be chosen on any product:
   // a reader pointing a product at a proxy that answers another protocol is not a mistake, and
   // the product's own routes are offered first. The question states a default, so a reader who
-  // wants the product's usual wire presses enter.
+  // wants the product's usual protocol presses enter.
   const model::Gateway& row = model::GatewayForId(choice.gateway);
-  std::cerr << "Which wire for " << row.name << "?\n";
+  std::cerr << "Which protocol for " << row.name << "?\n";
   // The product's own routes first, then every other protocol this build speaks, so what the
   // row lists reads as the answer and the rest as the remainder.
-  std::vector<model::WireProtocol> offered;
-  for (const model::WireVariant& variant : row.wires) offered.push_back(variant.protocol);
+  std::vector<model::Protocol> offered;
+  for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
   for (const std::string_view name : model::ProtocolNames()) {
-    const std::optional<model::WireProtocol> protocol = model::ParseProtocol(name);
+    const std::optional<model::Protocol> protocol = model::ParseProtocol(name);
     if (!protocol) continue;
     if (std::find(offered.begin(), offered.end(), *protocol) != offered.end()) continue;
     offered.push_back(*protocol);
   }
   for (std::size_t w = 0; w < offered.size(); ++w) {
     std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
-    if (w >= row.wires.size()) std::cerr << "  (this product's row does not list it)";
+    if (w >= row.routes.size()) std::cerr << "  (this product's row does not list it)";
     // What the choice costs, where it is made: the routes of one product carry different
     // kinds of message.
-    switch (model::GatewayAttachments(choice.gateway, offered[w])) {
-      case model::AttachmentWire::kMessagesBlocks:
+    switch (model::RouteAttachments(choice.gateway, offered[w])) {
+      case model::AttachmentFormat::kMessagesBlocks:
         std::cerr << "  (pictures and documents)";
         break;
-      case model::AttachmentWire::kNone:
+      case model::AttachmentFormat::kNone:
         std::cerr << "  (text only)";
         break;
       default:
@@ -170,29 +170,23 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     }
     std::cerr << "\n";
   }
-  const std::optional<std::string> wire_answer =
-      Ask("Wire", std::string(model::ProtocolName(row.wires.front().protocol)));
-  if (!wire_answer) return std::nullopt;
-  const std::optional<model::WireProtocol> wire = model::ParseProtocol(*wire_answer);
-  if (!wire) {
-    std::cerr << "Not a wire: " << *wire_answer << ". One of: " << model::ProtocolNamesList()
+  const std::optional<std::string> protocol_answer =
+      Ask("Protocol", std::string(model::ProtocolName(row.routes.front().protocol)));
+  if (!protocol_answer) return std::nullopt;
+  const std::optional<model::Protocol> protocol = model::ParseProtocol(*protocol_answer);
+  if (!protocol) {
+    std::cerr << "Not a protocol: " << *protocol_answer << ". One of: " << model::ProtocolNamesList()
               << "\n";
     return std::nullopt;
   }
-  if (model::NeedsProductStyling(choice.gateway, *wire)) {
-    std::cerr << row.name << " answers the " << model::ProtocolName(*wire)
-              << " wire only with requests carrying its own client headers, which this build "
-                 "has no row for\n";
-    return std::nullopt;
-  }
-  choice.wire = wire;
+  choice.protocol = protocol;
 
   // Asked with the address the gateway itself would use as its default, so `<enter>` is an
   // answer the reader can see the result of: "blank for the gateway's own" names a value they
   // would have to remember from two questions ago, and a default that has to be remembered is
   // one that gets typed wrong. The default follows the route, since two routes of one product
   // are reached at different addresses.
-  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.wire));
+  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.protocol));
   if (!host) return std::nullopt;
   choice.host = *host;
   // Asked for every gateway, because every row names a variable and a reader may set any of
@@ -214,8 +208,8 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // first network error would be unusable on a machine behind a proxy.
   model::Backend probe;
   probe.gateway = choice.gateway;
-  probe.wire = choice.wire;
-  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.wire) : choice.host;
+  probe.protocol = choice.protocol;
+  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.protocol) : choice.host;
   // A blank answer means "use the variable the question named", so the listing asks with that
   // key: a wizard that could not list the catalogue for a key the environment already holds
   // would send the reader back to typing an id they came here to avoid.

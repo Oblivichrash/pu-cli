@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The Anthropic Messages wire: content is a block list, the reply is dispatched on the SSE
+// The Anthropic Messages protocol: content is a block list, the reply is dispatched on the SSE
 // `event:` name, `max_tokens` is required, and every route wants a version header.
-#include "pu/llm/wire_shape.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/anthropic_provider.hpp"
 
@@ -50,9 +50,12 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
 
 }  // namespace
 
-const WireShape& AnthropicWire() {
-  static const WireShape shape{
-      .protocol = model::WireProtocol::kMessages,
+const ProtocolSpec& MessagesSpec() {
+  static const ProtocolSpec shape{
+      .protocol = model::Protocol::kMessages,
+      .name = "messages",
+      .endpoint_path = "/messages",
+      .attachments = model::AttachmentFormat::kMessagesBlocks,
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/model/gateway.hpp"
 
+#include "pu/llm/protocol_spec.hpp"
+
 #include "pu/model/backend.hpp"
 #include "pu/core/text.hpp"
 
@@ -15,45 +17,40 @@
 // `model` be looked up from below `llm` while the factories stay above.
 namespace pu::model {
 
-namespace {
-
-// The names are the protocols a reader would recognise, not the products that publish them.
-constexpr std::array<std::string_view, static_cast<std::size_t>(kWireProtocolCount)> kProtocolNames = {
-    "chat",       // kChatCompletions
-    "ollama",     // kOllamaNative
-    "messages",   // kMessages
-    "responses",  // kResponses
-};
-
-}  // namespace
-
-std::span<const std::string_view> ProtocolNames() { return kProtocolNames; }
-
-std::string_view ProtocolName(WireProtocol protocol) {
-  return kProtocolNames[static_cast<std::size_t>(protocol)];
+std::span<const std::string_view> ProtocolNames() {
+  static const std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> names = [] {
+    std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> out{};
+    const std::span<const llm::ProtocolSpec> protocols = llm::ProtocolSpecs();
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = protocols[i].name;
+    return out;
+  }();
+  return names;
 }
 
-std::optional<WireProtocol> ParseProtocol(std::string_view name) {
-  for (std::size_t i = 0; i < kProtocolNames.size(); ++i) {
-    if (kProtocolNames[i] == name) return static_cast<WireProtocol>(i);
+std::string_view ProtocolName(Protocol protocol) {
+  return llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)].name;
+}
+
+std::optional<Protocol> ParseProtocol(std::string_view name) {
+  const std::span<const std::string_view> names = ProtocolNames();
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    if (names[i] == name) return static_cast<Protocol>(i);
   }
   return std::nullopt;
 }
 
 std::string_view ProtocolNamesList() {
   static const std::string list = text::Join(
-      kProtocolNames, ", ", [](std::string_view name) { return std::string(name); });
+      ProtocolNames(), ", ", [](std::string_view name) { return std::string(name); });
   return list;
 }
 
-std::string DefaultHostFor(GatewayId id, std::optional<WireProtocol> protocol) {
-  return std::string(WireFor(id, protocol).default_host);
+std::string DefaultHostFor(GatewayId id, std::optional<Protocol> protocol) {
+  return std::string(RouteSpecFor(id, protocol).default_host);
 }
 
-std::string_view GatewayEndpointPath(GatewayId id) { return DefaultWire(id).endpoint_path; }
-
 std::string_view GatewayTranscriptionPath(GatewayId id) {
-  return DefaultWire(id).transcription_path;
+  return DefaultRoute(id).transcription_path;
 }
 
 const char* GatewayName(GatewayId id) { return GatewayForId(id).name.data(); }
@@ -80,10 +77,10 @@ bool GatewayKeyRequired(GatewayId id) { return GatewayForId(id).key_required; }
 
 bool GatewayPrefixesAgentName(GatewayId id) { return GatewayForId(id).prefixes_agent_name; }
 
-Billing GatewayBilling(GatewayId id, std::optional<WireProtocol> protocol) {
+Billing GatewayBilling(GatewayId id, std::optional<Protocol> protocol) {
   // The route's own price where it states one, else the product's, so a product that prices its
-  // wires alike says so once and one that does not says so where they differ.
-  const WireVariant& route = WireFor(id, protocol);
+  // protocols alike says so once and one that does not says so where they differ.
+  const RouteSpec& route = RouteSpecFor(id, protocol);
   if (route.billing.kind != BillingKind::kNone) return route.billing;
   return GatewayForId(id).billing;
 }

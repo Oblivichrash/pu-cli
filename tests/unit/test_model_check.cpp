@@ -117,7 +117,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   needs_level.caps.only_reasoning = true;
   needs_level.caps.default_effort = "medium";
 
-  // Both values a backend can hold that put no level on the wire: unset, and disabled.
+  // Both values a backend can hold that put no level on the protocol: unset, and disabled.
   for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
     calls = 0;
     model::Backend cfg =
@@ -169,7 +169,7 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
-  // CodeBuddy answers with the subset its agent may run, and a backend may name a model
+  // Tencent answers with the subset its agent may run, and a backend may name a model
   // outside it. Dropping the marker would leave the running model as the one row missing.
   const std::string rendered =
       llm::FormatModelList(EntriesOf({"alpha", "beta"}), "tencent", "https://x.invalid/v2",

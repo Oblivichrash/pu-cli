@@ -177,7 +177,7 @@ AgentEntry ParseAgentEntry(const json::value& j) {
     throw pu::GenericError("Missing backend: an agent file describes one agent's backend");
   entry.backend = ParseBackend(j.at("backend"));
   if (entry.backend.host.empty())
-    entry.backend.host = model::DefaultHostFor(entry.backend.gateway, entry.backend.wire);
+    entry.backend.host = model::DefaultHostFor(entry.backend.gateway, entry.backend.protocol);
   if (entry.backend.model.empty()) throw pu::GenericError("Missing model in backend");
 
   if (json::HasKey(j, "security") && j.at("security").is_object())
@@ -446,10 +446,10 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
   backend["gateway"] = update.gateway;
   backend["model"] = update.model;
   // The route follows the address' rule: stated, it is written; not stated, the key is gone.
-  if (update.wire.empty()) {
-    backend.erase("wire");
+  if (update.protocol.empty()) {
+    backend.erase("protocol");
   } else {
-    backend["wire"] = update.wire;
+    backend["protocol"] = update.protocol;
   }
   // The address is written as the reader spelled it. `${VAR}` is left standing so the file keeps
   // naming the environment rather than this run's expansion of it, and an empty value deletes the
@@ -693,7 +693,7 @@ const std::set<std::string>& ReadBackendKeys() {
   // `ReadBackendFields` in `model::Backend` is what reads these; the system prompt is added by
   // `ParseBackend`, which is why it is here rather than there.
   static const std::set<std::string> keys{"gateway",
-                                          "wire",
+                                          "protocol",
                                           "host",
                                           "model",
                                           "api_key",

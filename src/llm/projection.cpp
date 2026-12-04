@@ -4,7 +4,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/llm/wire_shape.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include <array>
 #include <cstddef>
@@ -128,7 +128,7 @@ std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
 }
 
 // OpenAI's content-block list: text blocks for the words, an `image_url` for a picture, and a
-// text block naming the file for anything else. That wire has no document block, so a file is
+// text block naming the file for anything else. That protocol has no document block, so a file is
 // carried as what it is -- text with a heading that says where it came from -- and a binary
 // body is refused rather than mangled into a string.
 boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup& lookup) {
@@ -174,9 +174,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     // a message made only of words is one more shape to be wrong about, and some of them refuse
     // it.
     projected.as_object()["content"] = message.Text();
-  } else if (capabilities.attachments == AttachmentWire::kChatCompletionsBlocks) {
+  } else if (capabilities.attachments == AttachmentFormat::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
-  } else if (capabilities.attachments == AttachmentWire::kOllamaNativeImages) {
+  } else if (capabilities.attachments == AttachmentFormat::kOllamaNativeImages) {
     // Ollama keeps the words a string and takes the pictures beside them. A file has no place
     // here at all, so it is refused rather than folded into the string as if it were text.
     projected.as_object()["content"] = message.Text();
@@ -186,7 +186,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
         case BlockKind::kText:
           break;
         case BlockKind::kImage:
-          // This wire names no encoding: `images` is an array of base64 strings by
+          // This protocol names no encoding: `images` is an array of base64 strings by
           // definition, so the bytes are encoded here as they are for a data URL.
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
@@ -197,11 +197,11 @@ boost::json::value ProjectMessage(const ChatMessage& message,
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else if (capabilities.attachments == AttachmentWire::kMessagesBlocks) {
+  } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
     // Anthropic's block list is built by its own provider, which has its own translation for
-    // tool calls; a message that reaches here with that wire named is a misconfiguration rather
+    // tool calls; a message that reaches here with that protocol named is a misconfiguration rather
     // than a conversation.
-    throw RequestRefused("this gateway's attachment wire is not built here yet");
+    throw RequestRefused("this gateway's attachment protocol is not built here yet");
   } else {
     // A product that takes no attachment at all. Said plainly, and with no advice to remove the
     // file: the file is not the mistake, the gateway is.
@@ -294,12 +294,12 @@ void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const 
 
 }  // namespace
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::WireProtocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
                            const std::function<void(std::string_view, std::string_view)>& on_key) {
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();
   if (frame == nullptr) return;
-  WalkReply(*frame, Wires()[static_cast<std::size_t>(protocol)].reply, on_key);
+  WalkReply(*frame, ProtocolSpecs()[static_cast<std::size_t>(protocol)].reply, on_key);
 }
 
 }  // namespace pu::llm

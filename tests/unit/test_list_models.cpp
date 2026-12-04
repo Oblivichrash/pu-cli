@@ -161,7 +161,7 @@ TEST_CASE("[list_models] a body that does not parse is an Error, not a crash",
                     pu::GenericError);
 }
 
-TEST_CASE("[list_models] codebuddy offers the account's catalogue, then what only an agent lists",
+TEST_CASE("[list_models] tencent offers the account's catalogue, then what only an agent lists",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
@@ -186,7 +186,7 @@ TEST_CASE("[list_models] codebuddy offers the account's catalogue, then what onl
   REQUIRE(HasHeader(mock->last_headers, "X-User-Id"));
 }
 
-TEST_CASE("[list_models] a model in both codebuddy lists keeps the wider entry's capabilities",
+TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's capabilities",
           "[list_models]") {
   // The account's catalogue says what a model is; an agent's list only names it. When the two
   // name the same model the entry that knows something about itself has to win, or the picker
@@ -208,7 +208,7 @@ TEST_CASE("[list_models] a model in both codebuddy lists keeps the wider entry's
   REQUIRE(models.at(0).caps.credits == "0.5");
 }
 
-TEST_CASE("[list_models] codebuddy with both lists null is an empty listing, not a refusal",
+TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a refusal",
           "[list_models]") {
   // The shape a real account with no models configured answers: 200, `agents` and `models`
   // both null. This is the gateway saying it has nothing to offer, which is an answer, and it
@@ -227,7 +227,7 @@ TEST_CASE("[list_models] codebuddy with both lists null is an empty listing, not
   REQUIRE(models.empty());
 }
 
-TEST_CASE("[list_models] a codebuddy key rides the config read too", "[list_models]") {
+TEST_CASE("[list_models] a tencent key rides the config read too", "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body = "{\"data\":{\"agents\":[{\"models\":[]}]}}";
   mock->simulate_get = [body](const std::string&, const std::vector<std::string>&) {

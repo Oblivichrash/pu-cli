@@ -2,7 +2,7 @@
 #pragma once
 
 //
-// The Anthropic Messages wire format.
+// The Anthropic Messages protocol format.
 //
 // It differs from the OpenAI one in four ways that are not renamings:
 //
@@ -21,6 +21,7 @@
 //
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -40,9 +41,11 @@ class AnthropicProvider : public StreamingProvider {
 
   struct Config {
     std::string host = "https://api.anthropic.com/v1";
+    std::string endpoint_path = "/messages";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::RequestStyle request_style;
     // Required by this API: an absent cap is a refused request, not a default. The caller
     // names one or this build would have to invent a number the product never agreed to.
     int max_tokens = 8192;
@@ -57,7 +60,6 @@ class AnthropicProvider : public StreamingProvider {
   ~AnthropicProvider() override = default;
 
  protected:
-  std::string EndpointPath() const override { return "/messages"; }
   std::string LogTag() const override { return "Anthropic"; }
 
   std::vector<std::string> Headers() const override;

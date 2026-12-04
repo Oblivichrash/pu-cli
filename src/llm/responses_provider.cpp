@@ -37,8 +37,8 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     });
   }
 
-  // An attachment is an `input_image` whose `image_url` is the same data URL the chat wire
-  // spells, because this wire has no document block and nothing to put a file in. What it
+  // An attachment is an `input_image` whose `image_url` is the same data URL the chat protocol
+  // spells, because this protocol has no document block and nothing to put a file in. What it
   // cannot carry is said at projection rather than here.
   for (const ContentBlock& block : message.content) {
     if (block.kind != BlockKind::kImage) continue;
@@ -92,7 +92,7 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http)),
+    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string ResponsesProvider::BuildRequest(std::span<const ChatMessage> history,
@@ -106,7 +106,7 @@ std::string ResponsesProvider::BuildRequest(std::span<const ChatMessage> history
   }
 
   // The system prompt is `instructions` here, and a message with that role is refused: the same
-  // fold the Anthropic wire needs, read from the history and nowhere else.
+  // fold the Anthropic protocol needs, read from the history and nowhere else.
   std::string instructions;
   boost::json::array items;
   for (const ChatMessage& message : history) {
@@ -269,7 +269,7 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
     if (json::HasKey(usage, "total_tokens")) {
       counted.total_tokens = json::ValueOrDefault<int>(usage, "total_tokens", 0);
     }
-    // The cached prompt is nested here where the chat wire allows it at the top level too, and
+    // The cached prompt is nested here where the chat protocol allows it at the top level too, and
     // a reasoner's tokens are counted inside the output count rather than beside it, so nothing
     // is added for them.
     if (json::HasKey(usage, "input_tokens_details") &&

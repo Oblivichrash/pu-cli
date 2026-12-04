@@ -2,7 +2,7 @@
 #pragma once
 
 //
-// The OpenAI Responses wire format.
+// The OpenAI Responses protocol format.
 //
 // It is not the same endpoint with a different path. A turn is a list of *items* rather than a
 // list of messages, the reply is a sequence of typed events rather than a `choices` array, and
@@ -10,10 +10,10 @@
 // four differences that are not renamings:
 //
 //   * `input` holds items (`{type:"message"}`, `{type:"function_call"}`, and a
-//     `{type:"function_call_output"}` where the chat wire has a `tool` role), so the same stored
+//     `{type:"function_call_output"}` where the chat protocol has a `tool` role), so the same stored
 //     conversation is rebuilt rather than re-labelled;
 //   * `instructions` is a top-level field and a system message is not accepted at all — the same
-//     fold the Anthropic wire needs, for the same reason;
+//     fold the Anthropic protocol needs, for the same reason;
 //   * `tools` are flat (`{type:"function", name, parameters}`) with no `function` wrapper, and a
 //     call is answered by matching `call_id` rather than by carrying the call it answers;
 //   * the reply is dispatched on `type` rather than on a delta position, and the words arrive as
@@ -21,7 +21,7 @@
 //
 // The hosted tools this API offers (`web_search`, `file_search`, `code_interpreter`) are
 // deliberately not requested: a tool in this tree is the agent's to run and to observe, and one
-// the provider runs would move a step of the loop out of the loop. This provider speaks the wire
+// the provider runs would move a step of the loop out of the loop. This provider speaks the protocol
 // for the models, not for the server-side tools.
 //
 // The in-memory conversation is a string plus a `tool_calls` array, so this provider is the one
@@ -30,6 +30,7 @@
 //
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -45,17 +46,18 @@ class ResponsesProvider : public StreamingProvider {
  public:
   struct Config {
     std::string host = "https://api.openai.com/v1";
+    std::string endpoint_path = "/responses";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
     std::optional<int> max_tokens;
     std::optional<float> top_p;
     // The sequences that end a reply early. Filled by the same helper every other provider is
-    // built through, which writes it whether or not a wire sends one.
+    // built through, which writes it whether or not a protocol sends one.
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    std::function<std::vector<std::string>()> extra_headers;
+    llm::RequestStyle request_style;
     // How the product that built this provider prices a call. Default `kNone`: a provider built
     // without a gateway behind it — a test, a probe — must not invent a price.
     model::Billing billing;
@@ -65,7 +67,6 @@ class ResponsesProvider : public StreamingProvider {
   ~ResponsesProvider() override = default;
 
  protected:
-  std::string EndpointPath() const override { return "/responses"; }
   std::string LogTag() const override { return "Responses"; }
 
   std::string BuildRequest(std::span<const ChatMessage> history,

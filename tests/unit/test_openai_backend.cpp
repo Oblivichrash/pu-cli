@@ -28,6 +28,16 @@ OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
 
 }  // namespace
 
+TEST_CASE("OpenAIProvider uses the configured endpoint path", "[openai]") {
+  auto config = RemoteConfig();
+  config.endpoint_path = "/custom/chat";
+
+  Harness harness(std::move(config));
+  harness.Send();
+
+  REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/custom/chat");
+}
+
 TEST_CASE("OpenAIProvider request building", "[openai]") {
   auto config = RemoteConfig();
   config.temperature = 0.7f;
@@ -75,7 +85,7 @@ TEST_CASE("OpenAIProvider does not send Authorization header when api_key is emp
 
 TEST_CASE("OpenAIProvider sends the extra headers a gateway asks for", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
-  config.extra_headers = [] { return std::vector<std::string>{"X-Domain: example.invalid"}; };
+  config.request_style.static_headers.push_back("X-Domain: example.invalid");
 
   Harness harness(std::move(config));
   harness->Chat(ChatRequest(harness.History("Hi"), {}));
@@ -158,7 +168,7 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real gateway respons
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("codebuddy-usage.sse");
+    const std::string chunk = ReadFixture("tencent-usage.sse");
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
@@ -718,7 +728,7 @@ TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][stre
 TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
   // What the product says a call costs, and where: the provider is told by the gateway that
-  // built it, because the wire does not say whether a price is there or what it is in.
+  // built it, because the protocol does not say whether a price is there or what it is in.
   config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
 
   Harness harness(std::move(config));
@@ -747,7 +757,7 @@ TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cached_tokens == 9);
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == 0.05);
-  // The unit comes from the product the file names, not from the wire: the number alone does
+  // The unit comes from the product the file names, not from the protocol: the number alone does
   // not say what it is denominated in.
   REQUIRE(result.usage->cost->unit == "credits");
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));

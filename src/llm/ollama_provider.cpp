@@ -23,13 +23,13 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = false,
     .sends_tool_name = true,
     .omits_empty_tool_call_id = true,
-    .attachments = llm::AttachmentWire::kOllamaNativeImages,
+    .attachments = llm::AttachmentFormat::kOllamaNativeImages,
 };
 
 }  // namespace
 
 OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.api_key, std::move(http)),
+    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
@@ -46,7 +46,7 @@ std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
   }
 
   // Sampling and stop are `options` members here rather than top-level ones, which is the
-  // one place Ollama's body differs from the OpenAI wire beyond its endpoint.
+  // one place Ollama's body differs from the OpenAI protocol beyond its endpoint.
   boost::json::object& options = req.as_object()["options"].as_object();
   if (config_.top_p) options["top_p"] = *config_.top_p;
   if (config_.seed) options["seed"] = *config_.seed;
@@ -72,7 +72,7 @@ std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
 
 void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   // The top-level names this reads, kept beside the reads themselves so a name added to
-  // the wire has to pass them to go unnoticed.
+  // the protocol has to pass them to go unnoticed.
   static constexpr std::string_view kReadKeys[] = {
       "error", "message", "done", "done_reason", "model",
       "prompt_eval_count", "eval_count", "prompt_eval_cached_count",

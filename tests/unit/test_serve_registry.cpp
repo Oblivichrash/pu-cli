@@ -112,7 +112,7 @@ TEST_CASE("registering again replaces what this process said before") {
 
 // The page names a workspace rather than a port, and it does so from a label the server
 // computes. Two segments is the rule: the last one is the project, and the one before it is what
-// tells two projects with the same name apart. The whole path never crosses the wire.
+// tells two projects with the same name apart. The whole path never crosses the protocol.
 TEST_CASE("a workspace is named by its last two segments") {
   CHECK(config::WorkspaceLabel("/home/a/pu-cli") == "a/pu-cli");
   CHECK(config::WorkspaceLabel("/home/a/pu-cli/") == "a/pu-cli");

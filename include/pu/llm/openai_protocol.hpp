@@ -3,9 +3,9 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/model/gateway.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,7 +43,7 @@ struct ResponseShape {
 
 namespace pu {
 
-// The OpenAI wire format: the path a turn is posted to, the body it is asked in, and the
+// The OpenAI protocol format: the path a turn is posted to, the body it is asked in, and the
 // SSE stream it is answered with. It is a layer of the provider rather than a thing beside
 // it because it reads the stream through the pipeline's own virtuals and writes into the
 // pipeline's accumulators; what it does not hold is a host or a set of headers, which is
@@ -52,6 +52,7 @@ class OpenAIProtocol : public StreamingProvider {
  public:
   struct Config {
     std::string host = "https://api.openai.com/v1";
+    std::string endpoint_path = "/chat/completions";
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -65,7 +66,7 @@ class OpenAIProtocol : public StreamingProvider {
     // prose, which is what a turn with no schema asked for.
     std::optional<boost::json::value> response_schema;
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    std::function<std::vector<std::string>()> extra_headers;
+    llm::RequestStyle request_style;
     llm::ResponseShape shape;
     // How the product that built this provider prices a call. Default `kNone`: a provider
     // built without a gateway behind it — a test, a probe — must not invent a price.
@@ -74,8 +75,6 @@ class OpenAIProtocol : public StreamingProvider {
 
  protected:
   OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
-
-  std::string EndpointPath() const override { return "/chat/completions"; }
   std::string LogTag() const override { return "OpenAI"; }
 
   std::string BuildRequest(std::span<const ChatMessage> history,

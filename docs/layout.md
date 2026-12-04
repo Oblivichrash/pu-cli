@@ -174,10 +174,10 @@ Three facts about a vendor that look alike are three different things: a **proto
 *how to talk*, a **gateway** is *which product*, and a connection is *where*.
 
 `model/gateway.hpp` holds the middle one: `GatewayId` names the gateways a build carries,
-`Gateway` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, wires}`,
+`Gateway` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`,
 and `Gateways()` / `FindGateway()` / `GatewayForId()` answer from one explicit table. A
-fourth kind of fact sits inside the first: a product may answer more than one **wire**, so
-`wires` is an array of `WireVariant` — a protocol, its default host and endpoint path, the
+fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so
+`protocols` is an array of `RouteSpec` — a protocol, its default host and endpoint path, the
 four makers that differ per protocol, and the product facts that ride a specific route:
 `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
 it may have to send, `static_headers` and `per_turn_headers`. Every gateway lives in
@@ -187,16 +187,16 @@ readable as a set — side by side, a field one gateway fills and another drops 
 and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
-spells the shape's makers out once, so a maker added to `WireVariant` reaches every such
+spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
 row rather than the ones a tired hand remembered. The three that differ — `openai` with
-its second route, `tencent` with two wires and its own makers, `llamacpp` with a
+its second route, `tencent` with two protocols and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
 
-A row lists what is unusual, not what is permitted: `model::RouteOn` answers for a protocol
-a product never listed by assembling one from the wire table and caching it, so the only
+A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol
+a product never listed by assembling one from the protocol table and caching it, so the only
 question left is whether the product can speak it at all — `NeedsProductStyling`, which is
 true for a product whose requests must carry `static_headers` or `per_turn_headers` and
-which lists no route for the protocol asked for. That is the one `wire` a backend may not
+which lists no route for the protocol asked for. That is the one `protocol` a backend may not
 name, and it is refused at load rather than fallen back from.
 
 The table is written where the factories it names are visible — above `model`, in `llm` —
@@ -218,7 +218,7 @@ field is what a stored config carries; `BackendTypeName()` / `ParseBackendType()
 gone, and one parser resolves the name.
 
 A protocol stays what it was — the implementation of how a gateway talks. `openai` is
-split into `llm/openai_protocol.{hpp,cpp}` (the wire format) and `OpenAIProvider` (that
+split into `llm/openai_protocol.{hpp,cpp}` (the protocol format) and `OpenAIProvider` (that
 protocol at one host with one set of headers), because a change to the SSE parse and a
 change to a gateway's headers are different changes; `ollama` keeps protocol and provider
 in one class. `anthropic` is a third protocol rather than a variant of `openai`: the text
@@ -227,9 +227,9 @@ SSE `event:` field rather than a field inside the JSON, the system prompt is a r
 field rather than a message, and the key travels in `x-api-key` rather than a bearer.
 `AnthropicProvider` is therefore the one place in the layer where two representations of a
 message meet, and it is the file to read first when that translation goes wrong. A product
-that offers more than one protocol is the `wires` array above rather than a layer between
+that offers more than one protocol is the `protocols` array above rather than a layer between
 the gateway and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`,
-and `openai` answers `chat` and `responses`, with the backend's `wire` choosing which. The
+and `openai` answers `chat` and `responses`, with the backend's `protocol` choosing which. The
 first route is the one a backend naming none gets, so a file that is silent means the same
 thing it always did. [providers.md](providers.md) is the per-field table.
 
