@@ -616,7 +616,7 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   // has to ask and the one it must not ask of a product with a single answer.
   const auto& routes = j.at("routes").as_object();
   CHECK(routes.size() == gateways.size());
-  CHECK(routes.at("tencent").as_array().size() == 2);
+  CHECK(routes.at("tencent").as_array().size() == 3);
   CHECK(routes.at("openai").as_array().size() == 2);
   CHECK(routes.at("deepseek").as_array().size() == 1);
 }

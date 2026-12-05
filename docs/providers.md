@@ -110,9 +110,9 @@ the headers a listing carries. A fifth protocol is five edits:
    brings is one `ListedRoute` call. A product's array lists every route it answers, and its
    first element is what a backend that names no `protocol` gets.
 
-A product is a row, a route is an array element: `tencent` is one product whose two routes are
-its `chat` and `messages` protocols, and `openai` is one product whose two routes are `chat` and
-`responses`. Adding a route to a product never adds a name a reader has to learn.
+A product is a row, a route is an array element: `tencent` is one product whose three routes are
+its `chat`, `messages` and `responses` protocols, and `openai` is one product whose two routes are
+`chat` and `responses`. Adding a route to a product never adds a name a reader has to learn.
 
 A row is not a fence. Naming a protocol a product's array does not mention still works: the
 route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`

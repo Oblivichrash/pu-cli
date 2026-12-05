@@ -274,7 +274,7 @@ TEST_CASE("A route the row does not list is still a route", "[backend]") {
   REQUIRE(styled.protocol == model::Protocol::kResponses);
   REQUIRE_FALSE(styled.static_headers.empty());
   REQUIRE(styled.per_turn_headers != nullptr);
-  REQUIRE(styled.default_host == "https://copilot.tencent.com/v2");
+  REQUIRE(styled.default_host == "https://copilot.tencent.com");
 }
 
 TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]") {

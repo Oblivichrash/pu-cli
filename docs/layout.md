@@ -189,7 +189,7 @@ and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvi
 The rows that take everything their protocol offers are written through `ListedRoute`, which
 spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
 row rather than the ones a tired hand remembered. The three that differ — `openai` with
-its second route, `tencent` with two protocols and its own makers, `llamacpp` with a
+its second route, `tencent` with three protocols and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
 
 A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol
