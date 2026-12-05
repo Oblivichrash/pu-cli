@@ -179,7 +179,7 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   const auto named = std::find(allowed_.begin(), allowed_.end(), ask);
   if (named != allowed_.end()) {
     request.agent = ask;
-    request.dir = root_;
+    request.dir = root_ / ask;
     const DelegationResult result = RunDelegatedTurn(request);
     if (!result.error.empty()) return MakeRefusal(result.error, true);
     return Answer(request.dir.string(), prompt, result, ctx);

@@ -305,7 +305,9 @@ rule is a fact about which toolbox was built rather than a counter a call could 
 it is the only rule a chain needs: a last hop cannot come back round to a workspace it left, so
 nothing carries a list of visited directories. A directory target must already carry its own
 `.pu/agents.json` — nothing creates one — and that file, not the parent's, decides the child's
-sandbox, approval patterns and model, which is why a parent cannot widen or narrow its reach.
+sandbox, approval patterns and model, which is why a parent cannot widen or narrow its reach. A
+named delegate is resolved to the child directory of that name, and the child's file must name the
+same agent.
 
 **Stop and deadline cross the boundary.** The `Delegation` carries `cancel_token` (the asking
 turn's own, handed down rather than copied, so one button stops both) and `timeout` (a ceiling

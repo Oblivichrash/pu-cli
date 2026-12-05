@@ -139,9 +139,16 @@ void Runtime::Initialize(const std::string& config_path) {
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
+  // A delegated turn may name the agent it wants. One file still carries one agent, so the name
+  // is a check on the file rather than a selection inside it: a child directory that answers as
+  // something else has been pointed at the wrong table.
+  if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
+    throw GenericError("configuration at " + cfg_path + " describes '" + agents_cfg.name +
+                       "', not requested agent '" + default_agent_override_ + "'");
+  }
+
   // One file, one agent. There is no second name to choose between, so the file's own is the
-  // one that runs -- and no command-line flag can name another, because none could name one
-  // that exists.
+  // one that runs.
   const std::string& active_agent = agents_cfg.name;
 
   agent_manager_ = std::make_unique<AgentManager>();
@@ -425,8 +432,12 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 DelegationResult Runtime::Delegate(const Delegation& request) {
   DelegationResult result;
 
+  // A named agent lives in the child directory of the same name. A caller that already resolved
+  // a directory supplies it; the CLI only supplies a name, so it is resolved here once.
   const std::filesystem::path target =
-      request.dir.empty() ? workspace_root_ : request.dir;
+      request.dir.empty()
+          ? (request.agent.empty() ? workspace_root_ : workspace_root_ / request.agent)
+          : request.dir;
 
   const std::filesystem::path table = target / ".pu" / "agents.json";
   std::error_code ec;

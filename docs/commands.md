@@ -21,9 +21,9 @@ configuration, session, and sandbox. Every command exits with one of the statuse
 A prompt may be an argument, piped stdin, or `-` for stdin.
 
 `delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of
-the child turn, and only the answer returns. `--agent` names an entry in this workspace's
-`agents.json`; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and
-nothing creates it. The child gets one hop and no `ask_dir` of its own.
+the child turn, and only the answer returns. `--agent` names a child directory whose
+`.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own
+`.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
 
 A minimal child file is:
 

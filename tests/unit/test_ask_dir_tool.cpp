@@ -195,3 +195,18 @@ TEST_CASE("ask_dir refuses an empty question", "[ask_dir]") {
   REQUIRE(Says(tool.Execute(Ask("somewhere", ""), ctx), "required"));
   REQUIRE(Says(tool.Execute(Ask("", ""), ctx), "required"));
 }
+
+TEST_CASE("ask_dir resolves a named delegate as a child directory", "[ask_dir]") {
+  const fs::path root = pu::tests::UniqueTempPath("pu_ask_dir_named_child");
+  const fs::path child = root / "reader";
+  fs::create_directories(child);
+
+  pu::agent_tools::AskDirTool tool(root, Allowed{"reader"});
+  pu::ToolContext ctx;
+
+  const std::string reply = tool.Execute(Ask("reader", "hi"), ctx);
+  REQUIRE(Says(reply, "reader"));
+  REQUIRE(Says(reply, "no .pu/agents.json"));
+
+  fs::remove_all(root);
+}
