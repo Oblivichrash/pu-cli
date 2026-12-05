@@ -387,8 +387,9 @@ async function postBackend(payload, what) {
 //
 // The model is settled before the request: what one gateway serves is not what the next one
 // serves, so a name carried over from the old gateway is replaced by one the new gateway lists.
-// A gateway that lists nothing -- no key, host down -- keeps the typed name, because a list that
-// could not be fetched is not a list of one.
+// A catalogue that says nothing -- unreadable, or answered empty -- settles nothing, and a switch
+// to another gateway with nothing settled is refused rather than written with the name the
+// gateway being left owns.
 //
 // `host` is only sent when the caller names one. An address belongs to the gateway it was typed
 // for, so a switch to a different gateway posts none and takes whatever that gateway's table
@@ -398,21 +399,34 @@ async function chooseBackend(gateway, model, host, protocol) {
   const sent = gateway;
   const route = protocol || "";
   const entry = await loadModelsFor(sent, route);
-  // Three cases, not two. A catalogue that arrived is something to choose from, even when it is
-  // empty; a catalogue that could not be read says nothing about what the gateway serves, so the
-  // name already in force stands. Flattening the last into the first would hand the new gateway a
-  // model it has never heard of, which is what a timed-out catalogue used to do.
+  // A model name is a fact about the gateway it is in force for, and the name this form carries
+  // is the one in force: it belongs to the gateway being left. A catalogue with entries is the
+  // only thing that may settle the model for a gateway being switched to -- it keeps a name it
+  // genuinely lists and otherwise takes its first. A catalogue that says nothing -- unreadable,
+  // or answered empty -- settles nothing, so the switch is refused with the reason rather than
+  // written with a borrowed name. Re-saving the gateway in force is the one case where the name
+  // in force may stand: it is that gateway's own.
+  const leaving = Boolean(PU.gatewayShown) && sent !== PU.gatewayShown;
   let chosen = (model || "").trim();
-  if (entry && entry.error) {
-    chosen = chosen || PU.backendModelShown || "";
-  } else if (entry && entry.models.length > 0) {
+  if (entry && !entry.error && entry.models.length > 0) {
     if (!entry.models.includes(chosen)) chosen = entry.models[0];
+  } else if (leaving) {
+    chosen = "";
   } else {
     chosen = chosen || PU.backendModelShown || "";
   }
   if (!chosen) {
-    setBackendError("Pick a model for this gateway.");
-    return;
+    if (!leaving) {
+      setBackendError("Pick a model for this gateway.");
+    } else if (entry && entry.error) {
+      setBackendError(`The catalogue for '${sent}' could not be read (${entry.error}), and the` +
+          ` model in force, '${PU.backendModelShown || ""}', belongs to ${PU.gatewayShown}.` +
+          ` Nothing was switched; correct the address or pick a gateway this machine can reach.`);
+    } else {
+      setBackendError(`The catalogue for '${sent}' answered with no models, and the model in` +
+          ` force, '${PU.backendModelShown || ""}', belongs to ${PU.gatewayShown}. Nothing was switched.`);
+    }
+    return false;
   }
   const payload = { gateway: sent, model: chosen };
   // Only a route other than the product's first is sent, because naming the default would say
