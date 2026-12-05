@@ -46,6 +46,7 @@ const ProtocolSpec& OllamaNativeSpec() {
       .name = "ollama-native",
       .endpoint_path = "/api/chat",
       .attachments = model::AttachmentFormat::kOllamaNativeImages,
+      .capabilities = {true, true, true, false, false, true, true, false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

@@ -70,6 +70,7 @@ const ProtocolSpec& ChatCompletionsSpec() {
       .name = "chat-completions",
       .endpoint_path = "/chat/completions",
       .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+      .capabilities = {true, true, true, false, true, true, true, false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

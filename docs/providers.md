@@ -114,6 +114,8 @@ A product is a row, a route is an array element: `tencent` is one product whose 
 its `chat`, `messages` and `responses` protocols, and `openai` is one product whose two routes are
 `chat` and `responses`. Adding a route to a product never adds a name a reader has to learn.
 
+The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md).
+
 A row is not a fence. Naming a protocol a product's array does not mention still works: the
 route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`
 answers `messages` and `deepseek` answers `responses` without either row growing an entry. What

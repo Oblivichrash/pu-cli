@@ -12,6 +12,7 @@
 #include "pu/app/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/logging.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -324,4 +325,26 @@ TEST_CASE("A read-only command reads the session's backend until a gateway is na
   // was named, so `pu probe --model X` silently kept the agent's model.
   REQUIRE(cli::ReadOnlyBackend("", "chosen", runtime).model == "chosen");
   REQUIRE(cli::ReadOnlyBackend("nvidia", "chosen", runtime).model == "chosen");
+}
+
+TEST_CASE("Every protocol declares what it can carry", "[backend][protocol]") {
+  const std::span<const pu::llm::ProtocolSpec> specs = pu::llm::ProtocolSpecs();
+  REQUIRE(specs.size() == static_cast<std::size_t>(model::kProtocolCount));
+
+  for (const auto& spec : specs) {
+    CHECK(spec.name.size() != 0);
+    CHECK(spec.capabilities.streaming);
+    CHECK(spec.capabilities.tool_calls);
+    CHECK(spec.capabilities.usage);
+  }
+
+  const auto& responses = pu::llm::ResponsesSpec();
+  CHECK(responses.capabilities.structured_output);
+  CHECK(responses.capabilities.server_state);
+
+  const auto& messages = pu::llm::MessagesSpec();
+  CHECK(messages.capabilities.file_input);
+
+  const auto& chat = pu::llm::ChatCompletionsSpec();
+  CHECK_FALSE(chat.capabilities.server_state);
 }
