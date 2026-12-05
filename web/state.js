@@ -58,12 +58,9 @@ const PU = {
   currentAssistantBlocks: [],
   currentAssistantEl: null,
   gatewayShown: "",
-  // Each gateway's default address, from /api/gateways. Read when the menu changes, so the
-  // address box follows the gateway rather than keeping the one just left behind.
-  gatewayHosts: {},
-  // Each gateway's protocols, in the order it declares them; the first is what a file naming no
-  // `protocol` gets. A product with one entry has nothing to ask, so the form hides the menu.
-  gatewayProtocols: {},
+  // Each gateway's routes, in table order, from /api/gateways. A route carries both its protocol
+  // and the address that protocol uses, so the form reads one fact instead of two parallel maps.
+  gatewayRoutes: {},
   // The protocol in force, empty when the product's first route answers. Kept apart from
   // `gatewayShown` because the two questions are answered separately.
   protocolShown: "",

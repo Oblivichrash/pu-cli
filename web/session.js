@@ -231,10 +231,8 @@ async function loadBackends() {
     const backend = answer.backend || {};
     const gateways = catalogue.success ? catalogue.gateways || [] : [];
     if (!catalogue.success) setBackendError(catalogue.error || "The gateway list could not be read.");
-    // Each gateway's own address, kept where the menu can read it. An address belongs to the
-    // gateway it was typed for, so the box cannot be left holding the one just left behind.
-    if (catalogue.success && catalogue.hosts) PU.gatewayHosts = catalogue.hosts;
-    if (catalogue.success && catalogue.protocols) PU.gatewayProtocols = catalogue.protocols;
+    // The routes carry both the protocol menu and the address that belongs to each choice.
+    if (catalogue.success && catalogue.routes) PU.gatewayRoutes = catalogue.routes;
     // The settings that belong to the model are kept where its form reads them. They travel with
     // the backend because that is what they are properties of, and a `null` here is a setting
     // nobody stated rather than a zero.
@@ -307,10 +305,26 @@ function renderBackendChoices(gateway, gateways, model, models, modelError, host
 // a menu of one is a question with nothing to answer, and the product's first route is what a
 // file naming no protocol already means. The first option is left empty for the same reason -- it is
 // the product's default, and the server writes no `protocol` key for it.
+function gatewayRoutes(gateway) {
+  return (PU.gatewayRoutes && PU.gatewayRoutes[gateway]) || [];
+}
+
+function protocolNames(gateway) {
+  return gatewayRoutes(gateway).map((route) => route.protocol);
+}
+
+function routeHost(gateway, protocol) {
+  const routes = gatewayRoutes(gateway);
+  const route = routes.find((item) => item.protocol === protocol);
+  if (route) return route.host || "";
+  if (!protocol && routes.length > 0) return routes[0].host || "";
+  return "";
+}
+
 function renderProtocolChoices(gateway, protocol) {
   const field = document.getElementById("gw-protocol-field");
   const { protocolSelect } = PU.composer;
-  const protocols = (PU.gatewayProtocols && PU.gatewayProtocols[gateway]) || [];
+  const protocols = protocolNames(gateway);
   if (!field || !protocolSelect) return;
   field.hidden = protocols.length <= 1;
   const drawn = Array.from(protocolSelect.options, (o) => o.value).join("\n");
@@ -324,7 +338,7 @@ function renderProtocolChoices(gateway, protocol) {
 
 // The route a product answers when a file names none.
 function protocolDefaultFor(gateway) {
-  const protocols = (PU.gatewayProtocols && PU.gatewayProtocols[gateway]) || [];
+  const protocols = protocolNames(gateway);
   return protocols.length > 0 ? protocols[0] : "";
 }
 
