@@ -432,6 +432,18 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 DelegationResult Runtime::Delegate(const Delegation& request) {
   DelegationResult result;
 
+  if (!request.agent.empty()) {
+    const bool path_like = request.agent == "." || request.agent == ".." ||
+                           request.agent.find('/') != std::string::npos ||
+                           request.agent.find('\\') != std::string::npos ||
+                           std::filesystem::path(request.agent).is_absolute();
+    if (path_like) {
+      result.error = "a named delegate must be a child directory name, not a path: '" +
+                     request.agent + "'";
+      return result;
+    }
+  }
+
   // A named agent lives in the child directory of the same name. A caller that already resolved
   // a directory supplies it; the CLI only supplies a name, so it is resolved here once.
   const std::filesystem::path target =

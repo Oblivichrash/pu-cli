@@ -74,3 +74,15 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
 
   fs::remove_all(root);
 }
+
+TEST_CASE("a named delegate refuses a path", "[delegation]") {
+  pu::Runtime parent;
+  parent.SetWorkspaceRoot(pu::tests::UniqueTempPath("pu_delegation_named_path"));
+
+  pu::Delegation request;
+  request.agent = "../outside";
+  request.prompt = "hello";
+  const pu::DelegationResult result = parent.Delegate(request);
+
+  REQUIRE(Says(result.error, "child directory name, not a path"));
+}
