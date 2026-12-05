@@ -95,9 +95,14 @@ ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::Ht
     : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::string ResponsesProvider::BuildRequest(std::span<const ChatMessage> history,
-                                            std::span<const ToolDefinition> tools) const {
+std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
+  const std::span<const ChatMessage> history = request.history;
+  const std::span<const ToolDefinition> tools = request.tools;
+
   boost::json::value req = {{"model", config_.model}, {"stream", true}};
+  if (request.previous_response_id) {
+    req.as_object()["previous_response_id"] = *request.previous_response_id;
+  }
 
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
@@ -109,11 +114,28 @@ std::string ResponsesProvider::BuildRequest(std::span<const ChatMessage> history
   // fold the Anthropic protocol needs, read from the history and nowhere else.
   std::string instructions;
   boost::json::array items;
+
+  // Instructions are agent configuration, not remote conversation state: send them on every turn
+  // even when the earlier items are held by a previous response.
   for (const ChatMessage& message : history) {
-    if (message.role == kSystemRole) {
-      instructions = message.Text();
-      continue;
+    if (message.role == kSystemRole) instructions = message.Text();
+  }
+
+  // A remote continuation already has the earlier turns. Send only what happened after the last
+  // assistant item: a new user turn, or the tool results that answer its last tool calls. When no
+  // assistant exists yet, the local history is still the whole input.
+  std::size_t first = 0;
+  if (request.previous_response_id) {
+    for (std::size_t i = history.size(); i > 0; --i) {
+      if (history[i - 1].role == kAssistantRole) {
+        first = i;
+        break;
+      }
     }
+  }
+  for (std::size_t i = first; i < history.size(); ++i) {
+    const ChatMessage& message = history[i];
+    if (message.role == kSystemRole) continue;
     AppendMessageItems(message, items, PayloadForTurn());
   }
   if (!instructions.empty()) req.as_object()["instructions"] = std::move(instructions);
@@ -256,6 +278,9 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
   acc_.response_model = json::ValueOrDefault<std::string>(response, "model", acc_.response_model);
   acc_.finish_reason =
       json::ValueOrDefault<std::string>(response, "status", acc_.finish_reason);
+  if (json::HasKey(response, "id") && response.at("id").is_string()) {
+    acc_.response_id = boost::json::value_to<std::string>(response.at("id"));
+  }
 
   if (json::HasKey(response, "usage") && response.at("usage").is_object()) {
     const boost::json::value& usage = response.at("usage");

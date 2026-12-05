@@ -44,8 +44,7 @@ class StreamingProvider : public LLMProvider {
   // Whether this gateway frames events or writes one JSON object per line. The parser is told,
   // so a stream that carries no `data:` prefix is still read as the format it is.
   virtual bool FramesBareLines() const { return false; }
-  virtual std::string BuildRequest(std::span<const ChatMessage> history,
-                                   std::span<const ToolDefinition> tools) const = 0;
+  virtual std::string BuildRequest(const ChatRequest& request) const = 0;
   // A subclass's own per-turn state, which `Chat` cannot know about. The shared accumulators
   // are rebuilt by `Chat` itself, so they are not a subclass's to clear.
   virtual void ResetTurnState() {}
@@ -95,6 +94,7 @@ class StreamingProvider : public LLMProvider {
     std::string finish_reason;
     std::string response_model;
     std::optional<TokenUsage> usage;
+    std::optional<std::string> response_id;
     boost::json::value raw_usage;
     std::vector<std::string> unread_fields;
     bool inspected_frame = false;

@@ -87,6 +87,7 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   result.tool_calls = std::move(tool_calls);
   result.reasoning = std::move(reasoning);
   result.usage = usage;
+  result.response_id = std::move(response_id);
   result.raw_usage = std::move(raw_usage);
   result.unread_fields = std::move(unread_fields);
   result.finish_reason = std::move(finish_reason);
@@ -111,7 +112,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   ResetTurnState();
 
-  const std::string body = BuildRequest(request.history, request.tools);
+  const std::string body = BuildRequest(request);
   // The body itself is the conversation, which session.json already carries; logging
   // it whole would double every tool output the transcript keeps.
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());

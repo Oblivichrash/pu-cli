@@ -77,8 +77,7 @@ class OpenAIProtocol : public StreamingProvider {
   OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
   std::string LogTag() const override { return "OpenAI"; }
 
-  std::string BuildRequest(std::span<const ChatMessage> history,
-                           std::span<const ToolDefinition> tools) const override;
+  std::string BuildRequest(const ChatRequest& request) const override;
   void ParseData(std::string_view event, std::string_view data,
                  const ChatRequest& request) override;
   void ResetTurnState() override;

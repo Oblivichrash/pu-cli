@@ -202,3 +202,51 @@ TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable te
   REQUIRE(result.content.empty());
   REQUIRE(result.tool_calls.empty());
 }
+
+TEST_CASE("ResponsesProvider sends previous_response_id with only the new input", "[responses]") {
+  Harness harness(RemoteConfig());
+
+  ChatMessage rules;
+  rules.id = 1;
+  rules.role = "system";
+  rules.SetText("These are the rules.");
+  ChatMessage old_question;
+  old_question.id = 2;
+  old_question.role = "user";
+  old_question.SetText("old question");
+  ChatMessage old_answer;
+  old_answer.id = 3;
+  old_answer.role = "assistant";
+  old_answer.SetText("old answer");
+  ChatMessage question;
+  question.id = 4;
+  question.role = "user";
+  question.SetText("new question");
+
+  std::vector<ChatMessage> history = {rules, old_question, old_answer, question};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_123";
+  harness->Chat(request);
+
+  const auto body = harness.Body();
+  REQUIRE(body.at("previous_response_id") == "resp_123");
+  REQUIRE(body.at("instructions") == "These are the rules.");
+  const auto& items = body.at("input").as_array();
+  REQUIRE(items.size() == 1);
+  REQUIRE(items.front().at("role") == "user");
+  REQUIRE(boost::json::value_to<std::string>(items.front().at("content").at(0).at("text")) ==
+          "new question");
+}
+
+TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_text.delta","delta":"OK"})",
+                            R"({"type":"response.completed","response":{"id":"resp_456","status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.content == "OK");
+  REQUIRE(result.response_id.has_value());
+  REQUIRE(*result.response_id == "resp_456");
+}

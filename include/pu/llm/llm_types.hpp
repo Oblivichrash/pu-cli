@@ -138,6 +138,10 @@ struct ChatResult {
   std::vector<std::string> unread_fields;
   std::string finish_reason;
   std::string model;
+  // A provider-side continuation handle. Empty when the protocol did not name one or the turn
+  // did not complete. The runtime may keep it only as run state, never as the conversation's
+  // source of truth.
+  std::optional<std::string> response_id;
 };
 
 struct ChatRequest {
@@ -147,6 +151,9 @@ struct ChatRequest {
   TokenCallback on_reasoning;
   std::function<void(const ToolCall&)> on_tool_call;
   CancelToken cancel_token;
+  // Only for protocols that continue server-side state. Absent means replay the local history;
+  // present means the provider may send this handle instead of the earlier turns.
+  std::optional<std::string> previous_response_id;
 
   ChatRequest() = default;
 

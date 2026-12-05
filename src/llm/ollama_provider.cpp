@@ -32,8 +32,10 @@ OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClie
     : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
-                                         std::span<const ToolDefinition> tools) const {
+std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
+  const std::span<const ChatMessage> history = request.history;
+  const std::span<const ToolDefinition> tools = request.tools;
+
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},

@@ -38,8 +38,7 @@ class OllamaProvider : public StreamingProvider {
  protected:
   std::string LogTag() const override { return "Ollama"; }
 
-  std::string BuildRequest(std::span<const ChatMessage> history,
-                           std::span<const ToolDefinition> tools) const override;
+  std::string BuildRequest(const ChatRequest& request) const override;
   void ParseData(std::string_view event, std::string_view data,
                  const ChatRequest& request) override;
   // Ollama writes newline-delimited JSON: one object per line, and no event framing at all.

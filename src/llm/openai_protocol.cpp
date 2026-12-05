@@ -47,8 +47,10 @@ void OpenAIProtocol::ResetTurnState() {
   reported_extra_choice_ = false;
 }
 
-std::string OpenAIProtocol::BuildRequest(std::span<const ChatMessage> history,
-                                         std::span<const ToolDefinition> tools) const {
+std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
+  const std::span<const ChatMessage> history = request.history;
+  const std::span<const ToolDefinition> tools = request.tools;
+
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},

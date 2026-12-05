@@ -63,8 +63,7 @@ class AnthropicProvider : public StreamingProvider {
   std::string LogTag() const override { return "Anthropic"; }
 
   std::vector<std::string> Headers() const override;
-  std::string BuildRequest(std::span<const ChatMessage> history,
-                           std::span<const ToolDefinition> tools) const override;
+  std::string BuildRequest(const ChatRequest& request) const override;
   // The block events are one open block at a time, and which block is open is turn state
   // rather than a message field, so it is cleared with the rest of the turn.
   void ParseData(std::string_view event, std::string_view data,
