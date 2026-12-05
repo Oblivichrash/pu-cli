@@ -149,8 +149,13 @@ const std::array<model::RouteSpec, 1> kDeepSeekRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1"),
 }};
 
-const std::array<model::RouteSpec, 1> kNimRoutes = {{
+// The product answers the Responses wire per model: a Nemotron id is routed to a responses
+// backend, while a model the product does not route there answers 404 "page not found". The
+// route is declared so the page can offer it; the catalogue and the turn say what each model
+// supports.
+const std::array<model::RouteSpec, 2> kNimRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1"),
+    ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1"),
 }};
 
 // The product whose routes differ in more than the path: `chat` sends the key as a bearer and

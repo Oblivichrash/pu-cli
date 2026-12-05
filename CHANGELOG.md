@@ -7,6 +7,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Added
 
+- NVIDIA serves the Responses wire per model, so `nvidia` now declares a `responses` route
+  beside its chat route and the Web gateway form offers the protocol for it. A model the
+  product does not route to a responses backend answers 404 at the turn.
+
 - Tencent declares a `responses` route at the product root. A backend naming
   `"protocol": "responses"` now uses `https://copilot.tencent.com/responses`, with the Tencent
   request headers and billing already carried by its chat route. The Web gateway form offers the
