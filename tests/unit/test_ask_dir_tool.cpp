@@ -80,15 +80,21 @@ TEST_CASE("An agent that may ask nobody is offered only a directory", "[ask_dir]
   REQUIRE(schema.at("required").as_array().size() == 2);
 }
 
-TEST_CASE("ask_dir reads a name it may reach as an agent, not a directory", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+TEST_CASE("ask_dir reads an allowed name as a child agent", "[ask_dir]") {
+  const fs::path root = pu::tests::UniqueTempPath("pu_ask_dir_named_child");
+  const fs::path child = root / "reader";
+  fs::create_directories(child);
+
+  pu::agent_tools::AskDirTool tool(root, Allowed{"reader"});
   pu::ToolContext ctx;
 
-  // No such directory exists, so a directory reading would refuse to resolve it. Reaching the
-  // table instead is what shows which of the two readings the name was given.
   const std::string reply = tool.Execute(Ask("reader", "hi"), ctx);
+  REQUIRE(Says(reply, "reader"));
+  REQUIRE(Says(reply, "no .pu/agents.json"));
   REQUIRE_FALSE(Says(reply, "cannot resolve the directory"));
   REQUIRE_FALSE(Says(reply, "relative to this one"));
+
+  fs::remove_all(root);
 }
 
 TEST_CASE("ask_dir refuses an agent it was not told it may ask", "[ask_dir]") {
@@ -114,16 +120,16 @@ TEST_CASE("ask_dir refuses to ask a named agent when it may ask none", "[ask_dir
 }
 
 
-TEST_CASE("ask_dir adds what the turn it asked cost to the asking turn's tally", "[ask_dir]") {
+TEST_CASE("a refused ask_dir says how to recover and adds no spending", "[ask_dir]") {
   pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{});
   pu::ToolContext ctx;
   pu::ToolContext::Spending spent;
   ctx.spent = &spent;
 
-  // A call that never reaches a provider spends nothing, and must not invent a figure: the
-  // tally is what a receipt prints, and a made-up one is worse than a missing one.
   const std::string refused = tool.Execute(Ask("ghost-directory-that-is-not-here", "hi"), ctx);
   REQUIRE(Says(refused, "no .pu/agents.json"));
+  REQUIRE(Says(refused, "write_file"));
+  REQUIRE(Says(refused, "then ask again"));
   CHECK(spent.prompt_tokens == 0);
   CHECK(spent.completion_tokens == 0);
   CHECK_FALSE(spent.cost.has_value());
@@ -136,18 +142,6 @@ TEST_CASE("ask_dir refuses a call naming neither an agent nor a directory", "[as
 
   const std::string reply = tool.Execute(boost::json::object{{"prompt", "hi"}}, ctx);
   REQUIRE(Says(reply, "Name who answers"));
-}
-
-TEST_CASE("ask_dir refuses a directory that configures no agent", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
-  pu::ToolContext ctx;
-
-  const std::string reply = tool.Execute(Ask("ghost-directory-that-is-not-here", "hi"), ctx);
-  REQUIRE(Says(reply, "no .pu/agents.json"));
-  // A refusal a model cannot act on is one it retries. The remedy rides with the reason: the
-  // file to write, and the shape to write in, are both in the message.
-  REQUIRE(Says(reply, "write_file"));
-  REQUIRE(Says(reply, "then ask again"));
 }
 
 TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
@@ -194,19 +188,4 @@ TEST_CASE("ask_dir refuses an empty question", "[ask_dir]") {
 
   REQUIRE(Says(tool.Execute(Ask("somewhere", ""), ctx), "required"));
   REQUIRE(Says(tool.Execute(Ask("", ""), ctx), "required"));
-}
-
-TEST_CASE("ask_dir resolves a named delegate as a child directory", "[ask_dir]") {
-  const fs::path root = pu::tests::UniqueTempPath("pu_ask_dir_named_child");
-  const fs::path child = root / "reader";
-  fs::create_directories(child);
-
-  pu::agent_tools::AskDirTool tool(root, Allowed{"reader"});
-  pu::ToolContext ctx;
-
-  const std::string reply = tool.Execute(Ask("reader", "hi"), ctx);
-  REQUIRE(Says(reply, "reader"));
-  REQUIRE(Says(reply, "no .pu/agents.json"));
-
-  fs::remove_all(root);
 }
