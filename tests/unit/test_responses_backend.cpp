@@ -156,3 +156,49 @@ TEST_CASE("ResponsesProvider reports a failure stated as its own event", "[respo
 
   REQUIRE_THROWS_AS(harness.Send(), GenericError);
 }
+
+TEST_CASE("ResponsesProvider sends a response schema as text.format", "[responses]") {
+  ResponsesProvider::Config config = RemoteConfig();
+  config.response_schema = boost::json::object{
+      {"type", "object"},
+      {"properties", boost::json::object{{"ok", boost::json::object{{"type", "boolean"}}}}},
+      {"required", boost::json::array{"ok"}},
+  };
+  Harness harness(config);
+  harness.Send();
+
+  const auto body = harness.Body();
+  REQUIRE(body.as_object().contains("text"));
+  const auto& format = body.at("text").at("format").as_object();
+  REQUIRE(format.at("type") == "json_schema");
+  REQUIRE(format.at("name") == "reply");
+  REQUIRE(format.at("strict") == true);
+  REQUIRE(format.at("schema").at("type") == "object");
+}
+
+TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.reasoning_summary_text.delta","delta":"First thought. "})",
+                            R"({"type":"response.output_text.delta","delta":"Answer."})",
+                            R"({"type":"response.reasoning_summary_text.delta","delta":"Second thought."})",
+                            R"({"type":"response.completed","response":{"status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.content == "Answer.");
+  REQUIRE(result.reasoning.size() == 1);
+  REQUIRE(result.reasoning.front().text == "First thought. Second thought.");
+}
+
+TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable text", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.created","response":{"status":"in_progress"}})",
+                            R"({"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.content.empty());
+  REQUIRE(result.tool_calls.empty());
+}
