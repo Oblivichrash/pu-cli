@@ -321,9 +321,22 @@ function routeHost(gateway, protocol) {
   return "";
 }
 
+function protocolSummary(route) {
+  if (!route || !route.capabilities) return "";
+  const c = route.capabilities;
+  const parts = [];
+  if (c.structured_output) parts.push("structured output");
+  if (c.file_input) parts.push("files");
+  if (c.image_input) parts.push("images");
+  if (c.tool_calls) parts.push("tools");
+  if (c.server_state) parts.push("remote continuation");
+  return parts.join(", ");
+}
+
 function renderProtocolChoices(gateway, protocol) {
   const field = document.getElementById("gw-protocol-field");
   const { protocolSelect } = PU.composer;
+  const routes = gatewayRoutes(gateway);
   const protocols = protocolNames(gateway);
   if (!field || !protocolSelect) return;
   field.hidden = protocols.length <= 1;
@@ -334,6 +347,12 @@ function renderProtocolChoices(gateway, protocol) {
   }
   if (protocols.includes(protocol)) protocolSelect.value = protocol;
   else protocolSelect.value = protocols.length > 0 ? protocols[0] : "";
+
+  const note = document.getElementById("gw-protocol-note");
+  if (note) {
+    const route = routes.find((item) => item.protocol === protocolSelect.value);
+    note.textContent = route ? protocolSummary(route) : "";
+  }
 }
 
 // The route a product answers when a file names none.

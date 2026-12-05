@@ -918,6 +918,11 @@ text the two colours alone are too close to carry that. */
 }
 .field select:disabled { opacity: 0.55; cursor: not-allowed; }
 .field select:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.field small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-light);
+}
 /* A press in the status bar opens the sheet onto the field it named, and this is what says which
    field that was. It is a ring rather than a colour change so the field's own text and border
    stay as they are -- the reader is being pointed at a field, not told that it has changed. It

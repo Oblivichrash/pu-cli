@@ -1113,3 +1113,28 @@ TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carr
     CHECK(body.at("accept").as_string().find("application/pdf") == std::string::npos);
   }
 }
+
+TEST_CASE("serve API /api/gateways says what a protocol can carry", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const auto j = ParseJson(client.Get("/api/gateways"));
+  const auto& routes = j.at("routes").as_object();
+  const auto& variants = routes.at("tencent").as_array();
+
+  auto capability = [&](std::string_view protocol, std::string_view key) {
+    for (const auto& item : variants) {
+      const auto& route = item.as_object();
+      if (boost::json::value_to<std::string>(route.at("protocol")) == protocol) {
+        return route.at("capabilities").at(std::string(key)).as_bool();
+      }
+    }
+    FAIL("protocol not found");
+    return false;
+  };
+
+  CHECK(capability("chat-completions", "server_state") == false);
+  CHECK(capability("messages", "file_input") == true);
+  CHECK(capability("responses", "structured_output") == true);
+  CHECK(capability("responses", "server_state") == true);
+}

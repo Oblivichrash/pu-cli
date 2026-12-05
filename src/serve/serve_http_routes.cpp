@@ -30,6 +30,7 @@
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
@@ -630,9 +631,20 @@ boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
     for (const model::RouteSpec& variant : gateway.routes) {
       // A route is the product's answer on one protocol. Its host belongs to that route, not to
       // the product as a whole: two routes of one product already sit on different bases.
+      const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
       variants.emplace_back(boost::json::object{
           {"protocol", model::ProtocolName(variant.protocol)},
           {"host", std::string(variant.default_host)},
+          {"capabilities", boost::json::object{
+                               {"streaming", caps.streaming},
+                               {"tool_calls", caps.tool_calls},
+                               {"image_input", caps.image_input},
+                               {"file_input", caps.file_input},
+                               {"structured_output", caps.structured_output},
+                               {"reasoning", caps.reasoning},
+                               {"usage", caps.usage},
+                               {"server_state", caps.server_state},
+                           }},
       });
     }
     routes[name] = std::move(variants);
