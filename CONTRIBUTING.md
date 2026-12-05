@@ -95,7 +95,7 @@ one of these, update the document in the same commit:
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
 | What a backend puts on the wire | `docs/providers.md` |
 | Release history, and how a release is cut | `CHANGELOG.md` and `docs/releases.md` |
-| An external system's contract, or a route considered and not taken | `docs/design/` |
+| An external system's contract, or a design considered before code | `docs/design/` |
 
 A document in `docs/design/` records what an outside system answers; the code
 that follows from it belongs to the files above. A stale document is a bug.
