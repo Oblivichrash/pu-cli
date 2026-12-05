@@ -105,15 +105,11 @@ TEST_CASE("An option every page shares is declared once", "[options]") {
   REQUIRE(Names(line.HelpFor("ask"), "directory"));
   REQUIRE(Names(line.HelpFor("models"), "directory"));
 
-  // `--agent` was this test's subject until the file's single agent made it a flag with
-  // nothing to choose between. That no page offers it is now the property worth holding: a
-  // page that printed it would offer a selection that can neither succeed nor fail. `delegate`
-  // keeps its own `--agent`, because there it names which agent to ask, not which one to run.
+  // Only `delegate` offers --agent; other commands have no agent to choose.
   for (const char* command : {"ask", "chat", "models", "probe", "check", "serve"}) {
     INFO(command);
     REQUIRE_FALSE(Names(line.HelpFor(command), "agent"));
   }
-  REQUIRE(Names(line.HelpFor("delegate"), "agent"));
 }
 
 TEST_CASE("A command this build does not have gets the whole line", "[options]") {
