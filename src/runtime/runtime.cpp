@@ -139,9 +139,16 @@ void Runtime::Initialize(const std::string& config_path) {
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
+  // A delegated turn may name the agent it wants. One file still carries one agent, so the name
+  // is a check on the file rather than a selection inside it: a child directory that answers as
+  // something else has been pointed at the wrong table.
+  if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
+    throw GenericError("configuration at " + cfg_path + " describes '" + agents_cfg.name +
+                       "', not requested agent '" + default_agent_override_ + "'");
+  }
+
   // One file, one agent. There is no second name to choose between, so the file's own is the
-  // one that runs -- and no command-line flag can name another, because none could name one
-  // that exists.
+  // one that runs.
   const std::string& active_agent = agents_cfg.name;
 
   agent_manager_ = std::make_unique<AgentManager>();
@@ -425,13 +432,28 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 DelegationResult Runtime::Delegate(const Delegation& request) {
   DelegationResult result;
 
+  if (!request.agent.empty()) {
+    const bool path_like = request.agent == "." || request.agent == ".." ||
+                           request.agent.find('/') != std::string::npos ||
+                           request.agent.find('\\') != std::string::npos ||
+                           std::filesystem::path(request.agent).is_absolute();
+    if (path_like) {
+      result.error = "a named delegate must be a child directory name, not a path: '" +
+                     request.agent + "'";
+      return result;
+    }
+  }
+
+  // A named agent lives in the child directory of the same name. A caller that already resolved
+  // a directory supplies it; the CLI only supplies a name, so it is resolved here once.
   const std::filesystem::path target =
-      request.dir.empty() ? workspace_root_ : request.dir;
+      request.dir.empty()
+          ? (request.agent.empty() ? workspace_root_ : workspace_root_ / request.agent)
+          : request.dir;
 
   const std::filesystem::path table = target / ".pu" / "agents.json";
-  const std::filesystem::path inherited = target / ".pu" / "agents";
   std::error_code ec;
-  if (!std::filesystem::exists(table, ec) && !std::filesystem::is_directory(inherited, ec)) {
+  if (!std::filesystem::exists(table, ec)) {
     // The remedy rides with the refusal. A model that is told only what is missing asks the
     // same question again, because "no table here" names no action it can take; the file it
     // would have to write is the action, and it is one line of a shape it already knows.
@@ -441,6 +463,24 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
         "\"backend\": {\"gateway\": ..., \"model\": ...}}), then ask again.";
     return result;
+  }
+
+  // Check the child's identity before constructing its runtime. A child whose file names another
+  // agent is a bad target, not a child turn: building a runtime would install its logger and
+  // workspace root in a directory the caller is about to leave, and on Windows the open log file
+  // would keep that directory from being cleaned up.
+  if (!request.agent.empty()) {
+    try {
+      const config::AgentEntry child_config = config::LoadAgentConfig(table.string());
+      if (child_config.name != request.agent) {
+        result.error = "configuration at " + table.string() + " describes '" + child_config.name +
+                       "', not requested agent '" + request.agent + "'";
+        return result;
+      }
+    } catch (const std::exception& e) {
+      result.error = std::string("could not ask '") + target.string() + "': " + e.what();
+      return result;
+    }
   }
 
   try {

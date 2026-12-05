@@ -46,8 +46,7 @@ const followProtocol = () => {
   const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
   const protocol = PU.composer.protocolSelect ? PU.composer.protocolSelect.value : "";
   PU.protocolShown = protocol;
-  const hosts = PU.gatewayHosts || {};
-  if (PU.composer.hostInput) PU.composer.hostInput.value = hosts[gateway] || "";
+  if (PU.composer.hostInput) PU.composer.hostInput.value = routeHost(gateway, protocol);
   loadModelsFor(gateway, protocol);
 };
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);

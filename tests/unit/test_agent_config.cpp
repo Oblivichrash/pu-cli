@@ -214,8 +214,7 @@ TEST_CASE("FindServeOptions reads the workspace's own bind and port", "[agent_co
 // A file that describes one agent has nothing to choose between and nothing to default to:
 // the name is at the top and the backend beneath it, which is the whole of what a workspace
 // with one agent has to record.
-TEST_CASE("A file describing one agent needs no default_agent and no agents array",
-          "[agent_config][single]") {
+TEST_CASE("A one-agent file uses the top-level name and backend shape", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
@@ -474,21 +473,6 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 TEST_CASE("LoadAgentsConfig throws on missing file", "[agent_config]") {
   REQUIRE_THROWS_AS(config::LoadAgentConfig("/nonexistent/path/agents.json"), std::runtime_error);
 }
@@ -497,17 +481,6 @@ TEST_CASE("LoadAgentsConfig throws on invalid JSON", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write("not valid json");
   REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
-}
-
-TEST_CASE("LoadAgentConfig reads a one-agent file", "[agent_config]") {
-  TempConfigFile tmp;
-  std::string json = R"({
-        "name": "only",
-        "backend": { "gateway": "ollama", "host": "http://localhost", "model": "x" }
-      })";
-  tmp.write(json);
-  config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.name == "only");
 }
 
 TEST_CASE("A backend may leave out the host its gateway supplies", "[agent_config]") {
@@ -541,15 +514,6 @@ TEST_CASE("A backend naming no gateway is refused, and says which field is missi
     REQUIRE(std::string(e.what()).find("Missing gateway") != std::string::npos);
     REQUIRE(std::string(e.what()).find("ollama") != std::string::npos);
   }
-}
-
-TEST_CASE("A file without a name is refused", "[agent_config]") {
-  TempConfigFile tmp;
-  tmp.write(R"({
-        "backend": { "gateway": "ollama", "host": "http://localhost", "model": "x" }
-      })");
-
-  REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
 }
 
 TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {

@@ -614,11 +614,11 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   }
   // A product that answers more than one route says so, because that is the question the page
   // has to ask and the one it must not ask of a product with a single answer.
-  const auto& protocols = j.at("protocols").as_object();
-  CHECK(protocols.size() == gateways.size());
-  CHECK(protocols.at("tencent").as_array().size() == 2);
-  CHECK(protocols.at("openai").as_array().size() == 2);
-  CHECK(protocols.at("deepseek").as_array().size() == 1);
+  const auto& routes = j.at("routes").as_object();
+  CHECK(routes.size() == gateways.size());
+  CHECK(routes.at("tencent").as_array().size() == 3);
+  CHECK(routes.at("openai").as_array().size() == 2);
+  CHECK(routes.at("deepseek").as_array().size() == 1);
 }
 
 TEST_CASE("serve API /api/gateways says what each gateway's address is",
@@ -629,21 +629,26 @@ TEST_CASE("serve API /api/gateways says what each gateway's address is",
   const auto j = ParseJson(client.Get("/api/gateways"));
   REQUIRE(j.at("success") == true);
   const auto& gateways = j.at("gateways").as_array();
-  const auto& hosts = j.at("hosts").as_object();
-  // Every name in the list answers with an address, and it is the one the table would dial if the
-  // file named none. The page puts this in the address box when the reader switches gateway, so a
-  // missing or empty entry is a box left holding the address of the gateway they just left -- an
-  // address for another vendor's endpoint, which the next Save would post to.
-  CHECK(hosts.size() == gateways.size());
+  const auto& routes = j.at("routes").as_object();
+  // Every name in the list answers with at least one route, and every route carries the address
+  // the table would dial when the file names none. The page fills its address box from the route
+  // the reader picks, so a missing host is a box left with another route's endpoint.
+  CHECK(routes.size() == gateways.size());
   for (const auto& gateway : gateways) {
     const std::string name = boost::json::value_to<std::string>(gateway);
-    REQUIRE(hosts.contains(name));
-    const std::string host = boost::json::value_to<std::string>(hosts.at(name));
-    CHECK(!host.empty());
+    REQUIRE(routes.contains(name));
+    const auto& variants = routes.at(name).as_array();
+    REQUIRE_FALSE(variants.empty());
+    for (const auto& variant : variants) {
+      const auto& route = variant.as_object();
+      CHECK(route.contains("protocol"));
+      CHECK_FALSE(boost::json::value_to<std::string>(route.at("host")).empty());
+    }
   }
-  // One known answer, so the map is the table's and not a set of identical strings: `openai` is
-  // the gateway the harness starts on, and its default is the one the routing layer would use.
-  CHECK(boost::json::value_to<std::string>(hosts.at("openai")) ==
+  // One known answer, so the map is the table's and not a set of identical strings: `openai`'s
+  // first route is the one the routing layer would use when no protocol is named.
+  const auto& openai = routes.at("openai").as_array().front().as_object();
+  CHECK(boost::json::value_to<std::string>(openai.at("host")) ==
         pu::model::DefaultHostFor(pu::model::GatewayId::kOpenAI));
 }
 
@@ -1107,4 +1112,29 @@ TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carr
           }) == kinds.end());
     CHECK(body.at("accept").as_string().find("application/pdf") == std::string::npos);
   }
+}
+
+TEST_CASE("serve API /api/gateways says what a protocol can carry", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const auto j = ParseJson(client.Get("/api/gateways"));
+  const auto& routes = j.at("routes").as_object();
+  const auto& variants = routes.at("tencent").as_array();
+
+  auto capability = [&](std::string_view protocol, std::string_view key) {
+    for (const auto& item : variants) {
+      const auto& route = item.as_object();
+      if (boost::json::value_to<std::string>(route.at("protocol")) == protocol) {
+        return route.at("capabilities").at(std::string(key)).as_bool();
+      }
+    }
+    FAIL("protocol not found");
+    return false;
+  };
+
+  CHECK(capability("chat-completions", "server_state") == false);
+  CHECK(capability("messages", "file_input") == true);
+  CHECK(capability("responses", "structured_output") == true);
+  CHECK(capability("responses", "server_state") == true);
 }

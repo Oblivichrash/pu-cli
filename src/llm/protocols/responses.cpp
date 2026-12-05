@@ -61,6 +61,7 @@ const ProtocolSpec& ResponsesSpec() {
       .name = "responses",
       .endpoint_path = "/responses",
       .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+      .capabilities = {true, true, true, false, true, true, true, true},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

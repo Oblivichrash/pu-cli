@@ -38,6 +38,20 @@ struct ReplyShape {
   std::string_view deepening{};
 };
 
+// What a protocol can carry. This is a protocol-level statement, not a promise that every route
+// carrying it can; a product's route may narrow these facts where its endpoint does not answer
+// them all.
+struct ProtocolCapabilities {
+  bool streaming = false;
+  bool tool_calls = false;
+  bool image_input = false;
+  bool file_input = false;
+  bool structured_output = false;
+  bool reasoning = false;
+  bool usage = false;
+  bool server_state = false;
+};
+
 // Everything one protocol brings: how its reply is read, what a one-turn probe posts to it, how a
 // turn is built against it, and how its catalogue is read. One file per protocol, exporting one of
 // these, so adding a protocol is adding a file and a row rather than editing four files that each
@@ -47,6 +61,7 @@ struct ProtocolSpec {
   std::string_view name;
   std::string_view endpoint_path;
   model::AttachmentFormat attachments;
+  ProtocolCapabilities capabilities;
   ReplyShape reply;
   std::string (*probe_body)(const model::Backend&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const model::Backend&,

@@ -47,7 +47,7 @@ wizard are the same shape.
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
 | `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
-| `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name nothing configures is found when `ask_dir` is called, not here: the agent that would answer may be a directory this workspace does not hold, so a file is in no position to say it does not exist. A circle is refused when it closes, by the child that would be asked to answer a question already being worked on further up the chain |
+| `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path; `ask_dir` resolves it under this workspace and that directory's `.pu/agents.json` must name the same agent. A file cannot check the directory before the question is asked, so a missing child is refused then, with the file a caller writes to recover |
 | `system_prompt` | Optional; this agent's system prompt, merged with the injected context |
 
 **Backend fields**
@@ -100,12 +100,12 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the Tencent cloud gateway, and it answers two protocols: `chat` at `/v2/chat/completions`
-and `messages` at `/v1/messages`. Only the second takes a `document` block, so a file reaches
-this product on `"protocol": "messages"` and nowhere else; the gateway's contract is in
-[design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its
-supported models are the account's, so a request naming one the account may not
-use is answered by the gateway itself.
+`tencent` is the Tencent cloud gateway, and it answers three protocols: `chat` at
+`/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the
+product root. Only `messages` takes a `document` block, so a file reaches this product on
+`"protocol": "messages"` and nowhere else; the gateway's contract is in
+[design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its supported models are the
+account's, so a request naming one the account may not use is answered by the gateway itself.
 
 ```json
 "backend": {

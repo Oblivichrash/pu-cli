@@ -56,6 +56,7 @@ const ProtocolSpec& MessagesSpec() {
       .name = "messages",
       .endpoint_path = "/messages",
       .attachments = model::AttachmentFormat::kMessagesBlocks,
+      .capabilities = {true, true, true, true, false, true, true, false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,

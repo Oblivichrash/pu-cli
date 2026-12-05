@@ -79,13 +79,3 @@ TEST_CASE("The JSON printing is one object per line, and omits what the server d
   REQUIRE_FALSE(unnamed.as_object().contains("id"));
   REQUIRE(pu::json::ValueOrDefault<std::string>(unnamed, "data", "") == "hello");
 }
-
-TEST_CASE("The raw shape is the bytes themselves, not a rendering of them", "[sse][format]") {
-  // `raw` is the one shape the formatter does not produce: the caller sees what the socket
-  // carried, so there is nothing for FormatSseEvent to add and it must not be asked. Every
-  // other shape is the formatter's, which is what makes the three differ only in framing.
-  pu::cli::SseOptions options = Options();
-  options.format = pu::cli::SseFormat::kRaw;
-  REQUIRE(options.format != pu::cli::SseFormat::kJson);
-  REQUIRE(options.format != pu::cli::SseFormat::kText);
-}

@@ -30,6 +30,7 @@
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
@@ -622,26 +623,34 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
 // that gateway if the file named none.
 boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
   boost::json::array gateways;
-  boost::json::object hosts;
-  boost::json::object protocols;
+  boost::json::object routes;
   for (const model::Gateway& gateway : model::Gateways()) {
     const std::string name(gateway.name);
     gateways.emplace_back(name);
-    // A `${VAR}` placeholder is a valid thing for the file to hold and is not an address to dial,
-    // but it is still what the gateway's own table says, and the page shows what the table says
-    // rather than guessing an expansion it cannot perform.
-    hosts[name] = std::string(model::DefaultHostFor(gateway.id));
-    // So the page can offer the second question only where there is one to ask. The first name
-    // is what the product answers when the file names no protocol.
-    boost::json::array routes;
+    boost::json::array variants;
     for (const model::RouteSpec& variant : gateway.routes) {
-      routes.emplace_back(model::ProtocolName(variant.protocol));
+      // A route is the product's answer on one protocol. Its host belongs to that route, not to
+      // the product as a whole: two routes of one product already sit on different bases.
+      const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
+      variants.emplace_back(boost::json::object{
+          {"protocol", model::ProtocolName(variant.protocol)},
+          {"host", std::string(variant.default_host)},
+          {"capabilities", boost::json::object{
+                               {"streaming", caps.streaming},
+                               {"tool_calls", caps.tool_calls},
+                               {"image_input", caps.image_input},
+                               {"file_input", caps.file_input},
+                               {"structured_output", caps.structured_output},
+                               {"reasoning", caps.reasoning},
+                               {"usage", caps.usage},
+                               {"server_state", caps.server_state},
+                           }},
+      });
     }
-    protocols[name] = std::move(routes);
+    routes[name] = std::move(variants);
   }
   return boost::json::object{{"gateways", std::move(gateways)},
-                             {"hosts", std::move(hosts)},
-                             {"protocols", std::move(protocols)}};
+                             {"routes", std::move(routes)}};
 }
 
 // What one gateway serves, asked when the page opens the model list rather than once at load.

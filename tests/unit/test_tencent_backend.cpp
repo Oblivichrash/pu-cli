@@ -99,7 +99,7 @@ TEST_CASE("tencent can send a responses protocol with its own route styling", "[
   std::vector<ChatMessage> history = {hello};
   provider->Chat(ChatRequest(history, {}));
 
-  REQUIRE(mock_ptr->last_url == "https://copilot.tencent.com/v2/responses");
+  REQUIRE(mock_ptr->last_url == "https://copilot.tencent.com/responses");
 
   const auto body = boost::json::parse(mock_ptr->last_body).as_object();
   REQUIRE(body.contains("input"));

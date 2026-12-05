@@ -7,6 +7,11 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Added
 
+- Tencent declares a `responses` route at the product root. A backend naming
+  `"protocol": "responses"` now uses `https://copilot.tencent.com/responses`, with the Tencent
+  request headers and billing already carried by its chat route. The Web gateway form offers the
+  route and fills its root host from the route table.
+
 - A gateway can answer more than one protocol, chosen per backend through `protocol`. Before this,
   a second protocol on the same product had to be a second gateway, so the product's name
   repeated in a list that was about products. `tencent-messages` is now `tencent` with
