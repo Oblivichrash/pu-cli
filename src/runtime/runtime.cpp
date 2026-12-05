@@ -465,6 +465,24 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
     return result;
   }
 
+  // Check the child's identity before constructing its runtime. A child whose file names another
+  // agent is a bad target, not a child turn: building a runtime would install its logger and
+  // workspace root in a directory the caller is about to leave, and on Windows the open log file
+  // would keep that directory from being cleaned up.
+  if (!request.agent.empty()) {
+    try {
+      const config::AgentEntry child_config = config::LoadAgentConfig(table.string());
+      if (child_config.name != request.agent) {
+        result.error = "configuration at " + table.string() + " describes '" + child_config.name +
+                       "', not requested agent '" + request.agent + "'";
+        return result;
+      }
+    } catch (const std::exception& e) {
+      result.error = std::string("could not ask '") + target.string() + "': " + e.what();
+      return result;
+    }
+  }
+
   try {
     Runtime child;
     child.workspace_root_ = target;
