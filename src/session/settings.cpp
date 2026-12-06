@@ -61,11 +61,13 @@ boost::json::value ReadMaxTokens(const boost::json::value& raw) {
 const std::array<Setting, 3>& Table() {
   static const std::array<Setting, 3> kSettings{{
       {"thinking", "enum", &ReadThinking,
-       [](const model::Endpoint& endpoint) {
-         return boost::json::value(endpoint.thinking);
-       },
+       [](const model::Endpoint& endpoint) { return boost::json::value(endpoint.Thinking()); },
        [](InForce& in_force, const boost::json::value& value) {
-         in_force.endpoint.thinking = boost::json::value_to<std::string>(value);
+         // A level belongs to the model, so it is only held where this route
+         // asks for one; the messages route thinks through a budget instead.
+         if (model::RouteNamesKey(in_force.endpoint, "thinking")) {
+           in_force.endpoint.route_values["thinking"] = value;
+         }
        }},
       {"temperature", "float", &ReadTemperature,
        [](const model::Endpoint& endpoint) {

@@ -98,9 +98,9 @@ function renderStatusTitles() {
     const source = (PU.composer.settings || []).find((e) => e.name === "thinking");
     const from = source && source.source === "session" ? "this session" : "the agent";
     const offered = thinkingLevelsNow();
-    const levels = offered.length > 2
+    const levels = offered.length > 1
       ? `This model answers ${offered.join(", ")}.`
-      : "This model has not said which levels it answers, so auto and none are offered.";
+      : "This model has not said which levels it answers, so only auto is offered.";
     thinkingEl.title = level === null
       ? `No level in force; the vendor decides. ${levels}`
       : `Reasoning level: ${level} (${from}). ${levels}`;
@@ -123,7 +123,11 @@ function thinkingLevelsNow() {
   // model's own list rather than one the page keeps beside it.
   const entry = modelEntryFor(PU.vendorShown, PU.endpointProtocolShown || PU.protocolShown);
   const offered = entry && entry.capabilities ? entry.capabilities.efforts : null;
-  return ["auto", "none"].concat(Array.isArray(offered) ? offered : []);
+  const levels = Array.isArray(offered) ? offered : [];
+  // A level is a word the model answers, and "none" is only one of them where the
+  // model says so; a route with no level at all offers nothing but auto.
+  if (levels.length === 0) return ["auto"];
+  return ["auto"].concat(levels.includes("none") ? levels : ["none"].concat(levels));
 }
 
 function modelCatalogueFor(vendor, protocol) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,8 +29,9 @@ struct Endpoint {
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
   std::optional<int> max_tokens;
-  std::string thinking = "auto";
-  std::optional<int> thinking_budget;
+  // The values of the keys this route names beyond the ones above, held as the
+  // file wrote them. A route that does not name a key cannot carry it.
+  std::map<std::string, boost::json::value> route_values;
   std::optional<float> top_p;
   std::optional<int> seed;
   std::vector<std::string> stop;
@@ -39,6 +41,24 @@ struct Endpoint {
   std::string transcription_path;
   std::optional<std::string> transcription_model;
   std::optional<std::string> transcription_api_key;
+
+  std::string Thinking() const {
+    const std::string level = RouteValue("thinking");
+    return level.empty() ? "auto" : level;
+  }
+  int ThinkingBudget() const { return RouteInt("thinking_budget"); }
+
+  std::string RouteValue(std::string_view key) const {
+    const auto it = route_values.find(std::string(key));
+    if (it == route_values.end() || !it->second.is_string()) return "";
+    return boost::json::value_to<std::string>(it->second);
+  }
+
+  int RouteInt(std::string_view key) const {
+    const auto it = route_values.find(std::string(key));
+    if (it == route_values.end() || !it->second.is_int64()) return 0;
+    return static_cast<int>(it->second.as_int64());
+  }
 
   std::string TranscriptionHost() const {
     return transcription_address.has_value() ? *transcription_address : address;
@@ -70,22 +90,40 @@ inline Protocol ReadProtocol(const boost::json::value& j) {
   return *parsed;
 }
 
-inline void ReadThinkingFields(Endpoint& cfg, const boost::json::value& j, bool thinking_named) {
-  cfg.thinking = ReadThinkingWord(j);
-  if (json::HasKey(j, "thinking_budget")) {
-    if (!j.at("thinking_budget").is_int64() || j.at("thinking_budget").as_int64() < 1) {
-      throw GenericError("thinking_budget must be a whole number of tokens");
+inline std::string RouteKeyList(const Endpoint& cfg) {
+  std::string names;
+  for (const std::string_view named : cfg.Route().keys) {
+    if (!names.empty()) names += ", ";
+    names += std::string(named);
+  }
+  return names.empty() ? std::string("no thinking key") : names;
+}
+
+inline bool RouteNamesKey(const Endpoint& cfg, std::string_view key) {
+  for (const std::string_view named : cfg.Route().keys) {
+    if (named == key) return true;
+  }
+  return false;
+}
+
+inline void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
+  for (const std::string_view key : cfg.Route().keys) {
+    if (!json::HasKey(j, key)) continue;
+    cfg.route_values[std::string(key)] = j.at(key);
+  }
+  for (const auto& [key, value] : j.as_object()) {
+    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+        key == "api_key" || key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "seed" || key == "stop" || key == "response_schema" ||
+        key == "context_window" || key == "system_prompt" ||
+        key.rfind("transcription_", 0) == 0) {
+      continue;
     }
-    cfg.thinking_budget = static_cast<int>(j.at("thinking_budget").as_int64());
-  }
-  if (cfg.thinking_budget.has_value() != (cfg.protocol == Protocol::kMessages)) {
-    throw GenericError(
-        cfg.protocol == Protocol::kMessages
-            ? "a messages endpoint needs thinking_budget to think at all; it has no levels"
-            : "thinking_budget belongs to a messages endpoint; this route takes a level");
-  }
-  if (cfg.protocol == Protocol::kMessages && thinking_named) {
-    throw GenericError("a messages endpoint has no thinking levels; name a thinking_budget");
+    if (RouteNamesKey(cfg, key)) continue;
+    throw GenericError("'endpoint." + std::string(key) + "' does not belong to " +
+                       std::string(VendorName(cfg.vendor)) + " " +
+                       std::string(ProtocolName(cfg.protocol)) + "; it carries " +
+                       RouteKeyList(cfg));
   }
 }
 
@@ -109,7 +147,7 @@ inline void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
   cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
   cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
-  ReadThinkingFields(cfg, j, j.as_object().contains("thinking"));
+  ReadRouteValues(cfg, j);
 }
 
 inline Endpoint ReadEndpoint(const boost::json::value& j) {
@@ -126,10 +164,13 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"model", cfg.model},
       {"api_key", cfg.api_key.value_or("")},
       {"temperature", cfg.temperature},
-      {"thinking", cfg.thinking},
   };
   j.as_object()["protocol"] = ProtocolName(cfg.protocol);
-  if (cfg.thinking_budget) j.as_object()["thinking_budget"] = *cfg.thinking_budget;
+  if (RouteNamesKey(cfg, "thinking")) j.as_object()["thinking"] = cfg.Thinking();
+  for (const auto& [key, value] : cfg.route_values) {
+    if (key == "thinking") continue;
+    j.as_object()[key] = value;
+  }
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;

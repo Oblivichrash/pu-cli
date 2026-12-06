@@ -84,6 +84,11 @@ struct RouteSpec {
   std::span<const std::string_view> static_headers{};
   std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
   Billing billing{};
+  // The keys this route reads from agents.json's endpoint object. A key a route
+  // does not name is refused rather than ignored, so a value cannot sit in the
+  // file meaning nothing. The vocabulary of a level is not here: which words a
+  // model answers is the model's own answer, read from its catalogue.
+  std::span<const std::string_view> keys{};
 };
 
 // The levels a model says its own chat template renders, highest-alias only.
@@ -130,6 +135,8 @@ const Vendor& VendorForId(VendorId id);
 
 const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol);
 
+// A route the vendor's row does not list, assembled from the protocol's own
+// shape. It behaves like a listed one, keys included.
 const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol);
 
 inline const RouteSpec& DefaultRoute(VendorId id) { return RouteSpecFor(id, std::nullopt); }

@@ -94,7 +94,12 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
                                   : "(none)")
         << "\n";
   }
-  out << "  thinking     " << entry.endpoint.thinking << "\n";
+  if (const std::string level = entry.endpoint.Thinking(); !level.empty()) {
+    out << "  thinking     " << level << "\n";
+  }
+  if (const int budget = entry.endpoint.ThinkingBudget(); budget > 0) {
+    out << "  budget       " << budget << "\n";
+  }
   if (entry.endpoint.max_tokens) {
     out << "  max_tokens   " << *entry.endpoint.max_tokens << "\n";
   }

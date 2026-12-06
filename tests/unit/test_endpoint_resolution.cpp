@@ -70,13 +70,49 @@ TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
-  cfg.thinking = "high";
+  cfg.route_values["thinking"] = "high";
 
   const model::Endpoint read =
       boost::json::value_to<model::Endpoint>(boost::json::value_from(cfg));
 
-  REQUIRE(read.thinking == "high");
+  REQUIRE(read.Thinking() == "high");
   REQUIRE(read.model == "test-model");
+}
+
+TEST_CASE("A key the route does not name is refused when the endpoint is read",
+          "[endpoint]") {
+  boost::json::value raw = {
+      {"vendor", "anthropic"},
+      {"protocol", "messages"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking", "high"},
+  };
+
+  const auto refusal = [](const boost::json::value& endpoint) {
+    try {
+      boost::json::value_to<model::Endpoint>(endpoint);
+    } catch (const GenericError& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+
+  REQUIRE(refusal(raw) ==
+          "'endpoint.thinking' does not belong to anthropic messages; it carries "
+          "thinking_budget");
+
+  raw = {
+      {"vendor", "deepseek"},
+      {"protocol", "chat-completions"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking_budget", 4096},
+  };
+
+  REQUIRE(refusal(raw) ==
+          "'endpoint.thinking_budget' does not belong to deepseek chat-completions; "
+          "it carries thinking");
 }
 
 TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") {
@@ -90,12 +126,12 @@ TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") 
       {"thinking", "ultra"},
   };
 
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == "ultra");
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "ultra");
 
   // A word this build has never heard of is not a reason to forget the word: the
   // vendor is the one that answers it, and the file keeps what its author wrote.
   raw.as_object()["thinking"] = "made-up-word";
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == "made-up-word");
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "made-up-word");
 }
 
 TEST_CASE("An endpoint keeps its type through a round trip", "[endpoint]") {

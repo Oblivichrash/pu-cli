@@ -18,6 +18,11 @@
 
 namespace pu::llm {
 
+// What the endpoint object may carry beyond the keys every endpoint has: a level
+// for the routes that name one, a token budget for the one that takes a budget.
+constexpr std::string_view kLevelKey[] = {"thinking"};
+constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
+
 namespace {
 
 const ProtocolSpec& Spec(model::Protocol protocol) {
@@ -26,7 +31,8 @@ const ProtocolSpec& Spec(model::Protocol protocol) {
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
-model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address) {
+model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address,
+                            std::span<const std::string_view> keys = {}) {
   const ProtocolSpec& shape = Spec(protocol);
   return model::RouteSpec{
       .protocol = protocol,
@@ -38,7 +44,14 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
       .listing_headers = shape.listing_headers,
       .transcription_path = {},
       .attachments = shape.attachments,
+      .keys = keys,
   };
+}
+
+constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
+  return protocol == model::Protocol::kMessages
+             ? std::span<const std::string_view>(pu::llm::kBudgetKey)
+             : std::span<const std::string_view>(pu::llm::kLevelKey);
 }
 
 constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
@@ -90,11 +103,11 @@ std::unique_ptr<pu::ModelLister> MakeTencentListing() {
 // The eight names a vendor's own field reads, as measured. A route absent from
 // this list has no record of one, so only "auto" and "none" answer there.
 const std::array<model::RouteSpec, 1> kOllamaRoutes = {{
-    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434"),
+    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey),
 }};
 
 const std::array<model::RouteSpec, 1> kOllamaCloudRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1"),
+    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1", kLevelKey),
 }};
 
 const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
@@ -108,6 +121,7 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
         .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+        .keys = kLevelKey,
     },
     {
         .protocol = model::Protocol::kResponses,
@@ -119,16 +133,18 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
         .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+        .keys = kLevelKey,
     },
 }};
 
 const std::array<model::RouteSpec, 1> kDeepSeekRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1"),
+    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1", kLevelKey),
 }};
 
 const std::array<model::RouteSpec, 2> kNimRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1"),
-    ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1"),
+    ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
+                kLevelKey),
+    ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1", kLevelKey),
 }};
 
 const std::array<model::RouteSpec, 1> kTencentRoutes = {{
@@ -145,6 +161,7 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
         .static_headers = kTencentRequestHeaders,
         .per_turn_headers = &TencentTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
+        .keys = kLevelKey,
     },
 }};
 
@@ -159,11 +176,12 @@ const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
         .listing_headers = &NoListingHeaders,
         .transcription_path = "/audio/transcriptions",
         .attachments = Spec(model::Protocol::kChatCompletions).attachments,
+        .keys = kLevelKey,
     },
 }};
 
 const std::array<model::RouteSpec, 1> kAnthropicRoutes = {{
-    ListedRoute(model::Protocol::kMessages, "https://api.anthropic.com/v1"),
+    ListedRoute(model::Protocol::kMessages, "https://api.anthropic.com/v1", kBudgetKey),
 }};
 
 const std::array<model::Vendor, 8> kVendors = {
@@ -278,9 +296,13 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
   const RouteSpec& listed = RouteSpecFor(id, protocol);
   if (listed.protocol == protocol) return listed;
 
-  static std::array<std::optional<RouteSpec>, static_cast<std::size_t>(kProtocolCount)>
+  // One slot per vendor and protocol: a vendor whose row lists only one route
+  // still needs its own assembled copy of another, with its own keys.
+  static std::array<std::array<std::optional<RouteSpec>, static_cast<std::size_t>(kProtocolCount)>,
+                    static_cast<std::size_t>(pu::llm::kVendors.size())>
       derived;
-  std::optional<RouteSpec>& slot = derived[static_cast<std::size_t>(protocol)];
+  std::optional<RouteSpec>& slot =
+      derived[static_cast<std::size_t>(id)][static_cast<std::size_t>(protocol)];
   if (!slot.has_value()) {
     const Vendor& vendor = VendorForId(id);
     const RouteSpec& first = vendor.routes.front();
@@ -298,6 +320,11 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
         .static_headers = first.static_headers,
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,
+        .keys = [] (model::Protocol shape_protocol) {
+          return shape_protocol == model::Protocol::kMessages
+                     ? std::span<const std::string_view>(pu::llm::kBudgetKey)
+                     : std::span<const std::string_view>(pu::llm::kLevelKey);
+        }(protocol),
     };
   }
   return *slot;

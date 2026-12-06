@@ -119,7 +119,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
     calls = 0;
     model::Endpoint cfg =
         EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
-    cfg.thinking = level;
+    cfg.route_values["thinking"] = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
 
@@ -140,7 +140,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
 
   model::Endpoint cfg =
       EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
-  cfg.thinking = "medium";
+  cfg.route_values["thinking"] = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};
   needs_level.caps.only_reasoning = true;

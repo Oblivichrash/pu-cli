@@ -54,8 +54,8 @@ std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
     ModelCheck check;
     check.model = entry.id;
 
-    if (entry.caps.only_reasoning && SendsNoLevel(cfg.thinking)) {
-      check.detail = MissingLevelReason(entry, cfg.thinking);
+    if (entry.caps.only_reasoning && SendsNoLevel(cfg.Thinking())) {
+      check.detail = MissingLevelReason(entry, cfg.Thinking());
       checks.push_back(std::move(check));
       continue;
     }

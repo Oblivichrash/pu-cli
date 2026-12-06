@@ -62,6 +62,27 @@ A local `llama.cpp` server is the clearest case for reading it at run time: it p
 highest. Its candidates are `none minimal low medium high xhigh max` -- `ultra` is not
 among them.
 
+## Three facts, three owners
+
+A level reaches the wire through three separate answers, and no one of them
+decides another:
+
+| Fact | Whose answer | Where it lives |
+|---|---|---|
+| Whether this route has a thinking field at all, and what it is called | This build's, from the protocol | `RouteSpec::keys` on the vendor table row |
+| What a word means, and which words a vendor accepts | The vendor's | Sent unchanged; its own refusal names the set it knows |
+| Which of those words this model answers | The model's | `capabilities.efforts`, read from the listing |
+
+The first is a statement about this build, so it cannot drift. The third changes
+with the model behind the same route, so it is read rather than written down. The
+second cannot be read anywhere but a refusal, which is why a word is passed
+through rather than translated.
+
+A key the route does not name is refused when the file is read: a value that sits
+in `agents.json` meaning nothing is a failure to state, not a default to fall back
+on. A key the route does name is kept as written, because whether the word is
+right is the model's answer, not this build's.
+
 ## Where the list the reader sees comes from
 
 `/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the

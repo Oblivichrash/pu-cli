@@ -12,6 +12,8 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
 - A `messages` endpoint takes a token budget, not a level: it names `thinking_budget` and nothing else, because that api has no word for how hard to think. The budget goes on the wire unchanged, so nothing here decides what a level is worth.
 - A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
+- A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
+- A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
 
 ### Fixed
 

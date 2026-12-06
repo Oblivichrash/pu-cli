@@ -355,7 +355,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["endpoint_model"] = endpoint.model;
   body["endpoint_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = endpoint.thinking;
+  body["thinking"] = endpoint.Thinking();
   if (const auto override_level = runtime.ThinkingOverride()) {
     body["thinking_override"] = *override_level;
   }
@@ -452,8 +452,8 @@ boost::json::value EndpointAsJson(Call& call) {
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.thinking;
-  if (current.thinking_budget) body["thinking_budget"] = *current.thinking_budget;
+  body["thinking"] = current.Thinking();
+  for (const auto& [key, value] : current.route_values) body[key] = value;
   return body;
 }
 
@@ -709,36 +709,28 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  if (next.protocol == model::Protocol::kMessages) {
-    if (json::HasKey(body, "thinking") && !body.at("thinking").is_null()) {
-      throw RequestRefused("a messages endpoint has no thinking levels; name a thinking_budget");
+  // A key this route does not name is refused here rather than kept and
+  // ignored: a value in the file that means nothing is a failure to state, not a
+  // default to fall back on.
+  next.route_values.clear();
+  for (const std::string_view key : next.Route().keys) {
+    if (!json::HasKey(body, key)) continue;
+    const boost::json::value& raw = body.at(key);
+    if (raw.is_null()) continue;
+    next.route_values[std::string(key)] = raw;
+  }
+  for (const auto& [key, value] : body.as_object()) {
+    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+        key == "api_key" || key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "seed" || key == "stop" || key == "response_schema" ||
+        key == "context_window" || key.rfind("transcription_", 0) == 0) {
+      continue;
     }
-    if (json::HasKey(body, "thinking_budget")) {
-      const boost::json::value& raw = body.at("thinking_budget");
-      if (raw.is_null()) {
-        next.thinking_budget.reset();
-        throw RequestRefused(
-            "a messages endpoint needs thinking_budget to think at all; it has no levels");
-      }
-      if (!raw.is_int64() || raw.as_int64() < 1) {
-        throw RequestRefused("thinking_budget must be a whole number of tokens");
-      }
-      next.thinking_budget = static_cast<int>(raw.as_int64());
-    } else if (!next.thinking_budget.has_value()) {
-      throw RequestRefused(
-          "a messages endpoint needs thinking_budget to think at all; it has no levels");
-    }
-    next.thinking = "auto";
-  } else if (json::HasKey(body, "thinking_budget")) {
-    throw RequestRefused("thinking_budget belongs to a messages endpoint; this route takes a level");
-  } else if (json::HasKey(body, "thinking")) {
-    const boost::json::value& raw = body.at("thinking");
-    if (raw.is_null()) {
-      next.thinking = "auto";
-    } else if (raw.is_string()) {
-      next.thinking = boost::json::value_to<std::string>(raw);
-    } else {
-      throw RequestRefused("'thinking' must be a string");
+    if (!model::RouteNamesKey(next, key)) {
+      throw RequestRefused("'" + std::string(key) + "' does not belong to " +
+                           std::string(model::VendorName(next.vendor)) + " " +
+                           std::string(model::ProtocolName(next.protocol)) + "; it carries " +
+                           model::RouteKeyList(next));
     }
   }
   call.runtime.SwitchEndpoint(next);

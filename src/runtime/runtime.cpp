@@ -215,7 +215,7 @@ model::Endpoint Runtime::CurrentEndpoint() const {
   return session::InForce::Resolve(endpoint, Overrides()).endpoint;
 }
 
-std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().thinking; }
+std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().Thinking(); }
 
 int Runtime::ContextWindow() const {
   return ConfiguredEndpoint().context_window.value_or(0);
@@ -606,8 +606,11 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
                                                  .transcription_address =
                                                      endpoint.transcription_address.value_or(""),
                                                  .transcription_path = endpoint.transcription_path,
-                                                 .thinking = endpoint.thinking,
-                                                 .thinking_budget = endpoint.thinking_budget,
+                                                 .thinking = endpoint.Thinking(),
+                                                 .thinking_budget = endpoint.ThinkingBudget() == 0
+                                                                        ? std::nullopt
+                                                                        : std::optional<int>(
+                                                                              endpoint.ThinkingBudget()),
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());
