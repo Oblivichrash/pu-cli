@@ -66,7 +66,7 @@ fails without it. Documentation-only changes do not.
   adds cases to the file that is already there rather than starting a second one; a new area
   gets a new file. Every file is listed in `tests/CMakeLists.txt`.
 - Register cases with Catch2's `TEST_CASE`. By default CTest runs the suite in four parallel
-  shards, with a separate temporary directory for each shard. Configure with
+  shards in lexical order, with a separate temporary directory for each shard. Configure with
   `-DPU_TEST_DISCOVER_CASES=ON` when a per-case test list is needed: discovery registers every
   case with `ctest`, so a case that compiles is a case that runs. A tag is optional and is
   reserved for a case that is expensive or talks to a real endpoint — `[probe]`, `[list_models]` —

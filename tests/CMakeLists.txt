@@ -128,7 +128,7 @@ else()
         file(MAKE_DIRECTORY "${shard_dir}")
         add_test(
             NAME pu_tests_shard_${shard}
-            COMMAND pu_tests --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
+            COMMAND pu_tests --order lex --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
         )
         set_tests_properties(pu_tests_shard_${shard} PROPERTIES
             ENVIRONMENT "TMPDIR=${shard_dir}"
