@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu-models`: what a gateway offers, printed without the rest of `pu`.
-//
-// It is the same catalogue read `pu models` runs, reached without a session: it reads the agent
-// table to find a gateway, and nothing else. A model list is not a conversation, so answering
-// "what can I pick" needs a gateway and nothing that knows what a turn is.
 
 #include "pu/tools/models_command.hpp"
 
@@ -17,9 +11,9 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/config/backend_from_agent.hpp"
+#include "pu/config/endpoint_from_agent.hpp"
 #include "pu/core/beast_http_client.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/tools/entry_point.hpp"
 
 namespace po = boost::program_options;
@@ -34,9 +28,9 @@ using pu::tools::ModelShape;
 po::options_description Options() {
   po::options_description options{"pu-models options"};
   options.add_options()
-      ("agent,a", po::value<std::string>(), "the agent whose backend to read (default: default_agent)")
-      ("gateway,g", po::value<std::string>(), "read this gateway's own host and key instead")
-      ("model,m", po::value<std::string>(), "the model to report with --gateway")
+      ("agent,a", po::value<std::string>(), "the agent whose endpoint to read (default: default_agent)")
+      ("vendor,g", po::value<std::string>(), "read this vendor's own address and key instead")
+      ("model,m", po::value<std::string>(), "the model to report with --vendor")
       ("detail", po::value<std::string>()->default_value("ids"),
        "ids for what you can pick, caps for the columns that decide a choice")
       ("entry,e", po::value<std::string>(),
@@ -48,25 +42,20 @@ po::options_description Options() {
   return options;
 }
 
-// The backend a standalone catalogue read uses, resolved the same way `pu-probe` resolves
-// one: without a session there is nothing to adopt, so the table is the whole of the answer.
-pu::model::Backend BackendFor(const ModelsOptions& options, const std::string& config_path,
+pu::model::Endpoint EndpointFor(const ModelsOptions& options, const std::string& config_path,
                               const std::string& agent_name) {
-  return pu::config::BackendFromAgent(options.gateway, options.model, agent_name, config_path);
+  return pu::config::EndpointFromAgent(options.vendor, options.model, agent_name, config_path);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  // `--detail` and `--entry` are filled in before the run rather than inside it, so a shape
-  // named wrongly is refused before the agent table is read: a mistyped flag is not a reason
-  // to open a file.
   ModelsOptions models;
 
   return pu::tools::RunEntryPoint(
       argc, argv, Options(), pu::tools::BareInvocation::kPrintHelp,
       [&models](const po::variables_map& vm) -> std::optional<int> {
-        if (vm.count("gateway") > 0) models.gateway = vm["gateway"].as<std::string>();
+        if (vm.count("vendor") > 0) models.vendor = vm["vendor"].as<std::string>();
         if (vm.count("model") > 0) models.model = vm["model"].as<std::string>();
         models.verify = vm.count("verify") > 0;
 
@@ -88,21 +77,18 @@ int main(int argc, char** argv) {
       [&models](const po::variables_map& vm) {
         const std::string config_path = vm.count("config") > 0 ? vm["config"].as<std::string>()
                                                                : pu::config::FindConfigPath();
-        // Which agent the entry is copied from: a named one, or the table's own default.
         const pu::config::AgentEntry table = pu::config::LoadAgentConfig(config_path);
         const std::string agent_name =
             vm.count("agent") > 0 ? vm["agent"].as<std::string>() : table.name;
 
-        const pu::model::Backend backend = BackendFor(models, config_path, agent_name);
+        const pu::model::Endpoint endpoint = EndpointFor(models, config_path, agent_name);
         auto http = std::make_shared<pu::http::BeastHttpClient>();
 
-        // An entry report reads the file a second time, through the same function
-        // `pu models` uses, so the two print the same text for the same table.
         std::optional<AgentsSource> agents;
         if (models.shape == ModelShape::kEntry) {
           agents = pu::tools::ReadAgentsSource(config_path, agent_name);
         }
 
-        return static_cast<int>(pu::tools::RunModels(models, backend, *http, http, agents));
+        return static_cast<int>(pu::tools::RunModels(models, endpoint, *http, http, agents));
       });
 }

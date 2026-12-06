@@ -11,12 +11,6 @@ namespace pu::session {
 
 namespace {
 
-// A page is superseded when a *newer run* of the same question was answered after it was
-// read. Then its text is replaced by a receipt, because a page re-sent on every turn is what
-// turns a long exploration into a full context. Three things survive: a later page of the
-// same run, since pages of one log are complementary rather than successive; the newest run,
-// always; and a page read *after* a newer run, since paging back is a deliberate act and
-// eliding what the model just asked for would only make it ask again.
 std::unordered_map<const MessageNode*, std::string> SupersededPages(
     const std::vector<const MessageNode*>& chain) {
   std::unordered_map<const MessageNode*, paging::Origin> origins;
@@ -26,7 +20,6 @@ std::unordered_map<const MessageNode*, std::string> SupersededPages(
     origins.emplace(node, *receipt->origin);
   }
 
-  // Walking backwards keeps, per source, the newest run that was read after this point.
   struct Newer {
     std::size_t rank = 0;
     std::string buffer;
@@ -47,38 +40,16 @@ std::unordered_map<const MessageNode*, std::string> SupersededPages(
   return superseded_by;
 }
 
-// How many superseded receipts keep their cursor. A cursor is a standing invitation to spend a
-// turn reading a page, and that invitation is worth keeping while the run is still recent
-// enough to be argued from -- a plan-and-verify cycle is about six results long. Past that the
-// verdict is what stops a model repeating a failed approach, and the cursor is what makes it
-// pay to reread a result it has already been told the shape of.
 constexpr std::size_t kKeepNewestCursors = 6;
 
-// A result that is already a tombstone costs nothing to leave alone, and re-tombstoning it
-// would not make it smaller.
 bool IsTombstone(std::string_view content) {
   return content.find("\"elided\":\"tombstone\"") != std::string_view::npos;
 }
 
-// A receipt that has been superseded once: its text is gone and the run that replaced it is
-// named, but the cursor back into this run survives.
 bool IsSupersededReceipt(std::string_view content) {
   return content.find("\"superseded_by\"") != std::string_view::npos;
 }
 
-// A superseded page still keeps its cursor, so a model can page back into it. Past a few of
-// those the cursor goes and the verdict stays, because the offer to reread something six
-// results old is a turn spent on history the conversation has already moved past. What
-// survives is the sentence about what happened: the command, the verdict and how much there
-// was, never a way to ask for more.
-//
-// This is a count, not a byte budget, and deliberately so. A byte count cannot be turned into
-// tokens without the model's tokenizer, so any threshold expressed in bytes is a number nobody
-// can check against the window it is meant to protect. Six results is a fact about the shape of
-// a turn.
-//
-// Nothing is removed: the receipt stays where it was, which is what keeps each `tool_calls[].id`
-// beside the `tool_call_id` that answers it. Only its text is rewritten, in place.
 void TombstoneOldReceipts(std::vector<ChatMessage>& messages) {
   std::vector<std::size_t> superseded_at;
   for (std::size_t i = 0; i < messages.size(); ++i) {
@@ -89,14 +60,10 @@ void TombstoneOldReceipts(std::vector<ChatMessage>& messages) {
   }
   if (superseded_at.size() <= kKeepNewestCursors) return;
 
-  // The newest receipts keep their cursors by position in the list of superseded results, not
-  // by index in the transcript: a reply between them does not make one of them newer.
   const std::size_t tombstone_before = superseded_at.size() - kKeepNewestCursors;
   for (std::size_t k = 0; k < tombstone_before; ++k) {
     ChatMessage& msg = messages[superseded_at[k]];
     const std::string smaller = paging::TombstonedReceipt(msg.Text());
-    // A body that does not parse gains nothing from the rewrite, and replacing one opaque
-    // string with another only loses the field names a provider might still validate.
     if (smaller.size() >= msg.Text().size()) continue;
     msg.SetText(smaller);
   }

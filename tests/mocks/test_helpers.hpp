@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/logging.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -30,8 +30,6 @@ inline int ProcessId() {
 #endif
 }
 
-// catch_discover_tests runs each case in its own process, so a fixed name in a shared temp
-// directory collides as soon as two cases run at once; the process id keeps them apart.
 inline std::filesystem::path UniqueTempPath(const std::string& stem) {
   static std::atomic<int> counter{0};
   return std::filesystem::temp_directory_path() /
@@ -76,8 +74,6 @@ class ScopedEnvVar {
   bool had_prev_ = false;
 };
 
-// Several variables, restored together. The order is the reverse of the one they were set
-// in, which is what a reader expects of scoped state and what makes a nested scope compose.
 class ScopedEnvironment {
  public:
   using Entries = std::vector<std::pair<std::string, std::string>>;
@@ -92,7 +88,6 @@ class ScopedEnvironment {
   ScopedEnvironment& operator=(const ScopedEnvironment&) = delete;
 
  private:
-  // Declared last so it is destroyed first: the saved values go back before the setters do.
   std::vector<std::pair<std::string, std::unique_ptr<ScopedEnvVar>>> saved_;
 };
 
@@ -115,9 +110,6 @@ class ScopedWorkingDir {
   std::filesystem::path original_;
 };
 
-// The run's root is process-wide, so a case that sets it has to put back what it found. Without
-// this, catch_discover_tests running cases in parallel sees one case's temporary directory leak
-// into another's `LogDir`.
 class ScopedWorkspaceRoot {
  public:
   explicit ScopedWorkspaceRoot(const std::filesystem::path& root) : original_(pu::WorkspaceRoot()) {
@@ -133,7 +125,6 @@ class ScopedWorkspaceRoot {
   std::filesystem::path original_;
 };
 
-// Whichever shell a build runs commands through, printing a file whole.
 inline std::string PrintFileCommand(const std::string& path) {
 #ifdef _WIN32
   return "type \"" + path + "\"";
@@ -170,21 +161,20 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-// A backend pointed at whatever host a test names, with a model that says it was set.
-inline model::Backend BackendOfType(model::GatewayId type, const std::string& host,
+inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& address,
                                      const std::string& key = "") {
-  model::Backend cfg;
-  cfg.gateway = type;
-  cfg.host = host;
+  model::Endpoint cfg;
+  cfg.vendor = type;
+  cfg.protocol = model::DefaultRoute(type).protocol;
+  cfg.address = address;
   cfg.model = "the-active-model";
   if (!key.empty()) cfg.api_key = key;
   return cfg;
 }
 
-// The same backend on a named route, for the products that answer more than one.
-inline model::Backend BackendOnProtocol(model::GatewayId type, model::Protocol protocol,
-                                    const std::string& host, const std::string& key = "") {
-  model::Backend cfg = BackendOfType(type, host, key);
+inline model::Endpoint EndpointOnProtocol(model::VendorId type, model::Protocol protocol,
+                                    const std::string& address, const std::string& key = "") {
+  model::Endpoint cfg = EndpointOfType(type, address, key);
   cfg.protocol = protocol;
   return cfg;
 }

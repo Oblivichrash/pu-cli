@@ -18,14 +18,6 @@ namespace fs = std::filesystem;
 namespace json = pu::json;
 namespace po = boost::program_options;
 
-// The parse cases that used to open this file built an options_description of their own and
-// asserted what boost::program_options does with it. Nothing about `pu` was under test: the
-// command line `pu` actually parses is the one BuildCommandLine assembles, and the case below
-// is what pins it. A parsing regression in boost belongs to boost's own tests.
-//
-// A parsed option's effect is covered where it is acted on: test_cli_exit drives RunAsk,
-// test_listen_options drives the serve options, and test_agent_config covers the file those
-// options name.
 
 TEST_CASE("The command line names every option once", "[options]") {
   const pu::cli::CommandLine line = pu::cli::BuildCommandLine();

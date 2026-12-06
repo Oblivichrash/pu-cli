@@ -26,8 +26,6 @@ ResponsesProvider::Config RemoteConfig() {
   return config;
 }
 
-// One event as the transport hands it over: the frame's `data:` payload, which is where this
-// API states its own `type`.
 void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
   std::string chunk;
   for (const std::string& event : events) chunk += "data: " + event + "\n\n";
@@ -48,9 +46,6 @@ TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
 
 TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",
           "[responses]") {
-  // This API refuses a message whose role is `system`, the same way the Anthropic protocol does, so
-  // the prompt is folded into `instructions` -- and folded rather than dropped, which is what
-  // reading a second source that nothing fills would produce.
   Harness harness(RemoteConfig());
   ChatMessage rules;
   rules.id = 1;
@@ -72,7 +67,6 @@ TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an ite
 }
 
 TEST_CASE("ResponsesProvider sends a tool result as a function_call_output item", "[responses]") {
-  // This protocol has no `tool` role: a result is an item of its own that names the call it answers.
   Harness harness(RemoteConfig());
   ChatMessage ask;
   ask.id = 1;
@@ -131,8 +125,6 @@ TEST_CASE("ResponsesProvider reads the words from output_text.delta events", "[r
 
 TEST_CASE("ResponsesProvider takes a tool call once, from the item that completed it",
           "[responses]") {
-  // A call is reported twice: on `output_item.done` and again inside the completed response's
-  // output list. Taking both is a tool run twice.
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
                             R"({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file"}})",
@@ -201,4 +193,139 @@ TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable te
   const ChatResult result = harness.Send();
   REQUIRE(result.content.empty());
   REQUIRE(result.tool_calls.empty());
+}
+
+TEST_CASE("ResponsesProvider sends previous_response_id with only the new input", "[responses]") {
+  Harness harness(RemoteConfig());
+
+  ChatMessage rules;
+  rules.id = 1;
+  rules.role = "system";
+  rules.SetText("These are the rules.");
+  ChatMessage old_question;
+  old_question.id = 2;
+  old_question.role = "user";
+  old_question.SetText("old question");
+  ChatMessage old_answer;
+  old_answer.id = 3;
+  old_answer.role = "assistant";
+  old_answer.SetText("old answer");
+  ChatMessage question;
+  question.id = 4;
+  question.role = "user";
+  question.SetText("new question");
+
+  std::vector<ChatMessage> history = {rules, old_question, old_answer, question};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_123";
+  harness->Chat(request);
+
+  const auto body = harness.Body();
+  REQUIRE(body.at("previous_response_id") == "resp_123");
+  REQUIRE(body.at("instructions") == "These are the rules.");
+  const auto& items = body.at("input").as_array();
+  REQUIRE(items.size() == 1);
+  REQUIRE(items.front().at("role") == "user");
+  REQUIRE(boost::json::value_to<std::string>(items.front().at("content").at(0).at("text")) ==
+          "new question");
+}
+
+TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_text.delta","delta":"OK"})",
+                            R"({"type":"response.completed","response":{"id":"resp_456","status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.content == "OK");
+  REQUIRE(result.response_id.has_value());
+  REQUIRE(*result.response_id == "resp_456");
+}
+
+TEST_CASE("A refused continuation is asked again whole", "[responses]") {
+  Harness harness(RemoteConfig());
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                pu::http::WriteCallback cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          throw pu::HttpError("HTTP error 404: page not found", 404);
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(bodies.size() == 2);
+  REQUIRE(bodies[0].find("previous_response_id") != std::string::npos);
+  REQUIRE(bodies[1].find("previous_response_id") == std::string::npos);
+  REQUIRE(bodies[1].find("Hello") != std::string::npos);
+  REQUIRE_FALSE(result.response_id.has_value());
+}
+
+TEST_CASE("A 404 on the responses route says what it usually means", "[responses]") {
+  Harness harness(RemoteConfig());
+  harness.Mock().simulate_response = [](const std::string&, const std::string&,
+                                        const std::vector<std::string>&, pu::http::WriteCallback) {
+    throw pu::HttpError("HTTP error 404: page not found", 404);
+  };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  try {
+    (void)harness->Chat(ChatRequest(history, {}));
+    FAIL("a 404 was accepted");
+  } catch (const pu::HttpError& e) {
+    REQUIRE(std::string(e.what()).find("may not route this model") != std::string::npos);
+  }
+}
+
+TEST_CASE("A product that refuses continuations stops being offered one", "[responses]") {
+  Harness harness(RemoteConfig());
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                pu::http::WriteCallback cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          throw pu::HttpError("HTTP error 501: Validation: `previous_response_id` is not supported.",
+                              501);
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(bodies.size() == 2);
+  REQUIRE_FALSE(result.response_id.has_value());
 }

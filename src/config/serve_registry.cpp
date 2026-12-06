@@ -35,12 +35,6 @@ namespace {
 constexpr std::string_view kRegistryFileName = "serve.json";
 constexpr std::string_view kRecordsKey = "servers";
 
-// A record is written by one server and read by another process, so the file is replaced
-// whole rather than edited: the rename is what makes a reader see either the old list or the
-// new one, never a half-written line. Replacing whole is not enough on its own, though, because
-// two servers started together would each read the list before the other had written, and the
-// second write would drop the first server. The lock file makes the read and the write one
-// step for everyone on the machine.
 class RegistryLock {
  public:
   explicit RegistryLock(const std::string& path) : path_(path + ".lock") {
@@ -97,10 +91,6 @@ class RegistryLock {
 #endif
 };
 
-// The temp file is named after the process that is writing it. The lock is a courtesy and not a
-// guarantee — a caller that gave up waiting writes anyway — so two writers can be renaming at
-// once, and a single shared `serve.json.tmp` would let the slower one publish a half-written file
-// over the faster one's finished list.
 std::string TempPathFor(const std::string& path) {
   return path + "." + std::to_string(platform::CurrentProcessId()) + ".tmp";
 }
@@ -161,16 +151,11 @@ json::value RecordToJson(const ServeRecord& record) {
   };
 }
 
-// The directory as a list of segments, with `.` and `..` resolved away. A server started from
-// `..\pu-cli` or `./` serves a real directory under a name that says nothing about it, and taking
-// the last two segments of the unnormalized text would label the workspace `.` or `..`.
 std::vector<std::string> Segments(const std::string& directory) {
   std::vector<std::string> parts;
   for (const auto& part : std::filesystem::path(directory).lexically_normal()) {
     const std::string text = part.string();
     if (text.empty() || text == "/" || text == "." || text == "..") continue;
-    // A root name such as `C:` is a segment on Windows and a workspace can be driven from it, so
-    // it stays; only the separators and the two relative markers are dropped.
     parts.push_back(text);
   }
   return parts;
@@ -186,10 +171,6 @@ std::string WorkspaceLabel(const std::string& directory) {
 }
 
 std::string ServeRegistryPath() {
-  // HOME is what the rest of the configuration layer reads, so it is read first; USERPROFILE is
-  // the Windows answer for the same thing, and is where the file goes when HOME is not set. The
-  // path is joined, not resolved: a home that does not exist yet is a valid answer, and resolving
-  // would either throw or invent a different directory for the caller to write into.
   const char* home = std::getenv("HOME");
 #if defined(_WIN32)
   if (home == nullptr || *home == '\0') home = std::getenv("USERPROFILE");

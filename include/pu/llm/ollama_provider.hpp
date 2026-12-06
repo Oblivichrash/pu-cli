@@ -17,7 +17,7 @@ namespace pu {
 class OllamaProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string host = "http://localhost:11434";
+    std::string address = "http://localhost:11434";
     std::string endpoint_path = "/api/chat";
     std::string model;
     float temperature = 0.7f;
@@ -25,10 +25,8 @@ class OllamaProvider : public StreamingProvider {
     llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
-    // Sent only when set: an absent value leaves the product's own default in place.
     std::optional<float> top_p;
     std::optional<int> seed;
-    // The sequences that end a reply early, sent as `stop`. Empty sends none.
     std::vector<std::string> stop;
   };
 
@@ -38,11 +36,9 @@ class OllamaProvider : public StreamingProvider {
  protected:
   std::string LogTag() const override { return "Ollama"; }
 
-  std::string BuildRequest(std::span<const ChatMessage> history,
-                           std::span<const ToolDefinition> tools) const override;
+  std::string BuildRequest(const ChatRequest& request) const override;
   void ParseData(std::string_view event, std::string_view data,
                  const ChatRequest& request) override;
-  // Ollama writes newline-delimited JSON: one object per line, and no event framing at all.
   bool FramesBareLines() const override { return true; }
 
  private:

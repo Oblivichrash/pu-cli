@@ -15,13 +15,13 @@ add_executable(pu_tests
     unit/test_agent_manager.cpp
     unit/test_agents_summary.cpp
     unit/test_answer.cpp
-    unit/test_anthropic_backend.cpp
+    unit/test_anthropic_endpoint.cpp
     unit/test_approval_gate.cpp
     unit/test_approval_abandon.cpp
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
     unit/test_read_file.cpp
-    unit/test_backend_resolution.cpp
+    unit/test_endpoint_resolution.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
     unit/test_capabilities.cpp
@@ -30,9 +30,10 @@ add_executable(pu_tests
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp
-    unit/test_tencent_backend.cpp
+    unit/test_tencent_endpoint.cpp
     unit/test_tencent_catalog.cpp
     unit/test_command_router.cpp
+    unit/test_continuation.cpp
     unit/test_conversation.cpp
     unit/test_delegation.cpp
     unit/test_encoding.cpp
@@ -52,8 +53,8 @@ add_executable(pu_tests
     unit/test_message.cpp
     unit/test_model_caps.cpp
     unit/test_model_check.cpp
-    unit/test_ollama_backend.cpp
-    unit/test_openai_backend.cpp
+    unit/test_ollama_endpoint.cpp
+    unit/test_openai_endpoint.cpp
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
@@ -61,7 +62,7 @@ add_executable(pu_tests
     unit/test_projection.cpp
     unit/test_reply_keys.cpp
     unit/test_request.cpp
-    unit/test_responses_backend.cpp
+    unit/test_responses_endpoint.cpp
     unit/test_rewind.cpp
     unit/test_retry.cpp
     unit/test_run.cpp
@@ -107,14 +108,32 @@ target_link_libraries(pu_tests PRIVATE
     Catch2::Catch2
 )
 
-# Everything lands under the build tree, which `git clean` and a rebuild already discard, and
-# the property below is set once instead of in every harness.
+# Everything lands under the build tree, which `git clean` and a rebuild already discard.
 set(PU_TEST_TMPDIR "${CMAKE_CURRENT_BINARY_DIR}/test-tmp")
 file(MAKE_DIRECTORY "${PU_TEST_TMPDIR}")
 
-include(Catch)
-catch_discover_tests(pu_tests
-    PROPERTIES
-        ENVIRONMENT "TMPDIR=${PU_TEST_TMPDIR}"
-)
+option(PU_TEST_DISCOVER_CASES "Register every Catch2 case as a separate CTest test" OFF)
+set(PU_TEST_SHARD_COUNT 4 CACHE STRING "Number of Catch2 shards used by CTest")
+
+if(PU_TEST_DISCOVER_CASES)
+    include(Catch)
+    catch_discover_tests(pu_tests
+        PROPERTIES
+            ENVIRONMENT "TMPDIR=${PU_TEST_TMPDIR}"
+    )
+else()
+    math(EXPR PU_TEST_LAST_SHARD "${PU_TEST_SHARD_COUNT} - 1")
+    foreach(shard RANGE ${PU_TEST_LAST_SHARD})
+        set(shard_dir "${PU_TEST_TMPDIR}/shard-${shard}")
+        file(MAKE_DIRECTORY "${shard_dir}")
+        add_test(
+            NAME pu_tests_shard_${shard}
+            COMMAND pu_tests --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
+        )
+        set_tests_properties(pu_tests_shard_${shard} PROPERTIES
+            ENVIRONMENT "TMPDIR=${shard_dir}"
+            LABELS unit
+        )
+    endforeach()
+endif()
 

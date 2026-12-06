@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(pu-cli VERSION 0.7.3 LANGUAGES CXX)
+project(pu-cli VERSION 0.7.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,7 +64,7 @@ add_library(pu_llm STATIC
     src/llm/anthropic_provider.cpp
     src/llm/content.cpp
     src/llm/field_capture.cpp
-    src/llm/gateway_table.cpp
+    src/llm/vendor_table.cpp
     src/llm/model_check.cpp
     src/llm/model_factory.cpp
     src/llm/model_listing.cpp
@@ -87,8 +87,8 @@ pu_configure_target(pu_llm)
 add_library(pu::llm ALIAS pu_llm)
 
 add_library(pu_model STATIC
-    src/model/backend.cpp
-    src/model/gateway.cpp
+    src/model/endpoint.cpp
+    src/model/vendor.cpp
 )
 target_link_libraries(pu_model PUBLIC pu_llm)
 pu_configure_target(pu_model)
@@ -96,7 +96,7 @@ add_library(pu::model ALIAS pu_model)
 
 add_library(pu_config STATIC
     src/config/agents.cpp
-    src/config/backend_from_agent.cpp
+    src/config/endpoint_from_agent.cpp
     src/config/serve_registry.cpp
     src/config/agent_setup.cpp
 )

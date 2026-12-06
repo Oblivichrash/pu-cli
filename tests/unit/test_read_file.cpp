@@ -18,8 +18,6 @@ using pu::tests::UniqueTempPath;
 
 namespace fs = std::filesystem;
 
-// A workspace of its own per case, so a file written here cannot collide with one another case
-// wrote, and so nothing lands in the checkout when a case fails.
 class Workspace {
  public:
   Workspace() : root_(UniqueTempPath("pu_read_file")) {
@@ -57,7 +55,6 @@ bool Says(const std::string& reply, const std::string& words) {
   return reply.find(words) != std::string::npos;
 }
 
-// The receipt's own envelope, which is what a caller reads rather than the text.
 boost::json::object EnvelopeOf(const std::string& reply) {
   return boost::json::parse(reply).as_object();
 }
@@ -66,8 +63,6 @@ boost::json::object EnvelopeOf(const std::string& reply) {
 
 TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
   Workspace workspace;
-  // A one-pixel PNG's first bytes are enough: the tool decides by the name, and stores what it
-  // read. The picture never travels through the receipt.
   const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
   workspace.Write("shot.png", png);
 
@@ -79,7 +74,6 @@ TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
   const boost::json::object receipt = EnvelopeOf(tool.Execute(Path("shot.png"), ctx));
   REQUIRE(boost::json::value_to<bool>(receipt.at("success")));
 
-  // The words say what was opened; the bytes are in the store under the id the receipt names.
   const boost::json::object attachment = receipt.at("attachment").as_object();
   const std::string source = boost::json::value_to<std::string>(attachment.at("source"));
   REQUIRE(boost::json::value_to<std::string>(attachment.at("media_type")) == "image/png");
@@ -88,7 +82,6 @@ TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
   const auto stored = pager.FindPayload(source);
   REQUIRE(stored != nullptr);
   REQUIRE(stored->payload() == png);
-  // And nothing that looks like the picture is in the reply itself.
   REQUIRE_FALSE(Says(boost::json::serialize(receipt), "iVBORw0KGgo"));
 }
 
@@ -105,15 +98,11 @@ TEST_CASE("A text file comes back as a page and can be paged again", "[read_file
 
   const boost::json::object receipt = EnvelopeOf(tool.Execute(Path("notes.txt"), ctx));
   REQUIRE(boost::json::value_to<bool>(receipt.at("success")));
-  // The first page, not the whole file: the same bound a command's output obeys.
   const std::string output = boost::json::value_to<std::string>(receipt.at("output"));
   REQUIRE(Says(output, "line 1\n"));
   REQUIRE_FALSE(Says(output, "line 200"));
-  // Nothing was attached: a text file is words, not a block.
   REQUIRE_FALSE(receipt.contains("attachment"));
 
-  // Stored, so a second read costs nothing: the receipt names a buffer, the lines this page
-  // covers, and how to reach the rest.
   REQUIRE(receipt.contains("buffer"));
   REQUIRE(receipt.contains("lines"));
   REQUIRE(boost::json::value_to<std::size_t>(receipt.at("lines").at("of")) == 200);

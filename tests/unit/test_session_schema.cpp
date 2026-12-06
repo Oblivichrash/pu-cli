@@ -82,8 +82,6 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 
   const boost::json::value* assistant_node = nullptr;
   for (const boost::json::value& node : nodes) {
-    // A node says what it carried as a list of blocks; a message of words alone is one of them,
-    // and the text is where it always was.
     REQUIRE(node.at("content").is_array());
     const boost::json::array& blocks = node.at("content").as_array();
     REQUIRE(blocks.size() == 1);
@@ -226,9 +224,6 @@ TEST_CASE("A node whose id is not a name is refused", "[session][schema]") {
   REQUIRE(Session::Deserialize(saved) == nullptr);
 }
 
-// One rule with four ways of breaking it: every link a file names has to reach a node, and
-// the graph has to stay a single path. The setup is the same in each, so it is written once
-// and a failure still names the shape that broke it.
 TEST_CASE("A parent link has to name a node, and the graph has to be one path",
           "[session][schema]") {
   const auto two_nodes = [] {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/core/text.hpp"
 
 #include <array>
@@ -12,9 +12,6 @@
 #include <string>
 #include <string_view>
 
-// Only the facts about a product live here. Which provider a row opens is `llm`'s answer, so
-// the table is written there and handed back through `InstallGatewayTable` -- that is what lets
-// `model` be looked up from below `llm` while the factories stay above.
 namespace pu::model {
 
 std::span<const std::string_view> ProtocolNames() {
@@ -45,44 +42,42 @@ std::string_view ProtocolNamesList() {
   return list;
 }
 
-std::string DefaultHostFor(GatewayId id, std::optional<Protocol> protocol) {
-  return std::string(RouteSpecFor(id, protocol).default_host);
+std::string DefaultHostFor(VendorId id, std::optional<Protocol> protocol) {
+  return std::string(RouteSpecFor(id, protocol).default_address);
 }
 
-std::string_view GatewayTranscriptionPath(GatewayId id) {
+std::string_view VendorTranscriptionPath(VendorId id) {
   return DefaultRoute(id).transcription_path;
 }
 
-const char* GatewayName(GatewayId id) { return GatewayForId(id).name.data(); }
+const char* VendorName(VendorId id) { return VendorForId(id).name.data(); }
 
-std::string GatewayNames() {
-  return text::Join(Gateways(), ", ", [](const Gateway& gateway) { return gateway.name; });
+std::string VendorNames() {
+  return text::Join(Vendors(), ", ", [](const Vendor& vendor) { return vendor.name; });
 }
 
-std::optional<GatewayId> ParseGatewayId(std::string_view name) {
-  const Gateway* gateway = FindGateway(name);
-  if (gateway == nullptr) return std::nullopt;
-  return gateway->id;
+std::optional<VendorId> ParseVendorId(std::string_view name) {
+  const Vendor* vendor = FindVendor(name);
+  if (vendor == nullptr) return std::nullopt;
+  return vendor->id;
 }
 
-std::string_view ApiKeyEnvFor(GatewayId id) { return GatewayForId(id).api_key_env; }
+std::string_view ApiKeyEnvFor(VendorId id) { return VendorForId(id).api_key_env; }
 
-std::optional<std::string> ApiKeyFromEnvironment(GatewayId id) {
+std::optional<std::string> ApiKeyFromEnvironment(VendorId id) {
   const char* value = std::getenv(std::string(ApiKeyEnvFor(id)).c_str());
   if (value == nullptr || *value == '\0') return std::nullopt;
   return std::string(value);
 }
 
-bool GatewayKeyRequired(GatewayId id) { return GatewayForId(id).key_required; }
+bool VendorKeyRequired(VendorId id) { return VendorForId(id).key_required; }
 
-bool GatewayPrefixesAgentName(GatewayId id) { return GatewayForId(id).prefixes_agent_name; }
+bool VendorPrefixesAgentName(VendorId id) { return VendorForId(id).prefixes_agent_name; }
 
-Billing GatewayBilling(GatewayId id, std::optional<Protocol> protocol) {
-  // The route's own price where it states one, else the product's, so a product that prices its
-  // protocols alike says so once and one that does not says so where they differ.
+Billing VendorBilling(VendorId id, std::optional<Protocol> protocol) {
   const RouteSpec& route = RouteSpecFor(id, protocol);
   if (route.billing.kind != BillingKind::kNone) return route.billing;
-  return GatewayForId(id).billing;
+  return VendorForId(id).billing;
 }
 
 }  // namespace pu::model

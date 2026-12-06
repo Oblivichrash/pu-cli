@@ -78,7 +78,6 @@ TEST_CASE("A tool from a configured MCP server reaches the toolbox", "[mcp][runt
 
   ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())});
 
-  // The dotted name the server reports is sanitized into a provider-safe identifier.
   REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
   REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
 }
@@ -86,23 +85,18 @@ TEST_CASE("A tool from a configured MCP server reaches the toolbox", "[mcp][runt
 TEST_CASE("An agent's tools list is what it is given, and an empty one is every builtin",
           "[mcp][runtime][tools]") {
   {
-    // Nothing said: the builtins a table written before the field existed had.
     ServeHarness harness("ollama");
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "write_file"));
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "ask_dir"));
   }
   {
-    // A reader that said so is only a reader. This is the list the table asked for, and the
-    // one a document promising it used to be a promise nothing kept.
     ServeHarness harness("ollama", 0, std::nullopt, {"bash"});
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
     REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "write_file"));
     REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "ask_dir"));
   }
   {
-    // A list that names no builtin leaves an agent with none of them, and MCP tools still
-    // arrive: they are the agent's own servers, not builtins.
     McpToolServer mcp("search");
     FakeHttpServer mcp_http(mcp.ToResponder());
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
@@ -114,10 +108,6 @@ TEST_CASE("An agent's tools list is what it is given, and an empty one is every 
 }
 
 TEST_CASE("A rebuilt toolbox does not keep a tool from a server that is gone", "[mcp][runtime]") {
-  // The second runtime asks a port nothing is listening on any more. What the case is about is
-  // that the tool is gone from the rebuilt list, not how long the client spends discovering it,
-  // so the server table names a short budget: the connection is refused immediately and the
-  // handshake gives up a quarter of a second later instead of the shipped five seconds.
   constexpr int kGoneServerBudgetMs = 250;
 
   int mcp_port = 0;

@@ -13,9 +13,6 @@ using pu::model::Protocol;
 
 namespace {
 
-// Every key one frame carries, filed the way a capture files it. The format is named by the
-// caller, as it is in production: a probe passes its gateway's protocol, and its reader
-// passes its own.
 std::map<std::string, std::set<std::string>> Collect(const boost::json::value& frame,
                                                     Protocol protocol) {
   std::map<std::string, std::set<std::string>> keys;
@@ -40,8 +37,6 @@ TEST_CASE("an OpenAI frame is filed at four paths", "[projection][shape]") {
   REQUIRE(keys.at("choice").count("finish_reason") == 1);
   REQUIRE(keys.at("delta").count("content") == 1);
   REQUIRE(keys.at("usage").count("prompt_tokens") == 1);
-  // A nested member is filed under the path that reaches it, not folded into `usage`: a
-  // report that said only `usage` would hide which object `cached_tokens` came from.
   REQUIRE(keys.at("usage.prompt_tokens_details").count("cached_tokens") == 1);
   REQUIRE(keys.at("usage").count("cached_tokens") == 0);
 }
@@ -63,9 +58,6 @@ TEST_CASE("an Ollama frame files its own keys at the top level and its reply und
   const auto keys = Collect(frame, Protocol::kOllamaNative);
   REQUIRE(keys.at("message").count("content") == 1);
   REQUIRE(keys.at("message").count("tool_calls") == 1);
-  // `done`, `model` and the counts sit on the frame itself. Ollama has no `choices` and no
-  // `usage`, so these are the top level of this protocol format, not a fallback for a shape the
-  // walk failed to recognize.
   REQUIRE(keys.at("top-level").count("done") == 1);
   REQUIRE(keys.at("top-level").count("model") == 1);
   REQUIRE(keys.count("choice") == 0);
@@ -73,9 +65,6 @@ TEST_CASE("an Ollama frame files its own keys at the top level and its reply und
 }
 
 TEST_CASE("the two formats read the same frame differently", "[projection][shape]") {
-  // An Ollama frame has no `choices`, so the OpenAI walk finds nothing below the top level
-  // and says so instead of inventing a container. This is the point of naming the format:
-  // the answer follows the gateway, not the bytes.
   const boost::json::value frame = boost::json::parse(R"({"message": {"content": "hi"}})");
 
   const auto as_ollama = Collect(frame, Protocol::kOllamaNative);
@@ -83,8 +72,6 @@ TEST_CASE("the two formats read the same frame differently", "[projection][shape
 
   const auto as_openai = Collect(frame, Protocol::kChatCompletions);
   REQUIRE(as_openai.count("message") == 0);
-  // `message` is still a top-level key of the frame, which is all this walk claims for a
-  // format it was not told to read that way.
   REQUIRE(as_openai.at("top-level").count("message") == 1);
 }
 

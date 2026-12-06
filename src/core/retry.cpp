@@ -10,9 +10,6 @@ namespace pu::core {
 
 namespace {
 
-// The failures a second attempt can answer: too many requests, a request timeout, and any
-// server-side fault. A 400, a 401 and a 404 all describe the request rather than the moment,
-// and repeating them spends the same time twice to reach the same refusal.
 bool Transient(unsigned status) {
   if (status == 408 || status == 429) return true;
   return status >= 500;
@@ -23,7 +20,6 @@ bool Transient(unsigned status) {
 bool IsTransientStatus(unsigned status) { return Transient(status); }
 
 std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt) {
-  // Doubling by shift, with the ceiling reached before the shift could overflow a wide type.
   const int doublings = std::max(0, attempt);
   const long long cap = static_cast<long long>(policy.max_delay.count());
   long long delay = static_cast<long long>(policy.initial_delay.count());

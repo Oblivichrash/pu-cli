@@ -1,18 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-//
-// What a provider is asked and what it answers with, as data.
-//
-// These types are the vocabulary a conversation is written in: the messages it holds, the tools
-// it may call, and what a reply cost. They are separated from `LLMProvider` because both sides
-// of a turn need them and only one side needs to know how a provider is reached — the session
-// records what was said without caring which product said it, and the request it builds is the
-// same request whichever provider carries it out.
-//
-// Nothing here names `LLMProvider`, so this header can be included by the layers that hold and
-// format a conversation without pulling in the layer that talks to a network.
-//
 
 #include <functional>
 #include <optional>
@@ -30,8 +18,6 @@
 
 namespace pu {
 
-// How hard a provider is asked to think before answering. `kServerDefault` is the absence of a
-// choice rather than a level, which is why it is not one of the four names a table may write.
 enum class ThinkingLevel {
   kServerDefault,
   kNone,
@@ -71,16 +57,11 @@ inline ThinkingLevel ReadThinkingLevel(const boost::json::value& j) {
   return ThinkingLevel::kServerDefault;
 }
 
-// Who a message in a conversation is from. The four names are the protocol's, not the session's:
-// a provider reads them verbatim out of every request, so they are part of what is asked rather
-// than of how a transcript is stored.
 inline constexpr const char* kUserRole = "user";
 inline constexpr const char* kAssistantRole = "assistant";
 inline constexpr const char* kSystemRole = "system";
 inline constexpr const char* kToolRole = "tool";
 
-// A stretch of the model thinking aloud, kept with the signature that lets a provider verify it
-// on a later turn rather than take the transcript's word for it.
 struct ReasoningBlock {
   std::string text;
   std::string signature;
@@ -91,20 +72,13 @@ struct ChatMessage {
   int id = 0;
   std::string timestamp = "";
   std::string role;
-  // What this message says, and what it carries. A turn is not a string: a prompt may be a
-  // paragraph and a screenshot at once, and the provider that carries it out decides how the two
-  // go on the wire. Callers that only write text use `Text()`, so the common case reads as it did.
   std::vector<ContentBlock> content = {};
   std::string tool_name = "";
   boost::json::value tool_calls = nullptr;
   std::vector<ReasoningBlock> reasoning = {};
   std::string tool_call_id = "";
 
-  // The words, with attachments left out. A reader that shows a log line, compares two messages
-  // or writes one into a note wants this rather than the block list.
   std::string Text() const { return JoinedText(content); }
-  // Sets the words and leaves any attachment beside them. A message built by code that has only
-  // text is this one call.
   void SetText(std::string text) { content = TextContent(std::move(text)); }
 
   bool HasToolCalls() const {
@@ -118,7 +92,6 @@ struct Cost {
   std::string unit;
 };
 
-// A field a backend does not report stays zero rather than being derived. docs/providers.md#usage
 struct TokenUsage {
   int prompt_tokens = 0;
   int completion_tokens = 0;
@@ -138,6 +111,7 @@ struct ChatResult {
   std::vector<std::string> unread_fields;
   std::string finish_reason;
   std::string model;
+  std::optional<std::string> response_id;
 };
 
 struct ChatRequest {
@@ -147,6 +121,7 @@ struct ChatRequest {
   TokenCallback on_reasoning;
   std::function<void(const ToolCall&)> on_tool_call;
   CancelToken cancel_token;
+  std::optional<std::string> previous_response_id;
 
   ChatRequest() = default;
 

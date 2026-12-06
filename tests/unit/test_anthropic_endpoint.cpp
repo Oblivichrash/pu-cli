@@ -27,8 +27,6 @@ AnthropicProvider::Config RemoteConfig() {
   return config;
 }
 
-// Play a fixture's frames through the mock as one reply, the way the transport hands them
-// over: the fixture is the bytes, so what is tested is the reader rather than a rewrite.
 void PlayFixture(MockHttpClient& mock, const std::string& name) {
   const std::string chunk = ReadFixture(name);
   mock.simulate_response = [chunk](const std::string&, const std::string&,
@@ -61,8 +59,6 @@ TEST_CASE("AnthropicProvider sends its key under x-api-key, not as a bearer", "[
 }
 
 TEST_CASE("AnthropicProvider always sends max_tokens", "[anthropic]") {
-  // This API refuses a request without a cap, so the field is present even when the caller
-  // never named one.
   AnthropicProvider::Config config = RemoteConfig();
   config.max_tokens = 512;
 
@@ -82,7 +78,6 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
   REQUIRE(messages.size() == 1);
   REQUIRE(messages.front().at("role") == "user");
 
-  // A string in memory is a `text` block on this protocol.
   const auto& blocks = messages.front().at("content").as_array();
   REQUIRE(blocks.size() == 1);
   REQUIRE(blocks.front().at("type") == "text");
@@ -90,10 +85,6 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
 }
 
 TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message", "[anthropic]") {
-  // The prompt reaches this provider the way it reaches every other one: in the history, as
-  // the message `BuildRequestPath` puts in front of the turn. A config field would be a second
-  // source, and the one thing worse than no system prompt is a provider that believes it sent
-  // one -- which is what an unfilled second source produces.
   Harness harness(RemoteConfig());
   ChatMessage rules;
   rules.id = 1;
@@ -108,8 +99,6 @@ TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message",
   const auto body = harness.Body();
 
   REQUIRE(body.at("system") == "These are the rules.");
-  // The message with that role is folded into the field rather than sent as one, because a
-  // message with `role: "system"` is refused here -- but folded, not dropped.
   const auto& messages = body.at("messages").as_array();
   REQUIRE(messages.size() == 1);
   REQUIRE(messages.front().at("role") == "user");
@@ -134,7 +123,6 @@ TEST_CASE("AnthropicProvider turns a tool message into a tool_result block on a 
   const auto& messages = body.at("messages").as_array();
   REQUIRE(messages.size() == 2);
   const auto& answer = messages[1];
-  // This API has no `tool` role: the result is a block on a user turn that names the call.
   REQUIRE(answer.at("role") == "user");
   const auto& block = answer.at("content").as_array().front();
   REQUIRE(block.at("type") == "tool_result");
@@ -151,12 +139,9 @@ TEST_CASE("AnthropicProvider reads a text reply from its block events", "[anthro
   REQUIRE(result.content == "The capital of France is Paris.");
   REQUIRE(result.finish_reason == "end_turn");
   REQUIRE(result.model == "claude-sonnet-4-20250514");
-  // The input count is stated on `message_start` and the output count on `message_delta`;
-  // both land in the one record.
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 14);
   REQUIRE(result.usage->completion_tokens == 11);
-  // This API never states a total, so none is invented.
   REQUIRE(result.usage->total_tokens == 0);
 }
 
@@ -170,8 +155,6 @@ TEST_CASE("AnthropicProvider accumulates a tool call from input_json_delta", "[a
   REQUIRE(result.tool_calls.size() == 1);
   REQUIRE(result.tool_calls.front().id == "toolu_01");
   REQUIRE(result.tool_calls.front().name == "read_file");
-  // The input arrives as fragments that concatenate to one object, and it is parsed back into
-  // the object the rest of this tree reads rather than left as the string it came as.
   REQUIRE(result.tool_calls.front().arguments.is_object());
   REQUIRE(result.tool_calls.front().arguments.at("path") == "main.cpp");
 }
@@ -184,7 +167,6 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
 
   REQUIRE(result.reasoning.size() == 1);
   REQUIRE(result.reasoning.front().text == "Let me check the file.");
-  // The signature arrives after the text and has to be replayed whole on the next turn.
   REQUIRE(result.reasoning.front().signature == "EqQBCgIYAhIM");
 }
 
@@ -200,8 +182,6 @@ TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anth
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
-  // The failure is a frame of its own here rather than a status on the response, so it is
-  // raised from the parse rather than from the transport.
   REQUIRE_THROWS_AS(harness.Send(), GenericError);
 }
 
@@ -213,8 +193,6 @@ TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic
   Harness harness(std::move(config));
   const auto body = harness.BodyOf("Hello");
 
-  // This API refuses both together, and the level the caller named outranks the default
-  // temperature.
   REQUIRE_FALSE(body.as_object().contains("temperature"));
   REQUIRE(body.at("thinking").at("type") == "enabled");
   REQUIRE(body.at("thinking").at("budget_tokens") == 4096);
@@ -238,7 +216,6 @@ TEST_CASE("AnthropicProvider names stop sequences in its own spelling", "[anthro
   Harness harness(std::move(config));
   const auto body = harness.BodyOf("Hello");
 
-  // `stop_sequences` rather than `stop`, which is the OpenAI name for the same idea.
   const auto& stops = body.at("stop_sequences").as_array();
   REQUIRE(stops.size() == 2);
   REQUIRE(stops[0] == "END");
@@ -262,8 +239,6 @@ TEST_CASE("AnthropicProvider sends tools with input_schema and no type wrapper",
   const auto& sent = body.at("tools").as_array();
   REQUIRE(sent.size() == 1);
   REQUIRE(sent.front().at("name") == "read_file");
-  // The schema rides under `input_schema`, and there is no `{"type": "function"}` wrapper to
-  // unwrap: the shape differs rather than the names inside it.
   REQUIRE(sent.front().at("input_schema").at("type") == "object");
   REQUIRE_FALSE(sent.front().as_object().contains("type"));
   REQUIRE_FALSE(sent.front().as_object().contains("function"));

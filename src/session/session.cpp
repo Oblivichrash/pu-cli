@@ -45,10 +45,6 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     receipt.tool_call_id = msg.tool_call_id;
     receipt.tool_name = msg.tool_name;
     receipt.content = msg.content;
-    // The one place a result enters the conversation, so the one place worth reading the
-    // envelope: what a page came from is a fact about the text, and the text is fixed here.
-    // The receipt's origin is a fact about its text, and a receipt is one text block: a
-    // result that carried a picture was never a page, so reading the words is enough.
     receipt.origin = paging::OriginOf(JoinedText(receipt.content));
     return receipt;
   }
@@ -74,8 +70,6 @@ ChatMessage Normalized(const ChatMessage& msg) {
 
   ChatMessage clean = msg;
   for (ContentBlock& block : clean.content) {
-    // Only the words. A payload is bytes and is stored as it came: rewriting it would corrupt
-    // the picture, and the point of the block is that the bytes are not text.
     if (block.IsText()) block.text = text::SanitizeUtf8(block.text);
     block.media_type = text::SanitizeUtf8(block.media_type);
     block.name = text::SanitizeUtf8(block.name);
@@ -111,11 +105,6 @@ void Conversation::Append(const std::string& role, const std::string& content) {
 
 std::vector<ChatMessage> Conversation::History() const {
   std::vector<ChatMessage> history;
-  // A receipt answers the call in an answer it follows. A receipt the chain reaches without
-  // that call is not a message: it would be rendered beside the turn that already carries the
-  // output, and a page drawing both halves would show the turn twice after a refresh. The node
-  // stays in the graph, since the canonical form is the store's, and only the linear view
-  // skips it.
   for (const session::MessageNode* node : graph_.Chain()) {
     const ChatMessage rendered = session::RenderMessage(*node, static_cast<int>(history.size()) + 1);
     if (rendered.role == kToolRole && !rendered.tool_call_id.empty() &&
@@ -184,8 +173,8 @@ void Session::SetAgent(const std::string& agent_name) {
 }
 
 std::unique_ptr<LLMProvider> Session::CreateProvider(
-    const model::Backend& backend, std::shared_ptr<pu::http::HttpClient> http) const {
-  return llm::CreateBackend(backend, std::move(http));
+    const model::Endpoint& endpoint, std::shared_ptr<pu::http::HttpClient> http) const {
+  return llm::CreateEndpoint(endpoint, std::move(http));
 }
 
 boost::json::value Session::Serialize() const {
@@ -194,8 +183,6 @@ boost::json::value Session::Serialize() const {
   j.as_object()["conversation"] = conversation_->Serialize();
   j.as_object()["session_spec"] = spec_.Serialize();
 
-  // A rewound turn is no longer in the chain, and a cost for a message nobody can read is a
-  // number with nothing to compare it to. The live set is what the file is written against.
   std::map<std::string, bool> live;
   for (const session::MessageNode* node : conversation_->Chain()) live[node->id] = true;
   const auto kept = usage_.KeepOnly(live);
@@ -227,8 +214,6 @@ std::unique_ptr<Session> Session::Deserialize(const boost::json::value& j) {
   if (!spec) return nullptr;
 
   auto session = std::make_unique<Session>(conversation, *spec);
-  // Absent is not an error: a session written before usage was kept has none, and reading it
-  // the same way a session with nothing spent would be read keeps old files working.
   if (json::HasKey(j, "usage")) session->Usage() = session::UsageLedger::Deserialize(j.at("usage"));
   return session;
 }

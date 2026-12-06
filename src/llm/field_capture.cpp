@@ -18,31 +18,26 @@ namespace pu::llm {
 
 namespace {
 
-model::Protocol ProtocolOf(const model::Backend& backend) { return backend.ProtocolId(); }
+model::Protocol ProtocolOf(const model::Endpoint& endpoint) { return endpoint.ProtocolId(); }
 
-// The gateway's own headers plus the bearer, which is what both probes send. A gateway that
-// names none still gets the content type a POST needs.
-std::vector<std::string> ProbeHeaders(const model::Backend& backend,
+std::vector<std::string> ProbeHeaders(const model::Endpoint& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
-  if (headers.empty()) headers = backend.Route().listing_headers();
+  if (headers.empty()) headers = endpoint.Route().listing_headers();
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
       })) {
     headers.push_back("Content-Type: application/json");
   }
-  const std::string bearer = http::BearerHeader(backend.api_key.value_or(""));
+  const std::string bearer = http::BearerHeader(endpoint.api_key.value_or(""));
   if (!bearer.empty()) headers.push_back(bearer);
   return headers;
 }
 
-std::string ProbeBody(const model::Backend& backend, const std::string& prompt) {
-  return backend.Route().make_probe_body(backend, prompt);
+std::string ProbeBody(const model::Endpoint& endpoint, const std::string& prompt) {
+  return endpoint.Route().make_probe_body(endpoint, prompt);
 }
 
-// Reads a capture with the parser the live stream uses, so a probe reports the frames the
-// provider would have seen rather than its own third reading of the format. The bytes are
-// whole here, so everything arrives in one feed and the close terminates the last line.
 template <typename Fn>
 void ForEachFrame(const std::string& raw, Fn&& on_frame) {
   core::SseParser parser([&](const core::SseEvent& event) {
@@ -51,16 +46,11 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
       on_frame(*parsed);
     }
   });
-  // A capture that carries no `data:` line is newline-delimited JSON, and the parser delivers
-  // each of its lines as an event of its own.
   parser.SetBareLinesAreEvents(true);
   parser.Feed(raw);
   parser.Finish();
 }
 
-// Every key one frame carries, filed under the protocol path the gateway's own format reaches it
-// by: `usage.prompt_tokens_details` for an OpenAI nested member, `message` for Ollama's. The
-// format is the gateway's protocol, passed in rather than guessed from the frame.
 void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
                       std::map<std::string, std::set<std::string>>& keys) {
   ForEachReplyKeyAtPath(
@@ -72,17 +62,17 @@ void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
 
 }  // namespace
 
-FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& http,
+FieldCapture CaptureFields(const model::Endpoint& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path) {
   FieldCapture report;
-  report.gateway = model::GatewayName(backend.gateway);
-  report.host = backend.host;
-  report.model = backend.model;
+  report.vendor = model::VendorName(endpoint.vendor);
+  report.address = endpoint.address;
+  report.model = endpoint.model;
 
   std::string raw;
   report.http_status =
-      http.PostStream(backend.host + std::string(backend.Route().endpoint_path),
-                      ProbeBody(backend, prompt), ProbeHeaders(backend),
+      http.PostStream(endpoint.address + std::string(endpoint.Route().endpoint_path),
+                      ProbeBody(endpoint, prompt), ProbeHeaders(endpoint),
                       [&](char* ptr, size_t total) -> size_t {
                         raw.append(ptr, total);
                         return total;
@@ -95,17 +85,14 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
     out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
   }
 
-  const model::Protocol protocol = ProtocolOf(backend);
+  const model::Protocol protocol = ProtocolOf(endpoint);
   ForEachFrame(raw, [&](const boost::json::value& frame) {
     ++report.frames;
     CollectReplyKeys(frame, protocol, report.keys);
   });
   report.stream_parsed = report.frames > 0;
   if (!report.stream_parsed) {
-    // The one thing worth saying when nothing parsed: how much arrived, and whether the
-    // gateway even answered a stream. A 200 with an empty body and a 200 carrying one
-    // unreadable line are different findings.
-    report.error = raw.empty() ? "the gateway answered no bytes"
+    report.error = raw.empty() ? "the vendor answered no bytes"
                                : "no frame of " + std::to_string(raw.size()) + " bytes parsed";
   }
   return report;
@@ -113,9 +100,6 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
 
 namespace {
 
-// Collects the keys of one listing entry, and of the nested objects a shape reads through.
-// A level is named by the path that reaches it, so two entries answering the same shape
-// land in the same set rather than one overwriting the other.
 void CollectListingKeys(const boost::json::value& entry, std::map<std::string, std::set<std::string>>& keys) {
   const boost::json::object* obj = entry.if_object();
   if (obj == nullptr) return;
@@ -131,18 +115,18 @@ void CollectListingKeys(const boost::json::value& entry, std::map<std::string, s
 
 }  // namespace
 
-ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& http) {
+ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient& http) {
   ListingReport report;
-  report.gateway = model::GatewayName(backend.gateway);
+  report.vendor = model::VendorName(endpoint.vendor);
 
-  const std::optional<model::ListingTarget> target = ListingTargetForGateway(backend);
+  const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
   if (!target) {
-    report.error = "no listing is known for gateway " + report.gateway;
+    report.error = "no listing is known for vendor " + report.vendor;
     return report;
   }
   report.url = target->url;
 
-  const http::Response response = http.Get(target->url, ProbeHeaders(backend));
+  const http::Response response = http.Get(target->url, ProbeHeaders(endpoint));
   report.http_status = response.status;
   report.bytes = response.body.size();
 
@@ -154,8 +138,6 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
   const boost::json::value& parsed = *answer;
   report.parsed = true;
 
-  // Every top-level key, then the first entry of whatever container the shape names, at the
-  // level the shape reads it from. One entry answers the question: a listing repeats a shape.
   const boost::json::object* top = parsed.if_object();
   if (top != nullptr) {
     for (const auto& member : *top) {
@@ -168,10 +150,6 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
     }
   }
 
-  // The container the shape names, wherever the gateway puts it: Tencent wraps everything
-  // in `data` and then nests two deep (`data.agents[].models[]`), the others carry one array
-  // at the top. Following the shape rather than guessing keeps this the same walk the lister
-  // does, so a listing that reads is a listing that probes.
   const boost::json::array* entries = nullptr;
   const boost::json::object* search = top;
   if (top != nullptr) {
@@ -181,9 +159,6 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
     }
   }
   if (search != nullptr) {
-    // Both arrays a nested shape names: the agents whose `models` holds the ids, and the
-    // catalogue that carries the capabilities beside it. A flat shape names the same array
-    // twice, which the sets fold into one answer.
     for (const std::string& key : {target->shape.container, target->shape.id_key}) {
       if (key.empty()) continue;
       const auto it = search->find(key);
@@ -192,13 +167,10 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
       }
       entries = &it->value().as_array();
       report.entries = entries->size();
-      // Every entry, not the first: `onlyReasoning` is carried only by the models that
-      // reason, so one entry would report a field this gateway does send as missing.
       for (const auto& entry : *entries) CollectListingKeys(entry, report.keys);
     }
   }
 
-  // The shape's own names, asked of everything the answer carried.
   const auto present = [&report](const std::string& field) {
     for (const auto& [level, names] : report.keys) {
       if (names.count(field) != 0) return true;
@@ -221,7 +193,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
 
 std::string FormatListingReport(const ListingReport& report) {
   std::ostringstream out;
-  out << "gateway: " << report.gateway << "  listing: " << report.url << "\n";
+  out << "vendor: " << report.vendor << "  listing: " << report.url << "\n";
   if (!report.error.empty()) {
     out << "http " << report.http_status << "  " << report.error << "\n";
     return out.str();
@@ -245,17 +217,15 @@ std::string FormatListingReport(const ListingReport& report) {
     for (const std::string& field : report.shape_fields_absent) {
       out << "  " << field << "\n";
     }
-    out << "a shape for this gateway names these differently, or drops them\n";
+    out << "a shape for this vendor names these differently, or drops them\n";
   }
   return out.str();
 }
 
 std::string FormatFieldCapture(const FieldCapture& report) {
   std::ostringstream out;
-  out << "gateway: " << report.gateway << "  host: " << report.host
+  out << "vendor: " << report.vendor << "  address: " << report.address
       << "  model: " << report.model << "\n";
-  // The code is printed whether or not frames arrived: "200 and nothing parsed" is the
-  // finding a capture is run for, and a probe that leaves it out asks the reader to guess.
   out << "http " << report.http_status << "  bytes: " << report.bytes
       << "  frames parsed: " << report.frames << "\n";
 

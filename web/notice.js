@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The remark is a strip above the composer, not a line in the transcript: it is about the
-// page's own state, so it must not read as part of the conversation.
 
 "use strict";
+
+const NOTICE_KEY = "pu.notice";
 
 function showNotice(text) {
   const bar = document.getElementById("notice-bar");
@@ -15,9 +15,16 @@ function showNotice(text) {
   close.onclick = hideNotice;
   bar.appendChild(close);
   bar.hidden = false;
+  sessionStorage.setItem(NOTICE_KEY, text);
 }
 
 function hideNotice() {
   const bar = document.getElementById("notice-bar");
   if (bar) bar.hidden = true;
+  sessionStorage.removeItem(NOTICE_KEY);
 }
+
+(function restoreNotice() {
+  const text = sessionStorage.getItem(NOTICE_KEY);
+  if (text) showNotice(text);
+})();

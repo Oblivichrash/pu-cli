@@ -90,7 +90,7 @@ TEST_CASE("Failure detail is one line and bounded", "[http][errors]") {
   }
 }
 
-TEST_CASE("A gateway that writes a user-facing message has it shown", "[http][errors]") {
+TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,)"
       R"("msg":"model [deepseek-v3] service info not found",)"
@@ -112,7 +112,7 @@ TEST_CASE("A gateway that writes a user-facing message has it shown", "[http][er
   }
 }
 
-TEST_CASE("The cause a gateway names is not what a user is shown", "[http][errors]") {
+TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found",)"
       R"("requestId":"req-7","displayMsg":{"en":"Model unavailable. Please switch models"},)"
@@ -129,7 +129,7 @@ TEST_CASE("The cause a gateway names is not what a user is shown", "[http][error
   }
 }
 
-TEST_CASE("A gateway body naming no user message falls back to the cause", "[http][errors]") {
+TEST_CASE("A vendor body naming no user message falls back to the cause", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found","requestId":"req-7"})";
   pu::tests::FakeHttpServer server(400, body);
@@ -155,8 +155,6 @@ TEST_CASE("A success response still streams to the consumer", "[http][errors]") 
 }
 
 TEST_CASE("A stream reports the status it was answered with", "[http][errors]") {
-  // The code is what a probe has to say "200 and not one frame" with; a stream that threw
-  // would carry it in the message instead, so the two paths are checked apart.
   pu::tests::FakeHttpServer server(200, "streamed content");
   pu::http::BeastHttpClient client;
 
@@ -175,8 +173,6 @@ TEST_CASE("A stream reports the status it was answered with", "[http][errors]") 
 
 TEST_CASE("A status a stream was refused with reaches the caller as an exception",
           "[http][errors]") {
-  // The return value only describes a stream that was read; a refusal has no stream, so the
-  // code has to survive in the error itself.
   pu::tests::FakeHttpServer server(401, R"({"error":"bad key"})");
   pu::http::BeastHttpClient client;
 
@@ -214,7 +210,7 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   REQUIRE(StatusFor(refused) == 400);
   static_assert(!std::is_base_of_v<pu::GenericError, pu::RequestRefused>);
 
-  REQUIRE(StatusFor(pu::GenericError("unknown backend type")) == 500);
+  REQUIRE(StatusFor(pu::GenericError("unknown endpoint type")) == 500);
   REQUIRE(StatusFor(pu::HttpError("HTTP read error")) == 500);
   REQUIRE(StatusFor(pu::RuntimeError("no more specific answer")) == 400);
 }

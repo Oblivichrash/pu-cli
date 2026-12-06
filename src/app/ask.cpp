@@ -1,10 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//
-// `pu ask` and `pu chat`: the two commands that take a turn in the foreground. They share a
-// file because they are the same act — a prompt in, a turn out — and differ only in whether
-// the conversation outlives the prompt: `ask` settles the session before the turn, so the next
-// question inherits nothing, and `chat` keeps it, so the next line continues the first.
-//
 #include "pu/app/cli.hpp"
 
 #include <exception>
@@ -26,9 +20,6 @@ namespace pu::cli {
 
 namespace {
 
-// The media type a path's own bytes name. Read from the extension rather than sniffed: the
-// protocol wants the type the sender asserts, and a magic-byte guess would disagree with the file
-// the user named in the cases where they differ.
 std::string MediaTypeOf(const std::filesystem::path& path) {
   const std::string ext = path.extension().string();
   if (ext == ".png") return "image/png";
@@ -42,16 +33,10 @@ std::string MediaTypeOf(const std::filesystem::path& path) {
   return {};
 }
 
-// A file named on the command line, as the block the turn will carry. Nothing is stored yet --
-// the runtime does that -- so this is only the read and the kind.
 std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
   const bool from_stdin = named == "-";
   std::ifstream file;
   if (from_stdin) {
-    // `-` is the pipe, and the pipe has no name to fall back on for either field. A reader
-    // piping a screenshot says what it is with `--image -` and the bytes arrive untyped, so
-    // the media type is left empty rather than guessed: `application/octet-stream` is the
-    // honest answer, and a wrong `image/png` would be refused by the gateway instead.
   } else {
     file.open(std::filesystem::path(named), std::ios::binary);
     if (!file.is_open()) return std::nullopt;
@@ -67,8 +52,6 @@ std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
     attachment.name = path.filename().string();
   }
   attachment.bytes = std::move(bytes);
-  // A picture is a picture and everything else is a file. The kind decides which protocol block
-  // carries it, and a gateway that has none for a file refuses the turn rather than guessing.
   attachment.kind = attachment.media_type.rfind("image/", 0) == 0 ? BlockKind::kImage
                                                                   : BlockKind::kFile;
   return attachment;
@@ -78,9 +61,6 @@ std::optional<Runtime::Attachment> ReadAttachment(const std::string& named) {
 
 int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
            const std::vector<std::string>& attachments) {
-  // Read before the runtime is built: a path that cannot be opened is a mistake in the
-  // invocation, and a turn sent without it would answer a different question than the one the
-  // command line asked.
   std::vector<Runtime::Attachment> carried;
   carried.reserve(attachments.size());
   for (const std::string& named : attachments) {
@@ -91,27 +71,20 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
     }
     carried.push_back(std::move(*attachment));
   }
-  // The prompt is the whole of what this turn knows. `chat` and `serve` remember, and are
-  // where a conversation that continues belongs; an answer asked for once should not move the
-  // conversation the next `pu ask` inherits.
-  //
-  // `commands=false`: a leading `/` here is the first character of a question, not a command.
-  // `ask` has no command line of its own -- it is one question and one answer -- so reading
-  // `/tmp/report.txt` as a command would make asking about a path impossible to say.
   return WithInitializedRuntime(
       runtime,
       [&] {
         ExecutionResult result =
             runtime.ProcessInput(prompt, platform::ShutdownToken(), nullptr, {},
                                  nullptr, platform::ShutdownToken(), std::move(carried),
-                                 /*commands=*/false);
+false);
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);
         detail::PrintNotice(result);
         if (show_usage) detail::PrintUsage(result);
         return static_cast<int>(detail::ExitCodeForAsk(result));
       },
-      /*ephemeral=*/true);
+true);
 }
 
 namespace {
@@ -121,8 +94,6 @@ int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first);
 }  // namespace
 
 int RunChat(Runtime& runtime, const std::vector<std::string>& attachments) {
-  // Read before the runtime, for the reason `ask` reads them there: a path that cannot be
-  // opened is a mistake in the invocation, not a turn to send.
   std::vector<Runtime::Attachment> carried;
   carried.reserve(attachments.size());
   for (const std::string& named : attachments) {
@@ -139,19 +110,11 @@ int RunChat(Runtime& runtime, const std::vector<std::string>& attachments) {
 
 namespace {
 
-// The loop itself, once the first message's attachments are read. Kept apart so the command
-// that takes no attachments and the one that does share every line of the conversation.
 int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
   return WithInitializedRuntime(runtime, [&] {
     const config::AgentEntry& active = runtime.ActiveAgent();
     std::string agent_info = "Connected to agent: " + active.name;
     if (!active.description.empty()) agent_info += " (" + active.description + ")";
-    // Said to the reader, not logged: these two lines are the banner a person answers, and a
-    // banner written through the log carries a timestamp and a level it has no use for. It also
-    // puts a greeting in the log file every run, where it is noise between the entries a
-    // failure is looked up in. stderr because it is a remark beside the turn, like the notices,
-    // and stdout stays the answer. Printed only where someone is reading: a piped `pu chat`
-    // has no banner to show and nothing to gain from one appearing in the transcript.
     if (platform::StdinIsTerminal()) {
       std::cerr << agent_info << "\n";
       std::cerr << "Type /help for available commands.\n";
@@ -167,8 +130,6 @@ int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
         ExecutionResult result =
             runtime.ProcessInput(input, platform::ShutdownToken(), nullptr, {},
                                  nullptr, platform::ShutdownToken(), std::move(first));
-        // Read once: the files are on the first turn's message, and a later turn that wants one
-        // opens it with `read_file`.
         first.clear();
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);

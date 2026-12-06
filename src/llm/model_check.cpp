@@ -3,7 +3,7 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 
 #include <boost/json.hpp>
 
@@ -19,15 +19,13 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-// A level is what a model whose catalogue entry says `onlyReasoning` is answered under:
-// measured, a turn that carries none is refused `400 11150`, and any level is accepted.
 bool SendsNoLevel(ThinkingLevel level) {
   return level == ThinkingLevel::kNone || level == ThinkingLevel::kServerDefault;
 }
 
 std::string MissingLevelReason(const model::ModelEntry& entry) {
   std::string reason =
-      "this model is answered only with a reasoning level and this backend sends none; "
+      "this model is answered only with a reasoning level and this endpoint sends none; "
       "set thinking to low, medium or high";
   if (!entry.caps.default_effort.empty()) {
     reason += " (the catalogue's own default is " + entry.caps.default_effort + ")";
@@ -37,7 +35,7 @@ std::string MissingLevelReason(const model::ModelEntry& entry) {
 
 }  // namespace
 
-std::vector<ModelCheck> VerifyModels(const model::Backend& cfg,
+std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
                                      const std::vector<model::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http) {
   std::vector<ModelCheck> checks;
@@ -53,19 +51,17 @@ std::vector<ModelCheck> VerifyModels(const model::Backend& cfg,
     check.model = entry.id;
 
     if (entry.caps.only_reasoning && SendsNoLevel(cfg.thinking)) {
-      // Not asked: the host would answer "no effort", which reports the level rather than
-      // the model, and the catalogue has already said which level is missing.
       check.detail = MissingLevelReason(entry);
       checks.push_back(std::move(check));
       continue;
     }
 
-    model::Backend probe = cfg;
+    model::Endpoint probe = cfg;
     probe.model = entry.id;
     probe.max_tokens = kProbeMaxTokens;
 
     try {
-      std::unique_ptr<LLMProvider> provider = llm::CreateBackend(probe, http);
+      std::unique_ptr<LLMProvider> provider = llm::CreateEndpoint(probe, http);
       provider->Chat(ProbeRequest(history));
       check.answered = true;
     } catch (const std::exception& e) {

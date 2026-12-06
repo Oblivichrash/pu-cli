@@ -167,7 +167,6 @@ TEST_CASE("Appending continues from the leaf without dropping anything", "[conve
 
 namespace {
 
-// A page as `execute_bash` writes one, with the one field this file is about.
 ChatMessage PageMessage(const char* call_id, const char* buffer, std::size_t rank) {
   ChatMessage tool;
   tool.role = "tool";
@@ -189,10 +188,6 @@ TEST_CASE("A page keeps where it came from through a save and a load", "[convers
   const boost::json::value saved = t.Serialize();
   const auto& nodes = saved.at("history").at("nodes").as_array();
   REQUIRE(nodes.size() == 2);
-  // Written down rather than left to be parsed again: the file says which run answered, so a
-  // reader does not have to re-derive it from text it already read once. The array is the
-  // graph's storage order rather than the order the messages were appended, so each node is
-  // matched to the run it names instead of to a position.
   std::map<std::string, std::size_t> ranks;
   for (const auto& node : nodes) {
     REQUIRE(node.at("origin").is_object());
@@ -213,8 +208,6 @@ TEST_CASE("A page keeps where it came from through a save and a load", "[convers
   REQUIRE(receipt->origin->buffer == "o7f3a-2");
   REQUIRE(receipt->origin->rank == 2);
 
-  // The point of keeping it: supersession still fires on a transcript that was reloaded, without
-  // the projection reading a single receipt's text to find out what is a page.
   const std::vector<ChatMessage> messages = session::BuildRequestPath(restored->Graph(), {});
   REQUIRE(messages.size() == 2);
   REQUIRE(messages[0].Text().find("superseded_by") != std::string::npos);
@@ -232,7 +225,5 @@ TEST_CASE("A tool result that is no page carries no origin", "[conversation]") {
 
   const boost::json::value saved = t.Serialize();
   const auto& node = saved.at("history").at("nodes").as_array()[0];
-  // Nothing to say, so nothing said: every other tool call in a long conversation would
-  // otherwise carry an origin that names no run.
   REQUIRE_FALSE(node.as_object().contains("origin"));
 }

@@ -13,7 +13,6 @@ using namespace pu;
 
 namespace {
 
-// The store is the session's; a test borrows one for as long as it runs.
 paging::Pager& Store() {
   static paging::Pager pager;
   return pager;

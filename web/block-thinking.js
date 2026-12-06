@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The reasoning and answer blocks, each owning the element it draws and the facts it
-// re-reads. `block-node.js` decides which one a block gets.
 
 "use strict";
 
-// The one way any block turns prose into DOM. `marked` marks a fenced block's language on the
-// code element rather than on the `pre`, and a reader who is about to copy a command wants that
-// name on the block itself: it says what the lines are before they are read. A fence with no
-// language gets no name, since inventing one would be a claim the source never made.
 function renderMarkdown(text) {
   const html = marked.parse(text);
   const holder = document.createElement("div");

@@ -42,8 +42,6 @@ TEST_CASE("A session total sums the counts of every turn", "[usage]") {
   CHECK(total.cost->unit == "credits");
 }
 
-// A price is a sum only while the turns agree on the unit. Two products' units are not
-// comparable, and keeping one of them would be a number in the wrong currency.
 TEST_CASE("A total stops carrying a price when the units disagree", "[usage]") {
   UsageLedger ledger;
   ledger.Record(Turn("a", 10, 1, 0, Cost{0.05, "credits"}));
@@ -52,12 +50,9 @@ TEST_CASE("A total stops carrying a price when the units disagree", "[usage]") {
   const auto total = ledger.Total();
   CHECK(total.priced_turns == 2);
   CHECK_FALSE(total.cost.has_value());
-  // The counts still add: only the money stops being a total.
   CHECK(total.prompt_tokens == 20);
 }
 
-// A turn whose product said nothing about price is not a free turn. A total that ignored it
-// would read as the session's price when it is only part of it.
 TEST_CASE("A total stops carrying a price when one turn reported none", "[usage]") {
   UsageLedger ledger;
   ledger.Record(Turn("a", 10, 1, 0, Cost{0.05, "credits"}));

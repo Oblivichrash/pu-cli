@@ -5,23 +5,19 @@
   --ink-light: #6b5f55;
   --border: #ddd0c0;
   --accent: #b5312a;
-  /* The accent at a tenth, for the row a pointer or a focused caret is resting on. A filled
-     block of accent is the loudest thing on a page whose messages are paper and hairline. */
+
   --accent-soft: rgba(181, 49, 42, 0.1);
   --user-bg: #f5efe8;
   --assistant-bg: #ffffff;
-  /* The tint behind a code block, an inline token and a table header: a shade off the paper,
-     quiet enough to sit under text that is read rather than looked at. */
+
   --wash: rgba(0, 0, 0, 0.035);
   --error-border: #b5312a;
   --error-text: #8a2a1a;
   --ok: #4a7c59;
   --warn: #b5892a;
-  /* The room between a full-width row and the column it holds: 20px on a narrow window, and
-     centred once the window is wider than the column. */
+
   --gutter: max(20px, calc(50% - var(--column) / 2));
-  /* The one monospace stack: a block's command and its product are the only places the page
-     is not set in a serif. */
+
   --mono: "JetBrains Mono", "Cascadia Code", monospace;
 }
 
@@ -40,7 +36,7 @@ body {
   flex-direction: column;
 }
 
-/* ---------- header: brand | controls | status ---------- */
+
 header {
   display: flex;
   align-items: center;
@@ -64,8 +60,7 @@ header {
   gap: 12px;
   flex-shrink: 0;
 }
-/* Connection is a dot, not a message: the state changes without a line of prose
-   landing in the conversation. */
+
 .conn-dot {
   width: 9px;
   height: 9px;
@@ -77,10 +72,7 @@ header {
 .conn-dot.online { background: var(--ok); }
 .conn-dot.offline { background: var(--accent); }
 .conn-dot.connecting { background: var(--warn); }
-/* The one drawn mark in the header. The border is gone and the padding is what is left, because
-   a frame around one word among labels read as a button. `line-height: 0` keeps the inline SVG
-   on the padding rather than on a text baseline; the stroke is `currentColor` so the hover
-   reaches the path. */
+
 #config-open {
   display: flex;
   align-items: center;
@@ -95,8 +87,7 @@ header {
   line-height: 0;
 }
 #config-open:hover { color: var(--accent); }
-/* Drawn at the size of the text around it, not the 24px mark inside the composer: the two are
-   read at different distances. */
+
 #config-open .icon {
   display: block;
   width: 18px;
@@ -108,9 +99,7 @@ header {
   stroke-linejoin: round;
 }
 
-/* The server strip: the name of the workspace on the left, the others behind a caret. It sits
-   in the header rather than the panel because which workspace this is belongs beside the
-   page's own name, not two clicks into a column. */
+
 .header-servers {
   position: relative;
   display: flex;
@@ -150,9 +139,7 @@ header {
   padding: 4px 0;
   list-style: none;
   min-width: 200px;
-  /* A workspace name is a path, and a path in a column is unbounded. The panel takes the room
-     a name needs up to a share of the window, then the name ellipsises: a list wider than the
-     page cannot be read either. */
+
   max-width: min(420px, 70vw);
   background: var(--assistant-bg);
   border: 1px solid var(--border);
@@ -179,7 +166,7 @@ header {
 }
 .server-name:hover { background: rgba(0, 0, 0, 0.04); }
 
-/* ---------- stage: conversation ---------- */
+
 #stage {
   flex: 1;
   display: flex;
@@ -201,42 +188,25 @@ main {
   gap: 16px;
 }
 
-/* A message is two surfaces: the bubble, which is the text and nothing else, and the footing
-   under it, which is the cost and the controls. */
+
 .msg {
   line-height: 1.65;
   font-size: 15px;
   word-break: break-word;
 }
-/* The paper: the tint, the frame and the room around the words. This is the only part of a
-   message that looks like something was said.
 
-   The corner is 6px where the rest of the page uses 2px. Every other 2px corner here is on a
-   control or a rule, where the radius only takes the burr off a hard corner; a bubble is a
-   surface with a tint and a frame, and at 2px the tint's corners read as square. */
 .msg-bubble {
   padding: 8px 14px;
   border-radius: 6px;
   border: 1px solid transparent;
 }
-/* The bubble is the press target, so it is the element that positions what it holds and the one
-   that takes the pointer: a message that acts on a press says so with a cursor and a title,
-   both set where the message is built. */
+
 .msg-bubble {
   position: relative;
 }
-/* A hint was drawn over the bubble's top edge to tell a reader the right button opened a menu.
-   There is no menu and there is no note: a press is the whole vocabulary, so the only thing
-   that has to be true is that the words stay legible while the pointer is over them. */
-.msg.user.editing .msg-bubble { cursor: text; }
-/* A question takes the width of what it says, not the width of the column: a tinted 900px band
-   behind two words reads as a message longer than it is. Only the question hugs. A reply
-   stretches, because what it holds is not always a paragraph -- a tool call is a line of a log,
-   and a log line stopping a third of the way across reads as a short entry rather than a step.
 
-The two sides are told apart by where they sit as well as by tint: the user's turn goes to the
-right edge and the reply stays at the left margin it was read from. With a bubble that hugs its
-text the two colours alone are too close to carry that. */
+.msg.user.editing .msg-bubble { cursor: text; }
+
 .msg.user {
   align-self: flex-end;
   max-width: 100%;
@@ -252,9 +222,7 @@ text the two colours alone are too close to carry that. */
   background: var(--user-bg);
   border-color: #d0c4b0;
 }
-/* A reply is not a message from someone: it is what the page holds, and the page is already
-   paper. The sides are zero because this row spans the column -- 14px here would hold the first
-   letter of every reply off the left margin the question was read at. */
+
 .msg.assistant .msg-bubble {
   padding: 8px 0;
   background: transparent;
@@ -273,9 +241,7 @@ text the two colours alone are too close to carry that. */
   font-size: 13px;
   white-space: pre-wrap;
 }
-/* A remark from the page is not a bubble and has no footing: it is built by
-   `createSystemMessage`, which puts the text straight into the message element, so the padding
-   and the tint it needs stay here rather than moving to a bubble element that was never made. */
+
 .msg.system {
   align-self: center;
   background: transparent;
@@ -286,9 +252,7 @@ text the two colours alone are too close to carry that. */
   font-style: italic;
   white-space: pre-wrap;
 }
-/* The cost of the turn is the last line of the bubble: at the same left inset as the words, it
-   closes the message rather than trailing after it. It centres rather than sitting on baselines,
-   which is right for a type run beside an icon and wrong for two runs of type. */
+
 .msg-foot {
   display: flex;
   align-items: center;
@@ -305,22 +269,19 @@ text the two colours alone are too close to carry that. */
 
 .msg.user.editing { cursor: default; }
 
-/* The bubble an edit is pointed at says so, because the words are now in the composer and the
-   bubble has changed meaning: it is not a message at rest but the one about to be replaced. */
+
 .msg.user.editing .msg-bubble { border-color: var(--accent); }
 
 .blocks-container { width: 100%; }
 
-/* The cost of a reply: a remark at the end of the message, not part of the answer. */
+
 .msg-usage {
   font-size: 11px;
   color: var(--ink-light);
   font-variant-numeric: tabular-nums;
 }
 
-/* These are custom elements, which the browser lays out inline until told otherwise; an
-   inline box draws its own rule beside a near-zero height and pushes the header to the
-   next line, which is what puts a stray line above every step. */
+
 .block-thinking,
 .block-tool,
 .block-subtask,
@@ -328,8 +289,7 @@ text the two colours alone are too close to carry that. */
   display: block;
 }
 
-/* A tool call reads as one line of a log rather than a card: a rule down the left marks
-   how far the step reaches, and nothing else takes weight away from the answer. */
+
 .block-tool {
   margin: 2px 0;
   border: none;
@@ -338,9 +298,7 @@ text the two colours alone are too close to carry that. */
   background: none;
 }
 
-/* A subtask is a step of this turn that happened somewhere else, so it keeps the tool
-   call's log shape and doubles the rule: a double line reads as a boundary crossed rather
-   than as one more command. */
+
 .block-subtask {
   margin: 2px 0;
   border: none;
@@ -381,8 +339,7 @@ text the two colours alone are too close to carry that. */
   font-weight: 600;
   flex-shrink: 0;
 }
-/* The directory is what makes a subtask worth reading at a glance: it says where the
-   conversation happened, which the question alone does not. */
+
 .block-subtask .subtask-dir {
   flex-shrink: 0;
   padding: 0 5px;
@@ -435,8 +392,7 @@ text the two colours alone are too close to carry that. */
 }
 .tool-status:empty { display: none; }
 
-/* A page's extent, quieter than the status it sits beside: it is a reading of the result, not a
-   verdict on the call, and most results are not pages and have nothing here at all. */
+
 .tool-page {
   font-size: 11px;
   color: var(--ink-light);
@@ -445,9 +401,7 @@ text the two colours alone are too close to carry that. */
 }
 .tool-page:empty { display: none; }
 
-/* A call and a subtask both show their arguments as text, and the subtask's rows repeat what
-   its header says in one line each rather than truncating. The two are drawn alike, so they
-   are set alike. */
+
 .tool-args,
 .tool-result,
 .subtask-agent-row,
@@ -478,7 +432,7 @@ text the two colours alone are too close to carry that. */
   padding-left: 10px;
 }
 
-/* ---------- composer, approval, notice: bottom stack ---------- */
+
 #composer {
   display: flex;
   flex-direction: column;
@@ -491,15 +445,10 @@ text the two colours alone are too close to carry that. */
 
 #composer-row {
   display: flex;
-  /* Three marks are drawn inside the field, so the row is what their corners are measured from
-     and the field is given the room they need on the right without covering text. */
+
   position: relative;
 }
-/* The dictation mark and the paperclip share the field's lower-right corner with the send disc,
-   each one step further left: all three are things done to a message, so they belong where the
-   message is written rather than in a block beside it. Muted and unfilled until hovered, because
-   attaching and dictating are the rarer presses and the accent belongs to the one that ends the
-   turn. */
+
 #voice, #attach {
   position: absolute;
   bottom: 8px;
@@ -520,9 +469,7 @@ text the two colours alone are too close to carry that. */
 #voice { right: 74px; }
 #attach:hover, #voice:hover { color: var(--ink); }
 #attach .icon, #voice .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Listening is the one state of these three marks that is about the page rather than the message:
-   the microphone is open and the browser is hearing the room. The accent dot is the same one a
-   running turn uses, so "something is happening" reads the same way twice. */
+
 #voice.listening { color: var(--accent); }
 #voice.listening::after {
   content: "";
@@ -538,8 +485,7 @@ text the two colours alone are too close to carry that. */
 @keyframes voice-pulse { 50% { opacity: 0.2; } }
 @media (prefers-reduced-motion: reduce) { #voice.listening::after { animation: none; } }
 
-/* What is waiting to be sent. It sits above the field and grows upward, so the place the eye
-   returns to is the same place before and after an attachment. */
+
 #attach-strip {
   display: flex;
   flex-wrap: wrap;
@@ -570,8 +516,7 @@ text the two colours alone are too close to carry that. */
   white-space: nowrap;
   color: var(--muted);
 }
-/* The press is named by the chip it removes, in the label rather than in a title alone: a row of
-   identical crosses is a row a screen reader cannot tell apart. */
+
 .attach-remove {
   flex: 0 0 auto;
   width: 18px;
@@ -589,8 +534,7 @@ text the two colours alone are too close to carry that. */
   cursor: pointer;
 }
 .attach-remove:hover { color: var(--ink); background: var(--border); }
-/* A drop that is over the composer says so. The outline is drawn inside the padding the composer
-   already had, so nothing moves to make room for it. */
+
 #composer.dropping {
   outline: 1px dashed var(--accent);
   outline-offset: -5px;
@@ -602,10 +546,7 @@ text the two colours alone are too close to carry that. */
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 2px;
-  /* Three marks sit in the right of the field, each 28px wide with 8px beside it: the send disc
-     at 8px from the edge, the paperclip at 42px, the microphone at 74px -- so the text stops
-     before the leftmost of them, which is the one that is there only when the browser can
-     dictate. */
+
   padding: 10px 110px 10px 14px;
   font-size: 15px;
   font-family: inherit;
@@ -616,10 +557,7 @@ text the two colours alone are too close to carry that. */
   transition: border-color 0.2s;
 }
 #input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-/* The mark in the field's lower right, on the same 24-unit grid as the gear in the header. It is a
-   stroke path rather than a typed arrow because a character at this size is a glyph the serif
-   bolds into a smudge. Colour is `currentColor`, so the hover and stop states are rules on the
-   button and not on the path. */
+
 #send {
   position: absolute;
   right: 8px;
@@ -627,9 +565,7 @@ text the two colours alone are too close to carry that. */
   display: flex;
   align-items: center;
   justify-content: center;
-  /* The press is a circle, drawn in the accent because it is the one filled mark on a page of
-     paper and hairline. 28px, not 32: a filled disc carries more weight than an open glyph of the
-     same size and at 32 sat heavier than the 15px text it shares the field with. */
+
   width: 28px;
   height: 28px;
   padding: 0;
@@ -642,25 +578,16 @@ text the two colours alone are too close to carry that. */
   line-height: 0;
   transition: background 0.2s, opacity 0.2s;
 }
-/* `hidden` on an SVG path is not the sure thing it is on a div: the attribute only works through
-   the UA sheet's `[hidden] { display: none }`, which SVG elements are not reliably subject to,
-   and both paths stayed laid out here. The rule is written out so the second state cannot leak
-   through the first. */
+
 #send .icon path[hidden] { display: none; }
-/* The square is drawn solid: at this size a hollow square a stroke wide reads as an empty
-   checkbox. The arrow gets its fill back because an open path is closed implicitly when filled. */
+
 #send .icon-send { fill: none; }
 #send .icon-stop { fill: currentColor; stroke: none; }
-/* The ring is already the accent, so hover cannot deepen the colour the way a text control
-   does. It steps down instead, mixed from the variable rather than written as a hex: the accent
-   lightens in the dark theme and a fixed dark red would swallow it. */
+
 #send:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
-/* A press that is still on its way says so by not answering: the mark stays, the hand does not
-   change, and the press is refused rather than repeated. */
+
 #send:disabled { cursor: not-allowed; opacity: 0.5; }
-/* The mark is drawn a step down in size because it now sits inside a 28px ring rather than alone
-   in a 36px corner: an arrow spends its height on a shaft and a head rather than filling its box
-   the way a letter does, so it needs a larger share of the ring to read at the same weight. */
+
 #send .icon {
   display: block;
   width: 16px;
@@ -671,8 +598,7 @@ text the two colours alone are too close to carry that. */
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* The approval gate is parked above the composer, not floating over the page: a
-   decision waited on is the one thing that must not be scrolled past or missed. */
+
 #approval-bar {
   margin: 0 var(--gutter);
   padding: 12px 14px;
@@ -761,8 +687,7 @@ text the two colours alone are too close to carry that. */
 }
 #approval-allow kbd { color: rgba(255, 255, 255, 0.75); border-color: rgba(255, 255, 255, 0.4); }
 
-/* A notice (disconnect, token limit) is a dismissible strip above the composer, kept
-   out of the transcript. */
+
 #notice-bar {
   margin: 0 var(--gutter) 8px;
   padding: 8px 12px;
@@ -786,7 +711,7 @@ text the two colours alone are too close to carry that. */
   line-height: 1;
 }
 
-/* ---------- status bar: what the session is, at the shell's own width ---------- */
+
 #status-bar {
   flex: 0 0 auto;
   display: flex;
@@ -808,53 +733,18 @@ text the two colours alone are too close to carry that. */
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The two items the reader can press. The hover cannot be a background on the item itself:
-   `.status-item` clips its own overflow so a long model name can end in an ellipsis, and a
-   background drawn inside a clipped box stops at the text rather than at the item. The tint is
-   therefore a box-shadow, which is not clipped, and the padding gives that shadow something to
-   sit around; the negative margin takes back the width the padding added, so the bar's spacing
-   does not change. */
-.status-press {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 2px 5px;
-  margin: 0 -5px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: color 0.15s, box-shadow 0.15s;
-}
-.status-press:hover {
-  color: var(--accent);
-  box-shadow: 0 0 0 5px var(--accent-soft);
-}
-/* A press reaches the bar from the keyboard too, since it is focusable: the ring is the same
-   accent so the two ways in do not look like two different things. It is drawn as an outline
-   rather than the shadow above because an outline is what the rest of the page's fields use for
-   focus, and a reader tabbing through should meet one mark for focus everywhere. */
-.status-press:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
-  color: var(--accent);
-}
-/* The slash between the gateway and the model belongs to neither: it is a joiner, so it takes no
-   press, no hover, and the plain reading colour. Without a weight of its own it would sit in the
-   gap as if it were part of the gateway's press target. */
+
+
 .status-sep {
   color: var(--border);
   margin: 0 -8px;
   user-select: none;
 }
-/* The three press targets in the bar hold names of very different lengths, and the widest of them
-   would otherwise set the width of the row for every reader. Each is capped instead, and the
-   tooltip carries what is cut -- a name is a thing to press, not a paragraph to read. */
-#status-gateway { max-width: 140px; }
+
+#status-vendor { max-width: 140px; }
 #status-model { max-width: 180px; }
 #status-tools { max-width: 120px; }
-/* The usage reading: the count, then a hairline saying how full the window is. The number is
-   what a reader glances at; the rule is the only part that can be read without reading, so it
-   carries the warning colour and the tooltip carries everything else. */
+
 #status-usage { max-width: 220px; color: var(--ink-light); }
 #status-usage.warn { color: var(--warn); }
 #status-usage.high { color: var(--accent); }
@@ -876,9 +766,7 @@ text the two colours alone are too close to carry that. */
 }
 #status-usage.warn #usage-fill { background: var(--warn); }
 #status-usage.high #usage-fill { background: var(--accent); }
-/* The right-hand group is the count and the tool tally: what moves, kept at the far edge where
-   a status bar's readings sit. The gateway and its model lived here too and were removed, because
-   they name a configuration rather than a state, and the configuration dialog already holds them. */
+
 .status-right {
   margin-left: auto;
   display: flex;
@@ -887,8 +775,7 @@ text the two colours alone are too close to carry that. */
   overflow: hidden;
 }
 
-/* ---------- configuration dialog: a choice in the panel has room, so it keeps the control's
-   own shape: the label above, the select filling the column. ---------- */
+
 .field {
   display: flex;
   flex-direction: column;
@@ -898,9 +785,7 @@ text the two colours alone are too close to carry that. */
   text-transform: uppercase;
   color: var(--ink-light);
 }
-/* `display: flex` above outranks the UA sheet's `[hidden] { display: none }`, so a field marked
-   hidden would still be drawn. The model form shows one of its two name controls and hides the
-   other, and both being on screen would be two answers where there is one. */
+
 .field[hidden] { display: none; }
 .field select {
   width: 100%;
@@ -913,7 +798,7 @@ text the two colours alone are too close to carry that. */
   font-family: inherit;
   letter-spacing: normal;
   text-transform: none;
-  /* A long name is cut rather than allowed to widen the panel; the title carries the rest. */
+
   text-overflow: ellipsis;
 }
 .field select:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -923,11 +808,7 @@ text the two colours alone are too close to carry that. */
   margin-top: 4px;
   color: var(--ink-light);
 }
-/* A press in the status bar opens the sheet onto the field it named, and this is what says which
-   field that was. It is a ring rather than a colour change so the field's own text and border
-   stay as they are -- the reader is being pointed at a field, not told that it has changed. It
-   fades on its own and takes no room: a shadow is drawn outside the box, so a row that flashes
-   does not move the rows under it while the reader is about to press one. */
+
 .field-flash {
   animation: field-flash 1.2s ease-out;
 }
@@ -935,7 +816,7 @@ text the two colours alone are too close to carry that. */
   0%, 40% { box-shadow: 0 0 0 3px var(--accent-soft); }
   100% { box-shadow: 0 0 0 3px transparent; }
 }
-/* A number setting is an input rather than a list, and reads as the same box. */
+
 .field input {
   width: 100%;
   background: transparent;
@@ -950,7 +831,7 @@ text the two colours alone are too close to carry that. */
 }
 .field input:disabled { opacity: 0.55; cursor: not-allowed; }
 .field input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-/* The way back to the agent's own numbers, offered rather than needed. */
+
 #settings-reset {
   margin-top: 8px;
   width: 100%;
@@ -966,17 +847,14 @@ text the two colours alone are too close to carry that. */
 }
 #settings-reset:hover { color: var(--ink); }
 #settings-reset:disabled { opacity: 0.55; cursor: not-allowed; }
-/* The way out of the gateway form, offered as the pair a form ends with: the quiet one first, the
-   one that writes second. Save is the accent's only filled shape here, so the button that changes
-   the backend is the one the eye lands on -- Cancel is the same shape unfilled, which is what makes
-   the pair read as one choice rather than two controls that happen to sit together. */
-.gateway-actions {
+
+.vendor-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
 }
-.gateway-button {
+.vendor-button {
   background: transparent;
   color: var(--ink-light);
   border: 1px solid var(--border);
@@ -988,13 +866,13 @@ text the two colours alone are too close to carry that. */
   cursor: pointer;
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.gateway-button:hover { color: var(--ink); border-color: var(--ink-light); }
-.gateway-button-primary {
+.vendor-button:hover { color: var(--ink); border-color: var(--ink-light); }
+.vendor-button-primary {
   background: var(--accent);
   color: var(--paper);
   border-color: var(--accent);
 }
-.gateway-button-primary:hover {
+.vendor-button-primary:hover {
   background: color-mix(in srgb, var(--accent) 82%, #000);
   border-color: color-mix(in srgb, var(--accent) 82%, #000);
   color: var(--paper);
@@ -1028,9 +906,8 @@ text the two colours alone are too close to carry that. */
   margin-left: 6px;
 }
 
-/* ---------- scrollbar ---------- */
-/* The conversation and the sheet are read one after the other, so their scrollbars are drawn
-   alike rather than in the platform's grey. */
+
+
 #messages::-webkit-scrollbar,
 .config-body::-webkit-scrollbar { width: 6px; }
 #messages::-webkit-scrollbar-track { background: var(--paper); }
@@ -1040,19 +917,12 @@ text the two colours alone are too close to carry that. */
 #messages::-webkit-scrollbar-thumb:hover,
 .config-body::-webkit-scrollbar-thumb:hover { background: var(--ink-light); }
 
-/* One rhythm inside a reply: what markdown emits carries no margins of its own, and
-   consecutive blocks are separated by a single step, so a paragraph, a list and a code
-   block are spaced alike instead of by the browser's defaults around some of them.
-   The step is 0.75em, not the 0.5em it started at: at 15px/24.75px half an em is a gap narrower
-   than the leading inside a line, so two paragraphs read as one long one that happens to break
-   early. Three quarters of an em clears the leading and shows the seam without doubling the
-   space a reply takes on screen. */
+
 .msg .block-text > * { margin: 0; }
 .msg .block-text > * + * { margin-top: 0.75em; }
 .msg .block-text ul,
 .msg .block-text ol { padding-left: 1.5em; }
-/* A heading is a title, not another block: it wants more air above it than the step gives and
-   less below, so it binds to what it names rather than floating between two paragraphs. */
+
 .msg .block-text h1,
 .msg .block-text h2,
 .msg .block-text h3,
@@ -1061,17 +931,12 @@ text the two colours alone are too close to carry that. */
 .msg .block-text h2 + *,
 .msg .block-text h3 + *,
 .msg .block-text h4 + * { margin-top: 0.4em; }
-/* A code block is the block most likely to be reached for, so it gets a little more air than a
-   paragraph and keeps it on both sides. */
+
 .msg .block-text pre { margin-top: 0.75em; }
 .msg .block-text pre + * { margin-top: 0.75em; }
 
-/* ---------- what markdown draws inside a reply ---------- */
-/* Everything below is a tag `marked` emits that the page had never drawn. Without it a reply
-   containing code pushed its own bubble off the window: `pre` carries `white-space: pre` from the
-   browser, so a long line cannot wrap and `word-break` on `.msg` never reaches inside it. The
-   width is contained here rather than by wrapping the code, because a wrapped line of source is
-   a line that can no longer be read as written -- the block scrolls instead. */
+
+
 .msg .block-text pre {
   padding: 8px 10px;
   background: var(--wash);
@@ -1080,12 +945,9 @@ text the two colours alone are too close to carry that. */
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.5;
-  /* A source file uses tabs, and eight columns of indent pushes every nest past the edge. Four
-     is what the languages that indent this way are read at. */
+
   tab-size: 4;
-  /* A reply is read top to bottom, so one long file must not become the whole reply: past this
-     height the block scrolls on its own. The bound is generous enough that a snippet is never
-     cut, and short enough that a filled answer still ends within a screen or two. */
+
   max-height: 60vh;
   overflow: auto;
 }
@@ -1093,14 +955,12 @@ text the two colours alone are too close to carry that. */
   padding: 0;
   background: none;
   border: 0;
-  /* `pre` carries the family and the size; a `code` nested in it must not reset either to the
-     browser's own monospace, which is a different width and would move the wrap. */
+
   font-family: inherit;
   font-size: inherit;
   tab-size: inherit;
 }
-/* The language a fence named, carried on the block as a mark rather than a heading: it is a
-   label for what is below it, so it sits in the corner of the tint without a line of its own. */
+
 .msg .block-text pre.has-lang { position: relative; padding-top: 22px; }
 .msg .block-text .code-lang {
   position: absolute;
@@ -1112,8 +972,7 @@ text the two colours alone are too close to carry that. */
   text-transform: lowercase;
   user-select: none;
 }
-/* Inline code sits in a sentence, so it must break like the words around it or one long token
-   drags the bubble wider than the column. */
+
 .msg .block-text :not(pre) > code {
   padding: 1px 4px;
   background: var(--wash);
@@ -1122,8 +981,7 @@ text the two colours alone are too close to carry that. */
   font-size: 0.9em;
   word-break: break-word;
 }
-/* A table is the other thing that can outgrow the column: it is laid out to its content, so an
-   ordinary sentence in a cell is enough. It scrolls with the same intent as a code block. */
+
 .msg .block-text table {
   display: block;
   max-width: 100%;
@@ -1157,14 +1015,8 @@ text the two colours alone are too close to carry that. */
   50% { opacity: 0; }
 }
 
-/* ---------- configuration dialog ---------- */
-/* The sheet the configuration lives on, sized by its content and capped to the viewport: a short
-   agent does not leave a mostly-empty sheet and a long one scrolls its body instead of the page
-   behind it.
 
-   A `<dialog>` arrives from the browser with a 3px black border, a square white box and its own
-   padding. The selector is by element rather than by id because the fault was a missing id: the
-   model and gateway forms were written after this rule and inherited the browser's box instead. */
+
 dialog {
   width: min(460px, calc(100vw - 32px));
   max-height: min(82vh, 720px);
@@ -1176,19 +1028,10 @@ dialog {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
   overflow: hidden;
 }
-/* The page behind a modal is dimmed by the browser's own backdrop; this only decides how much,
-   so the conversation stays legible as the thing the choices are about. */
+
 dialog::backdrop { background: rgba(0, 0, 0, 0.32); }
-/* A closed dialog is not drawn. The browser's own rule is `display: none` on the element, but
-   `dialog` is laid out by the page as soon as it is set to anything, so the state is stated
-   here rather than relied on. */
+
 dialog:not([open]) { display: none; }
-/* The two forms the status bar opens ask one question each, so they stop at the width of that
-   question rather than opening at the configuration sheet's. */
-#gateway-dialog,
-#model-dialog {
-  width: min(400px, calc(100vw - 32px));
-}
 .config-head {
   display: flex;
   align-items: center;
@@ -1196,13 +1039,10 @@ dialog:not([open]) { display: none; }
   margin: 0;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
-  /* The same tint as the header, taken from the paper rather than written out in white: a light
-     overlay on a dark sheet would draw a bright band across the top of it. */
+
   background: color-mix(in srgb, var(--paper) 60%, transparent);
 }
-/* The three heads are one shape, written once and by class: this rule was on #config-title alone
-   and the two backend forms' titles carried the browser's default size until the ✕ beside them
-   was removed and there was nothing left on the row to hide it. */
+
 .config-title {
   flex: 1;
   font-size: 12px;
@@ -1222,8 +1062,7 @@ dialog:not([open]) { display: none; }
   cursor: pointer;
 }
 .config-close:hover { color: var(--accent); }
-/* The body is the scroll box and the thing a backdrop click misses: it fills the dialog, so a
-   click on the page-filling element itself is a click outside the sheet. */
+
 .config-body {
   padding: 14px 14px 14px 16px;
   overflow-y: auto;
@@ -1234,26 +1073,22 @@ dialog:not([open]) { display: none; }
 }
 .config-section { display: flex; flex-direction: column; gap: 8px; }
 #config-dialog .tool-list li { font-size: 12px; }
-/* A gateway that cannot be asked is a fact about the menu above it, not a page-level failure, so
-   it is stated at the size of the field it explains rather than in the browser's default. */
-.backend-error {
+
+.endpoint-error {
   font-size: 12px;
   color: var(--warn);
   line-height: 1.4;
 }
 
-/* ---------- narrow screens ---------- */
+
 @media (max-width: 640px) {
   :root { --column: 100%; }
   header { padding: 10px 12px; gap: 8px; }
   .msg { font-size: 14px; }
-  /* The field takes the row and the marks stay in its corner: none of the buttons is a flex item,
-     so there is no second row for them to share and nothing to wrap. */
+
   #composer-row { flex-wrap: nowrap; }
   #input { flex-basis: 100%; }
-  /* Nothing is dropped from the bar: what is left on the right is the tool count and the usage
-     reading, which are now the whole of that half, so hiding them would leave it empty. The bar
-     clips instead, and each item carries its own width bound. */
+
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1281,8 +1116,7 @@ dialog:not([open]) { display: none; }
   .server-name:hover { background: rgba(255, 255, 255, 0.06); }
 }
 
-/* What a message carried, under its words. The column is the bubble's own, so a picture sits
-   where the sentence about it does rather than floating out of the frame. */
+
 .attachments {
   display: flex;
   flex-wrap: wrap;
@@ -1300,7 +1134,7 @@ dialog:not([open]) { display: none; }
   max-width: 100%;
   height: auto;
   border-radius: 4px;
-  /* A hairline so a picture whose edge is the paper's colour still reads as a picture. */
+
   box-shadow: 0 0 0 1px var(--border);
 }
 
@@ -1311,7 +1145,7 @@ dialog:not([open]) { display: none; }
   word-break: break-all;
 }
 
-/* A file this page cannot draw: its name and type, in the same row a picture would take. */
+
 .attachment-file {
   display: inline-flex;
   align-items: baseline;

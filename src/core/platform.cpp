@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Signals, the encoding a child's output arrives in, and what this end of the process looks
-// like. Running a command lives in exec/run.cpp: nothing here touches a pipe.
 
 #include "pu/core/platform.hpp"
 
@@ -29,18 +27,10 @@ namespace pu::platform {
 namespace {
 
 #ifndef _WIN32
-// Linux would answer at /proc/self/stat, which /proc resolves to the caller, so one path serves
-// both the process's own stamp and another process's.
 std::string StartedAtTicks(const std::string& stat_line) {
-  // The field before this one is the executable's name in parentheses, and a name may contain
-  // spaces and both kinds of bracket, so the fields are counted from the last ')' rather than
-  // from the start of the line.
   const std::size_t close = stat_line.rfind(')');
   if (close == std::string::npos) return {};
   std::istringstream rest(stat_line.substr(close + 1));
-  // The next field is 3 (state), so `starttime`, which is 22, is the twentieth read from here:
-  // boot-relative ticks, which is exactly the discriminator, since two processes that share a
-  // pid number were started at different times.
   std::string field;
   for (int index = 3; index <= 22; ++index) {
     if (!(rest >> field)) return {};
@@ -107,10 +97,6 @@ std::string ProcessStartToken(int pid) {
   CloseHandle(process);
   return stamp;
 #else
-  // macOS keeps no /proc and answers with an empty stamp, which is the documented answer when the
-  // platform cannot say: the reader then falls back to the pid, which is what it did before a
-  // start time existed. Linux resolves /proc/self to the caller, so one path serves both this
-  // process's stamp and another process's.
   std::ifstream file("/proc/" + std::to_string(pid) + "/stat");
   if (!file.is_open()) return {};
   std::string line;
@@ -122,9 +108,6 @@ std::string ProcessStartToken(int pid) {
 bool ProcessRunning(int pid) {
   if (pid <= 0) return false;
 #ifdef _WIN32
-  // A pid stays reserved while any handle to the process is open, so the signal is the exit
-  // code being readable rather than the handle having opened: a stopped server nobody joined
-  // still has a handle, and reads as stopped the moment it exits.
   HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
                                static_cast<DWORD>(pid));
   if (process == nullptr) return false;
@@ -133,9 +116,6 @@ bool ProcessRunning(int pid) {
   CloseHandle(process);
   return alive;
 #else
-  // A child that has exited but not been reaped is this process's own to wait for, and only
-  // its own: anyone else probing it gets ESRCH, which is the right answer for a record left
-  // by a process that is gone.
   errno = 0;
   if (::kill(static_cast<pid_t>(pid), 0) == 0) return true;
   return errno == EPERM;
@@ -144,27 +124,17 @@ bool ProcessRunning(int pid) {
 
 bool StdinIsTerminal() {
 #ifdef _WIN32
-  // A console is a character device this process has one of; a pipe or a redirected file is
-  // a handle that reports a type rather than a terminal.
   HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
   if (input == nullptr || input == INVALID_HANDLE_VALUE) return false;
   DWORD mode = 0;
   return GetConsoleMode(input, &mode) != 0;
 #else
-  // `isatty` is asked of the descriptor rather than the stream: a reader answering a prompt
-  // has one on stdin, and a redirected one has a file.
   return ::isatty(STDIN_FILENO) != 0;
 #endif
 }
 
 std::pair<bool, std::string> ReadLineWithDefault(const std::string& prompt,
                                                  const std::string& initial) {
-  // The default is shown beside the question and the answer is read as an ordinary line: a
-  // reader who wants it presses <enter>, and one who wants something else types it. Nothing
-  // here edits the line, so the terminal is never put into a mode of its own and a reader
-  // whose shell, keymap or screen reader already knows how to type is not overruled.
-  //
-  // A question with no default shows no brackets: there is nothing there to take.
   std::cerr << prompt;
   if (!initial.empty()) std::cerr << " [" << initial << ']';
   std::cerr << ": ";

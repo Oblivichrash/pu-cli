@@ -27,10 +27,6 @@ session::MessagePayload Assistant(const std::string& text) {
   return assistant;
 }
 
-// The smallest unit the projection may handle is a pair: the call and the receipt that answers
-// it. A `tool` message whose `tool_call_id` names no call is rejected by every provider, and a
-// call with no receipt leaves the model waiting for a result that never arrives. The
-// projection never splits a pair, so this invariant is checked from both directions.
 void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
   for (const ChatMessage& msg : messages) {
     if (msg.role != "tool") continue;
@@ -204,8 +200,6 @@ TEST_CASE("Every stored node reaches the model, with its tool receipt", "[reques
 
 namespace {
 
-// A page as execute_bash writes one: the envelope the pager itself writes, so this fixture
-// cannot drift from the writer the projection reads.
 std::string PageJson(const std::string& source, const std::string& buffer,
                      const std::string& text, std::size_t rank) {
   core::Verdict verdict;
@@ -229,16 +223,12 @@ std::string PageJson(const std::string& source, const std::string& buffer,
   return boost::json::serialize(result);
 }
 
-// `rank` is the order the runs were *started*, which is what the projection compares: two
-// pages of one run share it, and a later run of the same question outranks both.
 void AppendPage(session::MessageGraph& graph, const std::string& source, const std::string& buffer,
                 const std::string& text, std::size_t rank) {
   session::ToolPayload receipt;
   receipt.tool_call_id = "call";
   receipt.tool_name = "execute_bash";
   receipt.content = TextContent(PageJson(source, buffer, text, rank));
-  // Read here the way the writer reads it: the words are what the origin is written down
-  // from, and what the writer stores is the subject of test_conversation.cpp.
   receipt.origin = paging::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
@@ -256,7 +246,6 @@ TEST_CASE("A page of an older run of one command is replaced by a receipt", "[re
   const boost::json::value older = boost::json::parse(messages[0].Text());
   REQUIRE(boost::json::value_to<std::string>(older.at("output")).empty());
   REQUIRE(boost::json::value_to<std::string>(older.at("superseded_by")) == "o2");
-  // The counts survive, so the model still knows how much it is not seeing.
   REQUIRE(older.at("stored").at("printed") == 3);
   REQUIRE(older.at("lines").at("first") == 1);
 
@@ -270,8 +259,6 @@ TEST_CASE("Two pages of one run are both kept", "[request]") {
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
   REQUIRE(messages.size() == 2);
-  // Complementary, not successive: dropping the first would take away what the model
-  // read on the way to the second.
   REQUIRE(messages[0].Text().find("first page") != std::string::npos);
   REQUIRE(messages[1].Text().find("second page") != std::string::npos);
 }
@@ -305,8 +292,6 @@ TEST_CASE("A page read after a newer run is not replaced", "[request]") {
   session::MessageGraph graph;
   AppendPage(graph, "s1", "o1", "run one\n", 1);
   AppendPage(graph, "s1", "o2", "run two\n", 2);
-  // The model paged back into the older run on purpose; eliding what it just asked for
-  // would only make it ask again.
   AppendPage(graph, "s1", "o1", "run one, page two\n", 1);
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
@@ -321,35 +306,22 @@ TEST_CASE("A tombstone keeps the verdict and drops the way to ask for more", "[r
   const std::string tombstone = paging::TombstonedReceipt(page);
 
   const boost::json::value kept = boost::json::parse(tombstone);
-  // What happened survives: a model that forgets a command failed will run it again.
   REQUIRE(boost::json::value_to<bool>(kept.at("success")));
-  // The envelope a page is written as carries no verdict -- the command lives in the
-  // conversation, not in the result -- so a tombstone keeps the parts a page does have:
-  // which run it was and how much of it there was.
   REQUIRE(kept.at("stored").at("printed") == 3);
   REQUIRE(boost::json::value_to<std::string>(kept.at("buffer").at("id")) == "o1");
   REQUIRE(boost::json::value_to<std::string>(kept.at("buffer").at("source")) == "s1");
-  // How to ask for it again does not: a cursor is a standing invitation to spend a turn.
   REQUIRE(!kept.as_object().contains("page"));
   REQUIRE(!kept.as_object().contains("output"));
-  // And the loss is said, not implied: a silently empty body reads as a command that
-  // printed nothing.
   REQUIRE(boost::json::value_to<std::string>(kept.at("elided")) == "tombstone");
-  // The origin still resolves, and that is the point of keeping `buffer`: the model can tell
-  // which run it is looking at, even though the page number it would have used is gone.
   REQUIRE(paging::OriginOf(tombstone).has_value());
   REQUIRE(tombstone.size() < page.size());
 }
 
 TEST_CASE("A tombstone of something that is not an envelope is left alone", "[request]") {
-  // A refusal, an empty result, a body a tool wrote itself: there is no verdict inside to
-  // lift out, and inventing one would put a success the call never had in front of the model.
   for (const std::string& body : {std::string("plain text"), std::string(""),
                                   std::string("[]")}) {
     REQUIRE(paging::TombstonedReceipt(body) == body);
   }
-  // A refusal is an object, and it is one of the things a tombstone exists to preserve: the
-  // `refusal` field survives the rewrite along with the verdict beside it.
   const boost::json::value refusal =
       boost::json::parse(paging::TombstonedReceipt(R"({"success":false,"refusal":"no"})"));
   REQUIRE(boost::json::value_to<std::string>(refusal.at("refusal")) == "no");
@@ -358,11 +330,6 @@ TEST_CASE("A tombstone of something that is not an envelope is left alone", "[re
 
 namespace {
 
-// One assistant turn that calls a tool, and the receipt that answers it. Adding these in
-// pairs is what a projection must never break apart.
-//
-// Every pair here names its own `source`, so nothing supersedes anything: these are the
-// results that stay live, and a test that wants a superseded one builds it separately.
 void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string& output) {
   session::AssistantPayload assistant;
   assistant.content = TextContent("calling");
@@ -381,8 +348,6 @@ void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
-// A run of one command, superseded by a later run of the same one: this is what produces a
-// superseded receipt. `n` orders the runs of that one source, not the call ids.
 void AppendSupersedingRun(session::MessageGraph& graph, const std::string& source, int n,
                           const std::string& output) {
   session::AssistantPayload assistant;
@@ -419,12 +384,9 @@ std::vector<std::size_t> ToolPositions(const std::vector<ChatMessage>& messages)
 
 TEST_CASE("A request with no supersession is the transcript itself", "[request]") {
   session::MessageGraph graph;
-  // An exploration with no repeat is not a history that needs shrinking: no amount of bulk
-  // inside one result makes the projection reach for it.
   for (int i = 1; i <= 6; ++i) AppendCallAndReceipt(graph, i, Wide(40));
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
-  // Every node, and no system message because this call gave no prompt or environment.
   REQUIRE(messages.size() == graph.Size());
   for (const ChatMessage& msg : messages) {
     REQUIRE(msg.Text().find("tombstone") == std::string::npos);
@@ -432,10 +394,6 @@ TEST_CASE("A request with no supersession is the transcript itself", "[request]"
 }
 
 TEST_CASE("Only the newest six superseded results keep a cursor", "[request]") {
-  // One command, run twelve times, so eleven receipts of the twelve are superseded. The
-  // tombstone tier keeps a cursor on the newest six of those eleven, which leaves five older
-  // superseded receipts to tombstone: the newest run is whole, the newest six superseded
-  // receipts still page, and the oldest five carry a verdict with no way to ask for more.
   session::MessageGraph graph;
   for (int i = 1; i <= 12; ++i) AppendSupersedingRun(graph, "build", i, Wide(40));
 
@@ -452,24 +410,15 @@ TEST_CASE("Only the newest six superseded results keep a cursor", "[request]") {
     const bool superseded_receipt = content.find("\"superseded_by\"") != std::string::npos;
     if (tombstone) ++tombstones;
     if (superseded_receipt) ++superseded;
-    // Never both: a receipt is in exactly one tier.
     REQUIRE_FALSE((tombstone && superseded_receipt));
   }
-  // Six superseded receipts keep a cursor, five fall to a tombstone, and the newest run is
-  // neither.
   REQUIRE(superseded == 6);
   REQUIRE(tombstones == 5);
 
-  // The newest run was never superseded and is still whole.
   REQUIRE(messages[tool_at.back()].Text().find("line 40 of the output") != std::string::npos);
 }
 
 TEST_CASE("A tombstone keeps the verdict and drops the cursor", "[request]") {
-  // A superseded receipt still holds a `page`, which is a standing invitation to reread it. A
-  // tombstone holds what happened and no way to ask for more.
-  //
-  // Twelve runs leave eleven superseded receipts: the five oldest are tombstoned and the newest
-  // six keep paging.
   session::MessageGraph graph;
   for (int i = 1; i <= 12; ++i) AppendSupersedingRun(graph, "build", i, Wide(40));
 
@@ -480,14 +429,11 @@ TEST_CASE("A tombstone keeps the verdict and drops the cursor", "[request]") {
   const boost::json::object tombstone = boost::json::parse(messages[tool_at.front()].Text()).as_object();
   REQUIRE(tombstone.contains("elided"));
   REQUIRE(boost::json::value_to<std::string>(tombstone.at("elided")) == "tombstone");
-  // No cursor, and no page scope to page into.
   REQUIRE_FALSE(tombstone.contains("page"));
   REQUIRE_FALSE(tombstone.contains("superseded_by"));
-  // Still attributable: which run this was is a sentence about what happened.
   REQUIRE(tombstone.contains("buffer"));
   REQUIRE(tombstone.at("buffer").as_object().contains("source"));
 
-  // The newest run is whole, so the body it holds is readable.
   const boost::json::object newest = boost::json::parse(messages[tool_at.back()].Text()).as_object();
   REQUIRE_FALSE(newest.contains("elided"));
   REQUIRE(boost::json::value_to<std::string>(newest.at("output"))
@@ -495,7 +441,6 @@ TEST_CASE("A tombstone keeps the verdict and drops the cursor", "[request]") {
 }
 
 TEST_CASE("A registry of six or fewer superseded results keeps every cursor", "[request]") {
-  // The floor is the whole rule: below it, nothing is tombstoned however large the results are.
   session::MessageGraph graph;
   for (int i = 1; i <= 7; ++i) AppendSupersedingRun(graph, "build", i, Wide(400));
 
@@ -506,8 +451,6 @@ TEST_CASE("A registry of six or fewer superseded results keeps every cursor", "[
 }
 
 TEST_CASE("A result that was never superseded is never tombstoned", "[request]") {
-  // The whole trigger is supersession. Ten distinct commands produce ten live results, and no
-  // amount of bulk makes the projection reach for one.
   session::MessageGraph graph;
   for (int i = 1; i <= 10; ++i) AppendCallAndReceipt(graph, i, Wide(400));
 
@@ -520,9 +463,6 @@ TEST_CASE("A result that was never superseded is never tombstoned", "[request]")
 
 namespace {
 
-// A delegated answer as ask_dir writes one: the conclusion, and the buffer fields that say
-// which question it answered and how late that run was. It is deliberately not a page -- there
-// is no `page` scope and no cursor -- because an answer has no window to read.
 std::string AnswerJson(const std::string& source, const std::string& buffer, const std::string& text,
                        std::size_t rank) {
   boost::json::object result{{"success", true},
@@ -537,8 +477,6 @@ std::string AnswerJson(const std::string& source, const std::string& buffer, con
 
 void AppendAnswer(session::MessageGraph& graph, const std::string& source, const std::string& buffer,
                   const std::string& text, std::size_t rank) {
-  // The call that asked for the answer, so the receipt is not an orphan: a `tool` message whose
-  // `tool_call_id` names no call is rejected by every provider.
   session::AssistantPayload assistant;
   assistant.content = TextContent("asking");
   const std::string id = "ask_" + source + "_" + std::to_string(rank);
@@ -557,9 +495,6 @@ void AppendAnswer(session::MessageGraph& graph, const std::string& source, const
 }  // namespace
 
 TEST_CASE("A second answer to one question replaces the first", "[request]") {
-  // The bug this holds shut: an answer used to go in as bare prose, so no origin could be read
-  // out of it and the projection had nothing to elide. Every answer to every question stayed in
-  // the request at full length for as long as the conversation lasted.
   session::MessageGraph graph;
   AppendAnswer(graph, "s1", "a1", "the first answer, long enough to matter\n", 1);
   AppendAnswer(graph, "s1", "a2", "the second answer\n", 2);
@@ -573,7 +508,6 @@ TEST_CASE("A second answer to one question replaces the first", "[request]") {
   REQUIRE(boost::json::value_to<std::string>(older.at("output")).empty());
   REQUIRE(boost::json::value_to<std::string>(older.at("superseded_by")) == "a2");
 
-  // The newer answer is the one the model reads in full.
   REQUIRE(messages[tool_at[1]].Text().find("the second answer") != std::string::npos);
 }
 
@@ -591,18 +525,12 @@ TEST_CASE("Answers to two different questions do not replace each other", "[requ
 }
 
 TEST_CASE("A superseded page is compressed but a conclusion never is", "[request]") {
-  // Two ways a result stops being re-sent, and only one of them applies to an answer. A page is
-  // a window onto output that is still on disk, so dropping its body costs a cursor. An answer
-  // is not: there is no cursor into another agent's run, so a tombstoned answer could only be
-  // re-asked, at the price of the whole delegated turn. Supersession spends on the pages.
   session::MessageGraph graph;
   for (int i = 1; i <= 12; ++i) AppendSupersedingRun(graph, "build", i, Wide(80));
   AppendAnswer(graph, "s9", "a9", "the conclusion this turn is about: " + Wide(10), 13);
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
 
-  // Every call still has the receipt that answers it, and every receipt still has its call.
-  // Nothing is removed from the transcript, so the graph reaches the model whole.
   REQUIRE(messages.size() == graph.Size());
   AssertPairsIntact(messages);
 
@@ -611,11 +539,9 @@ TEST_CASE("A superseded page is compressed but a conclusion never is", "[request
     if (msg.role == "tool" && msg.Text().find("\"elided\":\"tombstone\"") != std::string::npos) {
       ++tombstones;
     }
-    // Nothing that is an answer was compressed: it still holds the text it answered with.
     if (msg.role == "tool" && msg.Text().find("the conclusion this turn is about") != std::string::npos) {
       REQUIRE(msg.Text().find("tombstone") == std::string::npos);
     }
   }
-  // The pages that fell past the cursor floor are tombstoned; the answer is never one of them.
   REQUIRE(tombstones > 0);
 }

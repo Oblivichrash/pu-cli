@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-//
-// A tool a server published, wearing the shape a turn calls.
-//
-// This is the one place a tool is made of an MCP call. It lives here, above both, because it is
-// the join: `tools` states what a turn may call and `mcp` states how a server is reached, and
-// neither has a reason to know the other exists. Written as a member of either, one of them
-// would link the other for no reason but this file.
-//
 
 #include <memory>
 #include <string>

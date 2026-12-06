@@ -25,7 +25,6 @@ class MockHttpClient : public pu::http::HttpClient {
     if (simulate_response) {
       simulate_response(url, body, headers, write_cb);
     }
-    // The mock answers whatever it was told to; a test that cares about the code sets it.
     return simulated_status;
   }
 
@@ -44,8 +43,6 @@ class MockHttpClient : public pu::http::HttpClient {
   std::vector<std::string> last_headers;
   pu::CancelToken last_cancel_token;
   std::string last_get_url;
-  // What a streamed request reports as its status. 200 is what every mock answers unless a
-  // test is about the code itself.
   unsigned simulated_status = 200;
   std::function<pu::http::Response(const std::string&, const std::vector<std::string>&)>
       simulate_get;

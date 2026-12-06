@@ -7,7 +7,7 @@
 
 #include "pu/llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/core/base.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -28,8 +28,6 @@ void AnswerWithContent(MockHttpClient& mock, const std::string& content) {
   };
 }
 
-// A catalogue entry that carries no capability, which is what a listing naming only an id
-// reports.
 std::vector<model::ModelEntry> EntriesOf(std::initializer_list<const char*> ids) {
   std::vector<model::ModelEntry> entries;
   for (const char* id : ids) entries.push_back(model::ModelEntry{id, {}});
@@ -44,7 +42,7 @@ TEST_CASE("[model_check] a model that answers is reported as answered",
   AnswerWithContent(*mock, "p");
 
   const auto checks = llm::VerifyModels(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"),
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"m-one", "m-two"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -61,7 +59,7 @@ TEST_CASE("[model_check] the probe names the model under test, not the active on
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
       http);
 
   REQUIRE(mock->last_body.find("\"model\":\"org/two\"") != std::string::npos);
@@ -81,7 +79,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
   };
 
   const auto checks = llm::VerifyModels(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"),
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"dead", "live"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -96,7 +94,7 @@ TEST_CASE("[model_check] one token is asked for, and it rides the probe",
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
 
   REQUIRE(mock->last_body.find("\"max_tokens\":1") != std::string::npos);
 }
@@ -117,11 +115,10 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   needs_level.caps.only_reasoning = true;
   needs_level.caps.default_effort = "medium";
 
-  // Both values a backend can hold that put no level on the protocol: unset, and disabled.
   for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
     calls = 0;
-    model::Backend cfg =
-        BackendOfType(model::GatewayId::kTencent, "https://copilot.tencent.com/v2");
+    model::Endpoint cfg =
+        EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
     cfg.thinking = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
@@ -136,13 +133,13 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   }
 }
 
-TEST_CASE("[model_check] a level the backend sets is what the probe carries",
+TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
           "[model_check]") {
   auto [http, mock] = MakeMockHttpClient();
   AnswerWithContent(*mock, "p");
 
-  model::Backend cfg =
-      BackendOfType(model::GatewayId::kTencent, "https://copilot.tencent.com/v2");
+  model::Endpoint cfg =
+      EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
   cfg.thinking = ThinkingLevel::kMedium;
 
   model::ModelEntry needs_level{"glm-5.1", {}};
@@ -169,14 +166,12 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
-  // Tencent answers with the subset its agent may run, and a backend may name a model
-  // outside it. Dropping the marker would leave the running model as the one row missing.
   const std::string rendered =
       llm::FormatModelList(EntriesOf({"alpha", "beta"}), "tencent", "https://x.invalid/v2",
                            "not-listed");
 
   REQUIRE(rendered.find("2 model(s) reported by tencent") != std::string::npos);
-  REQUIRE(rendered.find("not-listed (active, not listed by this gateway)") != std::string::npos);
+  REQUIRE(rendered.find("not-listed (active, not listed by this vendor)") != std::string::npos);
   REQUIRE(rendered.find("alpha (active)") == std::string::npos);
 }
 

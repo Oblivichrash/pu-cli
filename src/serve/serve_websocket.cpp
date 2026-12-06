@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// One WebSocket connection: the upgrade, the frames it is handed and the frames it reads.
-//
-// The connection owns a socket and nothing else. It does not know what a turn is -- `run`,
-// `cancel` and the rest are forwarded to the runner -- and it keeps no history: a frame it
-// is asked to send is written or dropped. That is what lets this file be read as the
-// transport it is, without the turn's states in between.
-//
 
 #include "serve/serve_internal.hpp"
 
@@ -32,9 +24,6 @@ namespace websocket = beast::websocket;
 
 namespace {
 
-// The `client` query parameter names the tab that opened the socket. A reload and a
-// reconnect keep the name; a second tab has one of its own. The value is only ever compared
-// with another client's, so it is read as an opaque string.
 std::string ClientIdFromTarget(std::string_view target) {
   const auto query = target.find('?');
   if (query == std::string_view::npos) return {};
@@ -60,10 +49,6 @@ WebSocketConnection::WebSocketConnection(tcp::socket socket,
 void WebSocketConnection::Start(http::request<http::string_body> req) {
   auto self = shared_from_this();
   client_id_ = ClientIdFromTarget(req.target());
-  // The suggested server timeouts ping after 300 idle seconds, which is longer than the
-  // NAT and proxy idle windows a browser page routinely sits through between turns. The
-  // page answers pings itself, so the interval can be short; a connection the page gave
-  // up on without a close frame is read error and reaped either way.
   ws_.set_option(websocket::stream_base::timeout{
       .handshake_timeout = std::chrono::seconds(30),
       .idle_timeout = std::chrono::seconds(30),
@@ -159,9 +144,6 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
 
   if (type == "run") {
     const std::string text = json::ValueOrDefault<std::string>(payload, "text", "");
-    // The ids `/api/attachment` handed out, in the order the page listed them. The bytes are
-    // read here and not carried on the frame: a picture on the wire twice is a picture the
-    // page uploaded and then re-sent, and the store is what the receiver can be sure of.
     std::vector<Attachment> attachments;
     for (const boost::json::value& entry :
          json::ValueOrDefault<boost::json::array>(payload, "attachments", {})) {
@@ -229,15 +211,10 @@ void WebSocketConnection::OnWrite(beast::error_code ec, std::size_t) {
 void WebSocketConnection::Finish() {
   if (closed_.exchange(true, std::memory_order_acq_rel)) return;
   write_queue_.clear();
-  // Before the detach, because detaching only says this page is gone while the turn thread may
-  // be parked on a question only this page could answer. Released here so the turn stops owing
-  // an answer the moment the asker leaves.
   runtime_.AbandonApproval();
   DetachFromPage();
   runner_.Detach(shared_from_this());
   beast::error_code ignore;
-  // Valid whether or not the upgrade happened: a connection closed before its handshake
-  // still owns the socket this shuts down.
   ws_.next_layer().close(ignore);
 }
 

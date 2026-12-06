@@ -14,9 +14,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// A refusal is the tool's own vocabulary for "I will not run this", and every path that ends
-// without a provider is a refusal rather than an answer. Matching on the words a reader sees
-// keeps the test about what the model is told, which is the thing it acts on.
 bool Says(const std::string& reply, const std::string& words) {
   return reply.find(words) != std::string::npos;
 }
@@ -24,8 +21,6 @@ bool Says(const std::string& reply, const std::string& words) {
 using Args = boost::json::object;
 using Allowed = std::vector<std::string>;
 
-// One field names who answers — an agent this table configures, or a directory — and the
-// prompt is the whole question.
 boost::json::value Ask(const std::string& who, const std::string& prompt) {
   return boost::json::object{{"ask", who}, {"prompt", prompt}};
 }
@@ -41,20 +36,14 @@ TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
   const boost::json::object& properties = schema.at("properties").as_object();
   REQUIRE(properties.contains("ask"));
   REQUIRE(properties.contains("prompt"));
-  // One field names who answers, so there is no pair to keep in step, and both are needed:
-  // a question with nobody to put it to is not a call.
   REQUIRE_FALSE(properties.contains("agent"));
   REQUIRE_FALSE(properties.contains("dir"));
   REQUIRE(schema.at("required").as_array().size() == 2);
 
-  // The agents it may reach are in the page, so the model reads them rather than guessing and
-  // being refused.
   REQUIRE(Says(boost::json::serialize(properties.at("ask")), "reader, reviewer"));
 }
 
 TEST_CASE("The page says a directory needs its own table before it is asked", "[ask_dir]") {
-  // The directory branch is the one a model gets wrong, and no amount of a good refusal
-  // repairs a first call it could have made right. Both ways of reaching the page say it.
   pu::agent_tools::AskDirTool reached(fs::current_path(), Allowed{"reader"});
   pu::agent_tools::AskDirTool alone(fs::current_path(), Allowed{});
 
@@ -74,8 +63,6 @@ TEST_CASE("An agent that may ask nobody is offered only a directory", "[ask_dir]
   const boost::json::object& properties = schema.at("properties").as_object();
 
   REQUIRE(properties.contains("ask"));
-  // Nothing to name means no name is offered: the page says "a directory", so a model that
-  // reads it does not spend a call on an agent it could never reach.
   REQUIRE_FALSE(Says(boost::json::serialize(properties.at("ask")), "one of"));
   REQUIRE(schema.at("required").as_array().size() == 2);
 }
@@ -104,8 +91,6 @@ TEST_CASE("ask_dir refuses an agent it was not told it may ask", "[ask_dir]") {
   const std::string reply =
       tool.Execute(boost::json::object{{"ask", "stranger"}, {"prompt", "hi"}}, ctx);
 
-  // A name that is not on the list is read as a directory, and a directory that does not
-  // exist is not an agent either — the refusal has to leave the caller able to tell.
   REQUIRE(Says(reply, "stranger"));
 }
 
@@ -148,16 +133,11 @@ TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
   pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
-  // An absolute path that is absolute on every platform. '/etc' is not one on Windows, where
-  // a leading '/' is a drive-relative root, so this case would pass by taking `/etc` as a
-  // relative name and failing somewhere else entirely.
   const std::string absolute = fs::current_path().root_path().string();
   REQUIRE(fs::path(absolute).is_absolute());
 
   const std::string reply = tool.Execute(Ask(absolute, "hi"), ctx);
   REQUIRE(Says(reply, "relative"));
-  // Which part to drop, rather than which rule was broken: the caller keeps the path it
-  // meant and rewrites the one thing that is wrong with it.
   REQUIRE(Says(reply, "leading '"));
 }
 
@@ -168,8 +148,6 @@ TEST_CASE("ask_dir will not climb out of the directory it was given", "[ask_dir]
 
   const std::string reply = tool.Execute(Ask("../../../..", "hi"), ctx);
   REQUIRE(Says(reply, "outside"));
-  // The boundary is named along with the two ways that stay inside it, because "outside"
-  // alone reads as a mistake in the spelling of a path the caller still wants.
   REQUIRE(Says(reply, "under here"));
   REQUIRE(Says(reply, "delegates"));
 }

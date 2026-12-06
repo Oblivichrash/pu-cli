@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu-probe`: send one prompt to a gateway and print what the stream carried.
-//
-// It is the same capture `pu probe` runs, reached without the rest of `pu`: it reads the
-// agent table to find a gateway, and nothing else. No session, no transcript, no pager —
-// a probe answers "what does this host send", which is a question about a wire format and
-// not about a conversation.
-//
 
 #include "pu/tools/probe_command.hpp"
 
@@ -17,9 +9,9 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/config/backend_from_agent.hpp"
+#include "pu/config/endpoint_from_agent.hpp"
 #include "pu/core/beast_http_client.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/tools/entry_point.hpp"
 
 namespace po = boost::program_options;
@@ -32,12 +24,12 @@ using pu::tools::ProbeOptions;
 po::options_description Options() {
   po::options_description options{"pu-probe options"};
   options.add_options()
-      ("gateway", po::value<std::string>(),
-       "the gateway to read, as named in the agent table")
+      ("vendor", po::value<std::string>(),
+       "the vendor to read, as named in the agent table")
       ("model", po::value<std::string>(), "the model to ask; required unless --listing")
       ("prompt,p", po::value<std::string>()->default_value("say hi"),
        "the single prompt to send")
-      ("agent", po::value<std::string>(), "the agent whose keys and gateway to use")
+      ("agent", po::value<std::string>(), "the agent whose keys and vendor to use")
       ("out-dir", po::value<std::string>()->default_value("probe"),
        "where to write the raw stream")
       ("save", "keep the raw stream, not just the report")
@@ -46,11 +38,8 @@ po::options_description Options() {
   return options;
 }
 
-// The backend a standalone probe reads, from the table alone: there is no session to adopt, so
-// the agent the table names is the one `pu probe` would have called its current one. The rule
-// lives in `backend_from_agent`, where `pu-models` reads it too.
-pu::model::Backend BackendFor(const ProbeOptions& options) {
-  return pu::config::BackendFromAgent(options.gateway, options.model, options.agent,
+pu::model::Endpoint EndpointFor(const ProbeOptions& options) {
+  return pu::config::EndpointFromAgent(options.vendor, options.model, options.agent,
                                       pu::config::FindConfigPath());
 }
 
@@ -59,12 +48,10 @@ pu::model::Backend BackendFor(const ProbeOptions& options) {
 int main(int argc, char** argv) {
   return pu::tools::RunEntryPoint(
       argc, argv, Options(), pu::tools::BareInvocation::kPrintHelp,
-      // Nothing to check before running: `pu-probe` reads the table for a gateway and
-      // accepts a prompt it will not send unless asked to.
       [](const po::variables_map&) -> std::optional<int> { return std::nullopt; },
       [](const po::variables_map& vm) {
         ProbeOptions probe;
-        if (vm.count("gateway") > 0) probe.gateway = vm["gateway"].as<std::string>();
+        if (vm.count("vendor") > 0) probe.vendor = vm["vendor"].as<std::string>();
         if (vm.count("model") > 0) probe.model = vm["model"].as<std::string>();
         if (vm.count("agent") > 0) probe.agent = vm["agent"].as<std::string>();
         probe.prompt = vm["prompt"].as<std::string>();
@@ -72,8 +59,8 @@ int main(int argc, char** argv) {
         probe.save = vm.count("save") > 0;
         probe.listing = vm.count("listing") > 0;
 
-        const pu::model::Backend backend = BackendFor(probe);
+        const pu::model::Endpoint endpoint = EndpointFor(probe);
         pu::http::BeastHttpClient http;
-        return static_cast<int>(pu::tools::RunProbe(probe, backend, http));
+        return static_cast<int>(pu::tools::RunProbe(probe, endpoint, http));
       });
 }

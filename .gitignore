@@ -1,10 +1,2 @@
-build/
-*.o
-*.a
-*.so
 .pu/
-provider-probes/
-__pycache__/
-.workbuddy/
-*.gguf
-*.safetensors
+build/

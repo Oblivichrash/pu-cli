@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu-sse`: read a server-sent event stream and print what arrives.
-//
-// It is the same client `pu sse` runs, reached without the rest of `pu`: no session, no
-// configuration, no pager. A feed is not a chat turn, so reading one needs an endpoint and
-// nothing that knows what a conversation is.
-//
 
 #include "pu/tools/sse_command.hpp"
 
@@ -46,9 +39,6 @@ po::options_description Options() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  // A bare `pu-sse` is not a request for the help page: it is a feed with no endpoint, which
-  // the body refuses by name. So this one runs on an empty command line rather than printing
-  // the options.
   SseOptions sse;
 
   return pu::tools::RunEntryPoint(

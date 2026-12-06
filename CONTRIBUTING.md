@@ -65,11 +65,13 @@ fails without it. Documentation-only changes do not.
   (`test_serve_api.cpp`, `test_toolbox.cpp`, `test_cli_help.cpp`). A change to an existing area
   adds cases to the file that is already there rather than starting a second one; a new area
   gets a new file. Every file is listed in `tests/CMakeLists.txt`.
-- Register cases with Catch2's `TEST_CASE`. The discovery step registers them with `ctest`,
-  so a case that compiles is a case that runs. A tag is optional and is reserved for a case
-  that is expensive or talks to a real endpoint — `[probe]`, `[list_models]` — so it can be
-  excluded with `--exclude` on a machine that has neither. A test of ordinary logic needs no
-  tag.
+- Register cases with Catch2's `TEST_CASE`. By default CTest runs the suite in four parallel
+  shards, with a separate temporary directory for each shard. Configure with
+  `-DPU_TEST_DISCOVER_CASES=ON` when a per-case test list is needed: discovery registers every
+  case with `ctest`, so a case that compiles is a case that runs. A tag is optional and is
+  reserved for a case that is expensive or talks to a real endpoint — `[probe]`, `[list_models]` —
+  so it can be excluded with `--exclude` on a machine that has neither. A test of ordinary
+  logic needs no tag.
 - A test names the behavior it pins, not the function it calls: "a cancelled job cannot be
   moved again" rather than "test Update". The name is what a failure prints, and a reader who
   has never opened the file has to act on it.
@@ -93,7 +95,7 @@ one of these, update the document in the same commit:
 | Known limitations: what is absent, and which of it is by design | `docs/limitations.md` |
 | Which keys moved between versions, and what an older session file does | `docs/upgrading.md` |
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
-| What a backend puts on the wire | `docs/providers.md` |
+| What an endpoint puts on the wire | `docs/providers.md` |
 | Release history, and how a release is cut | `CHANGELOG.md` and `docs/releases.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
 
@@ -102,7 +104,7 @@ that follows from it belongs to the files above. A stale document is a bug.
 
 Conventions:
 
-- Probed findings that are expected to drift — which fields a gateway honors, which
+- Probed findings that are expected to drift — which fields a vendor honors, which
   model ids answer — go in a `*-fieldnotes.md` beside the contract and say plainly that
   they are observations rather than requirements. That is what keeps the contract
   document able to be stale-proof.

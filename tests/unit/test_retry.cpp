@@ -16,8 +16,6 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// A policy with no waiting, so a test about decisions does not spend the wall clock proving
-// it: the delays are still computed and still handed to the notice callback.
 RetryPolicy ImmediatePolicy(int attempts = 3) {
   RetryPolicy policy;
   policy.max_attempts = attempts;
@@ -29,8 +27,6 @@ RetryPolicy ImmediatePolicy(int attempts = 3) {
 }  // namespace
 
 TEST_CASE("IsTransientStatus names the statuses worth repeating", "[retry]") {
-  // The four the trade calls worth another try together with the two that are the caller's
-  // fault and would be repeated to the same answer.
   REQUIRE(IsTransientStatus(429));
   REQUIRE(IsTransientStatus(408));
   REQUIRE(IsTransientStatus(500));
@@ -43,8 +39,6 @@ TEST_CASE("IsTransientStatus names the statuses worth repeating", "[retry]") {
   REQUIRE_FALSE(IsTransientStatus(403));
   REQUIRE_FALSE(IsTransientStatus(404));
   REQUIRE_FALSE(IsTransientStatus(200));
-  // A status of zero is a failure that never got one, which is a transport failure and not
-  // something this function is asked about.
   REQUIRE_FALSE(IsTransientStatus(0));
 }
 
@@ -53,13 +47,10 @@ TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[
   policy.initial_delay = 500ms;
   policy.max_delay = 4000ms;
 
-  // The wait before a repeat doubles with the attempt number, so the second attempt waits the
-  // initial delay and each one after it waits twice the last.
   REQUIRE(DelayBeforeNextAttempt(policy, 0) == 500ms);
   REQUIRE(DelayBeforeNextAttempt(policy, 1) == 1000ms);
   REQUIRE(DelayBeforeNextAttempt(policy, 2) == 2000ms);
   REQUIRE(DelayBeforeNextAttempt(policy, 3) == 4000ms);
-  // Past the ceiling it stays at the ceiling rather than growing without bound.
   REQUIRE(DelayBeforeNextAttempt(policy, 4) == 4000ms);
   REQUIRE(DelayBeforeNextAttempt(policy, 20) == 4000ms);
 }
@@ -78,15 +69,12 @@ TEST_CASE("WithRetry repeats a transient failure and returns once it succeeds", 
       });
 
   REQUIRE(attempts == 3);
-  // The notice is told about the two failures, not about the attempt that worked.
   REQUIRE(noticed == std::vector<int>{1, 2});
 }
 
 TEST_CASE("WithRetry rethrows a failure that is not transient", "[retry]") {
   int attempts = 0;
 
-  // A 400 is the same request answered the same way, so it is raised on the first try rather
-  // than spent three times.
   REQUIRE_THROWS_AS(
       WithRetry(ImmediatePolicy(), nullptr,
                 [&] {
@@ -100,8 +88,6 @@ TEST_CASE("WithRetry rethrows a failure that is not transient", "[retry]") {
 TEST_CASE("WithRetry raises the last failure once its attempts run out", "[retry]") {
   int attempts = 0;
 
-  // The error a caller sees is the one the last attempt raised, not a wrapper saying it gave
-  // up: the status and the message are the provider's own.
   try {
     WithRetry(ImmediatePolicy(3), nullptr,
               [&] {
@@ -117,8 +103,6 @@ TEST_CASE("WithRetry raises the last failure once its attempts run out", "[retry
 }
 
 TEST_CASE("WithRetry passes a failure it does not own straight through", "[retry]") {
-  // The policy is about transport statuses, so a failure that is not one is not retried and
-  // not swallowed: a configuration error raised inside the attempt is still that error.
   REQUIRE_THROWS_AS(
       WithRetry(ImmediatePolicy(), nullptr, [] { throw GenericError("nope"); }), GenericError);
 }

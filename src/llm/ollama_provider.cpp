@@ -29,11 +29,13 @@ constexpr llm::ProviderCapabilities kCapabilities{
 }  // namespace
 
 OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
-                                         std::span<const ToolDefinition> tools) const {
+std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
+  const std::span<const ChatMessage> history = request.history;
+  const std::span<const ToolDefinition> tools = request.tools;
+
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},
@@ -45,8 +47,6 @@ std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
     req.as_object()["think"] = llm::OllamaThinkValue(config_.thinking);
   }
 
-  // Sampling and stop are `options` members here rather than top-level ones, which is the
-  // one place Ollama's body differs from the OpenAI protocol beyond its endpoint.
   boost::json::object& options = req.as_object()["options"].as_object();
   if (config_.top_p) options["top_p"] = *config_.top_p;
   if (config_.seed) options["seed"] = *config_.seed;
@@ -71,8 +71,6 @@ std::string OllamaProvider::BuildRequest(std::span<const ChatMessage> history,
 }
 
 void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  // The top-level names this reads, kept beside the reads themselves so a name added to
-  // the protocol has to pass them to go unnoticed.
   static constexpr std::string_view kReadKeys[] = {
       "error", "message", "done", "done_reason", "model",
       "prompt_eval_count", "eval_count", "prompt_eval_cached_count",
@@ -126,18 +124,11 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
   }
 
   if (json::HasKey(j, "prompt_eval_count") || json::HasKey(j, "eval_count")) {
-    // Named rather than positional: `TokenUsage` carries more than the two counts a daemon
-    // reports, and a positional list would have to grow with it.
     acc_.usage = TokenUsage{};
     acc_.usage->prompt_tokens = json::ValueOrDefault<int>(j, "prompt_eval_count", 0);
     acc_.usage->completion_tokens = json::ValueOrDefault<int>(j, "eval_count", 0);
-    // The cached prompt rides on the same line under Ollama's own name; without it the
-    // count reads as a gateway that cached nothing.
     acc_.usage->cached_tokens = json::ValueOrDefault<int>(j, "prompt_eval_cached_count", 0);
 
-    // Ollama reports no usage object: the counts and durations ride on the final line,
-    // which is kept whole rather than filtered to a list of names -- a list is a name
-    // someone has to remember to add to, and `prompt_eval_cached_count` was missed by one.
     acc_.raw_usage = j;
   }
 
@@ -152,16 +143,11 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
 
 void OllamaProvider::ParseData(std::string_view event, std::string_view data,
                                const ChatRequest& request) {
-  // Ollama frames nothing, so there is never an event name to read.
   (void)event;
-  // NDJSON frames nothing: a blank line is a blank line, and the frame is the payload the
-  // parser handed over.
   if (text::Trim(data).empty()) return;
 
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    // One lost line is one lost line: a daemon that writes a partial line at shutdown still
-    // delivered every frame before it.
     spdlog::warn("Skipping invalid JSON line");
     return;
   }

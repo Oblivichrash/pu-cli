@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/streaming_provider.hpp"
 
+#include "pu/core/base.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 
@@ -10,11 +11,11 @@
 
 namespace pu {
 
-StreamingProvider::StreamingProvider(std::string host, std::string endpoint_path,
+StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
                                      llm::RequestStyle request_style)
-    : host_(std::move(host)),
+    : host_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
       http_(std::move(http)),
@@ -64,8 +65,6 @@ void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request
 
 void StreamingProvider::NoteUnreadFields(const boost::json::value& j,
                                          std::span<const std::string_view> read_keys) {
-  // One frame is enough: a stream repeats its shape, and walking every one of 300 frames
-  // would put this on the hot path to learn what the first already said.
   if (acc_.inspected_frame) return;
 
   const boost::json::object* obj = j.if_object();
@@ -87,6 +86,7 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   result.tool_calls = std::move(tool_calls);
   result.reasoning = std::move(reasoning);
   result.usage = usage;
+  result.response_id = std::move(response_id);
   result.raw_usage = std::move(raw_usage);
   result.unread_fields = std::move(unread_fields);
   result.finish_reason = std::move(finish_reason);
@@ -95,15 +95,17 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
 }
 
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
-  // A retry rebuilds the turn from nothing: the accumulators are the half-reply a failed
-  // attempt left behind, and resuming it would append a second answer to the first. The
-  // callbacks are the caller's, so a turn that reaches them twice shows the retry.
-  //
-  // Nothing here yet counts the bytes an attempt delivered, so a stream that broke after the
-  // first token is retried and the caller sees the prefix twice. Retrying only a failure that
-  // arrived before any content is the fix; until then this is a known defect rather than a
-  // guarantee, and `docs/providers.md` says so.
-  core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
+  try {
+    core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
+  } catch (const HttpError& e) {
+    if (!request.previous_response_id) throw;
+    spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
+                  e.what());
+    ChatRequest whole = request;
+    whole.previous_response_id.reset();
+    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); });
+    acc_.response_id.reset();
+  }
   return std::move(acc_).IntoResult();
 }
 
@@ -111,18 +113,12 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   ResetTurnState();
 
-  const std::string body = BuildRequest(request.history, request.tools);
-  // The body itself is the conversation, which session.json already carries; logging
-  // it whole would double every tool output the transcript keeps.
+  const std::string body = BuildRequest(request);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
 
   std::vector<std::string> headers = Headers();
 
   core::SseParser parser([&](const core::SseEvent& event) {
-    // A frame that carried no data is a name with nothing to deliver. The `[DONE]` sentinel is
-    // the sender's last word and nothing follows it, so it is skipped: finishing the turn is
-    // what the end of the stream does, once, below. Doing it here as well ran the flush twice
-    // and appended what it folded in twice.
     if (event.data.empty() || event.data == "[DONE]") return;
     ParseData(event.event, event.data, request);
   });
@@ -134,10 +130,16 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     return total;
   };
 
-  http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+  try {
+    http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+  } catch (const HttpError& e) {
+    if (request.previous_response_id) throw HttpError(std::string(e.what()));
+    if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
+      throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+    }
+    throw;
+  }
 
-  // A frame that was never closed by a blank line is still a frame, and a `[DONE]` sent
-  // without one is still the end: the close terminates the last line.
   parser.Finish();
   FinishStream(request);
 }

@@ -8,17 +8,12 @@
 
 namespace pu::core {
 
-// The fields are the ones the format names; see docs/providers.md#sse-framing.
 struct SseEvent {
   std::string event;
   std::string id;
   std::string data;
 };
 
-// A pure function of the bytes fed to it. The framing questions a caller has to know —
-// partial characters, an unterminated final frame, a bare line — are answered in
-// docs/providers.md#sse-framing. A `retry:` field is parsed and dropped: the format lets a
-// server suggest a reconnection delay, and this build reconnects on its own policy instead.
 class SseParser {
  public:
   using EventCallback = std::function<void(const SseEvent&)>;

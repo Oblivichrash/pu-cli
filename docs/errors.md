@@ -37,8 +37,8 @@ agent name overrides the configured agent for that run only.
 Two signatures exist for a reason rather than for symmetry:
 
 - `RunProbe` reads a product named on the command line without an `agents.json` entry — its
-  host and key come from the gateway table, and neither the configuration nor the session is
-  touched. That is what makes probing a gateway safe from inside a workspace already
+  address and key come from the vendor table, and neither the configuration nor the session is
+  touched. That is what makes probing a vendor safe from inside a workspace already
   configured for another one.
 - `RunSse` takes a URL, a method and a set of headers from the caller. A feed is not a chat
   turn, so nothing about it is read from `agents.json`; it borrows the runtime only for the
@@ -101,7 +101,7 @@ run can point at a fixture without a writable workspace, and it is an outright f
 when the file it names is missing — falling back to the conventional path would silently
 run against the wrong configuration rather than the one the caller asked for.
 
-The same holds for invariants: `Runtime::ActiveAgent` and `ConfiguredBackend` do not check
+The same holds for invariants: `Runtime::ActiveAgent` and `ConfiguredEndpoint` do not check
 that `Initialize` ran, because every path reaching them passes through it. A test for a
 condition that cannot be false asserts that the code distrusts itself.
 

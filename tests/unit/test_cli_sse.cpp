@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu sse`: what a caller's pipe reads.
-//
-// The formatter is the contract — a stream becomes text, and the three printings differ only in
-// how much of the framing they carry. These cases drive it directly: what a feed looks like is
-// settled by the parser's own cases, and what it prints is settled here.
-//
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -43,8 +36,6 @@ TEST_CASE("An event prints its framing above its payload", "[sse][format]") {
 }
 
 TEST_CASE("An event that names nothing prints only its payload", "[sse][format]") {
-  // The format leaves an event unnamed by default, and a line saying nothing above the payload
-  // is a line a reader has to skip.
   const std::string text = pu::cli::FormatSseEvent(EventWith("", "", "hello"), Options());
   REQUIRE(text == "hello");
 }
@@ -63,7 +54,6 @@ TEST_CASE("The JSON printing is one object per line, and omits what the server d
 
   const std::string named =
       pu::cli::FormatSseEvent(EventWith("tick", "42", "{\"v\":1}"), options);
-  // One line: a caller pipes one event into one `jq`.
   REQUIRE(named.find('\n') == std::string::npos);
 
   const boost::json::value parsed = boost::json::parse(named);
@@ -71,8 +61,6 @@ TEST_CASE("The JSON printing is one object per line, and omits what the server d
   REQUIRE(pu::json::ValueOrDefault<std::string>(parsed, "id", "") == "42");
   REQUIRE(pu::json::ValueOrDefault<std::string>(parsed, "data", "") == "{\"v\":1}");
 
-  // An unnamed event carries no `event` key rather than an empty one, so a filter on it is not
-  // answering a question the server never asked.
   const boost::json::value unnamed =
       boost::json::parse(pu::cli::FormatSseEvent(EventWith("", "", "hello"), options));
   REQUIRE_FALSE(unnamed.as_object().contains("event"));

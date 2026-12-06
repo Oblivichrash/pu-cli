@@ -10,14 +10,14 @@ configuration, session, and sandbox. Every command exits with one of the statuse
 | `pu chat [--image PIC] [--file FILE]` | A persistent conversation with `/commands`; the flags attach a file to the first turn. |
 | `pu delegate --agent NAME "..."` | One question put to another agent in a child runtime. The only command that names an agent. |
 | `pu agents [--json]` | The configured agent and which one answers. |
-| `pu models [--gateway GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the active gateway offers, one model, or an `agents.json` entry. |
-| `pu probe [--gateway G] [--model M]` | A gateway's raw stream and field names; a developer tool kept out of `pu --help`. |
+| `pu models [--vendor GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the active vendor offers, one model, or an `agents.json` entry. |
+| `pu probe [--vendor G] [--model M]` | A vendor's raw stream and field names; a developer tool kept out of `pu --help`. |
 | `pu check [--config PATH]` | What `agents.json` resolves to, without contacting a provider. |
 | `pu setup` | Write `./.pu/agents.json` interactively. |
 | `pu serve [--bind ADDR] [--port N]` | The local Web UI and WebSocket. |
 | `pu sse URL [--format text\|json\|raw]` | Events from any `text/event-stream` endpoint. |
 
-`ask` does not write the session. `chat` does; `/rewind` and `/backend` are chat commands.
+`ask` does not write the session. `chat` does; `/rewind` and `/endpoint` are chat commands.
 A prompt may be an argument, piped stdin, or `-` for stdin.
 
 `delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of
@@ -30,12 +30,12 @@ A minimal child file is:
 ```json
 {
   "name": "reviewer",
-  "backend": { "gateway": "ollama", "model": "qwen2.5:2b" }
+  "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
 }
 ```
 
 Files attached with `--image` or `--file` are stored in the pager; the transcript keeps their
-ids. See [paging.md](paging.md). Each gateway sends the bytes in its own format; see
+ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; see
 [providers.md](providers.md).
 
 ## Standalone tools
@@ -46,8 +46,8 @@ matching subcommand.
 | Tool | Same as | Needs |
 |---|---|---|
 | `pu-sse URL [--format text\|json\|raw]` | `pu sse` | Only the URL |
-| `pu-probe [--gateway G] [--model M]` | `pu probe` | `agents.json` for the gateway |
-| `pu-models [--gateway G] [--detail ids\|caps] [--entry ID] [--verify]` | `pu models` | `agents.json` for the gateway |
+| `pu-probe [--vendor G] [--model M]` | `pu probe` | `agents.json` for the vendor |
+| `pu-models [--vendor G] [--detail ids\|caps] [--entry ID] [--verify]` | `pu models` | `agents.json` for the vendor |
 
 They avoid opening a session. `pu-models --entry` prints an `agents.json` entry ready to paste;
 `--verify` asks each listed model for one token and exits non-zero if any stays silent.

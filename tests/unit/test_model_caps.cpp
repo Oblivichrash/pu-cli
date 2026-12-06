@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// The listing as a table, with the columns that decide between two models that both work.
-//
-// A listing answers "what can I pick" first and "which of these two" second, and the second
-// question is the one that needs `only-reasoning`, the mandatory effort and the price. They
-// are printed from the same renderer as the id list, so the two answers cannot disagree.
-//
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -34,8 +27,6 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   caps.supports_tools = true;
   caps.supports_images = true;
   caps.supports_reasoning = true;
-  // The flag that predicts a refusal: an effort is mandatory, and a request without one is
-  // answered 400.
   caps.only_reasoning = true;
   caps.default_effort = "high";
   caps.max_input_tokens = 200000;
@@ -55,8 +46,7 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   REQUIRE(rendered.find("x0.17 credits") != std::string::npos);
 }
 
-TEST_CASE("A column the gateway said nothing about is absent, not empty", "[caps]") {
-  // Every field defaulted: this is a gateway that reports ids and nothing else.
+TEST_CASE("A column the vendor said nothing about is absent, not empty", "[caps]") {
   const std::vector<model::ModelEntry> models = {ModelWith("plain", {})};
   const std::string rendered = llm::FormatModelList(models, "ollama", "http://127.0.0.1:1",
                                                     "plain", llm::ListingDetail::kCaps);
@@ -79,11 +69,9 @@ TEST_CASE("The id list is unchanged by the capability renderer", "[caps]") {
   const std::string with_caps = llm::FormatModelList(models, "tencent", "https://x.invalid/v2",
                                                      "cheap", llm::ListingDetail::kCaps);
 
-  // The default is still the id and the price, which is what `models` printed before.
   REQUIRE(ids.find("cheap") != std::string::npos);
   REQUIRE(ids.find("x0.06 credits") != std::string::npos);
   REQUIRE(ids.find("tools") == std::string::npos);
-  // The same renderer adds the columns when asked, and keeps the price.
   REQUIRE(with_caps.find("tools") != std::string::npos);
   REQUIRE(with_caps.find("x0.06 credits") != std::string::npos);
 }
@@ -95,7 +83,6 @@ TEST_CASE("The active marker is the same column in both renderings", "[caps]") {
 
   const std::string with_caps = llm::FormatModelList(models, "openai", "https://x.invalid/v1",
                                                      "the-active", llm::ListingDetail::kCaps);
-  // One marker, on the row that is running, and the columns still line up under it.
   REQUIRE(with_caps.find("the-active (active)") != std::string::npos);
   REQUIRE(with_caps.find("a (active)") == std::string::npos);
 }

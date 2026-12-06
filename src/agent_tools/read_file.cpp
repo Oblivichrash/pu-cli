@@ -14,8 +14,6 @@ namespace pu::agent_tools {
 
 namespace {
 
-// Compares paths by component rather than by string prefix: `/tmp/safe-evil` starts with
-// `/tmp/safe` and is not inside it. The same rule `write_file` states, for the same reason.
 bool Within(const std::filesystem::path& root, const std::filesystem::path& target) {
   auto r = root.begin();
   auto t = target.begin();
@@ -25,10 +23,6 @@ bool Within(const std::filesystem::path& root, const std::filesystem::path& targ
   return true;
 }
 
-// The media type a path's bytes are, from the name rather than from sniffing them. A picture's
-// magic number and a text file's absence of one are both guesses; the extension is what the
-// person who named the file already decided, and disagreeing with them is how a `.dat` that
-// happens to start with `{` gets read as JSON.
 std::string MediaTypeOf(const std::filesystem::path& path) {
   std::string ext = path.extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(),
@@ -58,9 +52,6 @@ bool LooksPictorial(const std::string& media_type) {
 std::string ReadFileTool::Name() const { return "read_file"; }
 
 std::string ReadFileTool::Description() const {
-  // The one thing a model gets wrong here is asking for a picture without asking for anything
-  // else: the call returns the picture and a line saying what was opened, and only the second
-  // of those is words. Stated here rather than discovered by burning a turn.
   return "Open a file into the conversation. A picture comes back attached to the next request "
          "so you can look at it; a text file comes back as text, one page at a time, and paging "
          "it costs no second read. The path is relative to this workspace's sandbox root, and a "
@@ -108,9 +99,6 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   const std::string name = target.filename().string();
 
   if (LooksPictorial(media_type)) {
-    // Stored, not returned: the model is told what was opened, and the next request carries the
-    // picture itself. A base64 body in the receipt would be the same bytes the provider is about
-    // to receive, written twice and paid for once more on every later round.
     const auto stored = pager_.Attach(std::move(bytes), media_type, name);
     if (stored == nullptr) {
       return MakeRefusal("'" + name + "' is larger than this workspace's bound for " +
@@ -138,8 +126,6 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
                        "Read it with execute_bash instead if you know what it is");
   }
 
-  // Text goes through the store like a command's output: the same page size, the same cursors,
-  // and `at` reads page two without touching the disk again.
   core::Captured captured{.text = std::move(bytes), .extent = {}};
   captured.extent.lines = static_cast<std::size_t>(
       std::count(captured.text.begin(), captured.text.end(), '\n'));

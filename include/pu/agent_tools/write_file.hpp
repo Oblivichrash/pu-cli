@@ -9,8 +9,6 @@
 
 namespace pu::agent_tools {
 
-// Writes text to a file inside the sandbox. The path is resolved and compared by
-// component, so a sandbox of `/tmp/safe` does not admit `/tmp/safe-evil`.
 class WriteFileTool : public pu::Tool {
  public:
   std::string Name() const override;
