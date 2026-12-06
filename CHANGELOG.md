@@ -5,6 +5,13 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
+### Breaking
+
+- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [protocol-contract.md](docs/protocol-contract.md).
+- `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the vendor default instead of leaving absence as a runtime state.
+
+## Unreleased
+
 ### Added
 
 - NVIDIA serves the Responses wire per model, so `nvidia` now declares a `responses` route

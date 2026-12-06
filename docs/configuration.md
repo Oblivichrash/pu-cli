@@ -25,7 +25,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 ```json
 {
   "name": "default",
-  "endpoint": { "vendor": "ollama", "model": "qwen2.5:0.5b" }
+  "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
 }
 ```
 
@@ -55,7 +55,7 @@ wizard are the same shape.
 | Field | Default | Description |
 |-------|---------|-------------|
 | `vendor` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose |
-| `protocol` | the product's first | Which of that product's routes this endpoint takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and protocol |
+| `protocol` | — | Required. Which route this endpoint takes. The wizard fills it from the vendor's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. See [protocol-contract.md](protocol-contract.md) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `api_key` | unset | Sent as `Authorization: Bearer` when set |

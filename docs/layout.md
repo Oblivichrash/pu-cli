@@ -231,8 +231,8 @@ message meet, and it is the file to read first when that translation goes wrong.
 that offers more than one protocol is the `protocols` array above rather than a layer between
 the vendor and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`,
 and `openai` answers `chat` and `responses`, with the endpoint's `protocol` choosing which. The
-first route is the one an endpoint naming none gets, so a file that is silent means the same
-thing it always did. [providers.md](providers.md) is the per-field table.
+first route is the default the wizard writes into `protocol`; a runtime endpoint always names
+one. [providers.md](providers.md) is the per-field table.
 
 ## Adding one
 

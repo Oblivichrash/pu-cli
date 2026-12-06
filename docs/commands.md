@@ -30,7 +30,7 @@ A minimal child file is:
 ```json
 {
   "name": "reviewer",
-  "endpoint": { "vendor": "ollama", "model": "qwen2.5:2b" }
+  "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
 }
 ```
 

@@ -70,9 +70,8 @@ fails without it. Documentation-only changes do not.
   `-DPU_TEST_DISCOVER_CASES=ON` when a per-case test list is needed: discovery registers every
   case with `ctest`, so a case that compiles is a case that runs. A tag is optional and is
   reserved for a case that is expensive or talks to a real endpoint — `[probe]`, `[list_models]` —
-  so it can be excluded with `--exclude` on a machine that has neither. A test of ordinary logic
-  needs no
-  tag.
+  so it can be excluded with `--exclude` on a machine that has neither. A test of ordinary
+  logic needs no tag.
 - A test names the behavior it pins, not the function it calls: "a cancelled job cannot be
   moved again" rather than "test Update". The name is what a failure prints, and a reader who
   has never opened the file has to act on it.

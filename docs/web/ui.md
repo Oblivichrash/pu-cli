@@ -42,7 +42,7 @@ own name.
 | `web/notice.js` | The strip above the composer |
 | `web/history.js` | Folding stored messages back into the bubbles a reader saw |
 | `web/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |
-| `web/session.js` | The REST calls: session, history, thinking, agents, the vendor and model writes (`saveVendor`, `saveModel`), rewind |
+| `web/session.js` | The REST calls: session, history, thinking, agents, endpoint writes, rewind |
 | `web/vendor.js` | The configuration sheet's endpoint half: which vendor and protocol answer, the address it is reached at, which model answers, and how — temperature, thinking, max tokens, top P, seed, context window. The sheet fills from what is in force on every open, and one Save writes all of it through `POST /api/endpoint`; it closes only when the server took the answers, because a sheet that closed on a refusal would leave the reader believing a change that was never made |
 | `web/config.js` | The configuration sheet: everything the reader writes rather than reads, opened from the gear in the header. It holds the endpoint half, the session settings that are not a model's (the sandbox, the forbidden patterns, the approval list) and the tool list. It is a `<dialog>`, so the focus trap and Escape come from the browser |
 | `web/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
