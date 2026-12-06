@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "pu/llm/openai_provider.hpp"
+#include "tests/mocks/provider_harness.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <boost/json.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace pu;
+using namespace pu::tests;
+
+namespace {
+
+using Harness = ProviderHarness<OpenAIProvider, OpenAIProvider::Config>;
+
+OpenAIProvider::Config ConfigWithTopP() {
+  OpenAIProvider::Config config;
+  config.model = "moonshotai/kimi-k3.1-pro";
+  config.address = "https://integrate.api.nvidia.com/v1";
+  config.api_key = "test-key";
+  config.top_p = 0.92f;
+  return config;
+}
+
+constexpr const char* kRefusal =
+    "HTTP error 400: Validation: `top_p` is fixed at 0.95 for this model; received 0.92. "
+    "Omit `top_p` or set it to 0.95.";
+
+}  // namespace
+
+TEST_CASE("a model that refuses a sampling key is answered without it", "[sampling]") {
+  Harness harness(ConfigWithTopP());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) throw HttpError(kRefusal);
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
+                              "\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(calls == 2);
+  REQUIRE(result.content == "hi");
+  REQUIRE(result.notice.find("top_p") != std::string::npos);
+  REQUIRE_FALSE(harness.Body().as_object().contains("top_p"));
+}
+
+TEST_CASE("the key a model refused stays out for the rest of the turn", "[sampling]") {
+  Harness harness(ConfigWithTopP());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) throw HttpError(kRefusal);
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
+                              "\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  harness.Send();
+  harness.Send();
+
+  REQUIRE(calls == 3);
+  REQUIRE_FALSE(harness.Body().as_object().contains("top_p"));
+}
+
+TEST_CASE("a refusal that names no sampling key is still a refusal", "[sampling]") {
+  Harness harness(ConfigWithTopP());
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&, pu::http::WriteCallback) {
+    throw HttpError("HTTP error 400: maximum context length is 4096 tokens");
+  };
+
+  REQUIRE_THROWS_AS(harness.Send(), HttpError);
+}
+
+TEST_CASE("a refusal that names two sampling keys is not guessed at", "[sampling]") {
+  Harness harness(ConfigWithTopP());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&, pu::http::WriteCallback) {
+    ++calls;
+    throw HttpError("HTTP error 400: temperature and top_p cannot both be set");
+  };
+
+  REQUIRE_THROWS_AS(harness.Send(), HttpError);
+  REQUIRE(calls == 1);
+}

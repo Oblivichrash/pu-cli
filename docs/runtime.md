@@ -275,6 +275,22 @@ requires. That makes `ChatMessage` a compatibility view rather than a place to g
 context feature belongs to `MessageNode` ([`message.hpp`](../include/pu/session/message.hpp)),
 which owns what a turn is.
 
+### A model that refuses a sampling key
+
+A sampling key belongs to the model, not to the endpoint: the endpoint carries the value
+the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's
+`moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value.
+What was measured is in [design/sampling-refusal.md](../design/sampling-refusal.md).
+
+The catalogue says nothing about it -- the model entry carries the window and the
+modalities, and no sampling key -- so the refusal is the only place the fact is
+readable. When a provider answers `400` and the message names one of the keys the
+request carried, the turn is replayed without that key and the reader is told which key
+and why. The key stays out for the rest of the turn.
+
+A refusal that names no key, or two, is a refusal: the build does not guess which value
+the model wanted changed.
+
 ### Tool execution
 
 A tool runs as a child process in its own process group, and answers with stdout and stderr

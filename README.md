@@ -63,6 +63,7 @@ Hosted vendors use the same shape with a key in the environment; see
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
 | [docs/design/tencent-cloud-api.md](docs/design/tencent-cloud-api.md) | A frozen protocol-format record |
 | [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | What each vendor accepts as a thinking level, measured |
+| [docs/design/sampling-refusal.md](docs/design/sampling-refusal.md) | What each model refuses of the sampling keys, measured |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and migration between versions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 

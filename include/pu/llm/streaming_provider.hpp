@@ -94,6 +94,10 @@ class StreamingProvider : public LLMProvider {
   llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;
+
+  // The endpoint keys a model refused, and what the reader is told about it.
+  std::vector<std::string> refused_keys_;
+  std::string notice_;
 };
 
 }  // namespace pu

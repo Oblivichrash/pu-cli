@@ -2,14 +2,55 @@
 #include "pu/llm/streaming_provider.hpp"
 
 #include "pu/core/base.hpp"
+#include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace pu {
+
+namespace {
+
+// The endpoint keys a model may fix and refuse. A refusal that names one of
+// them is answered by replaying the turn without it: the model fixes the key,
+// and the endpoint cannot know that until the model says so.
+constexpr std::string_view kSamplingKeys[] = {"temperature", "top_p", "max_tokens", "seed"};
+
+std::string RefusedSamplingKey(std::string_view message, const std::string& body) {
+  const std::optional<boost::json::value> parsed = json::TryParse(body);
+  if (!parsed) return "";
+  const boost::json::object* fields = parsed->if_object();
+  if (fields == nullptr) return "";
+
+  std::string named;
+  for (const std::string_view key : kSamplingKeys) {
+    if (!fields->contains(boost::json::string_view(key))) continue;
+    if (message.find(key) == std::string_view::npos) continue;
+    // Two keys named is a refusal the build does not read: it does not guess
+    // which one the model wanted changed.
+    if (!named.empty()) return "";
+    named = std::string(key);
+  }
+  return named;
+}
+
+std::string WithoutKeys(const std::string& body, const std::vector<std::string>& keys) {
+  if (keys.empty()) return body;
+  const std::optional<boost::json::value> parsed = json::TryParse(body);
+  if (!parsed) return body;
+  boost::json::value copy = *parsed;
+  for (const std::string& key : keys) copy.as_object().erase(key);
+  return boost::json::serialize(copy);
+}
+
+}  // namespace
 
 StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
@@ -106,14 +147,16 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
     core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); });
     acc_.response_id.reset();
   }
-  return std::move(acc_).IntoResult();
+  ChatResult result = std::move(acc_).IntoResult();
+  result.notice = notice_;
+  return result;
 }
 
 void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   ResetTurnState();
 
-  const std::string body = BuildRequest(request);
+  const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
 
   std::vector<std::string> headers = Headers();
@@ -124,20 +167,39 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   });
   parser.SetBareLinesAreEvents(FramesBareLines());
 
+  bool wrote = false;
   auto write_cb = [&](char* ptr, size_t total) -> size_t {
+    wrote = true;
     parser.Feed(ptr, total);
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) return 0;
     return total;
   };
 
+  const auto send = [&](const std::string& payload) {
+    http_->PostStream(address_ + endpoint_path_, payload, headers, write_cb, request.cancel_token);
+  };
+
   try {
-    http_->PostStream(address_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+    send(body);
   } catch (const HttpError& e) {
     if (request.previous_response_id) throw HttpError(std::string(e.what()));
-    if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
-      throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+    // A turn that already began is not replayed: the model has said something.
+    if (wrote) throw;
+
+    const std::string key = RefusedSamplingKey(e.what(), body);
+    if (key.empty()) {
+      if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
+        throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+      }
+      throw;
     }
-    throw;
+
+    refused_keys_.push_back(key);
+    notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
+    spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
+    acc_ = Accumulators{};
+    ResetTurnState();
+    send(WithoutKeys(body, refused_keys_));
   }
 
   parser.Finish();

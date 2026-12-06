@@ -504,7 +504,8 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
         spdlog::debug("Using reasoning as final response (thinking mode)");
       }
       result.content = response;
-      result.notice = StopNotice(chat_result.finish_reason);
+      result.notice = chat_result.notice;
+      if (result.notice.empty()) result.notice = StopNotice(chat_result.finish_reason);
       if (result.notice.empty() && result.usage) {
         result.notice = WindowNotice(result.usage->prompt_tokens, context_window_);
       }

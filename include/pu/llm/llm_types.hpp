@@ -83,6 +83,8 @@ struct ChatResult {
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+  // What the provider had to change to get an answer, said once for the turn.
+  std::string notice;
 };
 
 struct ChatRequest {
