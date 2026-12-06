@@ -149,8 +149,6 @@ async function withBusy(button, work) {
   }
 }
 
-// The bar names the two halves of the sheet; pressing either opens the sheet on that half. The
-// gear opens it whole.
 function wireSettingsSheet() {
   const save = document.getElementById("config-save");
   if (save) {
@@ -159,10 +157,6 @@ function wireSettingsSheet() {
       if (ok) configDialog().close();
     });
   }
-  const gatewayOpener = document.getElementById("status-gateway");
-  if (gatewayOpener) gatewayOpener.addEventListener("click", () => configOpen("#gw-type"));
-  const modelOpener = document.getElementById("status-model");
-  if (modelOpener) modelOpener.addEventListener("click", () => configOpen("#md-name"));
 }
 
 wireSettingsSheet();

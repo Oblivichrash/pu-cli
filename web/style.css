@@ -814,30 +814,6 @@ text the two colours alone are too close to carry that. */
    therefore a box-shadow, which is not clipped, and the padding gives that shadow something to
    sit around; the negative margin takes back the width the padding added, so the bar's spacing
    does not change. */
-.status-press {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 2px 5px;
-  margin: 0 -5px;
-  border-radius: 3px;
-  cursor: pointer;
-  transition: color 0.15s, box-shadow 0.15s;
-}
-.status-press:hover {
-  color: var(--accent);
-  box-shadow: 0 0 0 5px var(--accent-soft);
-}
-/* A press reaches the bar from the keyboard too, since it is focusable: the ring is the same
-   accent so the two ways in do not look like two different things. It is drawn as an outline
-   rather than the shadow above because an outline is what the rest of the page's fields use for
-   focus, and a reader tabbing through should meet one mark for focus everywhere. */
-.status-press:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 1px;
-  color: var(--accent);
-}
 /* The slash between the gateway and the model belongs to neither: it is a joiner, so it takes no
    press, no hover, and the plain reading colour. Without a weight of its own it would sit in the
    gap as if it were part of the gateway's press target. */
