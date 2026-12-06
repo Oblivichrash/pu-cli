@@ -21,7 +21,7 @@ namespace pu::tools {
 // answers "what can I pick", `kCaps` "which of these two", and `kEntry` "how do I write this one
 // into agents.json". `verify` is separate because it is the only shape that asks a provider
 // instead of reading a catalogue.
-enum class ModelShape { kIds, kCaps, kEntry };
+enum class ModelShape { kIds, kCaps, kUnread, kEntry };
 
 struct ModelsOptions {
   // Empty: the backend handed in is used as it stands, which is what a caller that already

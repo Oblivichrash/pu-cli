@@ -16,6 +16,7 @@
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/base.hpp"
 #include "pu/core/beast_http_client.hpp"
+#include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
@@ -31,6 +32,25 @@
 namespace pu::cli {
 
 namespace {
+
+// What the product says about its own model, from the object it sent: the display name and the
+// description in the reader's language, when the catalogue states either.
+std::string EntryAbout(const model::ModelEntry& entry) {
+  if (!entry.raw.is_object()) return "";
+  std::string about;
+  if (const std::string name = json::ValueOrDefault<std::string>(entry.raw, "name", "");
+      !name.empty() && name != entry.id) {
+    about = name;
+  }
+  for (const char* key : {"descriptionZh", "descriptionEn"}) {
+    if (const std::string text = json::ValueOrDefault<std::string>(entry.raw, key, ""); !text.empty()) {
+      if (!about.empty()) about += " · ";
+      about += text;
+      break;
+    }
+  }
+  return about;
+}
 
 std::string Trimmed(const std::string& text) {
   const std::size_t first = text.find_first_not_of(" \t\r\n");
@@ -241,11 +261,10 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
       std::cerr << "  " << std::setw(static_cast<int>(number_width)) << (i + 1) << ") "
                 << std::left << std::setw(static_cast<int>(id_width)) << listed[i].id
                 << std::right << "  ";
-      // What the catalogue says about the model, on the same line so a reader comparing two of
-      // them does not have to hold one in their head. A model nothing is known about says so,
-      // because a blank cell reads as a column that failed to print.
       const std::string caps = llm::CapabilityLine(listed[i].caps);
       std::cerr << (caps.empty() ? std::string("(nothing stated)") : caps) << "\n";
+      const std::string about = EntryAbout(listed[i]);
+      if (!about.empty()) std::cerr << "      " << about << "\n";
     }
     std::cerr << "\n";
   }

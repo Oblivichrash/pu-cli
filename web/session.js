@@ -200,7 +200,8 @@ async function loadModelsFor(gateway, protocol) {
     console.error("loadModels error:", e);
     return { models: [], error: String(e && e.message ? e.message : e) };
   }
-  const entry = { models: reply.models || [], error: reply.error || "" };
+  const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
+  const entry = { models, error: reply.error || "" };
   if (!PU.modelCache) PU.modelCache = new Map();
   if (!entry.error) PU.modelCache.set(cacheKey, entry);
   const { gatewaySelect, protocolSelect } = PU.composer;
@@ -409,7 +410,8 @@ async function chooseBackend(gateway, model, host, protocol) {
   const leaving = Boolean(PU.gatewayShown) && sent !== PU.gatewayShown;
   let chosen = (model || "").trim();
   if (entry && !entry.error && entry.models.length > 0) {
-    if (!entry.models.includes(chosen)) chosen = entry.models[0];
+    const ids = entry.models.map((m) => m.id);
+    if (!ids.includes(chosen)) chosen = ids[0];
   } else if (leaving) {
     chosen = "";
   } else {

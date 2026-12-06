@@ -12,6 +12,7 @@
 // The listers that fetch a catalogue stay in `llm`, where the network is.
 //
 
+#include <boost/json.hpp>
 #include <string>
 
 namespace pu::model {
@@ -31,6 +32,9 @@ struct Capabilities {
 struct ModelEntry {
   std::string id;
   Capabilities caps;
+  // The vendor's own object for this model, kept whole. The projection above is allowed to
+  // lag a catalogue that grew; this is what a reader inspects when it did.
+  boost::json::value raw;
 };
 
 // How a gateway's catalogue is shaped, as the lister that reads it declares: which member

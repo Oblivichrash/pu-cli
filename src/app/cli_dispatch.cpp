@@ -252,8 +252,10 @@ int RunCommandLine(int argc, char* argv[]) {
         shape = pu::cli::ModelShape::kCaps;
       } else if (detail == "ids") {
         shape = pu::cli::ModelShape::kIds;
+      } else if (detail == "unread") {
+        shape = pu::cli::ModelShape::kUnread;
       } else {
-        return usage_error("--detail is ids or caps, not '" + detail + "'");
+        return usage_error("--detail is ids, caps or unread, not '" + detail + "'");
       }
       const std::string entry = OptionOr(vm, "entry", "");
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;

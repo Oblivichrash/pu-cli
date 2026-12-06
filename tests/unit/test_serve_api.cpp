@@ -326,8 +326,11 @@ TEST_CASE("serve API /api/models asks the configured address, not the gateway de
   REQUIRE(j.at("error") == "");
   const auto& models = j.at("models");
   REQUIRE(models.as_array().size() == 2);
-  REQUIRE(models.as_array()[0] == "test-model");
-  REQUIRE(models.as_array()[1] == "second-model");
+  // Each entry names itself and carries what the catalogue said about it, so the page can
+  // render the vendor's own words without this endpoint growing a field per fact.
+  REQUIRE(models.as_array()[0].at("id") == "test-model");
+  REQUIRE(models.as_array()[1].at("id") == "second-model");
+  REQUIRE(models.as_array()[0].at("capabilities").is_object());
 }
 
 // The backend is written back to the agent file, and the address goes with the gateway and the

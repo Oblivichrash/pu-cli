@@ -4,6 +4,11 @@
 #include "pu/core/base.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
+
+#include <spdlog/spdlog.h>
+
+#include <map>
+#include <set>
 #include "pu/llm/anthropic_provider.hpp"
 #include "pu/model/backend.hpp"
 
@@ -110,6 +115,39 @@ std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
                      "\" array; its top-level keys were: " + TopLevelKeys(parsed));
 }
 
+std::vector<std::string> UnreadKeys(const model::CatalogShape& shape,
+                                    const std::vector<model::ModelEntry>& models) {
+  std::map<std::string, int> seen;
+  for (const model::ModelEntry& model : models) {
+    if (const boost::json::object* fields = model.raw.if_object()) {
+      for (const auto& member : *fields) seen[member.key()] += 1;
+    }
+  }
+  std::set<std::string> read = {"id"};
+  for (const std::string* key : {&shape.container, &shape.id_key, &shape.nested,
+                                 &shape.supports_tools, &shape.supports_images,
+                                 &shape.supports_reasoning, &shape.only_reasoning,
+                                 &shape.effort_parent, &shape.effort_field,
+                                 &shape.max_input_tokens, &shape.context_window,
+                                 &shape.credits}) {
+    if (!key->empty()) read.insert(*key);
+  }
+  std::vector<std::string> unread;
+  for (const auto& [key, count] : seen) {
+    if (!read.contains(key)) unread.push_back(key + " (" + std::to_string(count) + ")");
+  }
+  return unread;
+}
+
+std::string JoinKeys(const std::vector<std::string>& keys) {
+  std::string joined;
+  for (const std::string& key : keys) {
+    if (!joined.empty()) joined += ", ";
+    joined += key;
+  }
+  return joined;
+}
+
 std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const model::CatalogShape& shape,
                                  const std::string& url) {
   const std::optional<boost::json::array> container =
@@ -127,7 +165,11 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
     if (caps.max_input_tokens == 0) {
       caps.max_input_tokens = IntField(fields, shape.context_window);
     }
-    models.push_back(model::ModelEntry{id, std::move(caps)});
+    models.push_back(model::ModelEntry{id, std::move(caps), entry});
+  }
+  const std::vector<std::string> unread = UnreadKeys(shape, models);
+  if (!unread.empty()) {
+    spdlog::debug("catalogue fields nothing reads at {}: {}", url, JoinKeys(unread));
   }
   return models;
 }
@@ -162,7 +204,7 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
       const std::string id = StringField(fields, "id");
       if (id.empty()) continue;
       listed.push_back(id);
-      models.push_back(model::ModelEntry{id, ReadCapabilities(fields, shape)});
+      models.push_back(model::ModelEntry{id, ReadCapabilities(fields, shape), item});
     }
   }
 
@@ -184,6 +226,10 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
         }
       }
     }
+  }
+  const std::vector<std::string> unread = UnreadKeys(shape, models);
+  if (!unread.empty()) {
+    spdlog::debug("catalogue fields nothing reads at {}: {}", url, JoinKeys(unread));
   }
   return models;
 }
@@ -300,6 +346,13 @@ std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string&
                                                          http::HttpClient& http) const {
   const std::string url = TencentCatalogUrl(host);
   return ReadTencentCatalog(FetchListing(url, api_key, headers_, http), TencentCatalogShape(), url);
+}
+
+std::vector<std::string> UnreadCatalogueKeys(const model::Backend& backend,
+                                             const std::vector<model::ModelEntry>& models) {
+  const std::optional<model::ListingTarget> target = ListingTargetForGateway(backend);
+  if (!target) return {};
+  return UnreadKeys(target->shape, models);
 }
 
 std::string CapabilityLine(const model::Capabilities& caps) {

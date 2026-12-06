@@ -51,6 +51,17 @@ ExitCode RunModels(const ModelsOptions& options, const model::Backend& backend,
     return ExitCode::kUsage;
   }
 
+  if (options.shape == ModelShape::kUnread) {
+    const std::vector<std::string> unread = llm::UnreadCatalogueKeys(backend, models);
+    if (unread.empty()) {
+      std::cout << "every field the catalogue carries is read\n";
+    } else {
+      std::cout << "fields the catalogue carries that nothing reads:\n";
+      for (const std::string& key : unread) std::cout << "  " << key << "\n";
+    }
+    return ExitCode::kOk;
+  }
+
   if (!options.verify) {
     std::cout << llm::FormatModelList(
                      models, model::GatewayName(backend.gateway), backend.host, backend.model,

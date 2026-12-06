@@ -149,19 +149,28 @@ function showNumber(value) {
 // A menu of nothing is a dead end -- there is nothing to pick and no way to type out of it -- so
 // the box takes over in that case and the menu hides. They are never both shown, so the form still
 // holds one answer in one place.
-function fillModelChoices(names, current, error) {
+function ModelLabel(model) {
+  const parts = [];
+  const name = model.raw && model.raw.name;
+  if (name && name !== model.id) parts.push(name);
+  if (model.credits) parts.push(model.credits);
+  if (model.max_input_tokens) parts.push(`${model.max_input_tokens.toLocaleString()} in`);
+  return parts.length ? `${model.id} — ${parts.join(" · ")}` : model.id;
+}
+
+function fillModelChoices(models, current, error) {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const menuField = document.getElementById("md-name-field");
   const typedField = document.getElementById("md-typed-field");
   if (!menu) return;
-  const known = (names || []).slice();
+  const known = (models || []).slice();
   const shown = current === undefined ? PU.backendModelShown || "" : current;
   // Whether the *gateway* offered anything, asked before the name in force is folded in: that
   // name is added so it stays selectable, and counting it here would let a gateway that lists
   // nothing look like a gateway with one entry -- the reason for the emptiness would be lost.
   const empty = known.length === 0;
-  if (shown && !known.includes(shown)) known.unshift(shown);
+  if (shown && !known.some((m) => m.id === shown)) known.unshift({id: shown});
 
   // Which control holds the answer, set here rather than re-derived at Save from what looks
   // hidden: one place decides, so the two cannot disagree.
@@ -185,7 +194,7 @@ function fillModelChoices(names, current, error) {
     }
     return;
   }
-  for (const name of known) menu.append(new Option(name, name));
+  for (const model of known) menu.append(new Option(ModelLabel(model), model.id));
   // Assigned after the options exist: a value set before its option was drawn is dropped by the
   // browser, and the menu would open on its first entry instead of on the name in force.
   if (shown) menu.value = shown;
