@@ -76,6 +76,7 @@ class ResponsesProvider : public StreamingProvider {
   // fields, so they are cleared with the rest of the turn.
   void ResetTurnState() override;
   void FinishStream(const ChatRequest& request) override;
+  std::string_view StatusHint(unsigned status) const override;
 
  private:
   void HandleEvent(const boost::json::value& j, const ChatRequest& request);

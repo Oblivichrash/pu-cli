@@ -616,7 +616,7 @@ TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[se
   // has to ask and the one it must not ask of a product with a single answer.
   const auto& routes = j.at("routes").as_object();
   CHECK(routes.size() == gateways.size());
-  CHECK(routes.at("tencent").as_array().size() == 3);
+  CHECK(routes.at("tencent").as_array().size() == 2);
   CHECK(routes.at("openai").as_array().size() == 2);
   CHECK(routes.at("nvidia").as_array().size() == 2);
   CHECK(routes.at("deepseek").as_array().size() == 1);
@@ -1121,7 +1121,9 @@ TEST_CASE("serve API /api/gateways says what a protocol can carry", "[serve][api
 
   const auto j = ParseJson(client.Get("/api/gateways"));
   const auto& routes = j.at("routes").as_object();
-  const auto& variants = routes.at("tencent").as_array();
+  // The product whose routes this build still declares two of: the capabilities travel on the
+  // route, so the same protocol answers differently per product and the page reads it from here.
+  const auto& variants = routes.at("openai").as_array();
 
   auto capability = [&](std::string_view protocol, std::string_view key) {
     for (const auto& item : variants) {
@@ -1135,7 +1137,6 @@ TEST_CASE("serve API /api/gateways says what a protocol can carry", "[serve][api
   };
 
   CHECK(capability("chat-completions", "server_state") == false);
-  CHECK(capability("messages", "file_input") == true);
   CHECK(capability("responses", "structured_output") == true);
   CHECK(capability("responses", "server_state") == true);
 }

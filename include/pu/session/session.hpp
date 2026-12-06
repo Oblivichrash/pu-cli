@@ -98,6 +98,11 @@ struct SessionSpec {
 // transcript that draws something the conversation never said.
 inline constexpr int kSessionSchemaVersion = 10;
 
+struct Continuation {
+  std::string response_id;
+  std::string fingerprint;
+};
+
 class Session {
  public:
   Session();
@@ -117,6 +122,8 @@ class Session {
   session::UsageLedger& Usage() { return usage_; }
   const session::UsageLedger& Usage() const { return usage_; }
 
+  Continuation& ContinuationState() { return continuation_; }
+
   void SetAgent(const std::string& agent_name);
 
   bool HasPendingToolCalls() const { return conversation_->HasPendingToolCalls(); }
@@ -131,6 +138,7 @@ class Session {
   std::shared_ptr<Conversation> conversation_;
   SessionSpec spec_;
   session::UsageLedger usage_;
+  Continuation continuation_;
 };
 
 }  // namespace pu

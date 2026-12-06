@@ -11,11 +11,6 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   beside its chat route and the Web gateway form offers the protocol for it. A model the
   product does not route to a responses backend answers 404 at the turn.
 
-- Tencent declares a `responses` route at the product root. A backend naming
-  `"protocol": "responses"` now uses `https://copilot.tencent.com/responses`, with the Tencent
-  request headers and billing already carried by its chat route. The Web gateway form offers the
-  route and fills its root host from the route table.
-
 - A gateway can answer more than one protocol, chosen per backend through `protocol`. Before this,
   a second protocol on the same product had to be a second gateway, so the product's name
   repeated in a list that was about products. `tencent-messages` is now `tencent` with
@@ -23,11 +18,16 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   config naming either old name is refused, as any unknown gateway always was. The first
   route is the one a backend naming no protocol gets, so a file that is silent means what it
   meant before. The `/messages` route is still the only one of `tencent`'s two that takes a
-  `document` block, and the `responses` route still makes a turn a list of items with the
-  system prompt as `instructions` and a reply streamed as typed events.
+  `document` block. A `responses` route makes a turn a list of items with the system prompt as
+  `instructions` and a reply streamed as typed events.
 - `GET /api/gateways` answers a `protocols` map beside `hosts`, and `/api/models` and
   `POST /api/backend` take a `protocol`, so the Web UI can offer a product's second route — a
   question the CLI wizard already asked.
+- A `responses` route continues from the server's state when it can: each round sends
+  `previous_response_id` and only the new input. The handle is memory, not transcript — a
+  restart, a rewind, a backend switch or a refusal drops it, and the next request replays the
+  local history whole. Product support is in
+  [responses-remote-state.md](design/responses-remote-state.md).
 - A backend can name the server that hears: `transcription_host`, `transcription_path`,
   `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
   `llamacpp` row, so a cloud chat backend had no microphone; now the model that turns a

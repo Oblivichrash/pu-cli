@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/streaming_provider.hpp"
 
+#include "pu/core/base.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 
@@ -104,7 +105,17 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   // first token is retried and the caller sees the prefix twice. Retrying only a failure that
   // arrived before any content is the fix; until then this is a known defect rather than a
   // guarantee, and `docs/providers.md` says so.
-  core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
+  try {
+    core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
+  } catch (const HttpError& e) {
+    if (!request.previous_response_id) throw;
+    spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
+                  e.what());
+    ChatRequest whole = request;
+    whole.previous_response_id.reset();
+    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); });
+    acc_.response_id.reset();
+  }
   return std::move(acc_).IntoResult();
 }
 
@@ -135,7 +146,15 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     return total;
   };
 
-  http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+  try {
+    http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+  } catch (const HttpError& e) {
+    if (request.previous_response_id) throw HttpError(std::string(e.what()));
+    if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
+      throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+    }
+    throw;
+  }
 
   // A frame that was never closed by a blank line is still a frame, and a `[DONE]` sent
   // without one is still the end: the close terminates the last line.

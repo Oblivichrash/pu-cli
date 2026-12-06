@@ -161,6 +161,8 @@ class Executor {
     // A second token, because a command kills its own turn without cancelling the turn that
     // asked for it: `ask_dir` passes the asking turn's token here so a stop reaches the child.
     CancelToken command_stop_token = nullptr;
+    Continuation* continuation = nullptr;
+    std::string backend_fingerprint;
   };
 
   // `attachments` ride on the message this turn appends rather than following it: a prompt and

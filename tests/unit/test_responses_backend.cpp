@@ -250,3 +250,91 @@ TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]"
   REQUIRE(result.response_id.has_value());
   REQUIRE(*result.response_id == "resp_456");
 }
+
+TEST_CASE("A refused continuation is asked again whole", "[responses]") {
+  Harness harness(RemoteConfig());
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                pu::http::WriteCallback cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          throw pu::HttpError("HTTP error 404: page not found", 404);
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(bodies.size() == 2);
+  REQUIRE(bodies[0].find("previous_response_id") != std::string::npos);
+  REQUIRE(bodies[1].find("previous_response_id") == std::string::npos);
+  REQUIRE(bodies[1].find("Hello") != std::string::npos);
+  REQUIRE_FALSE(result.response_id.has_value());
+}
+
+TEST_CASE("A 404 on the responses route says what it usually means", "[responses]") {
+  Harness harness(RemoteConfig());
+  harness.Mock().simulate_response = [](const std::string&, const std::string&,
+                                        const std::vector<std::string>&, pu::http::WriteCallback) {
+    throw pu::HttpError("HTTP error 404: page not found", 404);
+  };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  try {
+    (void)harness->Chat(ChatRequest(history, {}));
+    FAIL("a 404 was accepted");
+  } catch (const pu::HttpError& e) {
+    REQUIRE(std::string(e.what()).find("may not route this model") != std::string::npos);
+  }
+}
+
+TEST_CASE("A product that refuses continuations stops being offered one", "[responses]") {
+  Harness harness(RemoteConfig());
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                pu::http::WriteCallback cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          // A product that never implemented the field answers with a server fault, not a 404.
+          throw pu::HttpError("HTTP error 501: Validation: `previous_response_id` is not supported.",
+                              501);
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(bodies.size() == 2);
+  REQUIRE_FALSE(result.response_id.has_value());
+}

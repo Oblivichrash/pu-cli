@@ -23,6 +23,7 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/agent_tools/bash.hpp"
 #include "pu/agent_tools/write_file.hpp"
@@ -228,6 +229,7 @@ void Runtime::SaveCurrentSession() {
 
 bool Runtime::RewindBefore(size_t turn) {
   if (!DefaultSession()->Messages().RewindBefore(turn)) return false;
+  DefaultSession()->ContinuationState() = {};
   SaveCurrentSession();
   return true;
 }
@@ -311,6 +313,12 @@ void Runtime::ClearSettings() {
 }
 
 namespace {
+
+std::string ContinuationFingerprint(const model::Backend& backend) {
+  return std::string(model::GatewayName(backend.gateway)) + "|" +
+         (backend.protocol ? std::string(model::ProtocolName(*backend.protocol)) : std::string()) +
+         "|" + backend.model + "|" + backend.host;
+}
 
 // What this turn cost, filed against the node it produced.
 //
@@ -400,6 +408,11 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 
     const model::Backend backend = CurrentBackend();
     auto provider = session->CreateProvider(backend, http_client_);
+    Continuation* continuation = nullptr;
+    if (backend.protocol && llm::ProtocolSpecs()[static_cast<std::size_t>(*backend.protocol)]
+                                .capabilities.server_state) {
+      continuation = &session->ContinuationState();
+    }
     // Where an attachment's bytes are. The runtime holds the pager, so the projection asks
     // here; the `llm` layer never learns what a buffer is.
     if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
@@ -416,7 +429,9 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
                             .tool_callbacks = tool_callbacks,
                             .reasoning_callback = reasoning_callback,
                             .cancel_token = cancel_token,
-                            .command_stop_token = command_stop_token},
+                            .command_stop_token = command_stop_token,
+                            .continuation = continuation,
+                            .backend_fingerprint = ContinuationFingerprint(backend)},
                            std::move(carried));
     result = std::move(exec_result);
     RecordTurnUsage(*session, result, backend);
@@ -670,6 +685,7 @@ void Runtime::Activate(const config::AgentEntry& agent) {
     spdlog::warn("Failed to sync session config: {}", e.what());
     return;
   }
+  current_session_->ContinuationState() = {};
   SaveCurrentSession();
 }
 
@@ -679,6 +695,7 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
 }
 
 void Runtime::SwitchBackend(const model::Backend& backend) {
+  if (current_session_) current_session_->ContinuationState() = {};
   // One agent has one backend: a switch replaces it in place, so the name and the tooling the
   // agent was configured with stay as they are and no second agent appears. The entry is also
   // written back into the index, because every read of the backend (CurrentBackend, the toolbox,

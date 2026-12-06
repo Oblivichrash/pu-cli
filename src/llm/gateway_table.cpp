@@ -149,10 +149,6 @@ const std::array<model::RouteSpec, 1> kDeepSeekRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1"),
 }};
 
-// The product answers the Responses wire per model: a Nemotron id is routed to a responses
-// backend, while a model the product does not route there answers 404 "page not found". The
-// route is declared so the page can offer it; the catalogue and the turn say what each model
-// supports.
 const std::array<model::RouteSpec, 2> kNimRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1"),
     ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1"),
@@ -161,8 +157,8 @@ const std::array<model::RouteSpec, 2> kNimRoutes = {{
 // The product whose routes differ in more than the path: `chat` sends the key as a bearer and
 // carries Tencent's CLI headers, `messages` reads it from `x-api-key`, wants a version header,
 // needs none of those, and takes a turn with no `max_tokens`. Only `messages` carries a document
-// block. `responses` sits at the product root and reuses the chat route's styling.
-const std::array<model::RouteSpec, 3> kTencentRoutes = {{
+// block.
+const std::array<model::RouteSpec, 2> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_host = "https://copilot.tencent.com/v2",
@@ -192,20 +188,6 @@ const std::array<model::RouteSpec, 3> kTencentRoutes = {{
         .attachments = Spec(model::Protocol::kMessages).attachments,
         // This route is billed the same way, and sends none of the CLI headers above: the protocol
         // reads a key from `x-api-key` and calls itself a browser nowhere in the request.
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
-    },
-    {
-        .protocol = model::Protocol::kResponses,
-        .default_host = "https://copilot.tencent.com",
-        .endpoint_path = Spec(model::Protocol::kResponses).endpoint_path,
-        .make_probe_body = Spec(model::Protocol::kResponses).probe_body,
-        .make_provider = Spec(model::Protocol::kResponses).make_provider,
-        .make_listing = &MakeTencentListing,
-        .listing_headers = &TencentListingHeaders,
-        .transcription_path = {},
-        .attachments = Spec(model::Protocol::kResponses).attachments,
-        .static_headers = kTencentRequestHeaders,
-        .per_turn_headers = &TencentTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
     },
 }};

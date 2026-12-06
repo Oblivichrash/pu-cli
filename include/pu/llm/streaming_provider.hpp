@@ -50,6 +50,11 @@ class StreamingProvider : public LLMProvider {
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
 
+  virtual std::string_view StatusHint(unsigned status) const {
+    (void)status;
+    return {};
+  }
+
  protected:
   std::vector<std::string> StyleHeaders() const;
 

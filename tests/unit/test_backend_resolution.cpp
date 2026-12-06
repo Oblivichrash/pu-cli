@@ -273,12 +273,13 @@ TEST_CASE("A route the row does not list is still a route", "[backend]") {
   REQUIRE(derived.endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_host.empty());
 
-  const model::RouteSpec& styled =
+  // A route the product stops declaring leaves the page's menu, and a file naming it still
+  // derives: the protocol table, not the product, is what makes an unlisted route reachable.
+  REQUIRE_FALSE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kResponses));
+  const model::RouteSpec& derived_responses =
       model::EffectiveRoute(model::GatewayId::kTencent, model::Protocol::kResponses);
-  REQUIRE(styled.protocol == model::Protocol::kResponses);
-  REQUIRE_FALSE(styled.static_headers.empty());
-  REQUIRE(styled.per_turn_headers != nullptr);
-  REQUIRE(styled.default_host == "https://copilot.tencent.com");
+  REQUIRE(derived_responses.protocol == model::Protocol::kResponses);
+  REQUIRE(derived_responses.endpoint_path == "/responses");
 }
 
 TEST_CASE("Naming a gateway reaches it without an agents.json entry", "[backend]") {

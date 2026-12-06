@@ -374,6 +374,10 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   request.history = history;
   request.tools = tools;
   request.cancel_token = turn.cancel_token;
+  if (turn.continuation != nullptr && !turn.continuation->response_id.empty() &&
+      turn.continuation->fingerprint == turn.backend_fingerprint) {
+    request.previous_response_id = turn.continuation->response_id;
+  }
   request.on_reasoning = turn.reasoning_callback;
   request.on_content = [&](std::string_view token) {
     if (token.empty()) return;
@@ -388,6 +392,10 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
 
   try {
     ChatResult chat_result = turn.provider->Chat(request);
+    if (turn.continuation != nullptr) {
+      turn.continuation->fingerprint = turn.backend_fingerprint;
+      turn.continuation->response_id = chat_result.response_id.value_or("");
+    }
     if (chat_result.usage) {
       // One turn bills once per round the tool loop runs, so the turn's usage is the
       // sum across rounds, not the last round's. The counts are the provider's own
@@ -434,6 +442,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     }
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::exception& e) {
+    if (turn.continuation != nullptr) turn.continuation->response_id.clear();
     const bool cancelled =
         turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire);
     if (cancelled) {
