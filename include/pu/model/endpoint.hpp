@@ -28,7 +28,8 @@ struct Endpoint {
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
   std::optional<int> max_tokens;
-  ThinkingLevel thinking = ThinkingLevel::kFollowServer;
+  std::string thinking = "auto";
+  std::optional<int> thinking_budget;
   std::optional<float> top_p;
   std::optional<int> seed;
   std::vector<std::string> stop;
@@ -69,6 +70,25 @@ inline Protocol ReadProtocol(const boost::json::value& j) {
   return *parsed;
 }
 
+inline void ReadThinkingFields(Endpoint& cfg, const boost::json::value& j, bool thinking_named) {
+  cfg.thinking = ReadThinkingWord(j);
+  if (json::HasKey(j, "thinking_budget")) {
+    if (!j.at("thinking_budget").is_int64() || j.at("thinking_budget").as_int64() < 1) {
+      throw GenericError("thinking_budget must be a whole number of tokens");
+    }
+    cfg.thinking_budget = static_cast<int>(j.at("thinking_budget").as_int64());
+  }
+  if (cfg.thinking_budget.has_value() != (cfg.protocol == Protocol::kMessages)) {
+    throw GenericError(
+        cfg.protocol == Protocol::kMessages
+            ? "a messages endpoint needs thinking_budget to think at all; it has no levels"
+            : "thinking_budget belongs to a messages endpoint; this route takes a level");
+  }
+  if (cfg.protocol == Protocol::kMessages && thinking_named) {
+    throw GenericError("a messages endpoint has no thinking levels; name a thinking_budget");
+  }
+}
+
 inline void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.vendor = ReadVendor(j);
   cfg.protocol = ReadProtocol(j);
@@ -89,7 +109,7 @@ inline void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
   cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
   cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
-  cfg.thinking = ReadThinkingLevel(j);
+  ReadThinkingFields(cfg, j, j.as_object().contains("thinking"));
 }
 
 inline Endpoint ReadEndpoint(const boost::json::value& j) {
@@ -106,9 +126,10 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"model", cfg.model},
       {"api_key", cfg.api_key.value_or("")},
       {"temperature", cfg.temperature},
-      {"thinking", ThinkingLevelName(cfg.thinking)},
+      {"thinking", cfg.thinking},
   };
   j.as_object()["protocol"] = ProtocolName(cfg.protocol);
+  if (cfg.thinking_budget) j.as_object()["thinking_budget"] = *cfg.thinking_budget;
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;

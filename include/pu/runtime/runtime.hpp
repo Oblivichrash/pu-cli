@@ -113,10 +113,11 @@ class Runtime {
 
   model::Endpoint CurrentEndpoint() const;
 
-  ThinkingLevel CurrentThinkingLevel() const;
+  std::string CurrentThinkingLevel() const;
   int ContextWindow() const;
-  std::optional<ThinkingLevel> ThinkingOverride() const;
-  void SetThinkingLevel(std::optional<ThinkingLevel> level);
+  std::optional<std::string> ThinkingOverride() const;
+
+  void SetThinkingWord(std::optional<std::string> level);
 
   session::Overrides Overrides() const;
   std::vector<session::SettingView> Settings() const;

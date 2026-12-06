@@ -98,17 +98,9 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
   return boost::json::value{{"role", message.role}, {"content", std::move(blocks)}};
 }
 
-boost::json::value ThinkingField(ThinkingLevel level, int max_tokens) {
-  if (level == ThinkingLevel::kFollowServer) return nullptr;
-  // This API takes a budget rather than a name, so a level is the rung it sits on.
-  // It has no way to say "off", which is why none is refused before the turn.
-  int budget = 1024;
-  if (level == ThinkingLevel::kMedium || level == ThinkingLevel::kHigh) budget = 4096;
-  if (level == ThinkingLevel::kXhigh || level == ThinkingLevel::kMax ||
-      level == ThinkingLevel::kUltra) {
-    budget = std::max(1024, max_tokens - 1024);
-  }
-  return boost::json::value{{"type", "enabled"}, {"budget_tokens", budget}};
+boost::json::value ThinkingField(const std::optional<int>& budget) {
+  if (!budget) return nullptr;
+  return boost::json::value{{"type", "enabled"}, {"budget_tokens", *budget}};
 }
 
 }  // namespace
@@ -140,7 +132,7 @@ std::string AnthropicProvider::BuildRequest(const ChatRequest& request) const {
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (!config_.stop.empty()) req.as_object()["stop_sequences"] = boost::json::value_from(config_.stop);
 
-  if (boost::json::value thinking = ThinkingField(config_.thinking, config_.max_tokens);
+  if (boost::json::value thinking = ThinkingField(config_.thinking_budget);
       !thinking.is_null()) {
     req.as_object()["thinking"] = std::move(thinking);
     req.as_object().erase("temperature");

@@ -46,10 +46,10 @@ struct SessionSpec {
 
   session::Overrides overrides;
 
-  std::optional<ThinkingLevel> ThinkingOverride() const {
+  std::optional<std::string> ThinkingOverride() const {
     const auto it = overrides.find("thinking");
     if (it == overrides.end() || !it->value().is_string()) return std::nullopt;
-    return ParseThinkingLevel(boost::json::value_to<std::string>(it->value()));
+    return boost::json::value_to<std::string>(it->value());
   }
 
   boost::json::value Serialize() const {

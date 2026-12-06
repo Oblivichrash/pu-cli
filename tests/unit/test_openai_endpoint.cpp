@@ -273,7 +273,7 @@ TEST_CASE("OpenAIProvider turns thinking off with the level the api names", "[op
   // this used to send was accepted and inert there, so thinking went on anyway.
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = ThinkingLevel::kNone;
+  config.thinking = "none";
 
   Harness harness(std::move(config));
 
@@ -293,7 +293,7 @@ TEST_CASE("OpenAIProvider turns thinking off with the level the api names", "[op
 TEST_CASE("OpenAIProvider sends nothing about thinking for the absent level", "[openai]") {
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = ThinkingLevel::kFollowServer;
+  config.thinking = "auto";
 
   Harness harness(std::move(config));
 
@@ -311,8 +311,7 @@ TEST_CASE("OpenAIProvider sends nothing about thinking for the absent level", "[
 }
 
 TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") {
-  for (const ThinkingLevel level :
-       {ThinkingLevel::kLow, ThinkingLevel::kMedium, ThinkingLevel::kHigh}) {
+  for (const std::string level : {std::string("low"), std::string("medium"), std::string("high")}) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
     config.thinking = level;
@@ -328,13 +327,13 @@ TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") 
     harness->Chat(ChatRequest(history, {}));
 
     auto body = harness.Body();
-    REQUIRE(body.at("reasoning_effort") == ThinkingLevelName(level));
+    REQUIRE(boost::json::value_to<std::string>(body.at("reasoning_effort")) == level);
     REQUIRE_FALSE(json::HasKey(body, "extra_body"));
   }
 }
 
 TEST_CASE("OpenAIProvider sends each level as itself, not as a neighbour", "[openai]") {
-  const auto effort_for = [](ThinkingLevel level) {
+  const auto effort_for = [](const std::string& level) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
     config.thinking = level;
@@ -352,14 +351,14 @@ TEST_CASE("OpenAIProvider sends each level as itself, not as a neighbour", "[ope
     return json::ValueOrDefault<std::string>(harness.Body(), "reasoning_effort", "");
   };
 
-  CHECK(effort_for(ThinkingLevel::kNone) == "none");
-  CHECK(effort_for(ThinkingLevel::kMinimal) == "minimal");
-  CHECK(effort_for(ThinkingLevel::kLow) == "low");
-  CHECK(effort_for(ThinkingLevel::kMedium) == "medium");
-  CHECK(effort_for(ThinkingLevel::kHigh) == "high");
-  CHECK(effort_for(ThinkingLevel::kXhigh) == "xhigh");
-  CHECK(effort_for(ThinkingLevel::kMax) == "max");
-  CHECK(effort_for(ThinkingLevel::kUltra) == "ultra");
+  CHECK(effort_for("none") == "none");
+  CHECK(effort_for("minimal") == "minimal");
+  CHECK(effort_for("low") == "low");
+  CHECK(effort_for("medium") == "medium");
+  CHECK(effort_for("high") == "high");
+  CHECK(effort_for("xhigh") == "xhigh");
+  CHECK(effort_for("max") == "max");
+  CHECK(effort_for("ultra") == "ultra");
 }
 
 TEST_CASE("OpenAIProvider reports why the reply stopped", "[openai][streaming]") {

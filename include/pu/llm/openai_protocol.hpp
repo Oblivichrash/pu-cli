@@ -50,7 +50,7 @@ class OpenAIProtocol : public StreamingProvider {
     std::optional<int> seed;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    ThinkingLevel thinking = ThinkingLevel::kFollowServer;
+    std::string thinking = "auto";
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
     model::Billing billing;

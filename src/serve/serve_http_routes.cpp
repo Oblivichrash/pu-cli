@@ -355,9 +355,9 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["endpoint_model"] = endpoint.model;
   body["endpoint_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = ThinkingLevelName(endpoint.thinking);
+  body["thinking"] = endpoint.thinking;
   if (const auto override_level = runtime.ThinkingOverride()) {
-    body["thinking_override"] = ThinkingLevelName(*override_level);
+    body["thinking_override"] = *override_level;
   }
   body["server"] = boost::json::object{
       {"name", config::WorkspaceLabel(runtime.WorkspaceRoot().string())},
@@ -452,9 +452,8 @@ boost::json::value EndpointAsJson(Call& call) {
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.thinking == ThinkingLevel::kFollowServer
-                         ? std::string("auto")
-                         : std::string(ThinkingLevelName(current.thinking));
+  body["thinking"] = current.thinking;
+  if (current.thinking_budget) body["thinking_budget"] = *current.thinking_budget;
   return body;
 }
 
@@ -710,21 +709,34 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  if (json::HasKey(body, "thinking")) {
+  if (next.protocol == model::Protocol::kMessages) {
+    if (json::HasKey(body, "thinking") && !body.at("thinking").is_null()) {
+      throw RequestRefused("a messages endpoint has no thinking levels; name a thinking_budget");
+    }
+    if (json::HasKey(body, "thinking_budget")) {
+      const boost::json::value& raw = body.at("thinking_budget");
+      if (raw.is_null()) {
+        next.thinking_budget.reset();
+        throw RequestRefused(
+            "a messages endpoint needs thinking_budget to think at all; it has no levels");
+      }
+      if (!raw.is_int64() || raw.as_int64() < 1) {
+        throw RequestRefused("thinking_budget must be a whole number of tokens");
+      }
+      next.thinking_budget = static_cast<int>(raw.as_int64());
+    } else if (!next.thinking_budget.has_value()) {
+      throw RequestRefused(
+          "a messages endpoint needs thinking_budget to think at all; it has no levels");
+    }
+    next.thinking = "auto";
+  } else if (json::HasKey(body, "thinking_budget")) {
+    throw RequestRefused("thinking_budget belongs to a messages endpoint; this route takes a level");
+  } else if (json::HasKey(body, "thinking")) {
     const boost::json::value& raw = body.at("thinking");
     if (raw.is_null()) {
-      next.thinking = ThinkingLevel::kFollowServer;
+      next.thinking = "auto";
     } else if (raw.is_string()) {
-      const std::string name = boost::json::value_to<std::string>(raw);
-      if (name == "auto" || name == "default" || name.empty()) {
-        next.thinking = ThinkingLevel::kFollowServer;
-      } else {
-        const ThinkingLevel level = ParseThinkingLevel(name);
-        if (level == ThinkingLevel::kFollowServer) {
-          throw RequestRefused("'thinking' must be one of: auto, none, minimal, low, medium, high, xhigh, max, ultra");
-        }
-        next.thinking = level;
-      }
+      next.thinking = boost::json::value_to<std::string>(raw);
     } else {
       throw RequestRefused("'thinking' must be a string");
     }

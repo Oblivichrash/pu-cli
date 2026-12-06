@@ -188,7 +188,7 @@ TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anth
 TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic]") {
   AnthropicProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
-  config.thinking = ThinkingLevel::kMedium;
+  config.thinking_budget = 4096;
 
   Harness harness(std::move(config));
   const auto body = harness.BodyOf("Hello");
@@ -198,23 +198,19 @@ TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic
   REQUIRE(body.at("thinking").at("budget_tokens") == 4096);
 }
 
-TEST_CASE("AnthropicProvider widens its budget as the level rises", "[anthropic]") {
-  const auto budget_for = [](ThinkingLevel level) {
+TEST_CASE("AnthropicProvider sends the budget it is given, unchanged", "[anthropic]") {
+  // The api takes an amount, not a rung, so nothing here decides what a level is
+  // worth: 3000 is three thousand tokens of thinking, whatever a level would say.
+  const auto budget_for = [](int budget) {
     AnthropicProvider::Config config = RemoteConfig();
-    config.max_tokens = 8192;
-    config.thinking = level;
+    config.thinking_budget = budget;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
   };
 
-
-  CHECK(budget_for(ThinkingLevel::kMinimal) == 1024);
-  CHECK(budget_for(ThinkingLevel::kLow) == 1024);
-  CHECK(budget_for(ThinkingLevel::kMedium) == 4096);
-  CHECK(budget_for(ThinkingLevel::kHigh) == 4096);
-  CHECK(budget_for(ThinkingLevel::kXhigh) == 7168);
-  CHECK(budget_for(ThinkingLevel::kMax) == 7168);
-  CHECK(budget_for(ThinkingLevel::kUltra) == 7168);
+  CHECK(budget_for(1) == 1);
+  CHECK(budget_for(3000) == 3000);
+  CHECK(budget_for(64000) == 64000);
 }
 
 TEST_CASE("AnthropicProvider sends temperature when thinking is not on", "[anthropic]") {

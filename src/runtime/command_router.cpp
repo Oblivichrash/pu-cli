@@ -214,9 +214,7 @@ CommandReply CommandRouter::HandleRewind(Args args, Session& session) {
 }
 
 CommandReply CommandRouter::HandleThinking(Args args) {
-  const auto current = [&] {
-    return std::string(ThinkingLevelName(runtime_.CurrentThinkingLevel()));
-  };
+  const auto current = [&] { return runtime_.CurrentThinkingLevel(); };
 
   if (args.empty()) {
     return Replied("Thinking: " + current() + (runtime_.ThinkingOverride()
@@ -227,11 +225,11 @@ CommandReply CommandRouter::HandleThinking(Args args) {
   if (args.size() > 1) return Failed(FormatUsage("/thinking", "[level|auto]"));
 
   if (args[0] == "auto" || args[0] == "default") {
-    runtime_.SetThinkingLevel(std::nullopt);
+    runtime_.SetThinkingWord(std::nullopt);
     return Replied("Thinking follows the agent's configuration again (" + current() + ").");
   }
 
-  runtime_.SetThinkingLevel(ParseThinkingLevel(args[0]));
+  runtime_.SetThinkingWord(args[0]);
   return Replied("Thinking: " + current() + " for this session.");
 }
 

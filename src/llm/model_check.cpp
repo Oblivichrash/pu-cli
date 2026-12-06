@@ -20,14 +20,17 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-bool SendsNoLevel(ThinkingLevel level) {
-  return level == ThinkingLevel::kNone || level == ThinkingLevel::kFollowServer;
+bool SendsNoLevel(const std::string& level) {
+  return level == "none" || level == "auto";
 }
 
-std::string MissingLevelReason(const model::ModelEntry& entry) {
+std::string MissingLevelReason(const model::ModelEntry& entry, const std::string& level) {
   std::string reason =
-      "this model is answered only with a reasoning level and this endpoint sends none; "
-      "name one of the levels the model lists";
+      level == "none"
+          ? "this model is answered only with a reasoning level and this endpoint turns "
+            "reasoning off; name one of the levels the model lists"
+          : "this model is answered only with a reasoning level and this endpoint names "
+            "none; name one of the levels the model lists";
   if (!entry.caps.efforts.empty()) {
     reason += " (" + text::Join(entry.caps.efforts) + ")";
   }
@@ -52,7 +55,7 @@ std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
     check.model = entry.id;
 
     if (entry.caps.only_reasoning && SendsNoLevel(cfg.thinking)) {
-      check.detail = MissingLevelReason(entry);
+      check.detail = MissingLevelReason(entry, cfg.thinking);
       checks.push_back(std::move(check));
       continue;
     }

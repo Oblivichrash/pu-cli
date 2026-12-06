@@ -401,6 +401,11 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   } else {
     endpoint["thinking"] = update.thinking;
   }
+  if (update.thinking_budget) {
+    endpoint["thinking_budget"] = *update.thinking_budget;
+  } else {
+    endpoint.erase("thinking_budget");
+  }
   if (update.max_tokens) {
     endpoint["max_tokens"] = *update.max_tokens;
   } else {
@@ -618,6 +623,7 @@ const std::set<std::string>& ReadEndpointKeys() {
                                           "stop",
                                           "response_schema",
                                           "thinking",
+                                          "thinking_budget",
                                           "context_window",
                                           "transcription_address",
                                           "transcription_path",

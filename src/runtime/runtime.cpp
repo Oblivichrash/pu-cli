@@ -215,21 +215,20 @@ model::Endpoint Runtime::CurrentEndpoint() const {
   return session::InForce::Resolve(endpoint, Overrides()).endpoint;
 }
 
-ThinkingLevel Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().thinking; }
+std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().thinking; }
 
 int Runtime::ContextWindow() const {
   return ConfiguredEndpoint().context_window.value_or(0);
 }
 
-std::optional<ThinkingLevel> Runtime::ThinkingOverride() const {
+std::optional<std::string> Runtime::ThinkingOverride() const {
   if (!current_session_) return std::nullopt;
   std::lock_guard<std::mutex> lock(overrides_mutex_);
   return current_session_->Spec().ThinkingOverride();
 }
 
-void Runtime::SetThinkingLevel(std::optional<ThinkingLevel> level) {
-  SetSetting("thinking", level ? boost::json::value(ThinkingLevelName(*level))
-                               : boost::json::value());
+void Runtime::SetThinkingWord(std::optional<std::string> level) {
+  SetSetting("thinking", level ? boost::json::value(*level) : boost::json::value());
 }
 
 session::Overrides Runtime::Overrides() const {
@@ -593,9 +592,6 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
 
 
   try {
-    const std::string thinking = endpoint.thinking == ThinkingLevel::kFollowServer
-                                     ? std::string("auto")
-                                     : ThinkingLevelName(endpoint.thinking);
     config::UpdateAgentEndpoint(
         config_path_, config::EndpointUpdate{
                          .vendor = model::VendorName(endpoint.vendor),
@@ -610,7 +606,8 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
                                                  .transcription_address =
                                                      endpoint.transcription_address.value_or(""),
                                                  .transcription_path = endpoint.transcription_path,
-                                                 .thinking = thinking,
+                                                 .thinking = endpoint.thinking,
+                                                 .thinking_budget = endpoint.thinking_budget,
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());

@@ -24,7 +24,7 @@ class OllamaProvider : public StreamingProvider {
     std::string api_key;
     llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
-    ThinkingLevel thinking = ThinkingLevel::kFollowServer;
+    std::string thinking = "auto";
     std::optional<float> top_p;
     std::optional<int> seed;
     std::vector<std::string> stop;

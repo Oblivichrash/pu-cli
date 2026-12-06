@@ -55,9 +55,6 @@ function renderStatusTitles() {
   if (vendorEl) {
     const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
     if (address) lines.push(`Address: ${address}`);
-    const route = vendorRoutes(vendor).find((item) => item.protocol === protocol);
-    const offered = routeCapabilityNames(route && route.capabilities);
-    if (offered) lines.push(`Route: ${offered}`);
     vendorEl.title = lines.join("\n");
   }
 
@@ -93,8 +90,6 @@ function renderStatusTitles() {
       }
       if (caps.credits) lines.push(`Catalogue credits: ${caps.credits}`);
     }
-    lines.push("");
-    lines.push("Change it in the gear sheet");
     modelEl.title = lines.join("\n");
   }
 
@@ -108,19 +103,8 @@ function renderStatusTitles() {
       : "This model has not said which levels it answers, so auto and none are offered.";
     thinkingEl.title = level === null
       ? `No level in force; the vendor decides. ${levels}`
-      : `Reasoning level: ${level} (${from}). ${levels} Change it in the gear sheet.`;
+      : `Reasoning level: ${level} (${from}). ${levels}`;
   }
-}
-
-function routeCapabilityNames(caps) {
-  if (!caps) return "";
-  const offered = [];
-  if (caps.tool_calls) offered.push("tools");
-  if (caps.file_input) offered.push("files");
-  if (caps.image_input) offered.push("images");
-  if (caps.structured_output) offered.push("structured output");
-  if (caps.server_state) offered.push("remote continuation");
-  return offered.join(", ");
 }
 
 function modelCapabilityNames(caps) {

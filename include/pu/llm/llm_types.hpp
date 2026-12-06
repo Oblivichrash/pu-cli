@@ -18,60 +18,14 @@
 
 namespace pu {
 
-enum class ThinkingLevel {
-  kFollowServer,
-  kNone,
-  kMinimal,
-  kLow,
-  kMedium,
-  kHigh,
-  kXhigh,
-  kMax,
-  kUltra,
-};
 
-inline const char* ThinkingLevelName(ThinkingLevel level) {
-  switch (level) {
-    case ThinkingLevel::kNone:
-      return "none";
-    case ThinkingLevel::kMinimal:
-      return "minimal";
-    case ThinkingLevel::kLow:
-      return "low";
-    case ThinkingLevel::kMedium:
-      return "medium";
-    case ThinkingLevel::kHigh:
-      return "high";
-    case ThinkingLevel::kXhigh:
-      return "xhigh";
-    case ThinkingLevel::kMax:
-      return "max";
-    case ThinkingLevel::kUltra:
-      return "ultra";
-    case ThinkingLevel::kFollowServer:
-      break;
+// The level as the file wrote it: "auto" is the absence of one, anything else is
+// the vendor's word kept verbatim, known to this build or not.
+inline std::string ReadThinkingWord(const boost::json::value& j) {
+  if (json::HasKey(j, "thinking") && j.at("thinking").is_string()) {
+    return boost::json::value_to<std::string>(j.at("thinking"));
   }
   return "auto";
-}
-
-inline ThinkingLevel ParseThinkingLevel(const std::string& name) {
-  if (name == "none") return ThinkingLevel::kNone;
-  if (name == "minimal") return ThinkingLevel::kMinimal;
-  if (name == "low") return ThinkingLevel::kLow;
-  if (name == "medium") return ThinkingLevel::kMedium;
-  if (name == "high") return ThinkingLevel::kHigh;
-  if (name == "xhigh") return ThinkingLevel::kXhigh;
-  if (name == "max") return ThinkingLevel::kMax;
-  if (name == "ultra") return ThinkingLevel::kUltra;
-  return ThinkingLevel::kFollowServer;
-}
-
-
-inline ThinkingLevel ReadThinkingLevel(const boost::json::value& j) {
-  if (json::HasKey(j, "thinking") && j.at("thinking").is_string()) {
-    return ParseThinkingLevel(boost::json::value_to<std::string>(j.at("thinking")));
-  }
-  return ThinkingLevel::kFollowServer;
 }
 
 inline constexpr const char* kUserRole = "user";

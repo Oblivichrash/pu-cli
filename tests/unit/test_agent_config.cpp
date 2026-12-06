@@ -54,7 +54,7 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
       {"address", entry.endpoint.address},
       {"model", entry.endpoint.model},
       {"temperature", entry.endpoint.temperature},
-      {"thinking", ThinkingLevelName(entry.endpoint.thinking)},
+      {"thinking", entry.endpoint.thinking},
   };
   if (entry.endpoint.api_key) endpoint.as_object()["api_key"] = *entry.endpoint.api_key;
   if (entry.endpoint.context_window) {
@@ -544,7 +544,7 @@ TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kHigh);
+  REQUIRE(cfg.endpoint.thinking == "high");
 }
 
 TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_config]") {
@@ -577,7 +577,7 @@ TEST_CASE("LoadAgentsConfig uses defaults for an absent endpoint option", "[agen
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kFollowServer);
+  REQUIRE(cfg.endpoint.thinking == "auto");
 }
 
 TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]") {
@@ -587,12 +587,12 @@ TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]")
   entry.endpoint.vendor = model::VendorId::kOpenAI;
   entry.endpoint.address = "https://api.deepseek.com/v1";
   entry.endpoint.model = "deepseek-reasoner";
-  entry.endpoint.thinking = ThinkingLevel::kMedium;
+  entry.endpoint.thinking = "medium";
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(loaded.endpoint.thinking == ThinkingLevel::kMedium);
+  REQUIRE(loaded.endpoint.thinking == "medium");
 }
 
 TEST_CASE("A rendered entry copies the file's own surroundings and expands nothing",

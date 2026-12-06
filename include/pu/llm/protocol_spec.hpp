@@ -85,6 +85,9 @@ void FillProtocolConfig(Config& protocol, const model::Endpoint& cfg) {
   protocol.temperature = cfg.temperature;
   protocol.api_key = cfg.api_key.value_or("");
   protocol.thinking = cfg.thinking;
+  if constexpr (requires { protocol.thinking_budget; }) {
+    protocol.thinking_budget = cfg.thinking_budget;
+  }
   protocol.top_p = cfg.top_p;
   protocol.stop = cfg.stop;
 }

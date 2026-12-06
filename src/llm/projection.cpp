@@ -97,11 +97,6 @@ boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks) {
   return projected;
 }
 
-boost::json::value OllamaThinkValue(ThinkingLevel level) {
-  if (level == ThinkingLevel::kNone) return false;
-  return ThinkingLevelName(level);
-}
-
 namespace {
 
 std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {

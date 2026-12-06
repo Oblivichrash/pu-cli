@@ -418,27 +418,46 @@ TEST_CASE("serve API /api/endpoint writes auto as the word the loader reads", "[
       ParseJson(res.body).at("endpoint").at("thinking")) == "auto");
 }
 
-TEST_CASE("serve API /api/endpoint refuses a thinking level it does not know", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint keeps the word it was given, and writes it", "[serve][api]") {
+  // Whether a word means anything is the vendor's answer, not this API's: an
+  // unknown one is kept as written and refused by whoever reads it.
   ServeHarness harness;
   auto client = harness.Client();
-  const boost::json::value before_file = EndpointInFile(harness.Home());
-  REQUIRE(before_file.is_object());
-  const std::string before =
-      before_file.as_object().contains("thinking")
-          ? boost::json::value_to<std::string>(before_file.at("thinking"))
-          : std::string("default");
+
+  REQUIRE(client
+              .PostFull("/api/endpoint",
+                        boost::json::object{{"vendor", "deepseek"},
+                                            {"protocol", "chat-completions"},
+                                            {"model", "test-model"},
+                                            {"thinking", "loud"}})
+              .status == 200);
+  const boost::json::value written = EndpointInFile(harness.Home());
+  REQUIRE(written.is_object());
+  CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "loud");
+}
+
+TEST_CASE("serve API /api/endpoint refuses a thinking budget where no budget exists",
+          "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
 
   const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
-                      {"protocol", "ollama-native"},
+                                                                       {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
-                                                                       {"thinking", "loud"}});
+                                                                       {"thinking_budget", 4096}});
   CHECK(res.status != 200);
-  const boost::json::value after = EndpointInFile(harness.Home());
-  REQUIRE(after.is_object());
-  const std::string now = after.as_object().contains("thinking")
-                              ? boost::json::value_to<std::string>(after.at("thinking"))
-                              : std::string("default");
-  CHECK(now == before);
+}
+
+TEST_CASE("serve API /api/endpoint refuses a thinking level on a messages endpoint",
+          "[serve][api]") {
+  ServeHarness harness("anthropic");
+  auto client = harness.Client();
+
+  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "anthropic"},
+                                                                       {"protocol", "messages"},
+                                                                       {"model", "test-model"},
+                                                                       {"thinking", "high"}});
+  CHECK(res.status != 200);
 }
 
 TEST_CASE("serve API /api/endpoint writes a typed address into the agent file", "[serve][api]") {

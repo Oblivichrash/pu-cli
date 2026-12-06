@@ -30,10 +30,6 @@ struct Setting {
   Applier apply;
 };
 
-std::string ThinkingName(ThinkingLevel level) {
-  return level == ThinkingLevel::kFollowServer ? std::string("auto") : ThinkingLevelName(level);
-}
-
 boost::json::value ReadThinking(const boost::json::value& raw) {
   const std::string name = raw.is_string() ? boost::json::value_to<std::string>(raw) : "";
   if (name == "auto" || name == "default") return boost::json::value{};  // clears the override
@@ -66,10 +62,10 @@ const std::array<Setting, 3>& Table() {
   static const std::array<Setting, 3> kSettings{{
       {"thinking", "enum", &ReadThinking,
        [](const model::Endpoint& endpoint) {
-         return boost::json::value(ThinkingName(endpoint.thinking));
+         return boost::json::value(endpoint.thinking);
        },
        [](InForce& in_force, const boost::json::value& value) {
-         in_force.endpoint.thinking = ParseThinkingLevel(boost::json::value_to<std::string>(value));
+         in_force.endpoint.thinking = boost::json::value_to<std::string>(value);
        }},
       {"temperature", "float", &ReadTemperature,
        [](const model::Endpoint& endpoint) {

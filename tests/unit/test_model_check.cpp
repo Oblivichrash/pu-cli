@@ -115,7 +115,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   needs_level.caps.only_reasoning = true;
   needs_level.caps.efforts = {"low", "medium", "high"};
 
-  for (const ThinkingLevel level : {ThinkingLevel::kFollowServer, ThinkingLevel::kNone}) {
+  for (const std::string level : {std::string("auto"), std::string("none")}) {
     calls = 0;
     model::Endpoint cfg =
         EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
@@ -140,7 +140,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
 
   model::Endpoint cfg =
       EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
-  cfg.thinking = ThinkingLevel::kMedium;
+  cfg.thinking = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};
   needs_level.caps.only_reasoning = true;

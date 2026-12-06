@@ -312,6 +312,8 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
       model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
   endpoint["address"] = JsonStr("http://127.0.0.1:" + std::to_string(endpoint_port));
   endpoint["model"] = JsonStr("test-model");
+  // A messages endpoint thinks only through a budget, so the fixture names one.
+  if (endpoint["protocol"] == "messages") endpoint["thinking_budget"] = 8192;
 
   boost::json::object security;
   security["sandbox_root"] = JsonStr(".");

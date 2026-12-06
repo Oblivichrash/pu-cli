@@ -52,22 +52,22 @@ TEST_CASE("Endpoint leaves the token cap unset until it is asked for", "[config]
 }
 
 TEST_CASE("OllamaProvider sends a thinking level as top-level think", "[ollama]") {
-  const auto body_for = [](ThinkingLevel level) {
+  const auto body_for = [](const std::string& level) {
     auto config = LocalConfig();
     config.thinking = level;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello");
   };
 
-  REQUIRE(body_for(ThinkingLevel::kNone).at("think") == false);
-  REQUIRE(body_for(ThinkingLevel::kLow).at("think") == "low");
-  REQUIRE(body_for(ThinkingLevel::kHigh).at("think") == "high");
-  REQUIRE(body_for(ThinkingLevel::kMinimal).at("think") == "minimal");
-  REQUIRE(body_for(ThinkingLevel::kXhigh).at("think") == "xhigh");
-  REQUIRE(body_for(ThinkingLevel::kMax).at("think") == "max");
-  REQUIRE(body_for(ThinkingLevel::kUltra).at("think") == "ultra");
+  REQUIRE(body_for("none").at("think") == false);
+  REQUIRE(body_for("low").at("think") == "low");
+  REQUIRE(body_for("high").at("think") == "high");
+  REQUIRE(body_for("minimal").at("think") == "minimal");
+  REQUIRE(body_for("xhigh").at("think") == "xhigh");
+  REQUIRE(body_for("max").at("think") == "max");
+  REQUIRE(body_for("ultra").at("think") == "ultra");
 
-  const auto undecided = body_for(ThinkingLevel::kFollowServer);
+  const auto undecided = body_for("auto");
   REQUIRE_FALSE(undecided.as_object().contains("think"));
 }
 

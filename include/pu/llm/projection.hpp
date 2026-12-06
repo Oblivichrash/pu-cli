@@ -50,7 +50,7 @@ std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks);
 
 boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks);
 
-boost::json::value OllamaThinkValue(ThinkingLevel level);
+
 
 boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,

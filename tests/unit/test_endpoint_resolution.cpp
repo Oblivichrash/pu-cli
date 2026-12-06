@@ -70,12 +70,12 @@ TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
-  cfg.thinking = ThinkingLevel::kHigh;
+  cfg.thinking = "high";
 
   const model::Endpoint read =
       boost::json::value_to<model::Endpoint>(boost::json::value_from(cfg));
 
-  REQUIRE(read.thinking == ThinkingLevel::kHigh);
+  REQUIRE(read.thinking == "high");
   REQUIRE(read.model == "test-model");
 }
 
@@ -90,10 +90,12 @@ TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") 
       {"thinking", "ultra"},
   };
 
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == ThinkingLevel::kUltra);
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == "ultra");
 
+  // A word this build has never heard of is not a reason to forget the word: the
+  // vendor is the one that answers it, and the file keeps what its author wrote.
   raw.as_object()["thinking"] = "made-up-word";
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == ThinkingLevel::kFollowServer);
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == "made-up-word");
 }
 
 TEST_CASE("An endpoint keeps its type through a round trip", "[endpoint]") {
@@ -153,7 +155,7 @@ TEST_CASE("A session spec carries only the agent and the thinking override", "[e
   REQUIRE(restored.has_value());
   REQUIRE(restored->agent_name == "chat");
   REQUIRE(restored->overrides.at("thinking") == "low");
-  REQUIRE(restored->ThinkingOverride() == ThinkingLevel::kLow);
+  REQUIRE(restored->ThinkingOverride() == "low");
 }
 
 TEST_CASE("Editing agents.json is enough to change the endpoint", "[endpoint]") {

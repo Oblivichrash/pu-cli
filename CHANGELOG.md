@@ -10,10 +10,13 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one vendor's word into another's, because which words exist is the vendor's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a vendor does not know comes back as its own refusal.
 - `default` is now `auto`, and a file that names `auto` writes no `thinking` key at all, because a level that is not asked for is an absence rather than a word.
 - `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
+- A `messages` endpoint takes a token budget, not a level: it names `thinking_budget` and nothing else, because that api has no word for how hard to think. The budget goes on the wire unchanged, so nothing here decides what a level is worth.
+- A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
 
 ### Fixed
 
-- Anthropic's budget follows the level it is given, so `xhigh`, `max` and `ultra` no longer answer `high`'s budget.
+- The status bar's thinking reading is hidden. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
+- The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
 
 ## 0.7.4
 

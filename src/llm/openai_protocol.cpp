@@ -68,8 +68,8 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
     };
   }
 
-  if (config_.thinking != ThinkingLevel::kFollowServer) {
-    req.as_object()["reasoning_effort"] = ThinkingLevelName(config_.thinking);
+  if (config_.thinking != "auto") {
+    req.as_object()["reasoning_effort"] = config_.thinking;
   }
 
   req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());
