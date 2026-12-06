@@ -19,11 +19,11 @@ struct Capabilities {
 };
 
 struct ModelEntry {
-  std::string id;
-  Capabilities caps;
-  std::string label;
-  std::string summary;
-  boost::json::value raw;
+  std::string id = "";
+  Capabilities caps{};
+  std::string label = "";
+  std::string summary = "";
+  boost::json::value raw = nullptr;
 };
 
 struct CatalogShape {

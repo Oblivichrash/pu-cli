@@ -91,16 +91,6 @@ class Page {
   websocket::stream<beast::tcp_stream> ws_;
 };
 
-std::string ReplyText(const std::vector<boost::json::value>& frames) {
-  std::string text;
-  for (const auto& frame : frames) {
-    const boost::json::object& payload = frame.at("payload").as_object();
-    if (!payload.contains("text")) continue;
-    text = boost::json::value_to<std::string>(payload.at("text"));
-  }
-  return text;
-}
-
 std::string ChunkText(const std::vector<boost::json::value>& frames) {
   std::string text;
   for (const auto& frame : frames) {

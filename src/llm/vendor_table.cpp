@@ -246,27 +246,7 @@ std::span<const model::Vendor> Rows() { return Table(); }
 
 namespace pu::model {
 
-namespace {
-
-const std::span<const Vendor>*& Installed() {
-  static const std::span<const Vendor>* table = nullptr;
-  return table;
-}
-
-std::span<const Vendor> Fallback() { return llm::Rows(); }
-
-}  // namespace
-
-void InstallVendorTable() {
-  static const std::span<const Vendor> table = Fallback();
-  Installed() = &table;
-}
-
-std::span<const Vendor> Vendors() {
-  const std::span<const Vendor>* table = Installed();
-  if (table == nullptr) return Fallback();
-  return *table;
-}
+std::span<const Vendor> Vendors() { return llm::Rows(); }
 
 const Vendor* FindVendor(std::string_view name) {
   for (const Vendor& vendor : Vendors()) {

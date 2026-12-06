@@ -7,6 +7,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- CMake 3.30 is the floor. CMake 4 removed the `FindBoost` module, so `find_package(Boost)` needs the policy that 3.30 sets; on CMake 4 the old floor warned and, where Boost ships no config package, failed to configure at all.
+- The build asks for C++23 per target and compiles as strict ISO C++23: no GNU extensions, and the language level travels with the target that needs it.
+- The test targets carry the same warning flags as the rest of the build, and the whole build is warning-free: an aggregate that a case fills in part says what the rest of its members are, so a missing initializer is a warning rather than a silent default.
+- `model/` and `llm/` are one library, `pu_llm`. The vendor rows name the provider factories and the factories need the endpoint, so the two directories were one layer wearing two targets, and the split made the linker carry a cycle.
 - A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one vendor's word into another's, because which words exist is the vendor's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a vendor does not know comes back as its own refusal.
 - `default` is now `auto`, and a file that names `auto` writes no `thinking` key at all, because a level that is not asked for is an absence rather than a word.
 - `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
@@ -14,6 +18,11 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
 - A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
 - A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
+
+### Removed
+
+- `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
+- The `pu::` CMake aliases are gone. None of them was named by a target in this build.
 
 ### Fixed
 

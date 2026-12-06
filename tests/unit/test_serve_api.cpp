@@ -619,7 +619,7 @@ TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that
   REQUIRE(res.status == 400);
   const std::string error = boost::json::value_to<std::string>(ParseJson(res.body).at("error"));
   CHECK(error.find("Unknown vendor: gpt") != std::string::npos);
-  for (const std::string& name : {"ollama", "openai", "deepseek", "anthropic"}) {
+  for (const std::string_view name : {"ollama", "openai", "deepseek", "anthropic"}) {
     CHECK(error.find(name) != std::string::npos);
   }
   CHECK(boost::json::value_to<std::string>(

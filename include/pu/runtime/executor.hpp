@@ -111,7 +111,7 @@ class Executor {
     CancelToken cancel_token = nullptr;
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;
-    std::string endpoint_fingerprint;
+    std::string endpoint_fingerprint = "";
   };
 
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,

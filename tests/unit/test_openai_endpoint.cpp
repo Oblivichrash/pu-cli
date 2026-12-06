@@ -311,7 +311,7 @@ TEST_CASE("OpenAIProvider sends nothing about thinking for the absent level", "[
 }
 
 TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") {
-  for (const std::string level : {std::string("low"), std::string("medium"), std::string("high")}) {
+  for (const std::string& level : {std::string("low"), std::string("medium"), std::string("high")}) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
     config.thinking = level;

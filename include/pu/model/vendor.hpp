@@ -125,8 +125,6 @@ struct Vendor {
   std::span<const RouteSpec> routes;
 };
 
-void InstallVendorTable();
-
 std::span<const Vendor> Vendors();
 
 const Vendor* FindVendor(std::string_view name);

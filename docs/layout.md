@@ -38,7 +38,9 @@ include/pu/                  src/
 ├── config/                  ├── config/               # agents.json, the endpoint model, the vendors
 ├── core/                    ├── core/                 # logging, platform, HTTP client, running a command
 ├── llm/                     ├── llm/                  # protocols, providers, streaming parser
+│   └── protocols/           │   └── protocols/        # one file per wire
 ├── mcp/                     ├── mcp/                  # transports, JSON-RPC client
+├── model/                   ├── model/                # the endpoint, the vendor, the route
 ├── paging/                  ├── paging/               # the buffers a session can still read
 ├── runtime/                 ├── runtime/              # runtime, executor, command router
 │   ├── command_router.hpp   ├── serve/                # `pu serve`: listener, REST routes, WebSocket
@@ -82,12 +84,10 @@ that does not need a session does not link one.
      pu_session ───┘
      ┌────┴─────┐
  pu_config  pu_paging
-     └────┬─────┘
-      pu_model
-          │
-       pu_llm
-          │
-    pu_base
+         │
+      pu_llm
+         │
+      pu_base
 ```
 
 `pu_probe` and `pu_models` hang off `pu_config` without touching `pu_session`, which is
@@ -110,9 +110,8 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 |---|---|
 | `pu_base` | nothing (the bottom) |
 | `pu_llm` | `pu_base` |
-| `pu_model` | `pu_llm` |
 | `pu_paging` | `pu_base` |
-| `pu_config` | `pu_model` |
+| `pu_config` | `pu_llm` |
 | `pu_probe` | `pu_config` |
 | `pu_models` | `pu_config` |
 | `pu_session` | `pu_config`, `pu_paging` |
@@ -200,11 +199,11 @@ true for a product whose requests must carry `static_headers` or `per_turn_heade
 which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not
 name, and it is refused at load rather than fallen back from.
 
-The table is written where the factories it names are visible — above `model`, in `llm` —
-and the reader below lives in `model`. A program therefore installs the table once, from
-its own entry point, with `model::InstallVendorTable()`: `main.cpp` and the test runner
-both do, and a lookup made before that falls back to the one `llm` wrote, so the install
-is an optimisation of the direction rather than a trap.
+The table and the readers live in one library. `model/` holds the endpoint, the vendor and
+the route; `llm/` holds the providers and the rows that name them. The rows need the
+factories and the factories need the endpoint, so the two directories are one layer and
+`pu_llm` is the target that holds both. A program reads the table without installing
+anything: `model::Vendors()` answers from the one table there is.
 
 Billing follows the same split. What a call costs is read in the protocol layer, through
 `ResponseShape`: one vendor names the field `credit`, another names nothing at all, and
