@@ -136,7 +136,8 @@ const Vendor& VendorForId(VendorId id);
 const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol);
 
 // A route the vendor's row does not list, assembled from the protocol's own
-// shape. It behaves like a listed one, keys included.
+// shape. There is one assembled copy per vendor and protocol, so two vendors
+// asking for the same protocol do not share a row.
 const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol);
 
 inline const RouteSpec& DefaultRoute(VendorId id) { return RouteSpecFor(id, std::nullopt); }
