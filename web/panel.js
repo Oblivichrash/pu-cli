@@ -2,7 +2,7 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "vendor-select", host: "endpoint-address" };
+const ENDPOINT_FIELDS = { type: "vendor-select", address: "endpoint-address" };
 
 function setText(id, text) {
   const el = document.getElementById(id);
@@ -15,18 +15,18 @@ function setSelectValue(id, value) {
   return el;
 }
 
-function setHostValue(host) {
-  const el = document.getElementById(ENDPOINT_FIELDS.host);
+function setAddressValue(address) {
+  const el = document.getElementById(ENDPOINT_FIELDS.address);
   if (!el) return;
-  if (document.activeElement !== el) el.value = host || "";
+  if (document.activeElement !== el) el.value = address || "";
 }
 
-function setEndpointLabel(vendor, model, host) {
+function setEndpointLabel(vendor, model, address) {
   if (vendor) PU.vendorShown = vendor;
   setSelectValue(ENDPOINT_FIELDS.type, PU.vendorShown);
-  if (host !== undefined) {
-    setHostValue(host);
-    PU.endpointAddressShown = host || "";
+  if (address !== undefined) {
+    setAddressValue(address);
+    PU.endpointAddressShown = address || "";
   }
   if (model) PU.endpointModelShown = model;
   renderStatusBar();
@@ -55,26 +55,45 @@ function renderStatusTitles() {
   if (vendorEl) {
     const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
     if (address) lines.push(`Address: ${address}`);
+    const route = vendorRoutes(vendor).find((item) => item.protocol === protocol);
+    const offered = routeCapabilityNames(route && route.capabilities);
+    if (offered) lines.push(`Route: ${offered}`);
     vendorEl.title = lines.join("\n");
   }
 
   if (modelEl) {
     const lines = [`Model: ${PU.endpointModelShown || "—"}`];
+    const catalogue = modelCatalogueFor(vendor, protocol);
     const entry = modelEntryFor(vendor, protocol);
+    if (!catalogue) {
+      lines.push("Catalogue: not loaded yet");
+    } else if (entry) {
+      lines.push("Catalogue: listed");
+    } else {
+      lines.push("Catalogue: not listed; this model is kept from the current endpoint");
+    }
     if (entry) {
       if (entry.label && entry.label !== entry.id) lines.push(`Name: ${entry.label}`);
-      if (entry.summary) lines.push(entry.summary);
+      if (entry.summary) lines.push(`Summary: ${entry.summary}`);
       const caps = entry.capabilities || {};
-      const offered = [];
-      if (caps.tools) offered.push("tools");
-      if (caps.images) offered.push("images");
-      if (caps.reasoning) offered.push(caps.effort ? `reasoning (${caps.effort})` : "reasoning");
-      if (offered.length) lines.push(`Supports: ${offered.join(", ")}`);
-      if (Number(caps.max_input_tokens) > 0) {
-        lines.push(`Catalogue window: ${Number(caps.max_input_tokens).toLocaleString()} tokens`);
+      const offered = modelCapabilityNames(caps);
+      if (offered) lines.push(`Supports: ${offered}`);
+      if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
+      const configured = contextWindowFor(vendor, PU.endpointModelShown);
+      const reported = Number(caps.max_input_tokens);
+      if (configured) {
+        lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
+        if (reported > 0 && reported !== configured) {
+          lines.push(`Catalogue reports ${reported.toLocaleString()} tokens`);
+        }
+      } else if (reported > 0) {
+        lines.push(`Context: not configured; catalogue reports ${reported.toLocaleString()} tokens`);
+      } else {
+        lines.push("Context: no window configured or reported");
       }
-      if (caps.credits) lines.push(`Credits: ${caps.credits}`);
+      if (caps.credits) lines.push(`Catalogue credits: ${caps.credits}`);
     }
+    lines.push("");
     lines.push("Change it in the gear sheet");
     modelEl.title = lines.join("\n");
   }
@@ -89,19 +108,36 @@ function renderStatusTitles() {
   }
 }
 
+function routeCapabilityNames(caps) {
+  if (!caps) return "";
+  const offered = [];
+  if (caps.tool_calls) offered.push("tools");
+  if (caps.file_input) offered.push("files");
+  if (caps.image_input) offered.push("images");
+  if (caps.structured_output) offered.push("structured output");
+  if (caps.server_state) offered.push("remote continuation");
+  return offered.join(", ");
+}
+
+function modelCapabilityNames(caps) {
+  const offered = [];
+  if (caps.tools) offered.push("tools");
+  if (caps.images) offered.push("images");
+  if (caps.reasoning) offered.push(caps.effort ? `reasoning (${caps.effort})` : "reasoning");
+  return offered.join(", ");
+}
+
+function modelCatalogueFor(vendor, protocol) {
+  if (!vendor || !PU.modelCache) return null;
+  const route = protocol || vendorDefaultProtocol(vendor);
+  return PU.modelCache.get(vendor + "\u0000" + route) || null;
+}
+
 function modelEntryFor(vendor, protocol) {
-  if (!PU.modelCache || !PU.endpointModelShown) return null;
-  const direct = PU.modelCache.get(vendor + "\u0000" + protocol);
-  if (direct) {
-    const found = direct.models.find((m) => m.id === PU.endpointModelShown);
-    if (found) return found;
-  }
-  for (const [key, entry] of PU.modelCache) {
-    if (key !== vendor && !key.startsWith(vendor + "\u0000")) continue;
-    const found = entry.models.find((m) => m.id === PU.endpointModelShown);
-    if (found) return found;
-  }
-  return null;
+  if (!PU.endpointModelShown) return null;
+  const catalogue = modelCatalogueFor(vendor, protocol);
+  if (!catalogue) return null;
+  return catalogue.models.find((m) => m.id === PU.endpointModelShown) || null;
 }
 
 function tokenLine(prompt, cached) {
