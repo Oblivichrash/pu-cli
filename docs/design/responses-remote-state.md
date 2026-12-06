@@ -35,5 +35,5 @@ Observed against the live products, not assumed:
 | --- | --- | --- |
 | openai | yes | The protocol's own; state is stored server-side |
 | nvidia | no | 501 `previous_response_id is not supported`. The route also answers per model: a model the product does not route there answers 404 |
-| tencent | — | The route forwards but answers `upstream_error` to every turn tried — four models, both input shapes, either stream mode — while the chat route streams fine on the same credentials. No row declares it |
+| tencent | — | Neither wire answers a turn: `responses` 404s to this build's client and `messages` answers 400, while the chat route streams fine on the same credentials. No row declares either |
 | others | — | The protocol has no such field |

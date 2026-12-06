@@ -154,11 +154,11 @@ const std::array<model::RouteSpec, 2> kNimRoutes = {{
     ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1"),
 }};
 
-// The product whose routes differ in more than the path: `chat` sends the key as a bearer and
-// carries Tencent's CLI headers, `messages` reads it from `x-api-key`, wants a version header,
-// needs none of those, and takes a turn with no `max_tokens`. Only `messages` carries a document
-// block.
-const std::array<model::RouteSpec, 2> kTencentRoutes = {{
+// The product answers one wire this build can use: `chat`, with the key as a bearer and
+// Tencent's CLI headers on every request. Its `messages` route answers 400 to a turn and its
+// `responses` route 404, so neither is declared; a file naming either protocol derives the
+// generic one.
+const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_host = "https://copilot.tencent.com/v2",
@@ -173,21 +173,6 @@ const std::array<model::RouteSpec, 2> kTencentRoutes = {{
         .attachments = Spec(model::Protocol::kChatCompletions).attachments,
         .static_headers = kTencentRequestHeaders,
         .per_turn_headers = &TencentTurnHeaders,
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
-    },
-    {
-        .protocol = model::Protocol::kMessages,
-        .default_host = "https://copilot.tencent.com/v1",
-        .endpoint_path = Spec(model::Protocol::kMessages).endpoint_path,
-        .make_probe_body = Spec(model::Protocol::kMessages).probe_body,
-        .make_provider = Spec(model::Protocol::kMessages).make_provider,
-        // `/v3/config` is the product's catalogue and both routes read it with this lister.
-        .make_listing = &MakeTencentListing,
-        .listing_headers = &TencentListingHeaders,
-        .transcription_path = {},
-        .attachments = Spec(model::Protocol::kMessages).attachments,
-        // This route is billed the same way, and sends none of the CLI headers above: the protocol
-        // reads a key from `x-api-key` and calls itself a browser nowhere in the request.
         .billing = {model::BillingKind::kReported, "credit", "credits"},
     },
 }};

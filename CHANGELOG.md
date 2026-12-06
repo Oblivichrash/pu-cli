@@ -17,8 +17,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
   `"protocol": "messages"` and `openai-responses` is `openai` with `"protocol": "responses"`; a
   config naming either old name is refused, as any unknown gateway always was. The first
   route is the one a backend naming no protocol gets, so a file that is silent means what it
-  meant before. The `/messages` route is still the only one of `tencent`'s two that takes a
-  `document` block. A `responses` route makes a turn a list of items with the system prompt as
+  meant before. A `responses` route makes a turn a list of items with the system prompt as
   `instructions` and a reply streamed as typed events.
 - `GET /api/gateways` answers a `protocols` map beside `hosts`, and `/api/models` and
   `POST /api/backend` take a `protocol`, so the Web UI can offer a product's second route — a

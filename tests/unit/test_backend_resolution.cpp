@@ -249,14 +249,11 @@ TEST_CASE("A product names its routes, and only some have more than one", "[back
   }
 }
 
-TEST_CASE("Three products answer two protocols, and each route keeps its own address", "[backend]") {
+TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[backend]") {
   REQUIRE(model::Gateways().size() == 8);
   REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kChatCompletions));
-  REQUIRE(model::CarriesProtocol(model::GatewayId::kTencent, model::Protocol::kMessages));
   REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::Protocol::kChatCompletions) ==
           "https://copilot.tencent.com/v2");
-  REQUIRE(model::DefaultHostFor(model::GatewayId::kTencent, model::Protocol::kMessages) ==
-          "https://copilot.tencent.com/v1");
   REQUIRE(model::CarriesProtocol(model::GatewayId::kOpenAI, model::Protocol::kResponses));
   REQUIRE(model::CarriesProtocol(model::GatewayId::kNim, model::Protocol::kResponses));
   REQUIRE(model::DefaultHostFor(model::GatewayId::kNim, model::Protocol::kResponses) ==

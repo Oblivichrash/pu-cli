@@ -110,9 +110,9 @@ the headers a listing carries. A fifth protocol is five edits:
    brings is one `ListedRoute` call. A product's array lists every route it answers, and its
    first element is what a backend that names no `protocol` gets.
 
-A product is a row, a route is an array element: `tencent` is one product whose three routes are
-its `chat`, `messages` and `responses` protocols, and `openai` is one product whose two routes are
-`chat` and `responses`. Adding a route to a product never adds a name a reader has to learn.
+A product is a row, a route is an array element: `openai` and `nvidia` are products whose two
+routes are their `chat` and `responses` protocols. Adding a route to a product never adds a name
+a reader has to learn.
 
 The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md).
 
