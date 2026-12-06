@@ -20,9 +20,6 @@ using MessageId = std::string;
 
 inline MessageId NewMessageId() { return uuid::Generate(); }
 
-// The role names a message carries are the protocol's vocabulary and live in `llm_types`, so a
-// provider can read them without naming a session. They are in `pu`, which this namespace is
-// nested in, so a transcript header sees them without a using-declaration.
 
 struct Reasoning {
   std::string text;
@@ -74,9 +71,6 @@ inline std::string ToolCallStatusName(ToolCallStatus status) {
 struct ToolCallRecord {
   std::string id;
   std::string name;
-  // The call's arguments, in full. A record is also the thing a person reads back, and a
-  // transcript is saved and reloaded, so what is stored here is what happened rather than what
-  // one request happened to need.
   boost::json::value arguments;
   ToolCallStatus status = ToolCallStatus::kPending;
 };
@@ -101,13 +95,6 @@ inline ToolCallRecord ToolCallFromJson(const boost::json::value& call) {
   return record;
 }
 
-// What a node says, in the store's own terms.
-//
-// A message is a block list because a turn may be words and a picture at once, and the store is
-// where the conversation lives: a block dropped on the way in is a picture the next turn, the
-// next reload and the next reader never see. The bytes stay out of it -- a block names a pager
-// buffer -- so this stays a description rather than a copy, and the file it is written to stays
-// about the size of the conversation.
 struct UserPayload {
   std::vector<ContentBlock> content;
 };
@@ -126,10 +113,6 @@ struct ToolPayload {
   std::string tool_call_id;
   std::string tool_name;
   std::vector<ContentBlock> content;
-  // Where the result came from, when it is a page: the question, the run, and how late the
-  // run was. Read out of `content` once, as the result enters the conversation, because the
-  // text does not change afterwards — a projection that parsed it again every turn would be
-  // asking a question whose answer it already had.
   std::optional<paging::Origin> origin{};
 };
 

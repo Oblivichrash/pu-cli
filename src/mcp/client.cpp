@@ -123,7 +123,6 @@ bool McpClient::Handshake() {
   try {
     auto resp = SendRequest("initialize", init_params);
     if (!json::HasKey(resp, "result")) return false;
-    // No reply expected for the initialized notification.
     pimpl_->transport->WriteLine(
         boost::json::serialize(boost::json::value{{"jsonrpc", "2.0"}, {"method", "initialized"}}));
     return true;
@@ -135,11 +134,9 @@ bool McpClient::Handshake() {
 
 boost::json::value McpClient::SendRequest(const std::string& method,
                                           const boost::json::value& params, int timeout_ms) {
-  // Only check that rpc exists; connected may be false during the handshake.
   if (!pimpl_->rpc) {
     throw GenericError("MCP client not connected");
   }
-  // A server that is known to be slow says so in its table; otherwise the default applies.
   const int budget_ms = timeout_ms > 0 ? timeout_ms : pimpl_->config.timeout_ms;
   auto future = pimpl_->rpc->SendRequest(method, params);
   auto status = future.wait_for(std::chrono::milliseconds(budget_ms));

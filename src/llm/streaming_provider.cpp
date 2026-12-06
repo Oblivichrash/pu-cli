@@ -65,8 +65,6 @@ void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request
 
 void StreamingProvider::NoteUnreadFields(const boost::json::value& j,
                                          std::span<const std::string_view> read_keys) {
-  // One frame is enough: a stream repeats its shape, and walking every one of 300 frames
-  // would put this on the hot path to learn what the first already said.
   if (acc_.inspected_frame) return;
 
   const boost::json::object* obj = j.if_object();
@@ -97,14 +95,6 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
 }
 
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
-  // A retry rebuilds the turn from nothing: the accumulators are the half-reply a failed
-  // attempt left behind, and resuming it would append a second answer to the first. The
-  // callbacks are the caller's, so a turn that reaches them twice shows the retry.
-  //
-  // Nothing here yet counts the bytes an attempt delivered, so a stream that broke after the
-  // first token is retried and the caller sees the prefix twice. Retrying only a failure that
-  // arrived before any content is the fix; until then this is a known defect rather than a
-  // guarantee, and `docs/providers.md` says so.
   try {
     core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
   } catch (const HttpError& e) {
@@ -124,17 +114,11 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   ResetTurnState();
 
   const std::string body = BuildRequest(request);
-  // The body itself is the conversation, which session.json already carries; logging
-  // it whole would double every tool output the transcript keeps.
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
 
   std::vector<std::string> headers = Headers();
 
   core::SseParser parser([&](const core::SseEvent& event) {
-    // A frame that carried no data is a name with nothing to deliver. The `[DONE]` sentinel is
-    // the sender's last word and nothing follows it, so it is skipped: finishing the turn is
-    // what the end of the stream does, once, below. Doing it here as well ran the flush twice
-    // and appended what it folded in twice.
     if (event.data.empty() || event.data == "[DONE]") return;
     ParseData(event.event, event.data, request);
   });
@@ -156,8 +140,6 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     throw;
   }
 
-  // A frame that was never closed by a blank line is still a frame, and a `[DONE]` sent
-  // without one is still the end: the close terminates the last line.
   parser.Finish();
   FinishStream(request);
 }

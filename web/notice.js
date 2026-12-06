@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The remark is a strip above the composer, not a line in the transcript: it is about the
-// page's own state, so it must not read as part of the conversation.
 
 "use strict";
 

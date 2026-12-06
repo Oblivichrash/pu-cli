@@ -13,13 +13,9 @@ namespace pu {
 
 namespace {
 
-// One stored message as the items this API takes. A message is not an item here: the words and
-// the calls a turn made are separate items of their own, and a tool's answer is a third kind.
 void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
                         const llm::PayloadLookup& lookup) {
   if (message.role == kToolRole) {
-    // A result names the call it answers by `call_id` and is an item of its own rather than a
-    // role, so nothing about it sits beside the words.
     items.push_back(boost::json::value{
         {"type", "function_call_output"},
         {"call_id", message.tool_call_id},
@@ -37,9 +33,6 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     });
   }
 
-  // An attachment is an `input_image` whose `image_url` is the same data URL the chat protocol
-  // spells, because this protocol has no document block and nothing to put a file in. What it
-  // cannot carry is said at projection rather than here.
   for (const ContentBlock& block : message.content) {
     if (block.kind != BlockKind::kImage) continue;
     std::string payload = block.HasPayload() ? block.data : std::string();
@@ -81,8 +74,6 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
   }
 }
 
-// The schema a reply must satisfy, in this API's spelling: `text.format` rather than a
-// `response_format` beside the messages.
 boost::json::value TextFormat(const boost::json::value& schema) {
   return boost::json::value{
       {"format",
@@ -118,20 +109,13 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
     req.as_object()["reasoning"] = boost::json::value{{"effort", ThinkingLevelName(config_.thinking)}};
   }
 
-  // The system prompt is `instructions` here, and a message with that role is refused: the same
-  // fold the Anthropic protocol needs, read from the history and nowhere else.
   std::string instructions;
   boost::json::array items;
 
-  // Instructions are agent configuration, not remote conversation state: send them on every turn
-  // even when the earlier items are held by a previous response.
   for (const ChatMessage& message : history) {
     if (message.role == kSystemRole) instructions = message.Text();
   }
 
-  // A remote continuation already has the earlier turns. Send only what happened after the last
-  // assistant item: a new user turn, or the tool results that answer its last tool calls. When no
-  // assistant exists yet, the local history is still the whole input.
   std::size_t first = 0;
   if (request.previous_response_id) {
     for (std::size_t i = history.size(); i > 0; --i) {
@@ -156,8 +140,6 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   if (!tools.empty()) {
     boost::json::array tools_json;
     for (const auto& tool : tools) {
-      // Flat, with no `function` wrapper and no `strict` on the tool: this API states the schema
-      // beside the name.
       tools_json.push_back(boost::json::value{{"type", "function"},
                                               {"name", tool.name},
                                               {"description", tool.description},
@@ -194,8 +176,6 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
   NoteUnreadFields(j, kReadKeys);
 
   const std::string type = json::ValueOrDefault<std::string>(j, "type", "");
-  // A failure arrives as an event of its own rather than as a field on a frame that reads
-  // normally, so it is checked before the type is dispatched on.
   if (type == "error" || type == "response.failed") {
     const boost::json::value& source =
         json::HasKey(j, "response") && j.at("response").is_object()
@@ -212,18 +192,12 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
   } else if (type == "response.output_text.delta") {
     HandleTextDelta(j, request);
   } else if (type.starts_with("response.reasoning")) {
-    // The reasoning summary is prose about the thinking rather than the thinking. Kept as
-    // reasoning so a transcript shows it, with no signature: this API does not verify one.
     if (type == "response.reasoning_summary_text.delta") {
       AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request);
     }
   } else if (type == "response.completed") {
     HandleCompleted(j);
   }
-  // `response.created`, `.in_progress`, `.content_part.*` and `.function_call_arguments.delta`
-  // are nothing to do here: the first two state the shape of the answer rather than its words,
-  // the third wraps the text deltas read above, and the fourth is the arguments the completed
-  // item states whole.
 }
 
 void ResponsesProvider::HandleOutputItemAdded(const boost::json::value& j) {
@@ -259,15 +233,12 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
     if (std::optional<boost::json::value> parsed = json::TryParse(arguments)) {
       call.arguments = std::move(*parsed);
     } else {
-      // Half-written arguments are a call that never finished; a truncated one is not one to
-      // run a tool on.
       if (acc_.finish_reason == "max_output_tokens") {
         throw GenericError("tool call '" + call.name + "' was cut off by the output token cap");
       }
       call.arguments = arguments;
     }
   }
-  // The completed list repeats this call, and taking it twice runs a tool twice.
   done_calls_.push_back(call.id);
   AppendToolCall(std::move(call), request);
   open_ = OpenItem::kNone;
@@ -302,9 +273,6 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
     if (json::HasKey(usage, "total_tokens")) {
       counted.total_tokens = json::ValueOrDefault<int>(usage, "total_tokens", 0);
     }
-    // The cached prompt is nested here where the chat protocol allows it at the top level too, and
-    // a reasoner's tokens are counted inside the output count rather than beside it, so nothing
-    // is added for them.
     if (json::HasKey(usage, "input_tokens_details") &&
         usage.at("input_tokens_details").is_object()) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage.at("input_tokens_details"),
@@ -325,9 +293,6 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
 }
 
 void ResponsesProvider::CloseOpenItem(const ChatRequest& request) {
-  // A call is closed by `output_item.done` and not here, because the item states its arguments
-  // whole and a fragment assembled from deltas would be the same call built twice. This only
-  // forgets which item was open, so the next `added` starts one rather than appending to it.
   (void)request;
   open_call_ = OpenCall{};
   open_ = OpenItem::kNone;
@@ -336,9 +301,6 @@ void ResponsesProvider::CloseOpenItem(const ChatRequest& request) {
 void ResponsesProvider::FinishStream(const ChatRequest& request) {
   CloseOpenItem(request);
 
-  // A stream that ended without its completed event still had an open item, and a call it was
-  // building is one the next turn would otherwise never see. It has no arguments here, so it is
-  // reported by name rather than run with an empty object.
   const std::string open_id =
       open_call_.call_id.empty() ? open_call_.id : open_call_.call_id;
   if (open_ == OpenItem::kFunctionCall && !open_call_.name.empty() &&

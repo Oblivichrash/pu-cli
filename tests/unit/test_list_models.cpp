@@ -33,10 +33,6 @@ std::vector<std::string> IdsOf(const std::vector<model::ModelEntry>& entries) {
   return ids;
 }
 
-// `RunModels` writes its report to stdout, which is the contract the binary depends on. A test
-// that called it directly would print a listing into the runner's output and bury the cases
-// around it, so the stream is sent to a discarded buffer for the duration of each call. The
-// report itself is not what these cases are about; the status is.
 class QuietStdout {
  public:
   QuietStdout() : saved_(std::cout.rdbuf(sink_.rdbuf())) {}
@@ -49,8 +45,6 @@ class QuietStdout {
   std::streambuf* saved_;
 };
 
-// The listing a `--verify` run starts from, and the answer each model gives when asked for a
-// token. `fail_at` is the 1-based model that throws instead of answering; 0 means none does.
 tools::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [&ids](const std::string&, const std::vector<std::string>&) {
@@ -119,8 +113,6 @@ TEST_CASE("[list_models] a declared window is read when no capability field name
   const auto models = llm::ListModels(
       EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.size() == 2);
-  // A product that states a window declares the name in its shape; one that says nothing
-  // leaves the answer at zero rather than inventing a default.
   REQUIRE(models[0].caps.max_input_tokens == 8192);
   REQUIRE(models[1].caps.max_input_tokens == 0);
 }
@@ -135,7 +127,6 @@ TEST_CASE("[list_models] a schema's own display names feed the label and the sum
   };
 
   model::Endpoint endpoint = EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1");
-  // The default schema reads the OpenAI-compatible spellings; this vendor names its own.
   const model::CatalogShape named{
       .container = "data",
       .id_key = "id",
@@ -148,9 +139,6 @@ TEST_CASE("[list_models] a schema's own display names feed the label and the sum
   REQUIRE(models[0].label == "one — Model One · x1");
   REQUIRE(models[0].summary == "The first");
 
-  // The default schema, on the same catalogue: the display fields it reads are absent, so the
-  // label is the id alone and the summary is empty -- and the unread report names what the
-  // schema did not read.
   const auto plain = llm::ListModels(endpoint, *mock);
   REQUIRE(plain[0].label.empty());
   REQUIRE(plain[0].summary.empty());
@@ -211,9 +199,6 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
       llm::ListModels(EndpointOfType(model::VendorId::kTencent, address), *mock);
 
   REQUIRE(mock->last_get_url == "https://copilot.tencent.com/v3/config");
-  // `data.models` first, in its own order, then the names only the agent lists. A reader
-  // asking what they can pick was answered with the agent's subset alone, so a model the
-  // account offers that no agent happened to name never reached the page.
   REQUIRE(IdsOf(models) ==
           std::vector<std::string>{"glm-5.2", "hunyuan-image-alpha", "hy3"});
   REQUIRE(HasHeader(mock->last_headers, "User-Agent"));
@@ -222,9 +207,6 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
 
 TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's capabilities",
           "[list_models]") {
-  // The account's catalogue says what a model is; an agent's list only names it. When the two
-  // name the same model the entry that knows something about itself has to win, or the picker
-  // loses the window and the price of every model the agent also lists.
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
       "{\"data\":{"
@@ -244,9 +226,6 @@ TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's c
 
 TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a refusal",
           "[list_models]") {
-  // The shape a real account with no models configured answers: 200, `agents` and `models`
-  // both null. This is the vendor saying it has nothing to offer, which is an answer, and it
-  // must not print as a mismatch between this build and the product.
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
       "{\"code\":0,\"msg\":\"OK\",\"data\":{\"agent\":{\"agents\":null},\"models\":null,"
@@ -276,7 +255,6 @@ TEST_CASE("[list_models] a tencent key rides the config read too", "[list_models
 
 TEST_CASE("[list_models] a container the answer does not carry is a refusal naming what it had",
           "[list_models]") {
-  // A shape this build no longer matches must not read as an account offering nothing.
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
     return pu::http::Response{200, R"({"models_here":[{"name":"x"}]})"};
@@ -309,19 +287,12 @@ TEST_CASE("[list_models] a container holding null is an empty listing, not a mis
 }
 
 TEST_CASE("[list_models] --verify succeeds only when every model answered", "[list_models]") {
-  // The whole point of `--verify` in a script is that its exit status distinguishes "all
-  // listed models work" from "one of them does not". A run that reported a dead model and
-  // still exited 0 would be worse than not checking at all.
   REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == tools::ExitCode::kOk);
   REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == tools::ExitCode::kProvider);
 }
 
 TEST_CASE("[list_models] a listing that never arrives throws what the caller maps to 2",
           "[list_models]") {
-  // The statuses separate "retry may work" from "a retry cannot help", so a provider that
-  // could not be reached has to arrive at the caller as something it can tell apart from a
-  // bad flag. `RunModels` lets the transport's `HttpError` out rather than swallowing it,
-  // and `HttpError` is what both binaries catch to answer `kProvider`.
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
       -> pu::http::Response { throw pu::HttpError("HTTP connect timed out after 10s"); };
@@ -342,9 +313,6 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
 
 TEST_CASE("[list_models] --verify asks every model, so one refusal does not end the run",
           "[list_models]") {
-  // `VerifyModels` reports a refusal as a result rather than a throw, and `RunModels` must
-  // keep going past it: stopping at the first dead model would hide the ones after it, which
-  // are the reason to run the check across a whole catalogue.
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
     return pu::http::Response{200, R"({"data":[{"id":"dead"},{"id":"live"}]})"};
@@ -372,8 +340,6 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
 
 TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
           "[list_models]") {
-  // The file being unreadable is an answer a script can act on, so it is a status rather than
-  // an exception. `agents` is empty exactly when the caller could not read the entry.
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
     return pu::http::Response{200, R"({"data":[{"id":"org/one"}]})"};

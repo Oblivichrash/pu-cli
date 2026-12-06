@@ -12,17 +12,11 @@
 #include <utility>
 #include <vector>
 
-// The two stops an executor did not previously have a way to hear: a deadline, which nobody
-// presses a button for, and a shutdown, which has no token to cancel. Both arrive through one
-// check, and where it is asked is the whole point — a stop that is only read at the top of a
-// round still lets a tool call run, and one read only between tool calls still lets a round's
-// reply through.
 
 using namespace pu;
 
 namespace {
 
-// A model that always asks for another tool call, so a turn would run forever without a stop.
 class EndlessLLM : public LLMProvider {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
@@ -54,9 +48,6 @@ class CountingTool : public Tool {
   int executions = 0;
 };
 
-// A check that answers false to the first `go_ahead` questions and true afterwards: a deadline
-// that passes part-way through a turn. The questions are counted from one, so `go_ahead` is
-// exactly how many stops-free moments the turn gets.
 std::function<bool()> StopsAfter(int go_ahead, int* seen = nullptr) {
   auto allowed = std::make_shared<std::atomic<int>>(go_ahead);
   return [allowed, seen]() {
@@ -79,9 +70,6 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
   executor.SetSecurityPolicy(policy);
 
   EndlessLLM model;
-  // The first two questions are the two rounds: the one that opens the turn and the round that
-  // follows the first tool call. The third is asked before a reply, so the turn ends having run
-  // one tool and having asked the model once.
   int asked = 0;
   executor.SetStopCheck(StopsAfter(2, &asked));
 
@@ -89,17 +77,12 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
   const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .toolbox = &toolbox});
 
   REQUIRE(counted->executions == 1);
-  // A stopped turn is not a failed one: nothing has_error here, and the content is empty
-  // because the model never got to say anything.
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content.empty());
 }
 
 TEST_CASE("A stop read before a tool call keeps the rest of that round's calls from running",
           "[executor][stop]") {
-  // One round, three calls. The stop is asked once at the top of the round and then once per
-  // call, so a budget of two questions lets the round open and the first call run, and stops
-  // the other two.
   class ThreeCallLLM : public LLMProvider {
    public:
     ChatResult Chat(const ChatRequest& /*request*/) override {
@@ -133,15 +116,11 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
   Conversation ws;
   const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .toolbox = &toolbox});
 
-  // The first call ran; the second was refused the moment the check answered.
   REQUIRE(counted->executions == 1);
   REQUIRE(result.tool_call_count == 1);
 }
 
 TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
-  // The default is the behaviour that existed before the check did, and a runtime that is not
-  // delegated leaves it unset: a check that stopped turns nobody asked to stop would be the
-  // same bug as a cancel that cancels the wrong one.
   Toolbox toolbox;
   auto tracking = std::make_unique<CountingTool>();
   auto* counted = tracking.get();

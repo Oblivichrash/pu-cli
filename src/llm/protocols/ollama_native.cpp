@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//
-// The Ollama protocol: `message` carries the reply, the counts sit beside `done` on the frame
-// itself, and the stream is bare NDJSON lines rather than SSE events.
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/ollama_provider.hpp"

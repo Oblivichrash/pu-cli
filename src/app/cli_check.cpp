@@ -1,14 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// What a configuration file resolves to, printed without asking anything of a provider.
-//
-// Three things turn a written config into the values that actually run: `${ENV}` expansion,
-// a vendor's default address, and the workspace a sandbox root is relative to. A file can be
-// wrong at any of them and look right at every one — a config that names the wrong vendor
-// fails as a refused connection, and an unset variable fails as an unauthorized key. This
-// prints the resolved values so the mistake is read rather than deduced from a failed turn.
-//
 
 #include "pu/app/cli.hpp"
 
@@ -38,14 +29,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Everything ParseAgentEntry reads. A key outside this set is read by nothing, which is the
-// one mistake a file cannot show by running: the field is simply not there any more.
-//
-// The lists themselves live in `config/agents.cpp`, beside the parsers they describe, so a
-// parser that learns a field and a report that does not is one edit rather than two files.
 
-// A key the parser never looks at. Reported rather than refused: this build may be older
-// than the file, and a warning is right when the user cannot tell which.
 void WarnIgnoredKeys(const boost::json::object& object, const std::set<std::string>& read,
                      const std::string& where, std::vector<std::string>& warnings) {
   for (const auto& [key, value] : object) {
@@ -61,8 +45,6 @@ std::string ApiKeyState(const model::Endpoint& endpoint, const boost::json::valu
                         std::vector<std::string>& warnings) {
   if (!endpoint.api_key) return "(none)";
   if (endpoint.api_key->empty()) {
-    // What an unset ${VAR} expands to: an empty key, which a provider answers with a 401
-    // rather than with "that variable is not set".
     const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "api_key", "");
     const std::string detail =
         declared.empty() ? std::string() : " (declared as " + declared + "; is the variable set?)";
@@ -72,10 +54,6 @@ std::string ApiKeyState(const model::Endpoint& endpoint, const boost::json::valu
   return "(set, " + std::to_string(endpoint.api_key->size()) + " characters)";
 }
 
-// Where the toolbox will actually be allowed to write, resolved by the same rule the runtime
-// applies when it hands the policy to a tool -- not by a second copy of it. `weakly_canonical`
-// is over the resolved path rather than the written one, so a `..` that climbs out of the
-// workspace shows as the place it lands.
 std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& workspace,
                          std::vector<std::string>& warnings) {
   const fs::path resolved = ResolveWorkspacePath(workspace, policy.sandbox_root);
@@ -89,7 +67,6 @@ std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& w
   return canonical.string();
 }
 
-// The header carries the agent's name and nothing else.
 std::string FormatAgent(const config::AgentEntry& entry, const boost::json::value* raw,
                         const fs::path& workspace, std::vector<std::string>& warnings) {
   const boost::json::object* raw_agent = raw == nullptr ? nullptr : raw->if_object();
@@ -99,8 +76,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
   out << "  vendor      " << model::VendorName(entry.endpoint.vendor) << "\n";
   out << "  address         " << entry.endpoint.address;
-  // An address the file did not name came from the vendor's own default, which is worth
-  // saying: it is the value a wrong vendor name silently produces.
   if (raw_agent != nullptr && raw_agent->contains("endpoint")) {
     const boost::json::value& raw_endpoint = raw_agent->at("endpoint");
     const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "address", "");
@@ -113,8 +88,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
     out << "  api_key      " << ApiKeyState(entry.endpoint, raw_agent->at("endpoint"), warnings)
         << "\n";
   } else {
-    // The resolved key is known from the environment whether or not the file could be read,
-    // and a key that expanded to nothing is the failure this report exists to catch.
     out << "  api_key      "
         << (entry.endpoint.api_key ? "(set, " + std::to_string(entry.endpoint.api_key->size()) +
                                         " characters)"
@@ -143,8 +116,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
            })
         << "\n";
   }
-  // What this one is allowed to change. The default is every builtin, which is the answer a
-  // reader is most likely to be wrong about, so it is said rather than left blank.
   out << "  tools        ";
   if (entry.tools.empty()) {
     out << "all builtin (bash, write_file, ask_dir)\n";
@@ -153,8 +124,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
   }
   if (!entry.delegates.empty()) {
     out << "  delegates to " << text::Join(entry.delegates) << "\n";
-    // A delegation is reached through `ask_dir`. `tools` leaving that out names a relationship
-    // nothing can use; the file is still legal, so it is said and not refused.
     const bool has_ask_dir =
         entry.tools.empty() ||
         std::find(entry.tools.begin(), entry.tools.end(), "ask_dir") != entry.tools.end();
@@ -183,9 +152,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
     WarnIgnoredKeys(raw_agent->at("paging").as_object(), config::ReadPagingKeys(),
                     entry.name + ".paging", warnings);
   }
-  // Each server is its own object, so each is read for its own keys: a field named on one
-  // server and not another is a fact about that one entry, and the index is how the report
-  // says which.
   if (raw_agent != nullptr && raw_agent->contains("mcp_servers") &&
       raw_agent->at("mcp_servers").is_array()) {
     const boost::json::array& servers = raw_agent->at("mcp_servers").as_array();
@@ -205,8 +171,6 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
 
   std::string path = config_path;
   if (path.empty()) {
-    // The same order `Initialize` reads a run by, resolved against this directory rather than
-    // the process's: the file beside the directory `-C` named is the one the run would load.
     const fs::path local = workspace / ".pu" / "agents.json";
     std::error_code ec;
     if (fs::exists(local, ec)) {
@@ -228,7 +192,6 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
   try {
     cfg = config::LoadAgentConfig(path);
   } catch (const std::exception& e) {
-    // A file this build cannot read is the invocation being wrong: fixing it is the remedy.
     std::cerr << "cannot load " << path << ": " << e.what() << "\n";
     return static_cast<int>(ExitCode::kUsage);
   }
@@ -247,14 +210,8 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
     }
   }();
   std::vector<std::string> warnings;
-  // The file is its own raw entry: the object the report asks about fields of is the whole
-  // file. A file that did not parse passes null rather than an empty object, so a line saying
-  // nothing was declared is not printed as though it were a declaration.
   std::cout << FormatAgent(cfg, root.is_object() ? &root : nullptr, workspace, warnings) << "\n";
 
-  // The session lives in the workspace under `.pu`, where the runtime reads it from, so
-  // `--config` naming a file elsewhere does not move it. It outranks the file, so a name the
-  // file does not configure is a fact to print rather than a file to refuse.
   const fs::path session_path = workspace / ".pu" / "session.json";
   if (fs::exists(session_path)) {
     std::ifstream file(session_path);
@@ -283,8 +240,6 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
     }
   }
 
-  // Each target configures itself elsewhere, so the one delegation mistake a file can make is
-  // asking itself.
   std::vector<std::string> errors;
   for (const std::string& target : cfg.delegates) {
     if (target == cfg.name) errors.push_back(cfg.name + " delegates to itself");
@@ -300,8 +255,6 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
     for (const std::string& warning : warnings) std::cout << "  " << warning << "\n";
   }
 
-  // A warning is not a failure: a file this build reads and an agent it can run is a pass, and
-  // what it noticed is for a person to weigh.
   if (!errors.empty()) return static_cast<int>(ExitCode::kUsage);
   return static_cast<int>(ExitCode::kOk);
 }

@@ -13,8 +13,6 @@ namespace pu::llm {
 
 namespace {
 
-// A tool call as a request carries it: an id, a name and the arguments blob, with no status.
-// The session's record adds where the call got to, which is not a thing a provider is told.
 struct RequestToolCall {
   std::string id;
   std::string name;
@@ -47,8 +45,6 @@ boost::json::value ProjectArguments(const boost::json::value& arguments,
                : arguments;
   }
   if (!arguments.is_string()) return arguments;
-  // A stored argument blob that is not JSON is echoed as the string it is: the vendor that
-  // wrote it is the one that will read it back.
   std::optional<boost::json::value> parsed =
       json::TryParse(boost::json::value_to<std::string>(arguments));
   return parsed ? std::move(*parsed) : arguments;
@@ -108,8 +104,6 @@ boost::json::value OllamaThinkValue(ThinkingLevel level) {
 
 namespace {
 
-// A block's bytes, or a refusal. An attachment whose buffer was evicted cannot be sent, and
-// sending an empty one would be a picture the model reads as blank rather than as missing.
 std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
   if (block.HasPayload()) return block.data;
   if (lookup) {
@@ -122,15 +116,9 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
 }
 
 std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
-  // `base64` in the header is a promise about what follows it, and the store holds bytes. Every
-  // provider decodes this part, so an unencoded picture is a request no vendor accepts.
   return "data:" + block.media_type + ";base64," + text::EncodeBase64(PayloadOf(block, lookup));
 }
 
-// OpenAI's content-block list: text blocks for the words, an `image_url` for a picture, and a
-// text block naming the file for anything else. That protocol has no document block, so a file is
-// carried as what it is -- text with a heading that says where it came from -- and a binary
-// body is refused rather than mangled into a string.
 boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup& lookup) {
   boost::json::array blocks;
   for (const ContentBlock& block : message.content) {
@@ -170,15 +158,10 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   if (has_tool_calls && !capabilities.allows_content_with_tool_calls) {
     projected.as_object()["content"] = boost::json::value();
   } else if (!has_attachments) {
-    // The overwhelming case, and it stays one string: a vendor that receives a block list for
-    // a message made only of words is one more shape to be wrong about, and some of them refuse
-    // it.
     projected.as_object()["content"] = message.Text();
   } else if (capabilities.attachments == AttachmentFormat::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
   } else if (capabilities.attachments == AttachmentFormat::kOllamaNativeImages) {
-    // Ollama keeps the words a string and takes the pictures beside them. A file has no place
-    // here at all, so it is refused rather than folded into the string as if it were text.
     projected.as_object()["content"] = message.Text();
     boost::json::array images;
     for (const ContentBlock& block : message.content) {
@@ -186,8 +169,6 @@ boost::json::value ProjectMessage(const ChatMessage& message,
         case BlockKind::kText:
           break;
         case BlockKind::kImage:
-          // This protocol names no encoding: `images` is an array of base64 strings by
-          // definition, so the bytes are encoded here as they are for a data URL.
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
@@ -198,13 +179,8 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
   } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    // Anthropic's block list is built by its own provider, which has its own translation for
-    // tool calls; a message that reaches here with that protocol named is a misconfiguration rather
-    // than a conversation.
     throw RequestRefused("this vendor's attachment protocol is not built here yet");
   } else {
-    // A product that takes no attachment at all. Said plainly, and with no advice to remove the
-    // file: the file is not the mistake, the vendor is.
     throw RequestRefused("this vendor takes no attachments. Remove the attachment, or switch "
                          "to a vendor that carries one");
   }
@@ -283,7 +259,6 @@ void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const 
     const boost::json::object& object = piece->value().as_object();
     EmitKeys(object, container, on_key);
     if (container != shape.deepening) continue;
-    // A member that nests one level further, filed at the path that reaches it.
     for (const auto& member : object) {
       if (!member.value().is_object()) continue;
       on_key(container, member.key());

@@ -28,8 +28,6 @@ void AnswerWithContent(MockHttpClient& mock, const std::string& content) {
   };
 }
 
-// A catalogue entry that carries no capability, which is what a listing naming only an id
-// reports.
 std::vector<model::ModelEntry> EntriesOf(std::initializer_list<const char*> ids) {
   std::vector<model::ModelEntry> entries;
   for (const char* id : ids) entries.push_back(model::ModelEntry{id, {}});
@@ -117,7 +115,6 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   needs_level.caps.only_reasoning = true;
   needs_level.caps.default_effort = "medium";
 
-  // Both values an endpoint can hold that put no level on the protocol: unset, and disabled.
   for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
     calls = 0;
     model::Endpoint cfg =
@@ -169,8 +166,6 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
-  // Tencent answers with the subset its agent may run, and an endpoint may name a model
-  // outside it. Dropping the marker would leave the running model as the one row missing.
   const std::string rendered =
       llm::FormatModelList(EntriesOf({"alpha", "beta"}), "tencent", "https://x.invalid/v2",
                            "not-listed");

@@ -36,10 +36,6 @@ struct RouterFixture {
     router = std::make_unique<CommandRouter>(runtime);
   }
 
-  // Initializing the runtime also starts the log file inside this fixture's directory, and the
-  // async writer keeps its own schedule. `ScopedTempDir` removes the directory on the way out;
-  // a writer that flushed afterwards would put `.pu/logs/pu.log` back into it, leaving one
-  // directory behind per run. Stopping the runtime first closes the file.
   ~RouterFixture() {
     if (router) router.reset();
     runtime.Shutdown();
@@ -91,8 +87,6 @@ TEST_CASE("CommandRouter dispatches registered commands through the registry", "
 }
 
 TEST_CASE("CommandRouter routes through the instance that was built last", "[router]") {
-  // The table captures each instance's own `this`, so a second router has to route
-  // through itself. A table shared across instances calls through the first one.
   {
     RouterFixture first;
     CommandReply reply;
@@ -123,7 +117,6 @@ TEST_CASE("CommandRouter handles /exit and /quit outside the registry", "[router
     const CommandReply reply = f.Route(leaving);
     REQUIRE(reply.routed);
     REQUIRE(reply.ok);
-    // Nothing to say, but not a refusal: leaving is what was asked for.
     REQUIRE(reply.text.empty());
   }
 }
@@ -132,7 +125,6 @@ TEST_CASE("CommandRouter distinguishes a failed command from a line that is not 
           "[router]") {
   RouterFixture f;
 
-  // Routed, and answered with the reason it could not run.
   for (const char* unknown : {"/definitely-not-a-command", "/unknown",
                               "/unknown add remember this", "/unknown show"}) {
     const CommandReply reply = f.Route(unknown);
@@ -141,7 +133,6 @@ TEST_CASE("CommandRouter distinguishes a failed command from a line that is not 
     REQUIRE(reply.text.find("Unknown command") != std::string::npos);
   }
 
-  // Not routed at all: this is a message for the provider, not a command that failed.
   for (const char* message : {"just a message", "", "   "}) {
     const CommandReply reply = f.Route(message);
     REQUIRE_FALSE(reply.routed);
@@ -164,8 +155,6 @@ TEST_CASE("CommandRouter gives /endpoint the address its type implies", "[router
   output = reply.text;
   REQUIRE(output.find("http://localhost:11434") != std::string::npos);
 
-  // Was a command, and said so as its answer: a bad type is the command's failure, not a
-  // refusal to route. `ok` names only the second thing, so this reads false.
   reply = f.Route("/endpoint gpt whatever");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
@@ -178,10 +167,6 @@ TEST_CASE("CommandRouter will not take a key at the prompt", "[router]") {
   CommandReply reply;
   std::string output;
 
-  // A key typed here lands in the scrollback, in the terminal's own history, and in
-  // whatever captures a screen, which is the opposite of what docs/security.md promises.
-  // Refusing the argument must not half-apply it: the active agent is where it started.
-  // Typed with too many words, the command is refused, which is what `ok` reports.
   reply = f.Route("/endpoint ollama llama3 http://localhost:11434 sk-secret");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
@@ -189,13 +174,11 @@ TEST_CASE("CommandRouter will not take a key at the prompt", "[router]") {
   REQUIRE(output.find("agents.json") != std::string::npos);
   REQUIRE(output.find("sk-secret") == std::string::npos);
 
-  // Refusing the argument must not half-apply it: the active agent is where it started.
   reply = f.Route("/endpoint");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  // Three arguments are still an address, and still accepted.
   reply = f.Route("/endpoint ollama llama3 http://localhost:11500");
   REQUIRE(reply.ok);
   output = reply.text;
@@ -219,8 +202,6 @@ TEST_CASE("CommandRouter reports one current state for /endpoint and /agents", "
   output = reply.text;
   REQUIRE(output.find("tencent") != std::string::npos);
 
-  // One agent has one endpoint: an endpoint switch changes the vendor under the same agent, so
-  // the agent keeps its name and stays the active one.
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
   output = reply.text;
@@ -240,8 +221,6 @@ TEST_CASE("An endpoint switch keeps the agent and its name", "[router]") {
   CommandReply reply;
   std::string output;
 
-  // One agent has one endpoint, so switching the endpoint replaces it in place: no second agent
-  // appears under the endpoint's name, and the list of agents does not change.
   reply = f.Route("/endpoint ollama llama3");
   REQUIRE(reply.ok);
   output = reply.text;
@@ -253,8 +232,6 @@ TEST_CASE("An endpoint switch keeps the agent and its name", "[router]") {
   REQUIRE(output.find("ollama") != std::string::npos);
   REQUIRE(output.find("llama3") != std::string::npos);
 
-  // One agent has one endpoint: the switch changes the vendor under the same agent, so the
-  // name `chat` is still the one reported, with ollama as the vendor that answers it.
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
   output = reply.text;

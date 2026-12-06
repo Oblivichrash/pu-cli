@@ -58,15 +58,9 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
       {"temperature", config_.temperature},
   };
   if (config_.max_tokens) req.as_object()["max_tokens"] = *config_.max_tokens;
-  // Sampling knobs are sent only when a config named one. Pinning a default here would
-  // narrow a product whose own default is not the same number, and nothing in this tree
-  // chose it.
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
   if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
-  // A schema turns the reply into a contract the vendor enforces, so a malformed argument
-  // is refused rather than parsed and discovered later. `strict` is stated because the
-  // field is what makes a vendor check it rather than merely prefer it.
   if (config_.response_schema) {
     req.as_object()["response_format"] = boost::json::value{
         {"type", "json_schema"},
@@ -98,12 +92,6 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
 }
 
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  // The top-level names this reads, kept beside the reads themselves so a name added to
-  // the protocol has to pass them to go unnoticed. `done` is this protocol's own sentinel, and the
-  // three names after it are the chunk's identity -- present on every frame of every
-  // OpenAI-compatible stream, saying which completion and which kind of object this is. They
-  // are listed because they arrive always, and a warning that fires on every turn is a warning
-  // nobody reads; a field that only some vendors send still has no entry here.
   static constexpr std::string_view kReadKeys[] = {
       "error", "choices", "usage", "model", "done", "id", "object", "created",
   };
@@ -186,8 +174,6 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     if (!shape.total_tokens_field.empty()) {
       counted.total_tokens = json::ValueOrDefault<int>(usage, shape.total_tokens_field, 0);
     }
-    // The cached prompt is named in the nested OpenAI field by one vendor and at the
-    // top level by another; both carry the same count.
     if (!shape.cached_tokens_parent.empty() && json::HasKey(usage, shape.cached_tokens_parent)) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage.at(shape.cached_tokens_parent),
                                                         shape.cached_tokens_nested_field, 0);
@@ -196,9 +182,6 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
       counted.cached_tokens =
           json::ValueOrDefault<int>(usage, shape.cached_tokens_top_level_field, 0);
     }
-    // The product says which field carries a price, if it carries one at all. Two products
-    // share this parser and only one reports a price; reading a name that is not there would
-    // turn "this product says nothing" into "this call was free".
     if (config_.billing.kind == model::BillingKind::kReported &&
         !config_.billing.field.empty()) {
       if (json::HasKey(usage, config_.billing.field)) {
@@ -206,7 +189,6 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
         if (price.is_number()) {
           counted.cost = Cost{price.to_number<double>(), std::string(config_.billing.unit)};
         } else {
-          // Present but not a number is a shape change, and the shapes already report those.
           spdlog::warn("usage.{} is not a number; the price it carries is unread",
                        std::string(config_.billing.field));
         }
@@ -232,10 +214,6 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
       if (std::optional<boost::json::value> parsed = json::TryParse(acc.arguments)) {
         call.arguments = std::move(*parsed);
       } else {
-        // The cap that ended the reply is what left the arguments half written, so
-        // the call never finished; keeping the fragment would run a tool on a
-        // truncated argument. An endpoint that answers with something other than JSON
-        // is a different thing, and its text is kept as it stands.
         if (acc_.finish_reason == "length") {
           throw GenericError("tool call '" + acc.name + "' was cut off by the output token cap");
         }
@@ -249,18 +227,11 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
 
 void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
                                const ChatRequest& request) {
-  // The event name is not read: OpenAI names its frames nothing that the payload does not
-  // already state, and a `type` that repeated the name would be a second copy of it.
   (void)event;
-  // What arrives is one event's payload: the blank-line framing, the `data:` prefix and the
-  // joining of a payload split over several lines are the format's, and `core::SseParser`
-  // does them. The sentinel is handled by the caller that owns the stream's end.
   if (data.empty()) return;
 
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    // A frame that does not parse is one frame lost, not the turn: the reply so far stands
-    // and the stream carries on.
     spdlog::warn("Skipping invalid JSON line");
     return;
   }
@@ -270,8 +241,6 @@ void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
 void OpenAIProtocol::FinishStream(const ChatRequest& request) {
   FlushPendingToolCalls(request);
 
-  // A refusal that arrived beside content is still the provider's own report on the
-  // turn, so it follows the reply rather than being dropped with the empty-content case.
   if (!refusal_.empty()) {
     if (!acc_.content.empty()) acc_.content += "\n";
     acc_.content += std::move(refusal_);

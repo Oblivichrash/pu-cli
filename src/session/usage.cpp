@@ -30,8 +30,6 @@ std::map<std::string, TurnUsage> UsageLedger::KeepOnly(
     const std::map<std::string, bool>& live_node_ids) const {
   std::map<std::string, TurnUsage> kept;
   for (const auto& [node_id, usage] : entries_) {
-    // A rewound turn is gone from the chain, and a cost for a message nobody can read is a
-    // number with nothing to compare it to.
     if (live_node_ids.count(node_id) > 0) kept.emplace(node_id, usage);
   }
   return kept;
@@ -56,7 +54,6 @@ SessionUsageTotal UsageLedger::Total() const {
     total.completion_tokens += usage.completion_tokens;
     total.cached_tokens += usage.cached_tokens;
     if (!usage.cost) {
-      // A turn whose product said nothing is not a free turn: the total stops being a total.
       any_cost_missing = true;
       continue;
     }
@@ -69,7 +66,6 @@ SessionUsageTotal UsageLedger::Total() const {
     if (total.cost->unit == usage.cost->unit) {
       total.cost->amount += usage.cost->amount;
     } else {
-      // Two units are not comparable; keeping either would be a number in the wrong currency.
       total.cost.reset();
       any_cost_missing = true;
     }
@@ -87,8 +83,6 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
       {kModelKey, usage.model},
       {kVendorKey, usage.vendor},
   };
-  // A price only where the product reported one. Absent and zero are different answers:
-  // a call a product priced at nothing is not a product that prices nothing.
   if (usage.cost) {
     out["cost"] = boost::json::object{
         {kCostAmountKey, usage.cost->amount},
@@ -120,11 +114,8 @@ boost::json::value UsageLedger::Serialize() const {
   boost::json::object out;
   for (const auto& [node_id, usage] : entries_) {
     boost::json::object entry = ToJson(usage).as_object();
-    // Empty means "the provider did not say", which is not the same as a name, so a stored
-    // file leaves the key out; a reader of one entry is entitled to a blank field.
     if (usage.model.empty()) entry.erase(kModelKey);
     if (usage.vendor.empty()) entry.erase(kVendorKey);
-    // The node is the key; repeating it inside lets a reader take one entry on its own.
     entry[kNodeKey] = node_id;
     out[node_id] = std::move(entry);
   }

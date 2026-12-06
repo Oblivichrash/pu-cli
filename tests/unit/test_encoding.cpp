@@ -120,7 +120,6 @@ TEST_CASE("SanitizeUtf8 leaves valid input untouched", "[text]") {
 }
 
 TEST_CASE("EncodeBase64 matches the standard vectors", "[text]") {
-  // RFC 4648 §10, which walks every remainder of the three-byte group: none, one, two.
   REQUIRE(text::EncodeBase64("") == "");
   REQUIRE(text::EncodeBase64("f") == "Zg==");
   REQUIRE(text::EncodeBase64("fo") == "Zm8=");
@@ -131,21 +130,15 @@ TEST_CASE("EncodeBase64 matches the standard vectors", "[text]") {
 }
 
 TEST_CASE("EncodeBase64 reads bytes as unsigned", "[text]") {
-  // A `char` is signed on every platform this builds for, so a byte above 0x7f widened without
-  // a cast would sign-extend into the group and corrupt the last two characters. These are the
-  // inputs that fail if the cast is ever dropped.
   REQUIRE(text::EncodeBase64(std::string_view("\xFF\xFE\xFD", 3)) == "//79");
   REQUIRE(text::EncodeBase64(std::string_view("\x80\x00\x00", 3)) == "gAAA");
   REQUIRE(text::EncodeBase64(std::string_view("\x00\x00\xFF", 3)) == "AAD/");
 
-  // The alphabet's last character is '9' and its first is 'A'; a byte that lands on either end
-  // of the group is what a wrong shift is most likely to move.
   REQUIRE(text::EncodeBase64(std::string_view("\xFF\xFF\xFF", 3)) == "////");
   REQUIRE(text::EncodeBase64(std::string_view("\x00\x00\x00", 3)) == "AAAA");
 }
 
 TEST_CASE("EncodeBase64 produces padded output of the stated length", "[text]") {
-  // Four characters per three bytes, rounded up: the length a `data:` URL's header implies.
   for (std::size_t size = 0; size <= 10; ++size) {
     const std::string bytes(size, '\xAB');
     const std::string encoded = text::EncodeBase64(bytes);
@@ -204,10 +197,6 @@ TEST_CASE("Process output decoding repairs non-UTF-8 pipe text", "[platform][tex
 TEST_CASE("Process output decoding leaves UTF-8 untouched", "[platform][text]") {
   const std::string utf8 = "\xE4\xB8\xAD\xE6\x96\x87";
 
-  // Each decode is a pass-through only when its own code page is UTF-8. Under an ANSI code
-  // page the same bytes are valid in both encodings, so the decoder reads them as that code
-  // page and must not be expected to leave them alone. The two functions key off different
-  // code pages: the piped one off the system ANSI page, the console one off the console's.
   bool piped_pass_through = true;
   bool console_pass_through = true;
 #ifdef _WIN32
@@ -218,7 +207,6 @@ TEST_CASE("Process output decoding leaves UTF-8 untouched", "[platform][text]") 
   if (piped_pass_through) REQUIRE(pu::platform::FromPipedOutput(utf8) == utf8);
   if (console_pass_through) REQUIRE(pu::platform::FromConsoleOutput(utf8) == utf8);
 
-  // Whatever the code page, the result is text the rest of the program can carry.
   REQUIRE(text::IsValidUtf8(pu::platform::FromPipedOutput(utf8)));
   REQUIRE(text::IsValidUtf8(pu::platform::FromConsoleOutput(utf8)));
 }
@@ -243,8 +231,6 @@ TEST_CASE("MCP stdio transport delivers code-page bytes as UTF-8", "[mcp][text]"
 }
 
 TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
-  // What boost::system hands back: the reason, then where it was raised. The second half is
-  // the implementation's, and a caller deciding what to do next gains nothing from it.
   const std::string raised =
       "connect: Connection refused [system:111 at /usr/include/boost/asio/detail/"
       "reactive_socket_service.hpp:590:5 in function 'boost::system::error_code "
@@ -252,17 +238,12 @@ TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
       "const endpoint_type&, boost::system::error_code&)']";
   REQUIRE(pu::text::ReadableError(raised) == "connect: Connection refused");
 
-  // Nothing to cut is left alone, and an unclosed bracket is not guessed at.
   REQUIRE(pu::text::ReadableError("Request cancelled") == "Request cancelled");
   REQUIRE(pu::text::ReadableError("HTTP error 401: bad key [oops") ==
           "HTTP error 401: bad key [oops");
 }
 
 TEST_CASE("A prompted default is taken by a blank line", "[platform][prompt]") {
-  // The default goes out beside the prompt and a whole line is read. A blank line is the
-  // default because that is what the prompt says it is, and a line with anything on it is
-  // that instead. The same path serves a terminal and a script, so the answers a script
-  // gives are the answers a reader gives.
   if (pu::platform::StdinIsTerminal()) return;
 
   std::istringstream blank("\n");
@@ -282,8 +263,6 @@ TEST_CASE("A prompted default is taken by a blank line", "[platform][prompt]") {
   REQUIRE(got_typed);
   REQUIRE(typed_answer == "https://example.test/v1");
 
-  // No line at all is not an answer: a wizard that took the default there would write a file
-  // the reader had just left.
   std::cin.rdbuf(nothing.rdbuf());
   const auto [got_eof, eof_answer] =
       pu::platform::ReadLineWithDefault("URL", "http://localhost:11434");

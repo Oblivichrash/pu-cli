@@ -16,28 +16,16 @@
 #include <utility>
 #include <vector>
 
-// The table that says which provider a vendor makes. A provider and a lister are `llm`'s
-// types, so the row that names them is written here rather than beside the ways to look a
-// vendor up: the data about a product stays in `model`, the factories that open it do not.
-// Looking a vendor up still works from below `llm`, because the table is installed into
-// `model` through `InstallVendorTable` rather than reached for from underneath.
 namespace pu::llm {
 
 namespace {
 
-// The factories and probe bodies a protocol brings are in its own file, so a row here names them
-// through the protocol's shape rather than restating them.
 const ProtocolSpec& Spec(model::Protocol protocol) {
   return ProtocolSpecs()[static_cast<std::size_t>(protocol)];
 }
 
-// The headers a listing read carries beyond the bearer token. Every protocol answers none here
-// except Anthropic's, which states a version on every route.
 std::vector<std::string> NoListingHeaders() { return {}; }
 
-// A route that takes everything the protocol offers, which is every row but the two Tencent ones.
-// Spelled as one call so a field added to `RouteSpec` reaches them all rather than the nine
-// rows this file writes out.
 model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address) {
   const ProtocolSpec& shape = Spec(protocol);
   return model::RouteSpec{
@@ -53,8 +41,6 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
   };
 }
 
-// claims to be, which build of it, which domain it came from. Fixed because they describe the
-// caller, not the request -- a proxy that asks for `X-Requested-With` asks it every time.
 constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
     "X-Requested-With: XMLHttpRequest",
     "X-Domain: www.codebuddy.ai",
@@ -67,8 +53,6 @@ constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
     "x-stainless-lang: js",
 };
 
-// The rest of them change per request: an id the far side groups a conversation's turns by, and
-// three that make a retried request recognisable as the same one rather than a second turn.
 std::vector<std::string> TencentTurnHeaders(std::string_view conversation_id) {
   const auto hex_id = [] {
     std::string hex;
@@ -89,8 +73,6 @@ std::vector<std::string> TencentTurnHeaders(std::string_view conversation_id) {
   };
 }
 
-// The header list a listing read sends: the same set, with a conversation id of its own because
-// a catalogue read is not part of any turn.
 std::vector<std::string> TencentListingHeaders() {
   std::vector<std::string> headers;
   for (const std::string_view line : kTencentRequestHeaders) headers.emplace_back(line);
@@ -105,14 +87,10 @@ std::unique_ptr<pu::ModelLister> MakeTencentListing() {
 
 }  // namespace
 
-// One array per product. A protocol owns its address and path, so two products on one protocol need an
-// array each: they dial different addresses.
 const std::array<model::RouteSpec, 1> kOllamaRoutes = {{
     ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434"),
 }};
 
-// The cloud service answers both this and the native route; this build claims the one whose
-// catalogue the lister reads.
 const std::array<model::RouteSpec, 1> kOllamaCloudRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1"),
 }};
@@ -129,9 +107,6 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
         .transcription_path = {},
         .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
     },
-    // The same product's other route: turns are item lists, the system prompt is `instructions`
-    // and the reply is a stream of typed events. A picture is an `input_image` item; a file has
-    // no block here.
     {
         .protocol = model::Protocol::kResponses,
         .default_address = "https://api.openai.com/v1",
@@ -154,18 +129,12 @@ const std::array<model::RouteSpec, 2> kNimRoutes = {{
     ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1"),
 }};
 
-// The product answers one wire this build can use: `chat`, with the key as a bearer and
-// Tencent's CLI headers on every request. Its `messages` route answers 400 to a turn and its
-// `responses` route 404, so neither is declared; a file naming either protocol derives the
-// generic one.
 const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "https://copilot.tencent.com/v2",
         .endpoint_path = "/chat/completions",
         .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
-        // The protocol's own factory, not a wrapper around it: the only thing this product adds is
-        // the header set below, so the row states it rather than restating the provider.
         .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
         .make_listing = &MakeTencentListing,
         .listing_headers = &TencentListingHeaders,
@@ -177,9 +146,6 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     },
 }};
 
-// A llama.cpp server speaks the chat-completions protocol. Its key is optional: `--api-key` exists
-// and most copies are started without it. It is the one row that transcribes, and only where a
-// multimodal projector is loaded.
 const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
@@ -194,19 +160,14 @@ const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
     },
 }};
 
-// The Messages protocol carries a block list rather than a string: a picture and a file both arrive.
 const std::array<model::RouteSpec, 1> kAnthropicRoutes = {{
     ListedRoute(model::Protocol::kMessages, "https://api.anthropic.com/v1"),
 }};
 
-// One row per product. A product that answers several routes lists them, so adding a route does
-// not lengthen this table or add a name a reader has to know.
 const std::array<model::Vendor, 8> kVendors = {
     model::Vendor{
         .id = model::VendorId::kOllama,
         .name = "ollama",
-        // Every row names a variable, so `OLLAMA_API_KEY` reaches a daemon behind a proxy that
-        // authenticates; `key_required` is what says the daemon itself usually does not ask.
         .api_key_env = "OLLAMA_API_KEY",
         .key_required = false,
         .routes = kOllamaRoutes,
@@ -235,10 +196,6 @@ const std::array<model::Vendor, 8> kVendors = {
         .api_key_env = "NVIDIA_API_KEY",
         .routes = kNimRoutes,
     },
-    // `credit` is what this call cost, not an account balance, in the product's own credits.
-    // A catalogue id here is unique inside this proxy rather than across products, so the
-    // product's name goes in front. The billing field itself rides on the route, because a
-    // product's two protocols may one day be priced differently.
     model::Vendor{
         .id = model::VendorId::kTencent,
         .name = "tencent",
@@ -267,8 +224,6 @@ std::span<const model::Vendor> Rows() { return Table(); }
 
 }  // namespace pu::llm
 
-// The lookup half, defined where a caller below `llm` can reach it. The table is a local of this
-// file, so nothing here is a static initialisation: `Installed()` is filled at the entry point.
 namespace pu::model {
 
 namespace {
@@ -319,12 +274,8 @@ const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol) {
 
 const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
   const RouteSpec& listed = RouteSpecFor(id, protocol);
-  // A listed route is the product's own answer and outranks anything derived here.
   if (listed.protocol == protocol) return listed;
 
-  // Otherwise the product does not carry this protocol in its row, and the route is the bare
-  // protocol: the protocol's own factories, the protocol's own path, and none of the product's
-  // styling. It is built once per protocol in a static so the reference stays valid.
   static std::array<std::optional<RouteSpec>, static_cast<std::size_t>(kProtocolCount)>
       derived;
   std::optional<RouteSpec>& slot = derived[static_cast<std::size_t>(protocol)];
@@ -363,8 +314,6 @@ AttachmentFormat RouteAttachments(VendorId id, Protocol protocol) {
 }
 
 std::string VendorsTakingFiles() {
-  // Each product with a route that carries the block-list shape, named once however many routes
-  // it has.
   std::string names;
   for (const Vendor& vendor : Vendors()) {
     bool takes_files = false;

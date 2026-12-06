@@ -17,13 +17,6 @@ namespace fs = std::filesystem;
 
 const fs::path kSourceDir{PU_SOURCE_DIR};
 
-// A read that fails answers with nothing rather than asserting. The corpus these rules walk
-// grows with the tree, and an assertion per file would make the number of assertions a fact
-// about how many files exist rather than about which rules hold — a figure that moves on every
-// commit and so reads as churn. The empty string is what a failed read legitimately looks like
-// to every caller: no script, no name, no control character. Where an empty answer would pass
-// for an answer, the caller says so itself, and `CHECK` on the corpus being non-empty is what
-// catches a directory that could not be read at all.
 std::string ReadFile(const fs::path& path) {
   std::ifstream file(path, std::ios::binary);
   INFO("reading " << path.lexically_relative(kSourceDir).string());
@@ -96,9 +89,6 @@ TEST_CASE("the page loads every module it ships and ships every module it loads"
 
 TEST_CASE("every document is named by the index or by a document that links to it",
           "[rules][docs]") {
-  // README promises this, and the promise went unkept: an orphan was found only when someone
-  // went looking, and a note that nothing points at is a note nobody updates. The rule is one
-  // line of plumbing, so the sentence in the README can be true instead of aspirational.
   const fs::path docs = kSourceDir / "docs";
 
   std::vector<fs::path> documents;
@@ -108,8 +98,6 @@ TEST_CASE("every document is named by the index or by a document that links to i
   }
   REQUIRE_FALSE(documents.empty());
 
-  // Everything that could name a document: the three files at the root of the repository, and
-  // every document under docs/.
   std::vector<std::pair<fs::path, std::string>> corpus;
   for (const char* name : {"README.md", "CONTRIBUTING.md", "CHANGELOG.md"}) {
     const fs::path path = kSourceDir / name;
@@ -135,24 +123,9 @@ TEST_CASE("every document is named by the index or by a document that links to i
 }
 
 TEST_CASE("no source, document or page carries a terminal escape sequence", "[rules][text]") {
-  // A shell's own bookkeeping (`ESC ] 633 ; ... BEL`) once survived a paste and was committed
-  // into docs/runtime.md, where it sat on the first line for months: invisible in every editor
-  // that renders it, and harmless until something else read the file as text. The same paste
-  // can also carry a colour code into a string literal, which changes what a terminal prints.
-  //
-  // A tab, a newline and a carriage return are the control characters these files may hold —
-  // everything else below 0x20, and DEL, is not. The escape byte itself is the check that
-  // matters, so the case names it rather than a list of the sequences built from it.
   const fs::path root = kSourceDir;
   const std::set<std::string> extensions{".md", ".cpp", ".hpp", ".js", ".css", ".html"};
 
-  // The rule is about what a person committed, so it walks the project's own directories rather
-  // than the checkout. A build tree, a vendor drop and the source tarball a CI runner unpacks
-  // beside the repository are all inside `kSourceDir` on some machines and none of them is ours:
-  // an enterprising `tar xf boost.tar.bz2` at the top of the tree once put Boost's own test
-  // suite -- which carries escape sequences on purpose, because it tests a regex engine -- in
-  // front of this case. Naming the directories that are ours is a closed list; naming the ones
-  // that are not was an open one, and it lost.
   const std::set<std::string> owned{"docs", "include", "src", "tests", "web", "cmake",
                                     ".github"};
   std::vector<std::string> offenders;
@@ -160,8 +133,6 @@ TEST_CASE("no source, document or page carries a terminal escape sequence", "[ru
     const fs::path relative = entry.path().lexically_relative(root);
     if (relative.empty()) continue;
     const std::string top = relative.begin()->string();
-    // A file at the top of the tree is ours (README.md, CMakeLists.txt) but a directory there
-    // is not walked unless it is named above.
     const bool at_top = std::next(relative.begin()) == relative.end();
     if (!at_top && owned.count(top) == 0) continue;
 

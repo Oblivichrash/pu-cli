@@ -17,8 +17,6 @@ ToolCallStatus StatusFrom(const std::string& name) {
   return ToolCallStatus::kPending;
 }
 
-// A block list, written. The bytes are not in it: a block names a pager buffer, so a saved
-// conversation describes what it carried without holding it.
 boost::json::array BlocksToJson(const std::vector<ContentBlock>& blocks) {
   boost::json::array out;
   for (const ContentBlock& block : blocks) {
@@ -45,8 +43,6 @@ std::vector<ContentBlock> BlocksFromJson(const boost::json::value& value) {
     block.media_type = json::ValueOrDefault<std::string>(entry, "media_type", "");
     block.name = json::ValueOrDefault<std::string>(entry, "name", "");
     block.source = json::ValueOrDefault<std::string>(entry, "source", "");
-    // A block with nothing in it is not a block. An entry that carries neither words nor a
-    // payload nor a buffer name is what a hand-edited file leaves behind.
     if (block.text.empty() && block.data.empty() && block.source.empty()) continue;
     blocks.push_back(std::move(block));
   }
@@ -94,9 +90,6 @@ boost::json::value SerializeNode(const MessageNode& node) {
     out["content"] = BlocksToJson(receipt.content);
     out["tool_call_id"] = receipt.tool_call_id;
     out["tool_name"] = receipt.tool_name;
-    // Stored rather than re-read: the receipt's text is what the model was shown, and the
-    // question "which run answered this" was answered when the result arrived. A result that
-    // is no page has no origin, and then there is nothing to write.
     if (receipt.origin) out["origin"] = paging::OriginToJson(*receipt.origin);
   }
 
@@ -115,7 +108,6 @@ bool DeserializeNode(const boost::json::value& value, MessageNode& out) {
   }
 
   const std::string role = json::ValueOrDefault<std::string>(value, "role", "");
-  // Absent rather than empty is a message that says nothing, which some nodes legitimately do.
   const std::vector<ContentBlock> content =
       json::HasKey(value, "content") ? BlocksFromJson(value.at("content"))
                                       : std::vector<ContentBlock>{};

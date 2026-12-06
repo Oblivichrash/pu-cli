@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu-models`: what a vendor offers, printed without the rest of `pu`.
-//
-// It is the same catalogue read `pu models` runs, reached without a session: it reads the agent
-// table to find a vendor, and nothing else. A model list is not a conversation, so answering
-// "what can I pick" needs a vendor and nothing that knows what a turn is.
 
 #include "pu/tools/models_command.hpp"
 
@@ -48,8 +42,6 @@ po::options_description Options() {
   return options;
 }
 
-// The endpoint a standalone catalogue read uses, resolved the same way `pu-probe` resolves
-// one: without a session there is nothing to adopt, so the table is the whole of the answer.
 pu::model::Endpoint EndpointFor(const ModelsOptions& options, const std::string& config_path,
                               const std::string& agent_name) {
   return pu::config::EndpointFromAgent(options.vendor, options.model, agent_name, config_path);
@@ -58,9 +50,6 @@ pu::model::Endpoint EndpointFor(const ModelsOptions& options, const std::string&
 }  // namespace
 
 int main(int argc, char** argv) {
-  // `--detail` and `--entry` are filled in before the run rather than inside it, so a shape
-  // named wrongly is refused before the agent table is read: a mistyped flag is not a reason
-  // to open a file.
   ModelsOptions models;
 
   return pu::tools::RunEntryPoint(
@@ -88,7 +77,6 @@ int main(int argc, char** argv) {
       [&models](const po::variables_map& vm) {
         const std::string config_path = vm.count("config") > 0 ? vm["config"].as<std::string>()
                                                                : pu::config::FindConfigPath();
-        // Which agent the entry is copied from: a named one, or the table's own default.
         const pu::config::AgentEntry table = pu::config::LoadAgentConfig(config_path);
         const std::string agent_name =
             vm.count("agent") > 0 ? vm["agent"].as<std::string>() : table.name;
@@ -96,8 +84,6 @@ int main(int argc, char** argv) {
         const pu::model::Endpoint endpoint = EndpointFor(models, config_path, agent_name);
         auto http = std::make_shared<pu::http::BeastHttpClient>();
 
-        // An entry report reads the file a second time, through the same function
-        // `pu models` uses, so the two print the same text for the same table.
         std::optional<AgentsSource> agents;
         if (models.shape == ModelShape::kEntry) {
           agents = pu::tools::ReadAgentsSource(config_path, agent_name);

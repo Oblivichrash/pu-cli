@@ -106,9 +106,6 @@ TEST_CASE("FindConfigPath prefers the workspace's .pu/agents.json", "[agent_conf
     std::ofstream f(dir / ".pu" / "agents.json");
     f << "{}";
 
-    // The answer is the file this run is about, given as a path that can be opened from
-    // anywhere: a relative "./.pu/agents.json" would mean a different file to a caller that
-    // had since changed directory.
     REQUIRE(config::FindConfigPath() == (dir / ".pu" / "agents.json").string());
   }
 
@@ -168,8 +165,6 @@ TEST_CASE("FindServeOptions reads the workspace's own bind and port", "[agent_co
   fs::create_directories(dir / ".pu");
   fs::create_directories(home);
 
-  // The options are read from the run's own table, which is the directory named here and not
-  // whichever one this process was started in.
   ScopedWorkspaceRoot root(dir);
 
   {
@@ -212,9 +207,6 @@ TEST_CASE("FindServeOptions reads the workspace's own bind and port", "[agent_co
   fs::remove_all(home, ec);
 }
 
-// A file that describes one agent has nothing to choose between and nothing to default to:
-// the name is at the top and the endpoint beneath it, which is the whole of what a workspace
-// with one agent has to record.
 TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
@@ -226,8 +218,6 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.name == "solo");
   REQUIRE(cfg.endpoint.vendor == model::VendorId::kOllama);
   REQUIRE(cfg.endpoint.model == "qwen2.5:0.5b");
-  // The address was left out, so it is the vendor's own rather than empty: an endpoint with no
-  // address named the one the vendor always has.
   REQUIRE(cfg.endpoint.address == model::DefaultHostFor(model::VendorId::kOllama));
 }
 
@@ -235,17 +225,12 @@ TEST_CASE("A single-agent file that does not name itself is refused", "[agent_co
   TempConfigFile tmp;
   tmp.write(R"({ "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })");
 
-  // There is no directory and no table to supply the name, and a name is what a session
-  // records, so nobody but the file's author can answer it.
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
                       Catch::Matchers::ContainsSubstring("must name itself"));
 }
 
 TEST_CASE("An endpoint that names no key takes the vendor's own variable", "[agent_config][single]") {
   TempConfigFile tmp;
-  // No `api_key` at all, which is the ordinary case: the key is a secret in the environment
-  // and writing the variable's name in every entry asks the file to restate what the vendor
-  // already knows.
   tmp.write(R"({
     "name": "solo",
     "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
@@ -259,8 +244,6 @@ TEST_CASE("An endpoint that names no key takes the vendor's own variable", "[age
   }
 
   SECTION("unset") {
-    // Nothing to take, so nothing is invented: the endpoint has no key and the first turn
-    // says so, rather than carrying an empty one that reads as a key which is wrong.
     ScopedEnvVar env("TENCENT_API_KEY", "");
     const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
     REQUIRE(!cfg.endpoint.api_key.has_value());
@@ -277,8 +260,6 @@ TEST_CASE("A key the file names is not replaced by the environment", "[agent_con
   ScopedEnvVar own("MY_OWN_KEY", "from-the-file");
   ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
 
-  // The file's own answer, even though the vendor has one: a written key is the author's
-  // choice, and falling back past it would silently use an account they did not name.
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(cfg.endpoint.api_key.has_value());
   REQUIRE(*cfg.endpoint.api_key == "from-the-file");
@@ -286,9 +267,6 @@ TEST_CASE("A key the file names is not replaced by the environment", "[agent_con
 
 TEST_CASE("An explicit empty key stays empty rather than falling back", "[agent_config][single]") {
   TempConfigFile tmp;
-  // A variable that is not set: the expansion is empty, and that empty key is the author's
-  // answer. Taking the vendor's variable instead would paper over a typo in the name they
-  // wrote, which is the mistake this leaves visible.
   tmp.write(R"({
     "name": "solo",
     "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${NOT_SET_ANYWHERE}" }
@@ -296,9 +274,6 @@ TEST_CASE("An explicit empty key stays empty rather than falling back", "[agent_
 
   ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  // A key that expanded to nothing keeps the empty answer the author wrote rather than the
-  // vendor's variable: the variable they named is the one they meant, and taking another one
-  // would hide the typo. `pu check` reports this as "(empty)" with a warning.
   REQUIRE(cfg.endpoint.api_key.has_value());
   REQUIRE(cfg.endpoint.api_key->empty());
 }
@@ -307,12 +282,8 @@ TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
-  // The question offered this variable as the default, so a blank answer is the intended one;
-  // refusing it would make the prompt's own instruction unusable.
   ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
   REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
-  // And the file names no key, leaving the run to read the variable -- writing it would copy a
-  // secret into the workspace for no reason.
   const std::string rendered = config::RenderSetupConfig(choice);
   const boost::json::value parsed = boost::json::parse(rendered);
   REQUIRE(!parsed.at("endpoint").as_object().contains("api_key"));
@@ -322,24 +293,17 @@ TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
-  // Nothing would answer the question, so the turn would fail on its first request somewhere
-  // far from this prompt.
   ScopedEnvVar env("TENCENT_API_KEY", "");
   REQUIRE_THROWS_AS(config::ValidateSetupChoice(choice), GenericError);
 }
 
 TEST_CASE("Every vendor names a key variable, and the two optional ones take none",
           "[setup]") {
-  // A row with no variable was read as "this product needs no key", which made a server the
-  // reader had put a key on unreachable -- the address cannot say which kind it is. Naming a
-  // variable everywhere and asking `key_required` separately keeps the two questions apart.
   for (const model::Vendor& vendor : model::Vendors()) {
     INFO(vendor.name);
     REQUIRE(!model::ApiKeyEnvFor(vendor.id).empty());
   }
 
-  // A server a reader runs themselves may have been started with a key or without, so a blank
-  // answer is a file rather than a mistake: the question says the field may be empty.
   for (const model::VendorId id : {model::VendorId::kLlamaCpp, model::VendorId::kOllama}) {
     INFO(model::VendorName(id));
     REQUIRE(model::VendorKeyRequired(id) == false);
@@ -349,8 +313,6 @@ TEST_CASE("Every vendor names a key variable, and the two optional ones take non
     REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
   }
 
-  // The variable, not a rule per vendor, is what a reader sets to reach a server that wants
-  // one; and the file that names no key is written with no key rather than an empty one.
   ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
   config::SetupChoice local;
   local.vendor = model::VendorId::kLlamaCpp;
@@ -381,8 +343,6 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("vendor")) == "ollama");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("address")) == "http://localhost:9999");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("model")) == "qwen2.5:0.5b");
-  // Absent rather than empty: a file that said `api_key: ""` would read as a key that is
-  // wrong, where saying nothing reads as a product that never asked for one.
   REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 
@@ -391,12 +351,9 @@ TEST_CASE("A vendor that reads a key is refused when the choice has none", "[set
   choice.vendor = model::VendorId::kOpenAI;
   choice.model = "gpt-4o-mini";
 
-  // A file written without it would fail on the first turn with a message about a header,
-  // far from the question that was left blank.
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
                       Catch::Matchers::ContainsSubstring("enter one here"));
 
-  // With a key it passes, which is the same check saying yes rather than a second test.
   choice.api_key = "sk-test";
   REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
 }
@@ -421,9 +378,6 @@ TEST_CASE("A choice with no agent name is refused", "[setup]") {
 }
 
 TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", "[setup]") {
-  // `<workspace>/.pu/agents.json` is where the writer looks, so the workspace is built first
-  // and the file placed where it would have gone. A run reaching this point found no file,
-  // so one being there means something else wrote it and it is not this writer's to replace.
   const fs::path workspace = UniqueTempPath("pu_setup_ws");
   std::error_code ec;
   fs::create_directories(workspace / ".pu");
@@ -438,7 +392,6 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
 
   REQUIRE_THROWS_WITH(config::WriteSetupConfig(choice, workspace.string()),
                       Catch::Matchers::ContainsSubstring("already there"));
-  // The file that was there is the one still there.
   const config::AgentEntry kept =
       config::LoadAgentConfig((workspace / ".pu" / "agents.json").string());
   REQUIRE(kept.endpoint.model == "m");
@@ -605,8 +558,6 @@ TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_conf
         }
       })");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  // A nominal figure a product does not enforce is corrected here, so the file outranks the
-  // catalogue: the number is kept as written rather than checked against anything.
   REQUIRE(cfg.endpoint.context_window.has_value());
   REQUIRE(*cfg.endpoint.context_window == 250000);
 }
@@ -615,8 +566,6 @@ TEST_CASE("An absent context window stays absent", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({"name": "a", "endpoint": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"} })");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  // Absent is not zero: absent is what sends the resolver to the vendor's own catalogue, and a
-  // zero here would read as "this model holds nothing".
   REQUIRE_FALSE(cfg.endpoint.context_window.has_value());
 }
 
@@ -648,7 +597,6 @@ TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]")
 
 TEST_CASE("A rendered entry copies the file's own surroundings and expands nothing",
           "[agent_config]") {
-  // The raw entry, as the file spells it: `api_key` is a `${VAR}`, not the secret.
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
     "description": "whatever it says",
@@ -670,11 +618,9 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
 
   REQUIRE(rendered.find("\"name\": \"tencent-glm-5.3-flash\"") != std::string::npos);
   REQUIRE(rendered.find("\"model\": \"glm-5.3-flash\"") != std::string::npos);
-  // Copied, not resolved: a snippet goes into a file that may be committed.
   REQUIRE(rendered.find("${SOME_KEY}") != std::string::npos);
   REQUIRE(rendered.find("\"max_tokens\": 4096") != std::string::npos);
   REQUIRE(rendered.find("x0.06 credits") != std::string::npos);
-  // A double is written plainly, not in the exponent form boost::json picks.
   REQUIRE(rendered.find("\"temperature\": 0.3") != std::string::npos);
   REQUIRE(rendered.find("3E-1") == std::string::npos);
 }
@@ -703,7 +649,6 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
 
   const std::string rendered = config::FormatAgentEntry(model::ModelEntry{"plain", {}}, source);
   REQUIRE(rendered.find("thinking") == std::string::npos);
-  // The vendor's own vendor leaves the model id as the name.
   REQUIRE(rendered.find("\"name\": \"plain\"") != std::string::npos);
 }
 
@@ -719,8 +664,6 @@ TEST_CASE("FindRawAgentEntry reads the file as written, not as resolved", "[agen
   REQUIRE_FALSE(config::FindRawAgentEntry(tmp.path.string(), "absent").has_value());
 }
 
-// What a session will spend on keeping a command's output. The block is per agent, so
-// a small local model and a 1M-context cloud model can want different page sizes.
 TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
@@ -740,9 +683,6 @@ TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]"
   REQUIRE(budget.retain_buffers == 3);
 }
 
-// A page is a page: a `page_lines` above `max_lines` would be silently narrowed, and a
-// store that retains nothing cannot be paged at all. Both are raised, not refused, so a
-// typo in one number does not keep the agent from starting.
 TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
@@ -776,8 +716,6 @@ TEST_CASE("An agent with no paging block keeps the default budget", "[agent_conf
   REQUIRE(cfg.paging.retain_buffers == defaults.retain_buffers);
 }
 
-// `output` was the block's name before it grew retention as well as page size. A config
-// written then must still load: the old key is ignored, not fatal.
 TEST_CASE("An output block from an older config is ignored, not fatal", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({

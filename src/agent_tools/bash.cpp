@@ -80,8 +80,6 @@ std::size_t BashTool::PageLines(const boost::json::value& args) const {
 }
 
 std::string BashTool::SourceKey(const std::string& command) const {
-  // The directory is part of the question: `ls` in two directories asks two different
-  // things, and only the result can tell them apart.
   std::string key = command;
   key.push_back('\x1f');
   key.append(sandbox_root_);
@@ -100,8 +98,6 @@ std::string BashTool::PageResult(const paging::Buffer& buffer, const paging::Anc
 std::string BashTool::ReadAt(const paging::Cursor& cursor, std::size_t lines) {
   auto buffer = pager_.Find(cursor.buffer);
   if (!buffer) {
-    // The id is not repeated. It was never the model's to know, and naming it in a refusal
-    // invites the model to try again with a variation on a string it should never have held.
     return MakeRefusal("that output is no longer stored. Run the command again to read it.");
   }
   if (cursor.line >= buffer->lines()) {
@@ -120,7 +116,6 @@ std::string BashTool::RunAndPage(const std::string& command, const paging::Ancho
   auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes,
                        anchor.from_end() ? core::Keep::kEnd : core::Keep::kHead);
 
-  // The user's own words beside a stopped command reach the model beside its result.
   if (ran.verdict.stopped && ctx.control != nullptr && !ctx.control->note.empty()) {
     ran.verdict.error += ". The user adds: " + ctx.control->note;
   }
@@ -141,9 +136,6 @@ std::string BashTool::SearchStoredRun(std::string_view needle, std::size_t conte
   const core::Verdict& verdict = buffer->verdict();
 
   boost::json::object extra = paging::Envelope(*buffer, paging::Page{});
-  // The page bounds a text read; a search has no page, so it reports its own counts and
-  // leaves `lines` naming the stored run as a whole. Without this a search result would
-  // claim to be showing lines 0 to 0.
   extra["matches"] = boost::json::object{
       {"found", matches.count},
       {"shown", matches.shown},
@@ -164,9 +156,6 @@ std::string BashTool::SearchStoredRun(std::string_view needle, std::size_t conte
 std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& ctx) {
   const std::size_t lines = PageLines(args);
 
-  // A search is a read. It happens before `at` is parsed, because `query` alone -- which is
-  // how a model asks "is it in there?" -- carries no `at` and would otherwise be read as a
-  // fresh run with no command.
   const std::string query = json::ValueOrDefault<std::string>(args, "query", "");
   if (!query.empty()) {
     const std::size_t context =
@@ -174,10 +163,6 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
     return SearchStoredRun(query, context, lines);
   }
 
-  // A command's interesting end is its last line: a failure is reported there, and a build
-  // log is read for the error that stopped it rather than the progress before it. So the
-  // first look is the tail, and `at: "head"` is the deliberate request for the other end.
-  // A command that printed little enough to fit is unaffected -- there is only one page.
   const std::string at = json::ValueOrDefault<std::string>(args, "at", "tail");
   const auto anchor = paging::Anchor::Parse(at);
   if (!anchor) {
@@ -186,8 +171,6 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
                   at + "'");
   }
 
-  // A page reads output this tool already holds, so it neither re-runs nor re-checks the
-  // command: the policy answered for it when the output was produced.
   if (anchor->is_cursor()) return ReadAt(anchor->cursor(), lines);
 
   std::string command;
@@ -219,7 +202,6 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
   }
   if (assessment.risk == Risk::kApproval) {
     if (ctx.approval == nullptr || !ctx.approval->ask) {
-      // Nowhere to ask is a refusal, not a silent run: the policy named this command.
       return MakeRefusal("Command needs user approval and no approval channel is open. Rework it to "
                     "avoid: " +
                         QuoteJoin(ctx.security != nullptr ? ctx.security->approval_patterns
@@ -233,7 +215,6 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
       if (!note.empty()) message += ". The user adds: " + note;
       return MakeRefusal(message, true);
     }
-    // The words the user typed beside their yes reach the model beside the result.
     if (!note.empty() && ctx.control != nullptr && ctx.control->on_note) {
       ctx.control->on_note(note);
     }

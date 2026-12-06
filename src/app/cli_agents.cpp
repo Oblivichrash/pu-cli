@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu agents`: who is configured, which one answers, and what each one is for.
-//
-// The chat has `/agents` and the Web page has a selector; neither is available to a script,
-// and the only non-interactive way to learn a name was to ask for one that does not exist and
-// read the error. This is the third surface, and it prints what the other two already show.
-//
 
 #include "pu/app/cli.hpp"
 
@@ -23,8 +16,6 @@ namespace pu::cli {
 
 int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& runtime,
                 bool show_usage) {
-  // The table is read here rather than through Initialize, because the turn does not run in
-  // this runtime: the one that answers is built inside Delegate, from the same file.
   DelegationResult result;
   {
     Delegation request;
@@ -45,8 +36,6 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
   }
   std::cout << result.answer << "\n";
   if (show_usage) {
-    // What the turn cost, on stderr, in the shape `pu ask --show-usage` prints: the counts
-    // always, a price only where the product reported one.
     std::cerr << "usage: " << result.usage.turns << " turn(s), " << result.usage.prompt_tokens
               << " prompt tokens, " << result.usage.completion_tokens << " completion tokens";
     if (result.usage.cost) {
@@ -58,7 +47,6 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
 }
 
 int RunAgents(Runtime& runtime, bool as_json) {
-  // A workspace configures one agent, and it may have none yet.
   const app::AgentSummary agent = app::SummarizeAgent(runtime.Agents());
   if (as_json) {
     std::cout << boost::json::serialize(app::AgentAsJson(agent)) << "\n";

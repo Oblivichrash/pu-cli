@@ -22,17 +22,11 @@ namespace pu {
 
 namespace {
 
-// The root every relative path is read against, once a run has one. Empty until then, which
-// is not the same as the current directory: an unset root means the process was never told
-// where the run is about, and each reader falls back to the working directory it started in.
 std::filesystem::path g_workspace_root;
 
 }  // namespace
 
 void SetWorkspaceRoot(const std::filesystem::path& root) {
-  // An empty root is a caller saying "nobody said", which is the state a run starts in. It is
-  // not ignored: a test, or a command that finds no directory to work in, has to be able to
-  // put this back the way it found it.
   g_workspace_root = root;
 }
 
@@ -41,8 +35,6 @@ std::filesystem::path WorkspaceRoot() {
 }
 
 std::filesystem::path LogDir() {
-  // PU_HOME is a deliberate statement about where this machine keeps its state, so it wins
-  // over the workspace: a reader who set it asked for one directory for every run.
   if (const char* env = std::getenv("PU_HOME")) {
     return std::filesystem::path(env) / "logs";
   }
@@ -56,8 +48,6 @@ thread_local std::string g_request_id;
 thread_local std::string g_tool_name;
 thread_local int64_t g_duration_ms = -1;
 
-// Set by `InitLogging` and by nothing else. See `IsLoggingInitialized`: the presence of a
-// default logger says nothing, because spdlog puts one there before `main` runs.
 bool g_logging_initialized = false;
 
 std::string JsonEscape(const std::string& s) {
@@ -143,11 +133,6 @@ std::unique_ptr<spdlog::formatter> JsonLogFormatter::clone() const {
   return std::make_unique<JsonLogFormatter>();
 }
 
-// InitLogging runs again for every Runtime in the process, so the pool has to outlive each of
-// them. Installing a fresh pool under a logger that is still writing leaves it holding a weak
-// reference to a queue that no longer exists, which is the shape of the crash a serve test hit
-// when a second Runtime started in the same process. Whichever pool exists first is the one the
-// process keeps.
 const std::shared_ptr<spdlog::details::thread_pool>& LogThreadPool() {
   static const std::shared_ptr<spdlog::details::thread_pool> pool = [] {
     if (auto existing = spdlog::thread_pool()) return existing;
@@ -157,11 +142,6 @@ const std::shared_ptr<spdlog::details::thread_pool>& LogThreadPool() {
   return pool;
 }
 
-// `spdlog::default_logger_raw()` hands out a bare pointer with no lock and no owning
-// reference, so replacing the default logger would destroy the old one under any thread
-// sitting between that call and `log_it_`. The process keeps every logger it installs
-// instead: they are few (one per Runtime), and a logger nobody asks for any more costs a
-// file handle, while one destroyed mid-write costs the process.
 void KeepAlive(std::shared_ptr<spdlog::logger> logger) {
   static std::vector<std::shared_ptr<spdlog::logger>> kept;
   if (logger) kept.push_back(std::move(logger));
@@ -213,16 +193,10 @@ void InitLogging(const std::string& log_level) {
   if (use_json) {
     logger->set_formatter(std::make_unique<JsonLogFormatter>());
   }
-  // The logger this replaces may still be inside `log_it_` on another thread, so the swap
-  // hands the old one to the list that outlives the process rather than dropping it here.
   std::shared_ptr<spdlog::logger> previous = spdlog::default_logger();
   spdlog::set_default_logger(logger);
   if (previous != logger) KeepAlive(std::move(previous));
 
-  // The flag, not `default_logger_raw()`: spdlog installs a logger of its own before `main`
-  // runs, so asking whether one is there answers yes in a process that never called this.
-  // Trusting that question skipped this function entirely, which is why a run left no
-  // `pu.log` behind while every call appeared to be logging.
   g_logging_initialized = true;
 }
 

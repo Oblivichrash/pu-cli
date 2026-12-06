@@ -26,8 +26,6 @@ ResponsesProvider::Config RemoteConfig() {
   return config;
 }
 
-// One event as the transport hands it over: the frame's `data:` payload, which is where this
-// API states its own `type`.
 void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
   std::string chunk;
   for (const std::string& event : events) chunk += "data: " + event + "\n\n";
@@ -48,9 +46,6 @@ TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
 
 TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",
           "[responses]") {
-  // This API refuses a message whose role is `system`, the same way the Anthropic protocol does, so
-  // the prompt is folded into `instructions` -- and folded rather than dropped, which is what
-  // reading a second source that nothing fills would produce.
   Harness harness(RemoteConfig());
   ChatMessage rules;
   rules.id = 1;
@@ -72,7 +67,6 @@ TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an ite
 }
 
 TEST_CASE("ResponsesProvider sends a tool result as a function_call_output item", "[responses]") {
-  // This protocol has no `tool` role: a result is an item of its own that names the call it answers.
   Harness harness(RemoteConfig());
   ChatMessage ask;
   ask.id = 1;
@@ -131,8 +125,6 @@ TEST_CASE("ResponsesProvider reads the words from output_text.delta events", "[r
 
 TEST_CASE("ResponsesProvider takes a tool call once, from the item that completed it",
           "[responses]") {
-  // A call is reported twice: on `output_item.done` and again inside the completed response's
-  // output list. Taking both is a tool run twice.
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
                             R"({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file"}})",
@@ -314,7 +306,6 @@ TEST_CASE("A product that refuses continuations stops being offered one", "[resp
                 pu::http::WriteCallback cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          // A product that never implemented the field answers with a server fault, not a 404.
           throw pu::HttpError("HTTP error 501: Validation: `previous_response_id` is not supported.",
                               501);
         }

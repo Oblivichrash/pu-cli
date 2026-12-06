@@ -27,10 +27,6 @@ namespace pu {
 
 namespace {
 
-// How long an approval may sit unanswered before it is refused. The page shows the command with
-// Approve and Deny, and a reader who wandered off is exactly the case this bounds; ten minutes is
-// long enough to read a command and think, short enough that the turn the server is holding is
-// not held for the rest of the afternoon.
 constexpr std::chrono::seconds kApprovalTimeout{600};
 
 std::string StopNotice(const std::string& finish_reason) {
@@ -47,15 +43,6 @@ std::string StopNotice(const std::string& finish_reason) {
   return "";
 }
 
-// Said once per turn when the last request filled most of the window the agent's own
-// `context_window` names. It is a statement, not a trim: the request went out whole, and a turn
-// this one made the request for is a turn the caller has to end. Nothing here shortens anything.
-//
-// The share is approximate by construction. `prompt_tokens` is the provider's own count of one
-// request, and the harness overhead of the next one -- tool definitions, the system block -- is
-// not in it, so the boundary unit is a thought about the next request rather than a measurement
-// of it. Saying so is the point: a ceiling nobody can see is what produces the vendor's own
-// refusal a round later.
 std::string WindowNotice(int prompt_tokens, int window) {
   if (window <= 0 || prompt_tokens <= 0) return "";
   const double share = static_cast<double>(prompt_tokens) / static_cast<double>(window);
@@ -67,9 +54,6 @@ std::string WindowNotice(int prompt_tokens, int window) {
   return oss.str();
 }
 
-// What to say when a vendor refuses a request for being larger than the window it holds. The
-// vendor's own sentence is kept under a diagnostic, because it names the figures; what is put
-// in front of it is the part the reader has to act on, which the vendor has no way to state.
 std::string TooLargeMessage(const std::string& said, int window) {
   std::ostringstream oss;
   oss << "The conversation outgrew this model's context window";
@@ -80,10 +64,6 @@ std::string TooLargeMessage(const std::string& said, int window) {
   return oss.str();
 }
 
-// Whether a `what()` names a request the provider refused for its size. Vendors spell this
-// differently -- llama.cpp says "exceeds the available context size", OpenAI "maximum context
-// length", Anthropic "prompt is too long" -- so the test is on the subject rather than on one
-// product's wording, which is the mistake this function exists to stop being made twice.
 bool RefusedForSize(std::string_view what) {
   const auto has = [what](std::string_view needle) {
     return what.find(needle) != std::string_view::npos;
@@ -150,22 +130,14 @@ void Executor::ProbeStaticEnvironment() {
 }
 
 std::string Executor::BuildStaticSystemContext() const {
-  // Sent on every request of every turn, so every word here is paid for again each time. It is
-  // written as the facts a model cannot read off the tool it is about to call, and no longer:
-  // the headings earn their four words by making the block scannable, not by being pretty.
   std::ostringstream oss;
 
-  // First, because every line below is read as this agent's view of the machine. Left out when
-  // the entry named nothing: a name heading with nothing under it is a line the model spends
-  // reasoning about rather than a fact.
   if (!agent_name_.empty() || !agent_description_.empty()) {
     oss << "=== Identity ===\n";
     if (!agent_name_.empty()) oss << "Agent: " << agent_name_ << "\n";
     if (!agent_description_.empty()) oss << "Role: " << agent_description_ << "\n";
   }
 
-  // The working directory is the first thing a command resolves against, so it rides with the
-  // environment rather than under a heading of its own.
   oss << "=== Environment ===\n";
   oss << "OS: " << static_env_info_.os_name << "\n";
   oss << "Kernel: " << static_env_info_.kernel_version << "\n";
@@ -193,8 +165,6 @@ std::string Executor::BuildStaticSystemContext() const {
     oss << "(no security policy set)\n";
   }
 
-  // One line, because the distinction it draws is one distinction: a command's own exit code is
-  // the command's, and these four are the program's.
   oss << "=== Exit Codes ===\n";
   oss << "0 ok, 1 bad invocation or configuration, 2 provider refused or unreachable, 3 sandbox "
          "refused every call, 4 stopped by a person. A `bash` result carries the command's own "
@@ -209,10 +179,6 @@ std::string Executor::BuildStaticSystemContext() const {
          "to read the next one instead of running the command again; a page is stored, and "
          "`grep` is for what you have not stored.\n";
   oss << "4. Make parallel tool calls when they do not depend on each other.\n";
-  // A delegated answer is already prose somebody finished writing. The one continuation this
-  // has to stop is the cheapest a model can make: reading a paragraph and then writing the
-  // same paragraph again. Stated here rather than in ask_dir's own description, because a
-  // description says what a tool is, while this says what to do with what came back.
   oss << "5. A conclusion a tool returns -- a delegated answer, a review, a summary -- is passed "
          "on, not restated: say what you asked, what you did with it, and what is still open.\n";
 
@@ -238,17 +204,6 @@ bool Executor::AskApproval(const std::string& command, std::string& note) {
   }
   if (on_approval_ask) on_approval_ask(command);
 
-  // Waited with a deadline, never a bare `wait`. The ask is a frame on a socket: the page can be
-  // closed, reloaded, or lose the network between the question and the answer, and a bare wait
-  // would park this thread -- the only thread the turn runs on -- until the process died, with
-  // the page blinking and the server holding a turn it can never finish. Refused on timeout,
-  // because silence is not consent.
-  //
-  // `approval_abandoned_` is not cleared here, and that is the whole point: a page closes when it
-  // closes, and one that closed between the tool call being chosen and this gate being reached
-  // must still release the turn. Clearing it at the top would throw that signal away and put the
-  // turn back on the timeout this exists to avoid. It is cleared below, in the one place that has
-  // acted on it, so an abandon buys one refusal and not a turn's worth of them.
   std::unique_lock<std::mutex> lock(approval_mtx_);
   const bool released = approval_cv_.wait_for(lock, kApprovalTimeout, [this] {
     return approval_answered_ || approval_abandoned_;
@@ -260,9 +215,6 @@ bool Executor::AskApproval(const std::string& command, std::string& note) {
     return false;
   }
   if (approval_abandoned_) {
-    // Consumed, not left standing: this gate has already released what the abandon was for, and
-    // keeping it would refuse every later ask in the same turn for a page that is not coming back
-    // anyway.
     approval_abandoned_ = false;
     note = "The page asking for this approval went away, so the command did not run.";
     return false;
@@ -284,13 +236,9 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
   ChatMessage user_turn;
   user_turn.role = kUserRole;
   user_turn.SetText(input);
-  // The attachments ride on this message rather than following it: a prompt and the picture it
-  // asks about are one turn, and a second message would be a second question.
   for (ContentBlock& block : attachments) user_turn.content.push_back(std::move(block));
   conversation.Append(user_turn);
 
-  // A turn's tally starts at nothing. What a tool spends on its behalf is added here, so a
-  // receipt can say what the call cost rather than only what the model that asked cost.
   spent_by_tools_ = ToolContext::Spending{};
 
   ExecutionResult result = RunToolLoop(conversation, turn);
@@ -308,9 +256,6 @@ void Executor::AddToolSpending(ExecutionResult& result) const {
   result.usage->prompt_tokens += spent.prompt_tokens;
   result.usage->completion_tokens += spent.completion_tokens;
   result.usage->cached_tokens += spent.cached_tokens;
-  // A price adds within one unit and is dropped across two. The turn's own price may already
-  // be absent for the same reason, and a mixed total would read as the turn's cost when it is
-  // only part of it.
   if (spent.cost) {
     if (!result.usage->cost) {
       result.usage->cost = spent.cost;
@@ -339,8 +284,6 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   if (turn.command_stop_token) tool_ctx.control = &control_;
 
   tool_ctx.approval = approval_asks_ ? &approval_ : nullptr;
-  // The tally belongs to the turn: a tool adds to it, and the turn reports it beside what its
-  // own model cost.
   tool_ctx.spent = &spent_by_tools_;
 
   return tool_ctx;
@@ -397,18 +340,11 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       turn.continuation->response_id = chat_result.response_id.value_or("");
     }
     if (chat_result.usage) {
-      // One turn bills once per round the tool loop runs, so the turn's usage is the
-      // sum across rounds, not the last round's. The counts are the provider's own
-      // figures, summed as they were reported; `credit` adds the same way, since it
-      // is a per-call cost.
       if (!result.usage) result.usage = TokenUsage{};
       result.usage->prompt_tokens += chat_result.usage->prompt_tokens;
       result.usage->completion_tokens += chat_result.usage->completion_tokens;
       result.usage->total_tokens += chat_result.usage->total_tokens;
       result.usage->cached_tokens += chat_result.usage->cached_tokens;
-      // A cost is summed only where every round reported one, and only within one unit: a
-      // total that mixed a priced round with an unpriced one would read as the turn's price
-      // when it is part of it.
       if (chat_result.usage->cost) {
         if (!result.usage->cost) {
           result.usage->cost = chat_result.usage->cost;
@@ -419,8 +355,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                        result.usage->cost->unit);
         }
       } else if (result.usage->cost) {
-        // One round in this turn said nothing about price. The sum would be short, so the
-        // turn keeps no total rather than a number that undercounts it.
         result.usage->cost.reset();
       }
       spdlog::debug("tokens this round: prompt={}, completion={}, total={}, cached={}, cost={}",
@@ -434,8 +368,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       spdlog::debug("usage as the provider reported it: {}", json::serialize(chat_result.raw_usage));
     }
     if (!chat_result.unread_fields.empty()) {
-      // Logged rather than noted: the standard stream metadata is unread on every turn, and
-      // a note that always appears is a note nobody reads.
       spdlog::warn("fields on the reply nothing reads: {}",
                    boost::json::serialize(boost::json::array(chat_result.unread_fields.begin(),
                                                              chat_result.unread_fields.end())));
@@ -461,15 +393,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   }
 }
 
-// Runs every call of one round. The loop stays sequential -- two `execute_bash` calls in one
-// round may be changing the same files, and the tools were written to be called one at a time --
-// but the receipts are appended only once the round is over.
-//
-// That delay is what the provider's prefix cache is paid for. A round's calls all answer the
-// same assistant message, so the next request repeats it whichever order the receipts land in;
-// appending between two calls would put a message the model has not seen yet in the middle of
-// the round, and the next turn would then have to re-read the whole prefix up to that point.
-// One round, one block of receipts, one cacheable prefix.
 void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
                             const std::vector<ToolCall>& calls, ExecutionResult& result) {
   ToolContext tool_ctx = BuildToolContext(turn);
@@ -481,8 +404,6 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       spdlog::debug("Turn cancelled before tool '{}' ran", call.name);
       break;
     }
-    // The same stop, one layer out: a deadline that passed while a tool was being called would
-    // otherwise only be noticed at the next round, after the tool had already run.
     if (stop_check_ && stop_check_()) {
       spdlog::debug("Turn stopped before tool '{}' ran", call.name);
       break;
@@ -519,9 +440,6 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
     }
 
     if (turn.tool_callbacks.on_end) {
-      // The envelope travels beside the text rather than inside it: `output` is what the
-      // command printed and `page` is how much of it this result is showing, so a reader that
-      // only wants the text is not made to unwrap a shape it does not read.
       const boost::json::value page = parsed.valid ? parsed.page : boost::json::value{};
       if (parsed.valid) {
         turn.tool_callbacks.on_end(call.id, call.name, call.arguments, parsed.output, parsed.error,
@@ -540,14 +458,8 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
     receipts.push_back(std::move(tool_msg));
   }
 
-  // Appended in the order the calls were made: a provider matches a receipt to its call by
-  // `tool_call_id`, and a transcript that listed them backwards would read differently to a
-  // person than the round that produced it.
   for (ChatMessage& receipt : receipts) conversation.Append(std::move(receipt));
 
-  // The note rides after every receipt of this round: inside the loop it would land
-  // between two tool receipts, and a user message splitting the assistant's
-  // tool_calls from their receipts is answered 400 by the vendor on the next round.
   if (!user_note_.empty() && turn.cancel_token) {
     ChatMessage note_msg;
     note_msg.role = "user";
@@ -565,14 +477,8 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
   ExecutionResult result;
 
   for (;;) {
-    // A round is counted when it opens rather than when its reply arrives: a turn stopped
-    // before asking the model did open that round and did nothing in it, and a count that
-    // skipped it would describe a turn shorter than the one the user stopped.
     ++result.rounds;
 
-    // A delegated turn's stop is not one token: the runtime also holds a deadline and knows
-    // whether the process is going down, and neither of those has a token to cancel. Asked here
-    // so it lands between rounds, which is the only point where a turn can end cleanly.
     if (stop_check_ && stop_check_()) {
       spdlog::debug("Turn stopped before round {} asked anything", result.rounds);
       conversation.SealInterruptedToolCalls();
@@ -599,8 +505,6 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
       }
       result.content = response;
       result.notice = StopNotice(chat_result.finish_reason);
-      // Said only where the stop notice left the line free: a reply cut off at `max_tokens` is
-      // a different problem, and the window is not what the reader has to act on then.
       if (result.notice.empty() && result.usage) {
         result.notice = WindowNotice(result.usage->prompt_tokens, context_window_);
       }
@@ -625,8 +529,6 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
 
   if (result.content.empty() && result.blocked_tool_calls > 0 &&
       result.blocked_tool_calls == result.tool_call_count) {
-    // Nothing ran and nothing was said: the sandbox is why, and telling the caller to retry
-    // would be wrong. The refusals themselves are in the conversation for the model.
     result.only_blocked_calls = true;
     result.only_unaskable_calls = result.unaskable_tool_calls == result.blocked_tool_calls;
     if (!result.has_error) {

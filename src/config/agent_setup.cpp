@@ -36,16 +36,6 @@ void ValidateSetupChoice(const SetupChoice& choice) {
     throw GenericError("an endpoint needs a model: run the listing and pick one, or type its id");
   }
 
-  // A route that cannot be spoken is a file whose first turn fails, so it is refused while the
-  // reader is still here. Any protocol is allowed on any product; what is refused is the one
-  // combination that would send a request missing the headers the product's own client sends.
-  // A product that authenticates and a file with no key is a turn that fails on the first
-  // request, far from this question. Asked here, while the reader is still at it -- but only
-  // the variable being unset is that failure: a variable that holds a key is the answer the
-  // question offered as the default, so a blank answer here is the intended one and the
-  // written file names no key at all, leaving the run to read that variable. A server the
-  // reader runs themselves is not one of these: it may have been started with a key or
-  // without, so a blank answer is a valid file rather than a mistake to catch here.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
   if (Trimmed(choice.api_key).empty() && model::VendorKeyRequired(choice.vendor) &&
       !model::ApiKeyFromEnvironment(choice.vendor)) {
@@ -55,15 +45,11 @@ void ValidateSetupChoice(const SetupChoice& choice) {
 }
 
 std::string RenderSetupConfig(const SetupChoice& choice) {
-  // The name is written because a session records it and there is no directory to supply it;
-  // a file that describes one agent has nothing to choose between and nothing to default to.
   json::object endpoint;
   endpoint["vendor"] = std::string(model::VendorName(choice.vendor));
   endpoint["protocol"] = std::string(model::ProtocolName(choice.protocol));
   if (!Trimmed(choice.address).empty()) endpoint["address"] = Trimmed(choice.address);
   endpoint["model"] = Trimmed(choice.model);
-  // Written only when it is set: a local product's file says nothing about a key rather than
-  // saying it has an empty one, which would read as a key that is wrong.
   if (!Trimmed(choice.api_key).empty()) endpoint["api_key"] = Trimmed(choice.api_key);
 
   json::object root;

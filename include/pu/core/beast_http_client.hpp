@@ -37,9 +37,6 @@ class BeastHttpClient : public HttpClient {
  private:
   void CheckCancel(CancelToken token) const;
 
-  // Every request builds its own `io_context`: this client is shared between the turn thread and
-  // serve request threads, and `run()` on one context would have them driving each other's
-  // operations. The TLS context is the piece all of them do share.
   net::ssl::context ssl_ctx_;
   HttpBudgets budgets_;
   std::function<bool()> interrupt_checker_;

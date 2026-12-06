@@ -1,14 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// The stdio server the client cases talk to, built as a program of its own.
-//
-// It used to run inside the test binary: `main()` checked a flag and became the server, so a
-// machine with no interpreter could still exercise the subprocess path. That made the suite
-// depend on its own executable in a way that kept biting — a binary that is being rewritten
-// while a case starts it, or a case that inherits another case's idea of what `main` does.
-// A separate 80-line program has none of that and needs no interpreter either.
-//
 
 #include "stdio_echo_server.h"
 
@@ -71,8 +62,6 @@ boost::json::value Answer(const boost::json::value& request) {
 }  // namespace
 
 int main() {
-  // One line in, one line out: the client reads a line at a time, so a reply that sits in a
-  // buffer while the next request arrives is read as that request's answer.
   std::ios::sync_with_stdio(false);
   std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 

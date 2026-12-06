@@ -19,8 +19,6 @@ constexpr const char* kEndpointHelp =
     "  /endpoint              Report the current agent's endpoint\n"
     "  /endpoint <type> <model> [address]  Rebuild this agent's endpoint\n";
 
-// What a failed command says in the transcript. Written once so the prefix is one fact: a
-// prefix that changed in three of four places would read as two different failures.
 std::string DescribeError(const std::exception& e) {
   return std::string("Error: ") + e.what();
 }
@@ -37,9 +35,6 @@ CommandReply CommandRouter::Failed(std::string text) {
 
 CommandReply CommandRouter::NotACommand() { return {}; }
 
-// A usage line is a failure like any other: the caller printed it instead of an answer. Returning
-// it rather than writing it means a handler that forgets this check cannot report success having
-// said nothing, which is the pair of return values the old signature allowed.
 CommandReply CommandRouter::RequireMinArgs(Args args, size_t min, const std::string& usage) const {
   if (args.size() < min) return Failed(usage);
   return Replied("");
@@ -109,12 +104,8 @@ CommandReply CommandRouter::Route(const std::string& input, Session& session) {
     return it->second.run(args, session);
   }
 
-  // Nothing to show, but a command: the chat reads this as "leave", and a caller that wanted
-  // an answer gets an empty one rather than being told the line was not a command.
   if (cmd == "/exit" || cmd == "/quit") return Replied("");
 
-  // A slash line no handler answered. It is a command -- the router was asked and said the
-  // name means nothing -- so the text the chat prints is the remedy, not a provider's turn.
   return Failed("Unknown command: " + cmd);
 }
 
@@ -151,9 +142,6 @@ CommandReply CommandRouter::HandleEndpoint(Args args) {
       RequireMinArgs(args, 2, FormatUsage("/endpoint", "<type> <model> [address]"));
   if (!enough.text.empty()) return enough;
 
-  // A key typed at a slash prompt is written into the scrollback and into whatever records
-  // that terminal, so the command does not take one. An endpoint that needs a key is named
-  // in agents.json, where it can come from the environment and stay out of the transcript.
   if (args.size() > 3) {
     return Failed("Usage: /endpoint <type> <model> [address]. A key is set in agents.json, not here.");
   }
@@ -197,8 +185,6 @@ CommandReply CommandRouter::ReportModels(const model::Endpoint& cfg) {
 }
 
 CommandReply CommandRouter::HandleAgents(Args, Session&) {
-  // The same answer `pu agents` prints: the chat is not a second place to learn who is
-  // configured, and two renderings of one fact drift.
   return Replied(app::FormatAgent(app::SummarizeAgent(runtime_.Agents())));
 }
 

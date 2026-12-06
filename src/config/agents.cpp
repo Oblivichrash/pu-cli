@@ -46,8 +46,6 @@ std::string ExpandEnvVars(const std::string& input) {
   return result;
 }
 
-// The strings one array member holds, in order, skipping anything that is not a string. An
-// absent member and an empty one answer the same way: no entries.
 std::vector<std::string> StringList(const json::value& j, boost::json::string_view key) {
   std::vector<std::string> entries;
   for (const auto& item : json::ValueOrDefault<boost::json::array>(j, key, {})) {
@@ -84,18 +82,12 @@ paging::Budget ParsePaging(const json::value& j) {
   budget.max_audio_bytes =
       json::ValueOrDefault<std::size_t>(j, "max_audio_bytes", budget.max_audio_bytes);
 
-  // A page is a page: a request is clamped to `max_lines`, so a `page_lines` above it
-  // would be silently narrowed. Nothing retained keeps nothing, and a store that keeps
-  // nothing cannot be paged at all.
   budget.page_lines = std::max<std::size_t>(1, budget.page_lines);
   budget.max_lines = std::max(budget.page_lines, budget.max_lines);
-  // A page bound of zero would make every page empty, which is not the same as unbounded.
   budget.page_bytes = std::max<std::size_t>(1024, budget.page_bytes);
   budget.capture_bytes = std::max<std::size_t>(1024, budget.capture_bytes);
   budget.retain_bytes = std::max<std::size_t>(1024, budget.retain_bytes);
   budget.retain_buffers = std::max<std::size_t>(1, budget.retain_buffers);
-  // A payload bound of zero would evict every attachment the moment a second arrived, and a
-  // maximum of zero would refuse all of them. Both are legal to ask for and neither is a store.
   budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
   budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
   budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
@@ -106,27 +98,15 @@ paging::Budget ParsePaging(const json::value& j) {
 model::Endpoint ParseEndpoint(const json::value& j) {
   model::Endpoint cfg;
   model::ReadEndpointFields(cfg, j);
-  // A stored endpoint keeps what the file resolved to, so it must not expand twice.
   cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
   if (cfg.api_key) {
     cfg.api_key = ExpandEnvVars(*cfg.api_key);
   } else {
-    // The vendor's own variable, when the file names no key at all. An endpoint that says
-    // which product it talks to and not which key it uses is the ordinary case: the key is a
-    // secret in the environment, and writing the variable's name in every entry is asking the
-    // file to restate what the vendor already knows. Only an absent `api_key` reaches here —
-    // an explicit one, even one that expanded to empty, is the author's answer and is left as
-    // they wrote it, so a typo in a variable name stays visible instead of being papered over
-    // by a second lookup.
     cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
   }
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
-  // The dictation address, path and key expand like every other address here for the same
-  // reason: a config that spells a key out is a file holding a secret, and one that names a
-  // variable is not. `transcription_model` is deliberately left literal -- it is a model id,
-  // not an address, and a `${}` in it would be an id nobody ships.
   if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
   cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
   if (cfg.transcription_api_key)
@@ -220,9 +200,6 @@ AgentEntry ParseAgentEntry(const json::value& j) {
 
 namespace {
 
-// A proxy vendor's name belongs in the identifier; a vendor's own API leaves the model id.
-// Which product that is, is the table's fact rather than this file's: the row says so, and a
-// vendor added tomorrow gets the right answer without a line here.
 std::string AgentNameFor(const model::ModelEntry& model, const std::string& vendor) {
   const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
   if (id && model::VendorPrefixesAgentName(*id)) return vendor + "-" + model.id;
@@ -257,7 +234,6 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
 
   boost::json::object copied = *endpoint;
   copied["model"] = model.id;
-  // A reasoning-only model rejects a request carrying no effort; a named level is kept.
   if (model.caps.only_reasoning && !model.caps.default_effort.empty()) {
     const std::string named = StringMember(copied, "thinking");
     if (named.empty() || named == "default") copied["thinking"] = model.caps.default_effort;
@@ -288,29 +264,18 @@ std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_pa
 
   const boost::json::object* fields = parsed.if_object();
   if (fields == nullptr) return std::nullopt;
-  // One file describes one agent, so a name that does not match its own is not a miss to search
-  // past: it is the wrong file.
   const std::string own = StringMember(*fields, "name");
   if (own != agent_name) return std::nullopt;
   return parsed;
 }
 
 std::string FindConfigPath() {
-  // The file a run was told to read outranks every guess below. `Runtime::Initialize()` already
-  // honours `PU_AGENTS_CONFIG`, and this function did not, so a run that named its table was
-  // configured as far as the runtime was concerned and unconfigured as far as the setup wizard
-  // was concerned: `pu chat` worked and `pu ask` asked for a vendor that was already in the
-  // file. One order, written once, for every caller that asks where the table is.
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
     const std::filesystem::path named = explicit_config;
     if (std::filesystem::exists(named)) return named.string();
   }
 
-  // Read against the run's own root, not the shell's: `pu -C ..` asks about the directory it
-  // named, and a file sitting there is the one it means. Falling back to the working
-  // directory would find nothing in that case and report a configured workspace as a first
-  // run, which is what sends `-C` into the setup wizard.
   const std::filesystem::path project = pu::WorkspaceRoot() / ".pu" / "agents.json";
   if (std::filesystem::exists(project)) return project.string();
 
@@ -323,15 +288,6 @@ std::string FindConfigPath() {
   return {};
 }
 
-// The configuration is read and written by more than one process: `pu serve` holds it open for
-// the length of a run, and a second process -- the reader running `pu models --set`, a page save
-// against a serve that is already running -- writes the same file. The lock is taken on a
-// sibling `.lock` file rather than on the configuration itself, because the write replaces the
-// configuration by rename, and a lock follows the inode: the replacement would drop it and leave
-// the window it was meant to close.
-//
-// The lock is held only across the read-modify-write. A reader never takes it, since a rename is
-// atomic and a reader sees either the old file or the new one, never half of either.
 class ConfigLock {
  public:
   explicit ConfigLock(const std::string& path) {
@@ -372,8 +328,6 @@ class ConfigLock {
 
  private:
 #ifdef _WIN32
-  // `LockFileEx` waits, which is what a second writer wants: the two saves queue rather than one
-  // losing its change to the other's read-modify-write.
   static bool LockHeld(ConfigLock& self) {
     if (self.handle_ == INVALID_HANDLE_VALUE) return false;
     std::memset(&self.overlapped_, 0, sizeof(self.overlapped_));
@@ -388,11 +342,6 @@ class ConfigLock {
   bool held_ = false;
 };
 
-// Written beside the target and renamed over it: `rename` is atomic on POSIX, and on Windows
-// `std::filesystem::rename` refuses a target that already exists, which is the failure that made
-// the write look like it had happened when it had not. `MoveFileEx` with REPLACE_EXISTING is the
-// same operation there. The staged file is named for the process so two writers that did not wait
-// for the lock cannot publish one over the other's half-written text.
 void ReplaceFileText(const std::string& path, const std::string& text) {
   const std::string staged = path + "." + std::to_string(platform::CurrentProcessId()) + ".tmp";
   {
@@ -403,11 +352,6 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
     if (!out) throw pu::GenericError("cannot write " + staged);
   }
 #ifdef _WIN32
-  // The wide call, because the ANSI one reads the paths in the machine's code page and loses any
-  // character outside it -- a user name, a temporary directory that is not ASCII. Moving over an
-  // existing file needs the target to be closed by everyone, which is why the reader in
-  // `UpdateAgentEndpoint` closes before it gets here; when something else still holds it, the move
-  // fails and the file is replaced by deleting it first rather than left unwritten.
   if (!::MoveFileExW(std::filesystem::path(staged).wstring().c_str(),
                      std::filesystem::path(path).wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
     std::error_code ignored;
@@ -446,24 +390,12 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   endpoint["vendor"] = update.vendor;
   endpoint["model"] = update.model;
   endpoint["protocol"] = update.protocol;
-  // The address is written as the reader spelled it. `${VAR}` is left standing so the file keeps
-  // naming the environment rather than this run's expansion of it, and an empty value deletes the
-  // key: an address key holding "" would pin the empty address, while no key at all is what lets the
-  // vendor supply its own default on the next load.
   if (update.address.empty()) {
     endpoint.erase("address");
   } else {
     endpoint["address"] = update.address;
   }
-  // The sampling settings follow the address' rule: stated, they are written; not stated, the key
-  // is gone. A key holding a number nobody chose is worse than no key, because the file then
-  // claims a pin the reader never asked for. `temperature` is the exception: it is not optional
-  // in the type, so an endpoint always answers at some value and the file always says which.
   endpoint["temperature"] = update.temperature;
-  // `thinking` is the other exception, and for the same reason: `kServerDefault` is a level the
-  // file spells `default` rather than a missing key, so an absent level is written as the word
-  // the loader reads back as "no level". Writing holes here would make "the endpoint decides" and
-  // "nobody said" two different states the loader cannot tell apart.
   endpoint["thinking"] = update.thinking;
   if (update.max_tokens) {
     endpoint["max_tokens"] = *update.max_tokens;
@@ -497,8 +429,6 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   }
 
   const std::string text = boost::json::serialize(root);
-  // Read it back before it replaces anything: a file this program would refuse to load is never
-  // left on disk, so a mistake here costs the command that made it and not the next start.
   std::optional<json::value> written = json::TryParse(text);
   if (!written) throw pu::GenericError(config_path + " would not read back as JSON");
   ParseAgentEntry(*written);
@@ -591,9 +521,6 @@ ListenOptions ResolveListenOptions(const std::optional<std::string>& flag_bind,
   return options;
 }
 
-// Only a path that names something the table's own directory holds is rewritten: an arguments
-// list also carries flags and plain words, and turning `--verbose` into an absolute path would
-// break every server that has one.
 std::string ResolveAgainst(const std::filesystem::path& dir, const std::string& value) {
   if (value.empty()) return value;
   const std::filesystem::path path(value);
@@ -613,9 +540,6 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
   return std::move(*parsed);
 }
 
-// An agent whose table names a file reads it, and the file's text becomes the entry's system
-// prompt. Naming both is refused rather than ordered: which one wins is a rule a reader would
-// have to know, and there is no reason for a file to say the same thing twice.
 void ApplyPersona(AgentEntry& entry, const json::value& table,
                   const std::filesystem::path& table_dir) {
   const bool names_file = json::HasKey(table, "persona");
@@ -640,8 +564,6 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
   std::ostringstream text;
   text << file.rdbuf();
   std::string prompt = text.str();
-  // The reader wrote a document, not a prompt: the trailing newline of the last line is the
-  // file's own shape and not something the model should be handed as part of what it was told.
   while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) prompt.pop_back();
   if (prompt.empty()) {
     throw pu::GenericError("persona file for " + entry.name + " is empty: " + path.string());
@@ -650,8 +572,6 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
 }
 
 const std::vector<std::string>& BuiltinToolNames() {
-  // The names `RegisterBuiltinTools` registers. A tool added there and not here is one a
-  // `tools` list cannot name, which is the direction that fails loudly rather than silently.
   static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
   return names;
 }
@@ -673,10 +593,6 @@ AgentEntry LoadAgentConfig(const std::string& config_path) {
   return entry;
 }
 
-// One key per field a parser above reads. A field added to a parser and not to its list here is
-// the one mistake this arrangement can still make, so each list is written directly under its
-// parser: the edit that adds a field is an edit to a parser, and the list is what the reader of
-// that function checks against.
 const std::set<std::string>& ReadAgentKeys() {
   static const std::set<std::string> keys{"name",      "description", "endpoint",
                                           "security",  "paging",      "mcp_servers",
@@ -685,8 +601,6 @@ const std::set<std::string>& ReadAgentKeys() {
 }
 
 const std::set<std::string>& ReadEndpointKeys() {
-  // `ReadEndpointFields` in `model::Endpoint` is what reads these; the system prompt is added by
-  // `ParseEndpoint`, which is why it is here rather than there.
   static const std::set<std::string> keys{"vendor",
                                           "protocol",
                                           "address",

@@ -27,15 +27,9 @@ namespace pu::mcp {
 #ifndef _WIN32
 namespace {
 
-// How long a stopped server is given to leave on its own before it is killed: enough for a
-// process to notice a closed stdin, short enough that a stop never looks like a hang.
 constexpr int kReapAttempts = 100;
 constexpr int kReapWaitMs = 20;
 
-// How long the reader waits for a line before looking at its stop flag again. A server is
-// silent between requests, so a read that waited indefinitely could only be woken by a line
-// or by its descriptor closing — and closing a descriptor does not wake a blocked read().
-// Polling is what makes the flag reachable.
 constexpr int kReadPollMs = 100;
 
 }  // namespace
@@ -205,8 +199,6 @@ bool StdioTransport::Start(MessageCallback on_message) {
   on_message_ = std::move(on_message);
   if (!SpawnProcess()) return false;
   running_ = true;
-  // The context outlives this call but not the reader: the transport owns it and
-  // frees it in Stop, after the thread has been waited for.
   reader_context_ = std::make_unique<ReaderContext>();
   reader_context_->stdout_read = stdout_read_;
   reader_context_->running = &running_;
@@ -235,7 +227,6 @@ void StdioTransport::Stop() {
     WaitForSingleObject(reader_thread_handle_, 3000);
     CloseHandle(reader_thread_handle_);
     reader_thread_handle_ = INVALID_HANDLE_VALUE;
-    // The thread is no longer running, so the context it read from is free.
     reader_context_.reset();
   }
 
@@ -308,9 +299,6 @@ bool StdioTransport::SpawnProcess() {
     exec_argv.push_back(nullptr);
 
     execvp(command_.c_str(), const_cast<char* const*>(exec_argv.data()));
-    // After a fork the process has one thread and no logger worth speaking to: the async
-    // sinks' threads do not exist here, so a spdlog call can deadlock instead of reporting.
-    // The raw fd write is the only thing safe to do on the way out.
     const std::string message = "mcp: cannot run '" + command_ + "': " + strerror(errno) + "\n";
     (void)!write(STDERR_FILENO, message.data(), message.size());
     _exit(127);
@@ -333,30 +321,20 @@ bool StdioTransport::Start(MessageCallback on_message) {
 }
 
 void StdioTransport::Stop() {
-  // The flag is what ends the reader, and it is set first so a reader that wakes for any
-  // reason sees it. The reader polls rather than blocking in read() indefinitely, because
-  // closing a descriptor does not wake a read() that is already blocked on it: the close
-  // succeeds and the joining thread waits for a line the server may never send.
   running_ = false;
 
-  // Closing stdin first asks the server to finish on its own: most read to end of input and
-  // leave. A server that ignores it is killed below rather than waited for.
   if (stdin_fd_ != -1) {
     ::close(stdin_fd_);
     stdin_fd_ = -1;
   }
 
   if (reader_thread_.joinable()) reader_thread_.join();
-  // The reader owns this descriptor while it runs, so it is released only once it is gone.
   if (stdout_fd_ != -1) {
     ::close(stdout_fd_);
     stdout_fd_ = -1;
   }
 
   if (pid_ > 0) {
-    // The wait is bounded because a server is not obliged to leave: one that ignores SIGTERM
-    // would otherwise park the caller here for as long as it likes, and a stop that hangs is
-    // worse than a process killed earlier than it liked.
     kill(pid_, SIGTERM);
     for (int i = 0; i < kReapAttempts; ++i) {
       const pid_t reaped = waitpid(pid_, nullptr, WNOHANG);
@@ -381,9 +359,6 @@ void StdioTransport::ReaderLoop() {
   const int fd = stdout_fd_;
 
   while (running_.load(std::memory_order_acquire)) {
-    // Waiting with a deadline is what makes `running_` reachable: a read() that is blocked
-    // on a silent server has nothing to wake it, since closing the descriptor under it does
-    // not return from the call.
     struct pollfd waiting = {fd, POLLIN, 0};
     const int ready = ::poll(&waiting, 1, kReadPollMs);
     if (ready == -1) {

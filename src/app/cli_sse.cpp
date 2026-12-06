@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu sse` as the `pu` command frame sees it.
-//
-// The work is in `tools/sse.cpp`, which the standalone `pu-sse` reaches too. What is left
-// here is the part that belongs to `pu`: a caller inside `pu` sees no difference. Two copies
-// of the reader would be two to fix, and they would drift the first time only one was read.
-//
 
 #include "pu/app/cli.hpp"
 

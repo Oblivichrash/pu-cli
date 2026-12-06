@@ -72,8 +72,6 @@ boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
                                 const std::vector<std::string>& headers) {
   const std::string body = http.Get(url, headers).body;
   if (body.empty()) return nullptr;
-  // A catalogue is read whole and once: nothing here can skip a bad answer and carry on,
-  // which is the difference between this call site and a stream frame.
   std::optional<boost::json::value> parsed = json::TryParse(body);
   if (!parsed) {
     throw GenericError("Model listing from " + url + " does not parse as JSON");
@@ -81,7 +79,6 @@ boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
   return std::move(*parsed);
 }
 
-// So a shape that no longer matches never prints as "the account offers no model".
 std::string TopLevelKeys(const boost::json::value& parsed) {
   const boost::json::object* obj = parsed.if_object();
   if (obj == nullptr) return "(not a JSON object)";
@@ -100,8 +97,6 @@ const boost::json::array* ArrayAt(const boost::json::value& parsed, const std::s
   return &it->value().as_array();
 }
 
-// An absent key is a vendor this build cannot read and is refused; a key holding null is
-// the vendor saying it has nothing, which is an answer.
 std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
                                              const std::string& key, const char* url) {
   const boost::json::object* obj = parsed.if_object();
@@ -115,10 +110,6 @@ std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
                      "\" array; its top-level keys were: " + TopLevelKeys(parsed));
 }
 
-// The menu line and the hover line, read from the object the vendor sent through the names its
-// schema declares: the display name, the price coefficient the projection already carries, and
-// the input window. A model the catalogue says nothing about keeps an empty label, and the id is
-// the whole line.
 void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
   const boost::json::object* fields = entry.raw.if_object();
   if (fields == nullptr) return;
@@ -193,8 +184,6 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
     const std::string id = StringField(fields, shape.id_key);
     if (id.empty()) continue;
     model::Capabilities caps = ReadCapabilities(fields, shape);
-    // A window is not a capability a vendor promises, so it is read only when no capability
-    // field named one: a product that states it says so in its shape, and the rest say nothing.
     if (caps.max_input_tokens == 0) {
       caps.max_input_tokens = IntField(fields, shape.context_window);
     }
@@ -223,12 +212,6 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
                        "keys were: " + TopLevelKeys(parsed));
   }
 
-  // Two lists answer two different questions, and the page asks both. `data.models` is every
-  // model the account is offered, each with the capabilities and the window a reader weighs one
-  // by; `data.agents[].models` is the subset one agent may run, which is what a turn can name.
-  // Reading only the second answered "what can this agent start" to a reader who asked "what can
-  // I pick", and the menu came up short by every model the agent did not happen to list -- or
-  // empty, when the account's config states its agents as null.
   std::vector<model::ModelEntry> models;
   std::vector<std::string> listed;
   if (const boost::json::array* catalogue = ArrayAt(*payload, shape.id_key);
@@ -245,10 +228,6 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
     }
   }
 
-  // The agent's names come second, and only where the wider catalogue did not already carry
-  // them: a name only an agent lists is still one a turn can name, but it answers with nothing
-  // about itself, so it arrives as an id with no capabilities rather than displacing the entry
-  // that does.
   if (const boost::json::array* agents = ArrayAt(*payload, shape.container); agents != nullptr) {
     for (const auto& agent : *agents) {
       if (!agent.is_object()) continue;
@@ -275,9 +254,6 @@ boost::json::value FetchListing(std::string_view url, const std::string& api_key
                                 const std::vector<std::string>& headers,
                                 http::HttpClient& http, bool bearer = true) {
   std::vector<std::string> all = headers;
-  // A catalogue read authenticates the way its product's chat endpoint does. Anthropic reads
-  // `x-api-key` and refuses a bearer, so the key header is the caller's to choose rather than
-  // this function's to assume.
   if (!api_key.empty() && bearer) all.push_back(http::BearerHeader(api_key));
   return ParseListing(std::string(url), http, all);
 }
@@ -341,8 +317,6 @@ std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::stri
 }
 
 std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint) {
-  // The lister the vendor table names decides both where the catalogue lives and how it
-  // reads: a probe cannot disagree with a listing about either, because there is one answer.
   const std::unique_ptr<pu::ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
@@ -365,9 +339,6 @@ std::vector<model::ModelEntry> OpenAIModelLister::ListModels(const std::string& 
 std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::string& address,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
-  // `GET /v1/models` answers the same `{"data":[{"id":...}]}` shape the OpenAI catalogue does,
-  // so the same reader is used; what differs is the headers the request must carry and that a
-  // key sent as a bearer is not the header this API reads.
   const std::string url = address + OpenAIShape().path;
   std::vector<std::string> headers;
   if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
@@ -399,9 +370,6 @@ std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::
 }
 
 std::string CapabilityLine(const model::Capabilities& caps) {
-  // The columns that decide between two models a reader has already narrowed to. Each says what
-  // it knows and nothing where it was told nothing: a blank column is "this vendor did not
-  // say" rather than "no".
   std::ostringstream line;
   auto flag = [&](bool set, const char* name) {
     if (!set) return;
@@ -411,8 +379,6 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   flag(caps.supports_tools, "tools");
   flag(caps.supports_images, "images");
   flag(caps.supports_reasoning, "reasoning");
-  // The one flag that predicts a request the vendor refuses: an effort is mandatory here,
-  // and a turn that sends none is answered 400.
   flag(caps.only_reasoning, "only-reasoning");
   if (!caps.default_effort.empty()) {
     if (line.tellp() > 0) line << " ";
@@ -430,8 +396,6 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
                             std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail) {
-  // A listing is the subset its agent may run, which the endpoint's own model can sit outside;
-  // the running model is named rather than dropped from the one row that matters.
   const bool active_listed =
       std::any_of(models.begin(), models.end(),
                   [&](const model::ModelEntry& model) { return model.id == active_model; });
@@ -439,8 +403,6 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
   if (models.empty())
     return "No models reported by " + std::string(vendor) + " at " + std::string(address);
 
-  // The id column is as wide as the longest id, so the columns beside it line up: a table
-  // whose columns move per row is one a reader has to parse twice.
   std::size_t width = 0;
   for (const model::ModelEntry& model : models) width = std::max(width, model.id.size());
   width += std::string(" (active)").size();

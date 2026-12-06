@@ -9,10 +9,6 @@
 
 namespace pu::model {
 
-// The table's own accessors -- `DefaultHostFor`, `VendorName`, `ParseVendorId` and the rest --
-// are defined once, in vendor.cpp, which is the file that exists for them. They were defined
-// here as well, identically, and GNU ld silently picked one of the two; MSVC reports LNK2005
-// instead.
 
 Endpoint EndpointForVendor(std::string_view vendor) {
   const std::optional<VendorId> id = ParseVendorId(vendor);

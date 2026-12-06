@@ -21,8 +21,6 @@ namespace pu {
 struct ToolContext {
   const config::SecurityPolicy* security = nullptr;
 
-  // Who can stop a running command, and what the user wants the model to know
-  // about it. Null when the caller offers no control, which the CLI does.
   struct Control {
     CancelToken stop_token;
     std::string note;  // the user's own words, carried in the stopped result
@@ -30,26 +28,16 @@ struct ToolContext {
   };
   const Control* control = nullptr;
 
-  // The approval gate: a command matching the policy's approval patterns asks here
-  // and waits for the answer, but only for as long as the ask is worth waiting on --
-  // an unanswered question is refused rather than parked on forever. Null where there
-  // is nobody to ask, which makes every gate open - the CLI has no channel to ask on.
   struct Approval {
-    // Returns the user's decision and their optional words beside it.
     std::function<bool(const std::string& command, std::string& note)> ask;
   };
   const Approval* approval = nullptr;
 
-  // What a tool spent that the turn's own model did not: a delegated turn runs a whole runtime
-  // of its own, and its provider reports to that one. Without this the asking turn's receipt
-  // would say it cost nothing, while the bill says otherwise.
   struct Spending {
     int prompt_tokens = 0;
     int completion_tokens = 0;
     int cached_tokens = 0;
     std::optional<Cost> cost;
-    // How many turns were spent to answer the call. A delegation is one; a tool that asked
-    // twice says so.
     int turns = 0;
   };
   Spending* spent = nullptr;
@@ -67,9 +55,6 @@ class Tool {
 
 namespace agent_tools {
 
-// Why the policy refused a call. `kNobodyToAsk` is separate from the rest because it is not
-// the command's fault: the agent asks for approval and the front end has no way to put the
-// question, which is a configuration to fix rather than a command to rework.
 enum class Refusal {
   kNone,
   kPolicy,      // a forbidden pattern, a dangerous command, or a user who said no
@@ -84,10 +69,6 @@ struct ToolResult {
   std::string output;    // everything the command itself printed, merged stream
   std::string error;     // the tool layer's verdict: why it failed or was refused
   int exit_code = 0;     // the command's own exit code, or -1 when it never ran
-  // The paging envelope a page carries beside its text, verbatim, or null when the result is
-  // not a page. Read by whoever draws the result to a person: a page of a 3500-line log and a
-  // whole answer are the same string of text, and these are the only fields that say which is
-  // which. Not read by the model, which is told the same facts in prose by `read_more`.
   boost::json::value page;
 };
 
@@ -103,26 +84,18 @@ inline std::string MakeToolResultJson(bool success, const std::string& output,
       {"error", text::SanitizeUtf8(error)},
       {"exit_code", exit_code},
   };
-  // Named only when there is a reason: a result that ran, or was refused by its command,
-  // carries no refusal field and reads as it always did.
   if (refusal == Refusal::kNobodyToAsk) j["refusal"] = "nobody_to_ask";
-  // What a tool reports beside the envelope rather than inside it — a page's window,
-  // and the cursor that names the next one.
   if (extra != nullptr) {
     for (const auto& field : *extra) j[field.key()] = field.value();
   }
   return boost::json::serialize(j);
 }
 
-// A tool that refused before doing anything: no output, no exit code, the reason in `error`.
-// Every tool refuses this way, so the shape is stated once rather than three times with a
-// parameter list that drifted apart.
 inline std::string MakeRefusal(const std::string& error, bool blocked = false,
                                Refusal refusal = Refusal::kNone) {
   return MakeToolResultJson(false, "", error, -1, blocked, refusal);
 }
 
-// Quotes each name and joins with commas, for messages that name a whole set.
 inline std::string QuoteJoin(const std::vector<std::string>& names) {
   std::string joined;
   for (const auto& name : names) {
@@ -147,10 +120,6 @@ inline ToolResult ParseToolResult(const std::string& raw) {
       r.output = json::ValueOrDefault<std::string>(j, "output", "");
       r.error = json::ValueOrDefault<std::string>(j, "error", "");
       r.exit_code = json::ValueOrDefault<int>(j, "exit_code", 0);
-      // Kept whole rather than parsed into fields: `lines`, `stored`, `read_more` and `buffer`
-      // are one shape with one producer, and a reader that wants a field names it. A result
-      // that is not a page carries neither key, and an empty object would read as a page with
-      // nothing in it.
       const boost::json::object& obj = j.as_object();
       if (obj.contains("lines") || obj.contains("stored")) {
         boost::json::object page;

@@ -22,10 +22,6 @@ using Reader = std::function<boost::json::value(const boost::json::value&)>;
 using Writer = std::function<boost::json::value(const model::Endpoint&)>;
 using Applier = std::function<void(InForce&, const boost::json::value&)>;
 
-// One setting: its name, the type a page draws it as, how a value is read, what the agent's
-// configuration supplies when the session has not overridden it, and what the override does to
-// the value in force. The last one is here rather than in a switch beside the table, because a
-// setting that is read and never applied is a knob that reports a number and changes nothing.
 struct Setting {
   const char* name;
   const char* type;
@@ -70,8 +66,6 @@ boost::json::value ReadMaxTokens(const boost::json::value& raw) {
   return value;
 }
 
-// The table. A row is the whole of adding a setting: the request parser, the view, the value
-// in force and the applied value all read it.
 const std::array<Setting, 3>& Table() {
   static const std::array<Setting, 3> kSettings{{
       {"thinking", "enum", &ReadThinking,

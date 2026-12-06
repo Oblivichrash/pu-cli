@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// A tool call's card: what was asked, what came back, and the one action that belongs to
-// a command still running.
 
 "use strict";
 
-// Fields whose value says what a step is doing, tried before any other. `command` and
-// `path` cover the built-in tools; the rest are common enough that naming them costs
-// nothing, and a tool nobody listed falls through to the first string it carries.
 const SUMMARY_FIELDS = ["command", "path", "query", "pattern", "url"];
 
-// A one-line gist of the arguments, never the whole JSON: a long command is cut, and an
-// argument set with no readable value is counted rather than spelled out.
 function summarizeArgs(args) {
   if (!args || typeof args !== "object") return "";
   for (const key of SUMMARY_FIELDS) {
@@ -24,11 +17,6 @@ function summarizeArgs(args) {
   return count === 0 ? "" : count + " args";
 }
 
-// The arguments as rows, one per field, rather than as one serialized object: braces and
-// quoted keys say "this is JSON", which the reader already knows, and they push the command
-// itself off to the right of the characters that carry no meaning. A field is named the way
-// the tool names it. Arguments that did not arrive as an object -- a call whose JSON could
-// not be parsed -- are the raw string, and that is the only thing there is to show.
 function argumentRows(args) {
   if (typeof args === "string") return [["Arguments", args]];
   if (!args || typeof args !== "object") return [];
@@ -42,9 +30,6 @@ function argumentRows(args) {
   return rows;
 }
 
-// A page's account of itself, in the one line a collapsed card has room for: which lines of the
-// command's output these are, and how much of it the command printed. Empty for a result that is
-// not a page -- the whole output is in hand, and saying so would be noise on every ordinary call.
 function pageSummary(page) {
   if (!page || typeof page !== "object") return "";
   const lines = page.lines;
@@ -55,8 +40,6 @@ function pageSummary(page) {
   const kept = Number(stored.kept) || 0;
   const dropped = Number(stored.dropped) || 0;
   if (dropped === 0 && of === kept) return `lines ${shown} of ${of}`;
-  // Dropped lines are only interesting where they came from: a tail that starts mid-output is
-  // a different reading from a head that stops early, and `kept_from` is what says which.
   const where = stored.kept_from === "the end" ? "first " : "last ";
   return `lines ${shown} of ${of}, ${where}${kept} kept`;
 }
@@ -104,7 +87,6 @@ class ToolBlock extends HTMLElement {
 
   #fillBody(block) {
     this.body.replaceChildren();
-    // Tool arguments are values the model sent, so they are set as text: their markup is data.
     for (const [label, text] of argumentRows(block.args)) {
       this.body.appendChild(labelledPre("tool-args", label, text, ""));
     }

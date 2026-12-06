@@ -138,19 +138,6 @@ void ApplyHeaders(Request& req, const std::string& address, const std::string& b
   req.body() = body;
 }
 
-// Deadlines for a request whose operations are asynchronous.
-//
-// Beast's documentation is explicit that a stream's timeout covers asynchronous operations, and
-// asio's synchronous calls block where no timer can reach them. Every operation below is
-// therefore started asynchronously and completed by `ioc.run()`, which is the only arrangement
-// in which `expires_after` means anything. Without it, a vendor that accepts a connection and
-// then says nothing held its caller for as long as the process lived.
-// What a missed deadline is called. `timeout` is the timer firing; anything else is asio's own
-// reason and is passed through unchanged.
-//
-// Every failure this reports is a transport one — a timer, a reset socket, a refused connection
-// — and none of them says the request was wrong, so each is marked retryable. The exception is
-// the one case where the request itself is unreadable, and that never reaches here.
 std::string BudgetText(std::chrono::milliseconds budget) {
   const long long ms = budget.count();
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
@@ -165,14 +152,6 @@ std::string BudgetText(std::chrono::milliseconds budget) {
   throw error;
 }
 
-// Starts one asynchronous operation and runs the context until it has nothing left to do.
-//
-// `restart()` is not optional: a context that has run out of work stays stopped, and a later
-// `run()` returns immediately without performing anything. One request here is several
-// operations in sequence — connect, write, read — so the second and third would silently do
-// nothing and the request would "succeed" with an empty body. The handler stores its error
-// rather than throwing, because an exception out of a handler leaves the context stopped
-// mid-chain and the caller reads the error anyway.
 template <typename Start>
 beast::error_code Drive(net::io_context& ioc, Start start) {
   beast::error_code failure;
@@ -209,7 +188,6 @@ void WriteWithDeadline(net::io_context& ioc, Stream& stream, const Request& req,
   if (ec) ThrowDeadline(ec, "write", budget);
 }
 
-// A whole body, read in one operation under one budget: what a `GET` wants.
 template <typename Stream>
 beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context& ioc,
                                                                 Stream& stream,
@@ -224,10 +202,6 @@ beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context
   return res;
 }
 
-// A streamed body, delivered fragment by fragment. A class rather than a chain of lambdas
-// because the parser, the buffer and the piece being filled have to survive many asynchronous
-// steps, and the deadline is re-armed before each read — an idle deadline per read is what lets
-// a long answer run for minutes while a silent vendor still fails.
 template <typename Stream>
 class BodyStream {
  public:
@@ -286,7 +260,6 @@ class BodyStream {
         });
   }
 
-  // False stops the chain because the consumer refused the piece.
   bool OnPiece() {
     const std::size_t produced = sizeof(piece_) - parser_.get().body().size;
     if (produced == 0) return true;
@@ -307,9 +280,6 @@ class BodyStream {
   }
 
  public:
-  // A consumer that took nothing is a failure of its own, named apart from a transport error.
-  // It is how a cancelled turn stops reading: the provider's callback feeds the parser and then
-  // checks the token, so the piece it was handed is kept before the abort is reported.
   bool Refused() const { return refused_; }
 
  private:
@@ -333,9 +303,6 @@ class BodyStream {
 
 namespace {
 
-// Records the machine-readable half of a vendor rejection: the cause it names,
-// its code, and the id its support would ask for. None of these belong in the
-// message a user sees.
 void LogErrorCause(const boost::json::value& j) {
   const std::string cause = json::ErrorMessage(j);
   const std::string request_id = json::ValueOrDefault<std::string>(j, "requestId", "");
@@ -382,8 +349,6 @@ http::Response BeastHttpClient::Get(const std::string& url,
     throw HttpError("refusing plaintext http request to " + std::string(parts.address()));
   }
 
-  // A context of its own: the client is shared between the turn thread and serve request
-  // threads, and two callers driving one context would run each other's operations.
   net::io_context ioc;
   tcp::resolver resolver(ioc);
   beast::tcp_stream stream(ioc);
@@ -440,7 +405,6 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
   }
     const bool use_ssl = parts.is_https();
 
-    // A context of its own, for the reason `Get` has one: this client is shared.
     net::io_context ioc;
     tcp::resolver resolver(ioc);
     beast::tcp_stream stream(ioc);
@@ -501,8 +465,6 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
     }
 
     if (status >= 400) {
-      // The code travels on the exception's own text; a stream that ended early is the only
-      // thing the return value would have described, and there is no such stream here.
       std::string detail = "HTTP error " + std::to_string(status);
       const std::string summary = SummarizeErrorBody(error_body);
       if (!summary.empty()) detail += ": " + summary;

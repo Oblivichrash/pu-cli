@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The probe itself. It reads a stream and names what arrived; it opens no session, writes
-// no transcript, and keeps no state between runs.
 
 #include "pu/tools/probe_command.hpp"
 
@@ -15,15 +13,12 @@ namespace pu::tools {
 
 ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
                   http::HttpClient& http) {
-  // A catalogue read names no model; a turn does, and a vendor alone cannot say which.
   if (!options.listing && endpoint.model.empty()) {
     std::cerr << "a probe needs a model: pass --model, or --listing to read the catalogue\n";
     return ExitCode::kUsage;
   }
 
   if (options.listing) {
-    // A listing is one answer rather than a stream, so there is nothing to keep as raw
-    // bytes beyond the body the client already returned.
     const llm::ListingReport report = llm::ProbeListing(endpoint, http);
     std::cout << "\n" << llm::FormatListingReport(report) << "\n";
     return report.Succeeded() ? ExitCode::kOk : ExitCode::kProvider;

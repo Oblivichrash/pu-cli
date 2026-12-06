@@ -15,8 +15,6 @@ namespace {
 
 using Harness = ProviderHarness<OpenAIProvider, OpenAIProvider::Config>;
 
-// The config every test here starts from: one model behind one vendor, with a key
-// to send. A test that needs something else copies this and changes that one field.
 OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
                                     const char* address = "https://api.openai.com/v1") {
   OpenAIProvider::Config config;
@@ -189,8 +187,6 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real vendor response
   REQUIRE(result.usage->total_tokens == 549558);
   REQUIRE(result.usage->cached_tokens == 549376);
 
-  // The frame carried more than the counts above, and the parts nothing reads yet are
-  // kept as the vendor wrote them rather than dropped with the frame.
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
   REQUIRE(json::HasKey(result.raw_usage, "prompt_tokens_details"));
   REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 180);
@@ -216,12 +212,6 @@ TEST_CASE("OpenAIProvider names the fields on a captured frame that nothing read
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  // The set is asserted whole rather than one name at a time: a vendor that adds a field
-  // to what this capture holds fails here, which is the signal that a name the endpoint
-  // should have read may have arrived and been missed by every read above. `id`, `object` and
-  // `created` are the chunk's identity, on every frame of every OpenAI-compatible stream, so
-  // they are read past at the protocol; `system_fingerprint` is sent by some vendors only,
-  // and its presence here is the reminder that it is not read.
   REQUIRE(result.unread_fields == std::vector<std::string>{"system_fingerprint"});
 }
 
@@ -477,9 +467,6 @@ TEST_CASE("OpenAIProvider rejects a tool call the token cap cut short", "[openai
 
   Harness harness(std::move(config));
 
-  // The stream ends on the token cap with the arguments half written, which is what
-  // a reply that runs out of budget looks like: finish_reason "length", not a full
-  // JSON object.
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback cb) {
     std::string chunk =
@@ -504,8 +491,6 @@ TEST_CASE("OpenAIProvider keeps a tool call whose arguments are not JSON", "[ope
 
   Harness harness(std::move(config));
 
-  // A complete, non-JSON argument string is an endpoint that answers with something
-  // other than JSON; it is not the token cap cutting a reply short.
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback cb) {
     std::string chunk =
@@ -727,8 +712,6 @@ TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][stre
 
 TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
-  // What the product says a call costs, and where: the provider is told by the vendor that
-  // built it, because the protocol does not say whether a price is there or what it is in.
   config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
 
   Harness harness(std::move(config));
@@ -757,8 +740,6 @@ TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cached_tokens == 9);
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == 0.05);
-  // The unit comes from the product the file names, not from the protocol: the number alone does
-  // not say what it is denominated in.
   REQUIRE(result.usage->cost->unit == "credits");
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
 }
@@ -898,7 +879,6 @@ TEST_CASE("OpenAIProvider reads the reply from one completion only", "[openai][s
 
 TEST_CASE("[openai] a reply that never carries finish_reason is reported, not assumed complete",
           "[openai]") {
-  // A renamed field would leave a truncated reply looking finished.
   auto config = RemoteConfig("m");
   config.api_key = "k";
 
@@ -921,8 +901,6 @@ TEST_CASE("[openai] a reply that never carries finish_reason is reported, not as
   const ChatResult result = harness->Chat(ChatRequest(history, {}));
 
   REQUIRE(result.content == "hi");
-  // The reader takes only the name it was told to take: a rename leaves the reason empty
-  // rather than filling it from a field it does not read.
   REQUIRE(result.finish_reason.empty());
 }
 

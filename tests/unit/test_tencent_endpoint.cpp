@@ -67,8 +67,6 @@ TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent
   REQUIRE(HeaderValue(headers, "X-Domain") == "www.codebuddy.ai");
   REQUIRE(HeaderValue(headers, "X-Product") == "SaaS");
 
-  // The conversation name is a uuid with its dashes; the three ids that name a request
-  // rather than a conversation are 32 bare hex digits.
   REQUIRE(HeaderValue(headers, "X-Conversation-ID").size() == 36);
   for (const char* name :
        {"X-Request-ID", "X-Conversation-Request-ID", "X-Conversation-Message-ID"}) {
@@ -162,8 +160,6 @@ TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
 }
 
 TEST_CASE("Every endpoint type carries a thinking level", "[tencent][openai][ollama]") {
-  // Ollama takes one as a top-level `think`, the OpenAI-compatible types as
-  // `reasoning_effort` / `extra_body`; the level is no longer a per-type carve-out.
   REQUIRE(model::DefaultHostFor(model::VendorId::kOllama) == "http://localhost:11434");
 }
 

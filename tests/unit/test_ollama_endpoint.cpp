@@ -14,8 +14,6 @@ namespace {
 
 using Harness = ProviderHarness<OllamaProvider, OllamaProvider::Config>;
 
-// The config every test here starts from: one model, and the daemon it is asked
-// of. A test that needs something else copies this and changes that one field.
 OllamaProvider::Config LocalConfig(const char* model = "llama3.2:1b",
                                    const char* address = "http://localhost:11434") {
   OllamaProvider::Config config;
@@ -48,7 +46,6 @@ TEST_CASE("Endpoint leaves the token cap unset until it is asked for", "[config]
   REQUIRE_FALSE(config_from(R"({"vendor": "ollama", "protocol": "ollama-native","model":"m"})").max_tokens.has_value());
   REQUIRE(config_from(R"({"vendor": "ollama", "protocol": "ollama-native","model":"m","max_tokens":4096})").max_tokens == 4096);
 
-  // Round-trips keep the absent key absent rather than inventing a cap.
   const auto bare = config_from(R"({"vendor": "ollama", "protocol": "ollama-native","model":"m"})");
   const auto written = boost::json::value_from(bare).as_object();
   REQUIRE_FALSE(written.contains("max_tokens"));
@@ -141,8 +138,6 @@ TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage
   REQUIRE(result.usage->prompt_tokens == 21);
   REQUIRE(result.usage->completion_tokens == 9);
 
-  // The final line carries timings beside the counts; they are kept as the daemon wrote
-  // them rather than dropped with the line.
   REQUIRE(result.raw_usage.as_object().contains("total_duration"));
   REQUIRE(result.raw_usage.at("eval_duration") == 789);
 }
@@ -163,8 +158,6 @@ TEST_CASE("OllamaProvider keeps a count it does not name", "[ollama][usage]") {
 
   auto result = harness.Send();
 
-  // A count this build has never heard of survives, because the line is kept whole
-  // rather than filtered to a list of names that would have to be remembered.
   REQUIRE(result.raw_usage.at("a_count_from_the_future") == 7);
 }
 
@@ -183,8 +176,6 @@ TEST_CASE("OllamaProvider names the fields on a captured frame that nothing read
 
   REQUIRE(result.usage->cached_tokens == 48);
 
-  // `created_at` arrives on every line and nothing names it; the set is asserted whole so
-  // that a field the daemon adds fails here rather than passing unread.
   REQUIRE(result.unread_fields == std::vector<std::string>{"created_at"});
 }
 
@@ -206,8 +197,6 @@ TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 73);
   REQUIRE(result.usage->completion_tokens == 42);
-  // The prompt was answered partly from the cache, and the count rides on the same line
-  // under Ollama's own name rather than a usage object.
   REQUIRE(result.usage->cached_tokens == 48);
 }
 
@@ -398,8 +387,6 @@ TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][err
 }
 
 TEST_CASE("OllamaProvider reports the model that answered", "[ollama][streaming]") {
-  // A tag, which the daemon resolves to a build: the test asserts the build it
-  // named back, not the tag it was asked for.
   Harness harness(LocalConfig("llama3.2"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,

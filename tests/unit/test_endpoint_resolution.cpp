@@ -34,12 +34,6 @@ class EndpointSourceFixture {
   }
 
   ~EndpointSourceFixture() {
-    // A `Runtime` built against this directory starts its log file inside it, and the async
-    // writer is not bound to the runtime's lifetime: the workspace root is process-wide, so it
-    // keeps naming this directory after every runtime here is gone. Removing the directory while
-    // the writer still points at it leaves the next flush to recreate `.pu/logs` in a path meant
-    // to be empty, which is one stranded directory per run. Clearing the root first puts the
-    // writer back on the process's own directory.
     pu::SetWorkspaceRoot({});
     std::error_code ec;
     fs::remove_all(root_, ec);
@@ -107,8 +101,6 @@ TEST_CASE("A stored endpoint naming a vendor this build has not got is refused",
 }
 
 TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted", "[endpoint]") {
-  // The field was named `type` before the vendor table; a file still carrying it names no
-  // vendor, and reading it as ollama would send its turns to an address nobody chose.
   for (const boost::json::value& stored :
        {boost::json::value{{"address", "https://example.invalid/v1"}, {"model", "test-model"}},
         boost::json::value{{"type", "openai"}, {"address", "https://example.invalid/v1"},
@@ -181,8 +173,6 @@ TEST_CASE("Switching the endpoint keeps the agent and the tooling", "[endpoint]"
 
   REQUIRE(runtime.CurrentEndpoint().model == "other-model");
   REQUIRE(runtime.DefaultSession() != nullptr);
-  // One agent has one endpoint: the switch replaces the endpoint and nothing else, so the agent
-  // keeps its name and no second agent is added to the list.
   REQUIRE(runtime.DefaultSession()->Spec().agent_name == "chat");
   REQUIRE(runtime.Agents().AgentNames() == names_before);
 }
@@ -212,8 +202,6 @@ TEST_CASE("A session this build cannot read is kept, not overwritten", "[endpoin
                          std::istreambuf_iterator<char>());
   REQUIRE(kept == unreadable);
 
-  // The path no longer holds what could not be read: either the fresh conversation has
-  // not been saved yet, or what stands there is that fresh conversation.
   const auto holds_unreadable = [&] {
     std::ifstream in(session_path, std::ios::binary);
     if (!in.is_open()) return false;
@@ -245,7 +233,6 @@ TEST_CASE("A product names its routes, and only some have more than one", "[endp
               std::string(model::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
     }
-    // Absent a protocol an endpoint takes the first route, so the two must agree.
     REQUIRE(model::DefaultHostFor(vendor.id) == vendor.routes.front().default_address);
   }
 }
@@ -261,8 +248,6 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
           "https://integrate.api.nvidia.com/v1");
 }
 
-// A row says what is unusual about a product, not what the product is allowed to speak: a
-// protocol the row never mentions is still reachable, and is assembled from the protocol table.
 TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
   REQUIRE_FALSE(model::CarriesProtocol(model::VendorId::kOllama, model::Protocol::kMessages));
   const model::RouteSpec& derived =
@@ -271,8 +256,6 @@ TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
   REQUIRE(derived.endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_address.empty());
 
-  // A route the product stops declaring leaves the page's menu, and a file naming it still
-  // derives: the protocol table, not the product, is what makes an unlisted route reachable.
   REQUIRE_FALSE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kResponses));
   const model::RouteSpec& derived_responses =
       model::EffectiveRoute(model::VendorId::kTencent, model::Protocol::kResponses);
@@ -285,8 +268,6 @@ TEST_CASE("Naming a vendor reaches it without an agents.json entry", "[endpoint]
   REQUIRE(nim.vendor == model::VendorId::kNim);
   REQUIRE(nim.address == "https://integrate.api.nvidia.com/v1");
 
-  // Two products on one protocol keep their own hosts, which is why the vendor names the
-  // product and not the protocol format.
   REQUIRE(model::EndpointForVendor("deepseek").address == "https://api.deepseek.com/v1");
   REQUIRE(model::EndpointForVendor("openai").address == "https://api.openai.com/v1");
 }
@@ -298,7 +279,6 @@ TEST_CASE("Naming a vendor this build has not got says which it has", "[endpoint
   } catch (const pu::GenericError& e) {
     const std::string message = e.what();
     REQUIRE(message.find("Unknown vendor") != std::string::npos);
-    // The candidates, since a name typed from memory is the case this guards.
     REQUIRE(message.find("nvidia") != std::string::npos);
     REQUIRE(message.find("tencent") != std::string::npos);
   }
@@ -311,20 +291,15 @@ TEST_CASE("A read-only command reads the session's endpoint until a vendor is na
   Runtime runtime;
   runtime.Initialize();
 
-  // No vendor, no model: the session's own endpoint, which is what `pu models` and
-  // `pu probe` read when a caller names neither.
   const model::Endpoint inherited = cli::ReadOnlyEndpoint("", "", runtime);
   REQUIRE(inherited.vendor == runtime.CurrentEndpoint().vendor);
 
-  // A named vendor is built from the table and never adopted.
   const model::Endpoint before = runtime.CurrentEndpoint();
   const model::Endpoint named = cli::ReadOnlyEndpoint("nvidia", "", runtime);
   REQUIRE(named.vendor == model::VendorId::kNim);
   REQUIRE(runtime.CurrentEndpoint().vendor == before.vendor);
   REQUIRE(runtime.CurrentEndpoint().model == before.model);
 
-  // `--model` is honoured in both branches. It used to be read only when a vendor
-  // was named, so `pu probe --model X` silently kept the agent's model.
   REQUIRE(cli::ReadOnlyEndpoint("", "chosen", runtime).model == "chosen");
   REQUIRE(cli::ReadOnlyEndpoint("nvidia", "chosen", runtime).model == "chosen");
 }

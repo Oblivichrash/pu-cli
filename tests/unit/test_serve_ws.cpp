@@ -30,8 +30,6 @@ std::string FrameType(const boost::json::value& frame) {
 
 class Page {
  public:
-  // `client` is the tab's name for itself: two Page objects with the same one are the same
-  // page reconnecting, and an empty one is a client that names nothing.
   explicit Page(int port, const std::string& client = {}) : ws_(ioc_) {
     tcp::resolver resolver(ioc_);
     const auto endpoints = resolver.resolve(pu::tests::kServeHost, std::to_string(port));
@@ -93,9 +91,6 @@ class Page {
   websocket::stream<beast::tcp_stream> ws_;
 };
 
-// The reply the page ends up with, read the way the page reads it: a chunk adds to what it
-// has, a snapshot states what it has. A turn handed over mid-reply and finished by chunks is
-// one reply, so this is the answer and never a copy of it.
 std::string ReplyText(const std::vector<boost::json::value>& frames) {
   std::string text;
   for (const auto& frame : frames) {
@@ -138,11 +133,6 @@ void RequireOnlyTheQuestion(const boost::json::value& history, const std::string
 
 }  // namespace
 
-// An endpoint that fails under a running turn is the ordinary case. A failure the turn *reports*
-// is survivable; one that unwinds out of the worker is not, because a thread that lets an
-// exception through its entry function calls terminate, and that took the server down along
-// with every page on it. A dead endpoint is the failure that reproduced it: the transport fails
-// where no handler is left to turn it into a returned error.
 TEST_CASE("A turn that throws ends the turn and not the server", "[serve][ws]") {
   pu::tests::ServeHarness harness{pu::tests::ServeHarness::UnreachableEndpoint{}};
 
@@ -162,11 +152,9 @@ TEST_CASE("A turn that throws ends the turn and not the server", "[serve][ws]") 
   }
   CHECK(FrameType(frames.back()) == "error");
 
-  // The page survived the frame: a socket that took it as a malformed text frame would be gone.
   const auto after = harness.Client().GetRaw("/api/session");
   CHECK(after.status == 200);
 
-  // And the worker is still there to take the turn after it.
   page.Run("hello again");
   const auto next = page.Read(20000);
   REQUIRE(next.has_value());
@@ -200,17 +188,12 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   REQUIRE(usage->at("payload").at("prompt_tokens").as_int64() == 4242);
   REQUIRE(usage->at("payload").at("completion_tokens").as_int64() == 77);
 
-  // The counts describe the turn that ended, so they arrive before the turn is declared over.
   REQUIRE(FrameType(frames.back()) == "done");
   REQUIRE(FrameType(*(usage + 1)) == "done");
 
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
-// The page draws two figures from a finished turn: what it cost, and what the conversation has
-// spent. Both are known when the turn ends, so the frame carries both. A page told only the
-// first has to ask again to learn the second, and a page that does not ask draws a total that
-// stops short of the turn it just watched.
 TEST_CASE("The frame a finished turn sends carries the total it is part of", "[serve][ws][usage]") {
   pu::tests::FakeEndpoint::ReportUsage(1000, 100);
   pu::tests::ServeHarness harness;
@@ -228,8 +211,6 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   CHECK(first_payload.at("total").at("turns").as_int64() == 1);
   CHECK(first_payload.at("total").at("prompt_tokens").as_int64() == 1000);
 
-  // A second turn moves the total, and the frame says so rather than leaving the page to add
-  // it up: the sums are the server's, and one of them is a price that does not always add.
   page.Run("second");
   const auto second = page.ReadUntilEnd(10000);
   const auto second_usage =
@@ -244,9 +225,6 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
-// The frame and `/api/history` describe a turn to the same reader, so they must describe it
-// with the same keys. A page that draws a live turn and a replayed one takes one path only if
-// the two agree, and a field the frame forgets is a figure that vanishes on reload.
 TEST_CASE("A turn is written the same way whether it just ended or is replayed",
           "[serve][ws][usage]") {
   pu::tests::FakeEndpoint::ReportUsage(3000, 120);
@@ -269,16 +247,12 @@ TEST_CASE("A turn is written the same way whether it just ended or is replayed",
   }
   REQUIRE(replayed != nullptr);
 
-  // Every key the replay carries, the frame carries too, with the same value: both read the
-  // ledger entry the turn was filed under, so a page takes one path whether a turn is live or
-  // reloaded. The frame adds `total`, which describes a moment rather than a turn.
   for (const auto& field : *replayed) {
     const std::string key(field.key());
     INFO("key: " << key);
     REQUIRE(live.contains(key));
     CHECK(live.at(key) == field.value());
   }
-  // The frame carries one field the replay does not, because it describes a moment.
   CHECK(live.contains("total"));
   CHECK_FALSE(replayed->contains("total"));
 
@@ -323,8 +297,6 @@ TEST_CASE("A second page is told the session is busy even when both name a tab",
   REQUIRE(FrameType(frames.back()) == "done");
 }
 
-// The watchdog on the page reopens a socket it believes is hung. The page is still the
-// session's only client, so the new socket takes the session back instead of being refused.
 TEST_CASE("The same page reconnecting takes the session back", "[serve][ws]") {
   pu::tests::ServeHarness harness;
   Page first(harness.Port(), "tab-a");
@@ -332,8 +304,6 @@ TEST_CASE("The same page reconnecting takes the session back", "[serve][ws]") {
   first.Run("mine");
   REQUIRE(FrameType(first.ReadUntilEnd(10000).back()) == "done");
 
-  // The page reopens its socket without closing the one it gave up on, which is what a
-  // watchdog does when the close has not reached the server yet.
   Page reconnected(harness.Port(), "tab-a");
   reconnected.Run("mine again");
   const auto frames = reconnected.ReadUntilEnd(10000);
@@ -342,9 +312,6 @@ TEST_CASE("The same page reconnecting takes the session back", "[serve][ws]") {
   REQUIRE(FrameType(frames.back()) == "done");
 }
 
-// The page's watchdog gives up on a socket that went silent and opens another. The turn is
-// still the same page's, so the replacement joins it rather than being refused, and the
-// reply finishes on the new socket.
 TEST_CASE("A page that reopens its socket mid-turn keeps reading the turn", "[serve][ws]") {
   pu::tests::ServeHarness harness("ollama", 600);
   Page first(harness.Port(), "tab-a");
@@ -352,21 +319,15 @@ TEST_CASE("A page that reopens its socket mid-turn keeps reading the turn", "[se
   first.Run("hello");
   WaitForTheTurnToReachTheEndpoint(harness);  // the answer is being held back
 
-  // The old socket is left open, the way a page that muted it would: the server closes it
-  // when the replacement takes the session.
   Page reconnected(harness.Port(), "tab-a");
   const auto frames = reconnected.ReadUntilEnd(15000);
 
   REQUIRE_FALSE(frames.empty());
   REQUIRE(FrameType(frames.front()) != "busy");
-  // The turn in flight is handed over as its state, not as the frames that built it. Replaying
-  // them would make a page that already drew part of the reply draw those characters again.
   REQUIRE(FrameType(frames.front()) == "turn_snapshot");
   const boost::json::object& carried = frames.front().at("payload").as_object();
   CHECK_FALSE(boost::json::value_to<std::string>(carried.at("turn_id")).empty());
   CHECK_FALSE(carried.at("finished").as_bool());
-  // The reply had not started when the page reopened its socket, so the snapshot carries no
-  // text yet and the answer arrives afterwards as chunks -- once, on the socket that stayed.
   CHECK_FALSE(carried.if_contains("text"));
   CHECK(ChunkText(frames) == "OK");
   REQUIRE(FrameType(frames.back()) == "done");

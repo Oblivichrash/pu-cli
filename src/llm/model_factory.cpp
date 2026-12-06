@@ -15,8 +15,6 @@ namespace pu::llm {
 
 std::unique_ptr<pu::LLMProvider> CreateEndpoint(const model::Endpoint& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
-  // `VendorForConfig` is what refuses an endpoint with no address; the route it then answers is
-  // the one the endpoint named, or the product's default.
   model::VendorForConfig(cfg);
   return cfg.Route().make_provider(cfg, std::move(http));
 }

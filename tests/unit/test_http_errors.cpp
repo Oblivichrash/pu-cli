@@ -155,8 +155,6 @@ TEST_CASE("A success response still streams to the consumer", "[http][errors]") 
 }
 
 TEST_CASE("A stream reports the status it was answered with", "[http][errors]") {
-  // The code is what a probe has to say "200 and not one frame" with; a stream that threw
-  // would carry it in the message instead, so the two paths are checked apart.
   pu::tests::FakeHttpServer server(200, "streamed content");
   pu::http::BeastHttpClient client;
 
@@ -175,8 +173,6 @@ TEST_CASE("A stream reports the status it was answered with", "[http][errors]") 
 
 TEST_CASE("A status a stream was refused with reaches the caller as an exception",
           "[http][errors]") {
-  // The return value only describes a stream that was read; a refusal has no stream, so the
-  // code has to survive in the error itself.
   pu::tests::FakeHttpServer server(401, R"({"error":"bad key"})");
   pu::http::BeastHttpClient client;
 

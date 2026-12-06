@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//
-// `pu-probe`: send one prompt to a vendor and print what the stream carried.
-//
-// It is the same capture `pu probe` runs, reached without the rest of `pu`: it reads the
-// agent table to find a vendor, and nothing else. No session, no transcript, no pager —
-// a probe answers "what does this address send", which is a question about a wire format and
-// not about a conversation.
-//
 
 #include "pu/tools/probe_command.hpp"
 
@@ -46,9 +38,6 @@ po::options_description Options() {
   return options;
 }
 
-// The endpoint a standalone probe reads, from the table alone: there is no session to adopt, so
-// the agent the table names is the one `pu probe` would have called its current one. The rule
-// lives in `endpoint_from_agent`, where `pu-models` reads it too.
 pu::model::Endpoint EndpointFor(const ProbeOptions& options) {
   return pu::config::EndpointFromAgent(options.vendor, options.model, options.agent,
                                       pu::config::FindConfigPath());
@@ -59,8 +48,6 @@ pu::model::Endpoint EndpointFor(const ProbeOptions& options) {
 int main(int argc, char** argv) {
   return pu::tools::RunEntryPoint(
       argc, argv, Options(), pu::tools::BareInvocation::kPrintHelp,
-      // Nothing to check before running: `pu-probe` reads the table for a vendor and
-      // accepts a prompt it will not send unless asked to.
       [](const po::variables_map&) -> std::optional<int> { return std::nullopt; },
       [](const po::variables_map& vm) {
         ProbeOptions probe;

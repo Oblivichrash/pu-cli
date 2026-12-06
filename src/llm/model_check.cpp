@@ -19,8 +19,6 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-// A level is what a model whose catalogue entry says `onlyReasoning` is answered under:
-// measured, a turn that carries none is refused `400 11150`, and any level is accepted.
 bool SendsNoLevel(ThinkingLevel level) {
   return level == ThinkingLevel::kNone || level == ThinkingLevel::kServerDefault;
 }
@@ -53,8 +51,6 @@ std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
     check.model = entry.id;
 
     if (entry.caps.only_reasoning && SendsNoLevel(cfg.thinking)) {
-      // Not asked: the address would answer "no effort", which reports the level rather than
-      // the model, and the catalogue has already said which level is missing.
       check.detail = MissingLevelReason(entry);
       checks.push_back(std::move(check));
       continue;

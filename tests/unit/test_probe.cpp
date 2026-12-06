@@ -17,14 +17,10 @@ using namespace pu::tests;
 
 namespace {
 
-// An OpenAI-format stream whose usage frame arrives split over two `data:` lines, so the
-// summary can only be right if the join the reader itself does is repeated here.
 const char* kOpenAIStream =
     "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"pong\","
     "\"reasoning_content\":\"thinking\"},\"finish_reason\":null}]}\n"
     "\n"
-    // One usage payload split over two `data:` lines, the way a vendor that flushes
-    // mid-object sends it: the fragments join, and the summary reads the joined frame.
     "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"prompt_tokens_details\":"
     "{\"cached_tokens\":2},\"comp"
     "data: letion_tokens\":1,\"total_tokens\":4,\"credit\":9}}\n"
@@ -88,9 +84,6 @@ TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
 
   REQUIRE_FALSE(report.stream_parsed);
   REQUIRE(report.frames == 0);
-  // The code and the byte count are what tell "the vendor answered a page" apart from
-  // "the vendor answered a stream whose shape changed", which is the whole point of a
-  // capture run.
   REQUIRE(report.http_status == 200);
   REQUIRE(report.bytes == std::string("<html>vendor error</html>\n").size());
   REQUIRE(report.error == "no frame of " + std::to_string(report.bytes) + " bytes parsed");
@@ -150,7 +143,6 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
   REQUIRE(report.entries == 2);
   REQUIRE(report.url == "https://x.example/v1/models");
   REQUIRE(report.keys.at("top-level").count("data") == 1);
-  // Both entries are walked: a field one of them carries is a field this vendor sends.
   REQUIRE(report.keys.at("entry").count("context_window") == 1);
   REQUIRE(report.keys.at("entry.effort").count("default_level") == 1);
 }
@@ -164,8 +156,6 @@ TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]")
   const llm::ListingReport report = llm::ProbeListing(
       EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
-  // The OpenAI shape names no capability field, so nothing is reported absent: a shape that
-  // does not ask is not a vendor that dropped anything.
   REQUIRE(report.shape_fields_absent.empty());
 }
 
@@ -185,9 +175,6 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
 }
 
 TEST_CASE("[probe] both report types answer success by whether the answer parsed", "[probe]") {
-  // The two shapes differ — one describes a stream, the other an object — but the question a
-  // probe's exit code asks is the same, so it is asked of the report rather than spelled out
-  // at each call site where the two could drift apart.
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&, pu::http::WriteCallback cb) {
@@ -234,9 +221,6 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
 }
 
 TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
-  // A probe has no provider to ask for a request, and a body it hard-codes is a second copy of
-  // the vendor row. The copy that mattered was the one missing: three protocols answered a body
-  // shaped for a fourth, so the probe reported a refusal the product never gave.
   auto probe = [](model::VendorId type, const std::string& address,
                   model::Protocol protocol) {
     auto [http, mock] = MakeMockHttpClient();
@@ -258,14 +242,11 @@ TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
   REQUIRE(openai.contains("stream_options"));
   REQUIRE_FALSE(openai.contains("max_tokens"));
 
-  // The cap is required on this protocol, so a probe that left it out would measure the 400 rather
-  // than the model.
   const boost::json::object anthropic =
       probe(model::VendorId::kAnthropic, "https://x.example", model::Protocol::kMessages);
   REQUIRE(anthropic.at("max_tokens").as_int64() > 0);
   REQUIRE_FALSE(anthropic.contains("stream_options"));
 
-  // A Responses turn is a list of items, and the system prompt is a field rather than an item.
   const boost::json::object responses =
       probe(model::VendorId::kOpenAI, "https://x.example/v1", model::Protocol::kResponses);
   REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
@@ -273,7 +254,6 @@ TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
               .as_object().at("type") == "input_text");
   REQUIRE_FALSE(responses.contains("messages"));
 
-  // Ollama takes no stream options and names the model like the rest.
   const boost::json::object ollama =
       probe(model::VendorId::kOllama, "http://localhost:11434", model::Protocol::kOllamaNative);
   REQUIRE(ollama.at("model") == "the-active-model");

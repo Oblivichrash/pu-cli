@@ -12,9 +12,6 @@
 #include <string>
 #include <string_view>
 
-// Only the facts about a product live here. Which provider a row opens is `llm`'s answer, so
-// the table is written there and handed back through `InstallVendorTable` -- that is what lets
-// `model` be looked up from below `llm` while the factories stay above.
 namespace pu::model {
 
 std::span<const std::string_view> ProtocolNames() {
@@ -78,8 +75,6 @@ bool VendorKeyRequired(VendorId id) { return VendorForId(id).key_required; }
 bool VendorPrefixesAgentName(VendorId id) { return VendorForId(id).prefixes_agent_name; }
 
 Billing VendorBilling(VendorId id, std::optional<Protocol> protocol) {
-  // The route's own price where it states one, else the product's, so a product that prices its
-  // protocols alike says so once and one that does not says so where they differ.
   const RouteSpec& route = RouteSpecFor(id, protocol);
   if (route.billing.kind != BillingKind::kNone) return route.billing;
   return VendorForId(id).billing;

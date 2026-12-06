@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The approval gate's page half: a card parked above the composer while the turn thread
-// waits for an answer.
 
 let approvalPending = null;
 
@@ -26,8 +24,6 @@ function hideApprovalBar() {
   document.getElementById("approval-bar").hidden = true;
 }
 
-// A dropped socket takes the pending ask with it: the turn is cancelled and the bar
-// would otherwise sit there answering a turn that no longer exists.
 function discardPendingApproval() {
   approvalPending = null;
   hideApprovalBar();
@@ -40,9 +36,6 @@ function approvalVisible() {
 function resolveApproval(allow) {
   if (approvalPending === null) return;
   const note = document.getElementById("approval-note").value.trim();
-  // sendFrame, not the socket directly: the page's socket is PU.ws, and a bare send
-  // here threw before the answer left, leaving the turn thread waiting on an ask the
-  // page had already answered.
   if (sendFrame("resolve_approval", { allow, text: note })) {
     approvalPending = null;
     hideApprovalBar();

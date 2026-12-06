@@ -232,7 +232,6 @@ TEST_CASE("ProjectMessages keeps the conversation order", "[projection]") {
 
 namespace {
 
-// A message that carries one picture whose bytes are in the store rather than in the block.
 ChatMessage WithPicture(const std::string& source = "a1-p1") {
   ChatMessage msg;
   msg.role = "user";
@@ -246,7 +245,6 @@ ChatMessage WithPicture(const std::string& source = "a1-p1") {
   return msg;
 }
 
-// The one lookup the projection is given: the store, by the id the block names.
 llm::PayloadLookup StoreOf(const std::string& source, const std::string& bytes) {
   return [source, bytes](const ContentBlock& block) {
     return block.source == source ? bytes : std::string{};
@@ -256,8 +254,6 @@ llm::PayloadLookup StoreOf(const std::string& source, const std::string& bytes) 
 }  // namespace
 
 TEST_CASE("A message of words alone stays one string on every protocol", "[projection]") {
-  // The common case, and it must not become a block list: a vendor handed one for a message
-  // made only of text is one more shape to be wrong about.
   const ChatMessage message = Text("user", "hello");
   for (const auto capabilities : {OpenAiLike(), OllamaLike()}) {
     const boost::json::value projected = llm::ProjectMessage(message, capabilities);
@@ -276,7 +272,6 @@ TEST_CASE("An image becomes an image_url block on the openai protocol", "[projec
   REQUIRE(blocks.size() == 2);
   REQUIRE(boost::json::value_to<std::string>(blocks[0].at("type")) == "text");
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("type")) == "image_url");
-  // The bytes travel as the data URL this protocol expects, under the media type the block named.
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("image_url").at("url")) ==
           "data:image/png;base64,QUJD");
 }
@@ -286,7 +281,6 @@ TEST_CASE("An image rides beside the words on the ollama protocol", "[projection
   const boost::json::value projected =
       llm::ProjectMessage(message, OllamaLike(), StoreOf("a1-p1", "ABC"));
 
-  // This API has no block list: the words stay a string and the pictures are their own array.
   REQUIRE(projected.at("content").is_string());
   REQUIRE(boost::json::value_to<std::string>(projected.at("content")) == "what is this?");
   REQUIRE(projected.at("images").is_array());
@@ -294,8 +288,6 @@ TEST_CASE("An image rides beside the words on the ollama protocol", "[projection
 }
 
 TEST_CASE("A file is refused by a protocol that cannot carry one", "[projection]") {
-  // No document block, so it is refused rather than folded into the words: a conversation that
-  // silently lost its attachment is a turn answered from a question nobody asked.
   ChatMessage message;
   message.role = "user";
   message.content = TextContent("read this");
@@ -313,8 +305,6 @@ TEST_CASE("A file is refused by a protocol that cannot carry one", "[projection]
 }
 
 TEST_CASE("A picture whose buffer is gone is refused, not sent empty", "[projection]") {
-  // The store evicted it. Sending an empty data URL would reach the model as a blank picture,
-  // which reads as a question about nothing rather than as a missing attachment.
   const ChatMessage message = WithPicture("a1-p1");
   REQUIRE_THROWS_AS(llm::ProjectMessage(message, OpenAiLike(), StoreOf("other", "ABC")),
                     RequestRefused);

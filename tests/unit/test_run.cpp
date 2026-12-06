@@ -17,7 +17,6 @@ using namespace pu::core;
 
 namespace {
 
-// A file of `count` known lines, so a page can be compared exactly.
 std::filesystem::path LinesFile(const std::filesystem::path& dir, std::size_t count) {
   const auto path = dir / "lines.txt";
   std::ofstream out(path);
@@ -75,14 +74,12 @@ TEST_CASE("A budget keeps only the bytes it allows", "[exec]") {
 
   const auto ran = Run(pu::tests::PrintFileCommand(file.string()), pu::CancelToken{}, "", 256);
 
-  // The budget bounds what is kept, not what runs: the command still reached its own end.
   REQUIRE(ran.verdict.exit_code == 0);
   REQUIRE(ran.captured.extent.truncated());
   REQUIRE(ran.captured.extent.bytes > 256);
   REQUIRE(ran.captured.extent.lines == 200);
   REQUIRE(ran.captured.extent.retained < 200);
   REQUIRE(ran.captured.text.size() <= 256);
-  // The cut landed between two lines, which is what makes a page readable.
   REQUIRE(ran.captured.text.back() == '\n');
   REQUIRE(ran.captured.text.rfind("line 1\n", 0) == 0);
 }
@@ -98,7 +95,6 @@ TEST_CASE("A budget spent on the end keeps the newest lines", "[exec]") {
   REQUIRE(ran.captured.extent.truncated());
   REQUIRE(ran.captured.extent.lines == 200);
   REQUIRE(ran.captured.text.size() <= 256);
-  // The newest lines are the ones kept, and they start on a boundary.
   REQUIRE(ran.captured.text.rfind("line 200\n") != std::string::npos);
   REQUIRE(ran.captured.text.front() != '\n');
   REQUIRE(ran.captured.extent.skipped() > 0);
@@ -118,11 +114,6 @@ TEST_CASE("No budget keeps everything", "[exec]") {
   REQUIRE(ran.captured.text.size() == ran.captured.extent.bytes);
 }
 
-// A reader that walks away has to leave the process dead behind it, and only the POSIX reader
-// can: it waits in `poll` and kills the process group. The Windows reader is a blocking
-// `popen` read and notices a token only between two reads, so on Windows a command that
-// prints nothing runs to its own end. That gap is in Known Limitations, and this test is not
-// written for a platform that cannot promise it.
 #ifndef _WIN32
 TEST_CASE("A command that keeps printing is stopped by its stop token", "[exec][stop]") {
   auto stop_token = std::make_shared<std::atomic<bool>>(false);
@@ -144,8 +135,6 @@ TEST_CASE("A command that keeps printing is stopped by its stop token", "[exec][
 }
 
 TEST_CASE("A silent command that never returns is killed too", "[exec][stop]") {
-  // The reader blocks in `poll` rather than in a read, so a command that prints nothing still
-  // sees the token — which is the case a blocking reader gets wrong.
   auto stop_token = std::make_shared<std::atomic<bool>>(false);
   std::thread stopper([&] {
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -166,9 +155,6 @@ TEST_CASE("A silent command that never returns is killed too", "[exec][stop]") {
 
 TEST_CASE("A shutdown request is a one-way trap the token and the flag agree on",
           "[platform][signal]") {
-  // The token is process-wide: a test before this one may have left it set, and a test
-  // after this one inherits whatever is left. Both ends are restored, so the flag's
-  // one-way behavior is asserted inside that window alone.
   const bool was_set = pu::platform::ShutdownRequested();
   pu::platform::ShutdownToken()->store(false, std::memory_order_release);
   REQUIRE_FALSE(pu::platform::ShutdownRequested());

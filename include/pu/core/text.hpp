@@ -9,10 +9,6 @@
 
 namespace pu::text {
 
-// A transport error's `what()` ends with where it was raised — "[system:111 at ... (line):5
-// in function '...']" — which is the implementation's business, not the reader's. What is
-// left is the reason: "connect: Connection refused". Kept verbatim when there is nothing
-// to cut, so a message this function does not understand is not silently emptied.
 inline std::string ReadableError(std::string_view what) {
   const std::size_t opened = what.find('[');
   if (opened == std::string_view::npos) return std::string(what);
@@ -35,13 +31,6 @@ inline std::string ReadableError(std::string_view what) {
 
 inline constexpr std::string_view kUtf8ReplacementCharacter = "\xEF\xBF\xBD";  // U+FFFD
 
-// The names a reader is offered, in the order the table gives them, with one separator
-// between and none at either end. Every "here is the list of legal values" message in this
-// codebase is this function; written out by hand it is four lines that drift.
-//
-// `Render` turns an element into what the reader should see, which is where a quoted list
-// (`'a', 'b'`) and a bare one (`a, b`) differ. A single renderer rather than two functions
-// because the separator and the empty-list rule are the same in both.
 template <typename Range, typename Render>
 std::string Join(const Range& items, std::string_view separator, Render render) {
   std::string out;
@@ -58,8 +47,6 @@ std::string Join(const Range& items, std::string_view separator = ", ") {
               [](const auto& item) { return std::string(std::string_view(item)); });
 }
 
-// A list of words quoted one by one: what a message names when the value is typed verbatim,
-// as a pattern or a tool name is.
 template <typename Range>
 std::string JoinQuoted(const Range& items, std::string_view separator = ", ") {
   return Join(items, separator, [](const auto& item) {
@@ -162,16 +149,10 @@ inline std::string SanitizeUtf8(std::string_view text) {
   return result;
 }
 
-// The standard alphabet with padding, which is what every provider's `data:` URL expects: a
-// picture is bytes, and a JSON string cannot carry a byte that is not valid UTF-8.
-//
-// Written here rather than pulled in because it is twenty lines and the alternative is a
-// dependency in a layer that formats text for everyone above it.
 inline std::string EncodeBase64(std::string_view bytes) {
   constexpr std::string_view kAlphabet =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string out;
-  // Four characters per three bytes, rounded up; the padding fills the last group.
   out.reserve(((bytes.size() + 2) / 3) * 4);
 
   std::size_t index = 0;

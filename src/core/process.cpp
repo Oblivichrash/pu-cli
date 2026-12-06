@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Running a command, and the budget its output is read under. The reader owns the
-// verdict as well as the bytes: it is the only party that knows whether the process it
-// was reading finished or was killed, and an exit code means nothing without that.
 
 #include "pu/core/process.hpp"
 
@@ -41,9 +38,6 @@ std::size_t CountLines(std::string_view text) {
   return text.back() == '\n' ? lines : lines + 1;
 }
 
-// Keeps the end of the stream the caller asked for and counts the rest. Trimming waits
-// for the end of the stream, so a byte budget never leaves half a UTF-8 sequence or half
-// a line at the cut.
 class Capture {
  public:
   Capture(std::size_t max_bytes, Keep keep) : max_bytes_(max_bytes), keep_(keep) {}
@@ -68,14 +62,11 @@ class Capture {
       return;
     }
     text_.append(data, size);
-    // Compacting a quarter late keeps the cost per byte read constant; the last quarter
-    // is dropped in Take, so the buffer it hands over is within the budget.
     if (text_.size() * 4 > max_bytes_ * 5) DropToBudget();
     return;
   }
 
   Captured Take() {
-    // A stream that did not end with a newline still ended a line.
     extent_.lines = newlines_ + (extent_.bytes > 0 && last_ != '\n' ? 1 : 0);
     extent_.from_end = keep_ == Keep::kEnd;
 
@@ -83,7 +74,6 @@ class Capture {
       while (!text_.empty() && text::EndsWithPartialSequence(text_)) {
         text_.pop_back();
       }
-      // The budget ran out mid-line, so that line is not a line this buffer has.
       const std::size_t newline = text_.rfind('\n');
       if (newline != std::string::npos) text_.resize(newline + 1);
     }
@@ -94,12 +84,10 @@ class Capture {
   }
 
  private:
-  // Keeps the newest whole lines, one line boundary at a time.
   void DropToBudget() {
     while (text_.size() > max_bytes_) {
       const std::size_t cut = text_.size() - max_bytes_;
       const std::size_t newline = text_.find('\n', cut);
-      // A stream of one enormous line offers no boundary to cut on.
       const std::size_t drop = newline == std::string::npos ? cut : newline + 1;
       text_.erase(0, drop);
       truncated_ = true;
@@ -142,8 +130,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
   } else {
     full_cmd = std::string(command);
   }
-  // The merged stream is the tool's whole output; the caller cannot tell stderr from
-  // stdout afterward, which is why the result carries one field for it.
   full_cmd += " 2>&1";
 
   auto start = std::chrono::steady_clock::now();
@@ -156,8 +142,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
     return ran;
   }
 
-  // setpgid in the child detaches it from this process's group, so a kill of the group
-  // takes the shell and any grandchildren with it.
   const pid_t pid = fork();
   if (pid < 0) {
     close(pipe_fds[0]);
@@ -178,9 +162,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
   close(pipe_fds[1]);
   setpgid(pid, pid);  // raced with the child's own call; idempotent either way
 
-  // The stream is fdopen'd, not popen'd, so pclose is not an option: it answers for
-  // popen's pid table only, and on this stream returns 0 regardless of the child. fclose
-  // closes the descriptor and waitpid reaps the child explicitly.
   FILE* pipe_stream = fdopen(pipe_fds[0], "r");
   if (pipe_stream == nullptr) {
     close(pipe_fds[0]);
@@ -189,9 +170,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
     return ran;
   }
 
-  // fgets parks on the pipe until the child writes, so a quiet command would keep the
-  // token unchecked until it finished. The read runs on a poll tick instead: output when
-  // there is any, the token when there is not.
   Capture capture(max_bytes, keep);
   for (;;) {
     struct pollfd pfd = {pipe_fds[0], POLLIN, 0};
@@ -223,8 +201,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
   const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                               std::chrono::steady_clock::now() - start)
                               .count();
-  // The command and its byte count are the whole story at debug level; the output itself
-  // reaches the transcript, and a full copy here grows the file sink alone.
   spdlog::debug(
       "[exec] command='{}' exit={} elapsed_ms={} printed={}B kept={}B lines={}/{} stopped={}",
       command, exit_code, elapsed_ms, ran.captured.extent.bytes, ran.captured.text.size(),
@@ -239,8 +215,6 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
   Ran ran;
   ran.verdict.command = std::string(command);
 
-  // Windows keeps the popen path; a stop token is honored only between reads of the
-  // merged stream, which is no worse than what the stream reader does with cancel.
   std::string full_cmd;
   if (!working_dir.empty()) {
     full_cmd = "cd /d \"" + std::filesystem::path(working_dir).string() + "\" && (" +

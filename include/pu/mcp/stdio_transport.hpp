@@ -31,9 +31,6 @@ class StdioTransport : public Transport {
   bool WriteLine(const std::string& line) override;
 
 #ifdef _WIN32
-  // The reader thread polls a handle and clears a flag; the transport must keep
-  // both alive while it runs. The reader holds no ownership, so the transport
-  // frees the context once the thread has been waited for.
   struct ReaderContext {
     HANDLE stdout_read = INVALID_HANDLE_VALUE;
     std::atomic<bool>* running = nullptr;

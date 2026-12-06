@@ -328,11 +328,6 @@ TEST_CASE("A client that never connected reports that on every call", "[mcp][htt
 }
 
 TEST_CASE("A server that does not answer in time leaves the client unconnected", "[mcp][http]") {
-  // The point is that the deadline fires, not how long the deadline is: a server that answers
-  // after seven tenths of a second and a client that gives up after a quarter of one is the same
-  // statement as the shipped five seconds, and the case finishes before a person would notice it
-  // started. The server delay also bounds how long the transport's own worker stays busy when
-  // the client stops, so it is kept short rather than merely longer than the budget.
   constexpr int kServerDelayMs = 700;
   constexpr int kClientBudgetMs = 250;
 

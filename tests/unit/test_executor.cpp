@@ -70,9 +70,6 @@ TEST_CASE("BuildStaticSystemContext names the working directory", "[executor]") 
 
   std::string msg = executor.BuildStaticSystemContext();
 
-  // A command resolves against this directory, so the model is told it once rather than left to
-  // ask `pwd`. It rides with the environment rather than under a heading of its own: a heading
-  // costs four words on every request and says nothing this line does not.
   REQUIRE(msg.find("Working directory: /home/user/project") != std::string::npos);
 }
 
@@ -88,15 +85,10 @@ TEST_CASE("BuildStaticSystemContext includes tool use guidelines", "[executor]")
   std::string msg = executor.BuildStaticSystemContext();
 
   REQUIRE(msg.find("=== Tool Use Guidelines ===") != std::string::npos);
-  // The plan is asked for in reasoning rather than in the reply: stating it in the reply
-  // competes with the parallel-call guideline below, and costs a round the user did not ask for.
   REQUIRE(msg.find("Plan in your reasoning") != std::string::npos);
-  // Which end a read starts at is the model's call, so the prompt names it the way the tool's
-  // schema does, since a name the schema does not carry comes back as a refusal.
   REQUIRE(msg.find("at='tail'") != std::string::npos);
   REQUIRE(msg.find("page.later") != std::string::npos);
   REQUIRE(msg.find("parallel tool calls") != std::string::npos);
-  // The one continuation a delegated answer needs stopped: restating it is the work.
   REQUIRE(msg.find("passed on, not restated") != std::string::npos);
 }
 
@@ -114,22 +106,15 @@ TEST_CASE("The exit code table reaches the model", "[executor]") {
   const std::string context = executor.BuildStaticSystemContext();
 
   REQUIRE(context.find("=== Exit Codes ===") != std::string::npos);
-  // Every code is named, because a model that knows only the ones it has met infers the rest.
   for (const char* code : {"0 ok", "1 bad invocation", "2 provider refused", "3 sandbox",
                            "4 stopped by a person"}) {
     INFO(code);
     REQUIRE(context.find(code) != std::string::npos);
   }
-  // The distinction that makes the table worth its tokens: a command's exit code is the
-  // command's, and nothing here renumbers it.
   REQUIRE(context.find("command's own exit code") != std::string::npos);
 }
 
 TEST_CASE("The static context stays short enough to re-send every turn", "[executor]") {
-  // This block goes out with every request of every round, so its length is a per-round cost
-  // rather than a one-off. The budget is a guard against a section growing back: it was about
-  // 1.6 KiB when the working directory had a heading of its own and the exit codes were a
-  // paragraph.
   Executor executor;
   config::SecurityPolicy policy;
   policy.sandbox_root = "/home/user/project";
@@ -143,7 +128,6 @@ TEST_CASE("The static context stays short enough to re-send every turn", "[execu
 
 TEST_CASE("An agent's identity reaches the model", "[executor]") {
   Executor executor;
-  // Absent when the entry named nothing: a heading with no name under it is not a fact.
   REQUIRE(executor.BuildStaticSystemContext().find("=== Identity ===") == std::string::npos);
 
   executor.SetAgentIdentity("review", "Reviews a diff and reports what is wrong with it");
@@ -170,16 +154,12 @@ class MockLLM : public LLMProvider {
       TokenUsage usage;
       usage.prompt_tokens = per_round_prompt_;
       usage.total_tokens = per_round_prompt_;
-      // A round the fake prices reports a cost in the product's own unit; one it does not
-      // leaves the cost absent, which is what a vendor that says nothing sends.
       if (per_round_credit_ > 0.0) usage.cost = Cost{per_round_credit_, "credits"};
       r.usage = usage;
     }
     return r;
   }
 
-  // Makes every round report the same usage, so a test can check the turn's result
-  // sums the rounds rather than keeping the last one.
   void ReportUsagePerRound(int prompt_tokens, double credit) {
     per_round_prompt_ = prompt_tokens;
     per_round_credit_ = credit;
@@ -343,9 +323,6 @@ class TwoCallLLM : public LLMProvider {
   std::vector<ChatMessage> second_round_;
 };
 
-// Stands in for a note raised while a tool runs. The page no longer raises one from a
-// per-command button -- a cancel covers the whole turn -- but the store still carries a note
-// to the model, and this is what pins the order it lands in.
 class NotingTool : public Tool {
  public:
   NotingTool(Executor* executor, std::string note)
@@ -435,16 +412,12 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   REQUIRE(started_args[0].is_object());
   REQUIRE(started_args[0].as_object().at("flag") == true);
 
-  // The result carries the call's own name and arguments: a page that reconnected mid-command
-  // is replayed the end without the start, and what it draws has to come from the end.
   REQUIRE(ended_names[0] == "tracking_tool");
   REQUIRE(ended_args[0].is_object());
   REQUIRE(ended_args[0].as_object().at("flag") == true);
 
   REQUIRE(ended_outputs[0] == "ran");
   REQUIRE(ended_errors[0].empty());
-  // A result that is not a page hands on no envelope: absent is what says "this is the whole
-  // output", and an empty object here would draw an extent of zero lines.
   REQUIRE(ended_pages[0].is_null());
 
   bool found_paired_tool_msg = false;
@@ -471,7 +444,6 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   call.name = "tracking_tool";
   call.arguments = boost::json::value{{"flag", true}};
 
-  // Two rounds, each reporting its own usage: the tool-call round and the final one.
   MockLLM mock(std::vector<ToolCall>{call}, "done", /*fire_calls_once=*/true);
   mock.ReportUsagePerRound(/*prompt_tokens=*/100, /*credit=*/0.05);
 
@@ -481,11 +453,7 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
   REQUIRE(result.usage.has_value());
-  // Two rounds at 100 prompt tokens each: the turn's figure is the sum, not the
-  // last round's 100.
   REQUIRE(result.usage->prompt_tokens == 200);
-  // Credit is a per-call cost, so it adds across rounds the same way.
-  // Two rounds that each reported 0.05 in the same unit sum to one turn at 0.10.
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == Approx(0.10));
   REQUIRE(result.usage->cost->unit == "credits");
@@ -581,8 +549,6 @@ TEST_CASE("The executor sends no prompt of its own", "[executor][request]") {
 }
 
 TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
-  // The global token decides whether a throw reads as abandoned rather than failed;
-  // another test may have left it set, so the case pins it before it runs.
   const bool was_set = platform::ShutdownRequested();
   platform::ShutdownToken()->store(false, std::memory_order_release);
 
@@ -643,8 +609,6 @@ TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor
 
   Conversation ws;
   platform::ShutdownToken()->store(true, std::memory_order_release);
-  // A failed REQUIRE unwinds past the reset below; restore on the way out either way,
-  // or every later test in this binary runs inside a shutdown that never happened.
   struct Reset {
     ~Reset() { platform::ShutdownToken()->store(false, std::memory_order_release); }
   } reset;
@@ -773,8 +737,6 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
 
   TwoCallLLM provider;
   Conversation ws;
-  // The note rides into the store only when the turn is cancellable, which the served turn
-  // always is; the CLI passes one too.
   const CancelToken live = std::make_shared<std::atomic<bool>>(false);
   const ExecutionResult result =
       executor.Execute("go", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = live});
@@ -782,10 +744,6 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
 
-  // The second round's request view: the note must sit after both receipts, never
-  // between them - a user message splitting the assistant's tool_calls from their
-  // receipts is what the vendor answers with a 400. The view leads with the
-  // environment context, so the turn's own messages start at index 1.
   const std::vector<ChatMessage>& messages = provider.second_round();
   REQUIRE(messages.size() == 6);
   REQUIRE(messages[1].role == "user");
@@ -798,8 +756,6 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(messages[5].role == "user");
   REQUIRE(messages[5].Text().find("stopped: wrong file") != std::string::npos);
 
-  // The store keeps the same order, so a saved session cannot carry the split either.
-  // The final round's answer is stored after the note, hence six entries.
   const std::vector<ChatMessage> stored = ws.History();
   REQUIRE(stored.size() == 6);
   REQUIRE(stored[0].role == "user");
@@ -812,8 +768,6 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(stored[5].Text() == "done");
 }
 
-// A tool that answers the way the sandbox does: the command never ran, and the result says
-// why. `refusal` picks which kind of refusal the turn has to tell apart.
 class RefusingTool : public Tool {
  public:
   explicit RefusingTool(agent_tools::Refusal refusal) : refusal_(refusal) {}
@@ -833,8 +787,6 @@ class RefusingTool : public Tool {
 
 namespace {
 
-// One tool call, answered by the model once, then a plain reply: the shape of a turn whose
-// only work was a refused command.
 std::vector<ToolCall> OneCallTo(const std::string& name) {
   ToolCall call;
   call.id = "call_1";
@@ -848,8 +800,6 @@ std::vector<ToolCall> OneCallTo(const std::string& name) {
 TEST_CASE("A turn every one of whose calls the sandbox refused says so", "[executor][refusal]") {
   Executor executor;
   Conversation conversation;
-  // The model asks for the tool in the first round and answers nothing in the second, so the
-  // refusal is the whole turn.
   MockLLM provider(OneCallTo("execute_bash"), /*content=*/"", /*fire_calls_once=*/true);
   Toolbox toolbox;
   toolbox.RegisterTool(std::make_unique<RefusingTool>(agent_tools::Refusal::kPolicy));
@@ -875,7 +825,6 @@ TEST_CASE("A turn refused only for want of an approval channel is a different an
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
 
-  // Both kinds are refusals, and both stop the turn: what differs is whose problem it is.
   REQUIRE(result.blocked_tool_calls == 1);
   REQUIRE(result.unaskable_tool_calls == 1);
   REQUIRE(result.only_blocked_calls);
@@ -894,8 +843,6 @@ TEST_CASE("A refusal the turn recovered from is not the turn's outcome",
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
 
-  // The refusal is counted, because it happened, and it is not the outcome: the model read
-  // it and still produced an answer.
   REQUIRE(result.blocked_tool_calls == 1);
   REQUIRE_FALSE(result.only_blocked_calls);
   REQUIRE_FALSE(result.has_error);
