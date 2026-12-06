@@ -108,14 +108,32 @@ target_link_libraries(pu_tests PRIVATE
     Catch2::Catch2
 )
 
-# Everything lands under the build tree, which `git clean` and a rebuild already discard, and
-# the property below is set once instead of in every harness.
+# Everything lands under the build tree, which `git clean` and a rebuild already discard.
 set(PU_TEST_TMPDIR "${CMAKE_CURRENT_BINARY_DIR}/test-tmp")
 file(MAKE_DIRECTORY "${PU_TEST_TMPDIR}")
 
-include(Catch)
-catch_discover_tests(pu_tests
-    PROPERTIES
-        ENVIRONMENT "TMPDIR=${PU_TEST_TMPDIR}"
-)
+option(PU_TEST_DISCOVER_CASES "Register every Catch2 case as a separate CTest test" OFF)
+set(PU_TEST_SHARD_COUNT 4 CACHE STRING "Number of Catch2 shards used by CTest")
+
+if(PU_TEST_DISCOVER_CASES)
+    include(Catch)
+    catch_discover_tests(pu_tests
+        PROPERTIES
+            ENVIRONMENT "TMPDIR=${PU_TEST_TMPDIR}"
+    )
+else()
+    math(EXPR PU_TEST_LAST_SHARD "${PU_TEST_SHARD_COUNT} - 1")
+    foreach(shard RANGE ${PU_TEST_LAST_SHARD})
+        set(shard_dir "${PU_TEST_TMPDIR}/shard-${shard}")
+        file(MAKE_DIRECTORY "${shard_dir}")
+        add_test(
+            NAME pu_tests_shard_${shard}
+            COMMAND pu_tests --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
+        )
+        set_tests_properties(pu_tests_shard_${shard} PROPERTIES
+            ENVIRONMENT "TMPDIR=${shard_dir}"
+            LABELS unit
+        )
+    endforeach()
+endif()
 
