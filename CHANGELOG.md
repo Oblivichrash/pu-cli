@@ -5,124 +5,58 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
+## 0.7.4
+
 ### Breaking
 
 - `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [protocol-contract.md](docs/protocol-contract.md).
 - `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the vendor default instead of leaving absence as a runtime state.
 
-## Unreleased
-
 ### Added
 
-- NVIDIA serves the Responses wire per model, so `nvidia` now declares a `responses` route
-  beside its chat route and the Web gateway form offers the protocol for it. A model the
-  product does not route to a responses backend answers 404 at the turn.
-
-- A gateway can answer more than one protocol, chosen per backend through `protocol`. Before this,
-  a second protocol on the same product had to be a second gateway, so the product's name
-  repeated in a list that was about products. `tencent-messages` is now `tencent` with
-  `"protocol": "messages"` and `openai-responses` is `openai` with `"protocol": "responses"`; a
-  config naming either old name is refused, as any unknown gateway always was. The first
-  route is the one a backend naming no protocol gets, so a file that is silent means what it
-  meant before. A `responses` route makes a turn a list of items with the system prompt as
-  `instructions` and a reply streamed as typed events.
-- `GET /api/gateways` answers a `protocols` map beside `hosts`, and `/api/models` and
-  `POST /api/backend` take a `protocol`, so the Web UI can offer a product's second route — a
-  question the CLI wizard already asked.
-- A `responses` route continues from the server's state when it can: each round sends
-  `previous_response_id` and only the new input. The handle is memory, not transcript — a
-  restart, a rewind, a backend switch or a refusal drops it, and the next request replays the
-  local history whole. Product support is in
-  [responses-remote-state.md](design/responses-remote-state.md).
-- A backend can name the server that hears: `transcription_host`, `transcription_path`,
-  `transcription_model` and `transcription_api_key`. Dictation was reachable only through a
-  `llamacpp` row, so a cloud chat backend had no microphone; now the model that turns a
-  recording into words can be a different one, on a different server, with its own key. The
-  Web UI's `POST /api/backend` writes the host (and the route that belongs to it), and an
-  empty one erases both. The recording still never joins the conversation.
+- NVIDIA declares a `responses` route beside its chat route. A model the product does not route to responses answers 404 at the turn.
+- A `responses` route can continue from the server's state with `previous_response_id`; the handle is runtime state and is dropped on restart, rewind, endpoint switch or refusal.
+- An endpoint can name its own dictation server with `transcription_address`, `transcription_path`, `transcription_model` and `transcription_api_key`. The Web page writes the address and clears both address and path when the field is emptied.
+- `read_file` opens a text or image file inside the sandbox. Text is paged and images are attached to the next request.
+- Messages carry content block lists, so an image can sit beside a question. Attachments live in the pager; the session keeps only their ids.
+- The Web UI shows attachments returned by `/api/history` and `/api/attachment`.
+- `llamacpp` is a vendor for local `llama.cpp` servers at `http://localhost:8080/v1`.
+- The Web status bar tooltip carries the route, address, catalogue summary, capabilities, window and credits for the endpoint in force, and names where a session setting came from.
 
 ### Fixed
 
-- The gateway form names the route it chose even when it is the product's first; naming none
-  kept the route in force, which made a product's second route a one-way door.
-- `GET /api/backend` answers the route in force, so the page redraws the protocol menu that
-  chose it.
+- The vendor form names the route it chose even when it is the product's first; naming none kept the route in force, which made a product's second route a one-way door.
+- Switching vendors redraws the model menu immediately, including on catalogue cache hits and when the protocol field is hidden.
+- `GET /api/endpoint` answers the route in force, so the page redraws the protocol menu that chose it.
 - HTTPS requests verify the certificate against the requested hostname and send SNI for DNS hosts.
 - Remote plaintext HTTP endpoints are refused at the transport; loopback HTTP remains available for local servers.
 - `pu serve` refuses a non-loopback bind unless `PU_SERVE_ALLOW_EXPOSE=1` is set.
+- Anthropic endpoints receive the system prompt and environment context the turn built.
+- A cancelled turn stores every tool call it never ran as `interrupted` rather than leaving it `pending`, so it no longer blocks `/rewind` or an agent switch.
 
 ### Changed
 
-- The build accepts Boost 1.83 again. The pager's `read_more` object was built with a braced
-  `json::value` initializer that Boost 1.83 reads as a one-element array; it now goes through
-  `pu::json::ObjectValue`, which selects the object constructor on 1.83 and newer Boost.
-- Linux CI uses the packaged Boost again instead of building Boost from source.
-- Boost.System is no longer a dependency. It has been headers only since 1.69, so nothing links
-  it and no package installs it; `Boost::headers` covers it. The `libboost-system-dev` package
-  was also what installed a Boost config the build could not use.
-- Any protocol can be named for any product. A row used to be a fence: naming a `protocol` a
-  product's row did not list was refused as if the product could not speak it, when the row
-  had simply never said anything about it. A route a row does not list is now assembled from
-  the protocol table and cached, so `ollama` answers `messages` and `deepseek` answers `responses`.
-  A row now says what is unusual about a product, not what it is permitted. The one refusal
-  A product's row now supplies its host, catalogue, headers and billing for every protocol it speaks.
-- What a product costs, and the headers only it sends, moved from the product to the route.
-  `billing` on a `RouteSpec` answers first and the product's own value is the fallback, so
-  two routes of one product can bill differently. Tencent's client fingerprint split in two:
-  `static_headers` is what every request repeats, `per_turn_headers` is the part rebuilt per
-  request with fresh ids. That split deleted `MakeCodeBuddyProvider`, which existed only to
-  bolt the headers onto a provider the protocol had already built.
-
-- `GatewayId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`. One
-  value is one product, and a value named after one of a product's clients says which client a
-  row belongs to when nothing in the table does.
-- An attachment is accepted by the gateway that will carry it, not by a list of media types in
-  the upload route. `POST /api/attachment` stores any type, and a kind the gateway in force does
-  not carry is refused at the turn, naming the gateways that would take it. `GET
-  /api/capabilities` answers what the gateway carries, and the page sets its file picker from
-  that answer. A document is now reachable from the Web UI on a gateway with a document block.
-- Anthropic backends receive the system prompt and environment context the turn built. They
-  were read from a configuration field nothing filled while the history copy was discarded, so
-  the request carried neither while the transcript showed both.
-- Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent.
-  `delegate --agent` is unchanged. A session naming an agent the file no longer has is
-  corrected and reported.
-- The model now receives the whole stored transcript, in order, with no tool-pair retirement or
-  large-argument substitution. Superseded tool pages keep a receipt or tombstone.
-- Retry backoff is exponential only. The unused `Retry-After` machinery and its documentation
-  promise are gone.
-- `docs/ARCHITECTURE.md`, the CLI defect archive, and `docs/design/next.md` are gone. Their
-  current facts live in `docs/`, and the history remains in git.
-- SSE command bodies moved out of the base library. `pu_llm` and `pu_paging` no longer link a
-  formatter they do not use.
-- `agent_tools/` and `tools/` now have unambiguous names: the former holds tools the model
-  calls, and the latter holds commands a human invokes.
-- A protocol is one file. How each protocol's reply is read, what a probe posts to it, and the
-  factories that build its turn and its catalogue were spread over `projection.cpp`,
-  `gateway_table.cpp` and `model_listing.cpp` — three files that each held all four protocols side
-  by side, so dropping a protocol meant editing three files to remove one of four things from
-  each. Each protocol now exports a `ProtocolSpec` from `src/llm/protocols/`, and the product table names
-  them through `Spec(protocol)`. Adding a protocol is adding a file and a row; removing one is
-  the same list backwards.
-
-### Added
-
-- `read_file` lets a model open a text or image file inside the sandbox. Text is paged; images
-  are attached to the next request.
-- Messages carry content block lists, so an image can sit beside a question. Attachments live
-  in the pager; the session keeps only their ids.
-- The Web UI shows attachments returned by `/api/history` and `/api/attachment`.
-- Added the `llamacpp` gateway for local `llama.cpp` servers at `http://localhost:8080/v1`.
-- Dictation posts WAV audio to `POST /api/transcribe` and inserts the returned transcript into
-  the composer. The button is shown only when the local backend supports audio.
+- Any protocol can be named for any vendor. A route a vendor's row does not list is assembled from the protocol table and cached. A row now says what is unusual about a product, not what it is permitted.
+- Billing and the headers only a product sends moved from the vendor row to its routes. Two routes of one product can bill differently, and Tencent's fingerprint split into `static_headers` and `per_turn_headers`.
+- `VendorId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`.
+- An attachment is accepted by the vendor that will carry it. `POST /api/attachment` stores any type and `/api/capabilities` answers what the vendor carries.
+- Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent. `delegate --agent` is unchanged.
+- The model now receives the whole stored transcript, in order, with no tool-pair retirement or large-argument substitution. Superseded tool pages keep a receipt or tombstone.
+- Retry backoff is exponential only. The unused `Retry-After` machinery and its documentation promise are gone.
+- The build accepts Boost 1.83 again, Linux CI uses the packaged Boost, and Boost.System is no longer a dependency.
+- SSE command bodies moved out of the base library, and `agent_tools/` and `tools/` now have unambiguous roles.
+- A protocol is one file. Each protocol exports a `ProtocolSpec` from `src/llm/protocols/`; adding or removing a protocol is one file and one row.
+- HTTP client deadlines are injectable through `pu::http::HttpBudgets`.
+- CTest runs four Catch2 shards by default with isolated temporary directories. Configure `-DPU_TEST_DISCOVER_CASES=ON` to register every case separately.
+- Design notes moved out of implementation comments into the documents that own them.
 
 ### Documentation and project layout
 
 - Shortened `README.md`; command details now live in `docs/commands.md`.
 - Renamed ambiguous `sse`, `models`, `probe`, and `setup` files to name their roles.
-- Renamed CMake libraries: `pu_base`, `pu_sse_impl`, and `pu_cli` replace `pu_core_util`,
-  `pu_tool_cli`, and `pu_core`. No compatibility aliases are kept.
+- Renamed CMake libraries: `pu_base`, `pu_sse_impl`, and `pu_cli` replace `pu_core_util`, `pu_tool_cli`, and `pu_core`. No compatibility aliases are kept.
 - Moved Web UI and API documents under `docs/web/`.
+- `docs/ARCHITECTURE.md`, the CLI defect archive, and `docs/design/next.md` are gone. Their current facts live in `docs/`, and the history remains in git.
 
 ## 0.7.2
 

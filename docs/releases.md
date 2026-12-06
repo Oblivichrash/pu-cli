@@ -14,7 +14,7 @@ Work accumulates under `## Unreleased`. A release is a commit that:
 
 1. moves `## Unreleased` to `## x.y.z` and starts a fresh, empty `## Unreleased` above it,
 2. sets `VERSION` in `CMakeLists.txt` to match,
-3. adds a row to the **Upgrading** table in [README.md](../README.md) when a reader must act,
+3. adds a row to the **Upgrading** table in [upgrading.md](upgrading.md) when a reader must act,
 4. tags the commit `vx.y.z`.
 
 The order of the first two does not matter; the tag does, because it is what a user checks
