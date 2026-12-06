@@ -102,7 +102,11 @@ boost::json::value ThinkingField(ThinkingLevel level, int max_tokens) {
   if (level == ThinkingLevel::kServerDefault || level == ThinkingLevel::kNone) return nullptr;
   int budget = 1024;
   if (level == ThinkingLevel::kMedium) budget = 4096;
-  if (level == ThinkingLevel::kHigh) budget = std::max(1024, max_tokens / 2);
+  if (level == ThinkingLevel::kHigh || level == ThinkingLevel::kXhigh) {
+    budget = std::max(1024, max_tokens / 2);
+  }
+  if (level == ThinkingLevel::kMax) budget = std::max(1024, max_tokens - 1024);
+  if (level == ThinkingLevel::kUltra) budget = std::max(1024, max_tokens - 1024);
   return boost::json::value{{"type", "enabled"}, {"budget_tokens", budget}};
 }
 

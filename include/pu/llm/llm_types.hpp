@@ -21,21 +21,33 @@ namespace pu {
 enum class ThinkingLevel {
   kServerDefault,
   kNone,
+  kMinimal,
   kLow,
   kMedium,
   kHigh,
+  kXhigh,
+  kMax,
+  kUltra,
 };
 
 inline const char* ThinkingLevelName(ThinkingLevel level) {
   switch (level) {
     case ThinkingLevel::kNone:
       return "none";
+    case ThinkingLevel::kMinimal:
+      return "minimal";
     case ThinkingLevel::kLow:
       return "low";
     case ThinkingLevel::kMedium:
       return "medium";
     case ThinkingLevel::kHigh:
       return "high";
+    case ThinkingLevel::kXhigh:
+      return "xhigh";
+    case ThinkingLevel::kMax:
+      return "max";
+    case ThinkingLevel::kUltra:
+      return "ultra";
     case ThinkingLevel::kServerDefault:
       break;
   }
@@ -44,10 +56,34 @@ inline const char* ThinkingLevelName(ThinkingLevel level) {
 
 inline ThinkingLevel ParseThinkingLevel(const std::string& name) {
   if (name == "none") return ThinkingLevel::kNone;
+  if (name == "minimal") return ThinkingLevel::kMinimal;
   if (name == "low") return ThinkingLevel::kLow;
   if (name == "medium") return ThinkingLevel::kMedium;
   if (name == "high") return ThinkingLevel::kHigh;
+  if (name == "xhigh") return ThinkingLevel::kXhigh;
+  if (name == "max") return ThinkingLevel::kMax;
+  if (name == "ultra") return ThinkingLevel::kUltra;
   return ThinkingLevel::kServerDefault;
+}
+
+// The name a reasoning-capable vendor's own field reads: an OpenAI-compatible
+// `reasoning_effort`. The levels this build names do not all have a spelling the
+// vendor knows, so two of them answer a level the vendor does understand rather
+// than a word it would refuse.
+inline const char* ThinkingEffortName(ThinkingLevel level) {
+  switch (level) {
+    case ThinkingLevel::kMinimal:
+      return "low";
+    case ThinkingLevel::kMedium:
+      return "high";
+    case ThinkingLevel::kXhigh:
+      return "high";
+    case ThinkingLevel::kUltra:
+      return "max";
+    default:
+      break;
+  }
+  return ThinkingLevelName(level);
 }
 
 inline ThinkingLevel ReadThinkingLevel(const boost::json::value& j) {

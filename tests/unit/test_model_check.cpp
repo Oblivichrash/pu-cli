@@ -148,7 +148,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   const auto checks = llm::VerifyModels(cfg, {needs_level}, http);
 
   REQUIRE(checks[0].answered);
-  REQUIRE(mock->last_body.find("\"reasoning_effort\":\"medium\"") != std::string::npos);
+  REQUIRE(mock->last_body.find("\"reasoning_effort\":\"high\"") != std::string::npos);
 }
 
 TEST_CASE("[model_check] the listing is rendered the one way, whichever command asked",

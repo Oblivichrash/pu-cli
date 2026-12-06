@@ -198,6 +198,31 @@ TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic
   REQUIRE(body.at("thinking").at("budget_tokens") == 4096);
 }
 
+TEST_CASE("AnthropicProvider widens its budget as the level rises", "[anthropic]") {
+  const auto budget_for = [](ThinkingLevel level) {
+    AnthropicProvider::Config config = RemoteConfig();
+    config.max_tokens = 8192;
+    config.thinking = level;
+    Harness harness(std::move(config));
+    return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
+  };
+  const auto budget_for_body = [](ThinkingLevel level) {
+    AnthropicProvider::Config config = RemoteConfig();
+    config.thinking = level;
+    Harness harness(std::move(config));
+    return harness.BodyOf("Hello").as_object();
+  };
+
+  CHECK(budget_for(ThinkingLevel::kMinimal) == 1024);
+  CHECK(budget_for(ThinkingLevel::kLow) == 1024);
+  CHECK(budget_for(ThinkingLevel::kMedium) == 4096);
+  CHECK(budget_for(ThinkingLevel::kHigh) == 4096);
+  CHECK(budget_for(ThinkingLevel::kXhigh) == 4096);
+  CHECK(budget_for(ThinkingLevel::kMax) == 7168);
+  CHECK(budget_for(ThinkingLevel::kUltra) == 7168);
+  CHECK_FALSE(budget_for_body(ThinkingLevel::kNone).contains("thinking"));
+}
+
 TEST_CASE("AnthropicProvider sends temperature when thinking is not on", "[anthropic]") {
   AnthropicProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;

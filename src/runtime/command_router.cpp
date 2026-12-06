@@ -76,7 +76,8 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
         [this](Args args, Session& session) { return HandleRewind(args, session); }}},
       {"/thinking",
        {"  /thinking              Show the thinking level this session asks for\n"
-        "  /thinking <level>      none, low, medium, high, or default (the endpoint decides)\n"
+        "  /thinking <level>      none, minimal, low, medium, high, xhigh, max, ultra,\n"
+        "                         or default (the endpoint decides)\n"
         "  /thinking auto         Follow the agent's configuration again\n",
         [this](Args args, Session&) { return HandleThinking(args); }}},
   };
@@ -232,7 +233,7 @@ CommandReply CommandRouter::HandleThinking(Args args) {
 
   if (args[0] != "default" && ParseThinkingLevel(args[0]) == ThinkingLevel::kServerDefault) {
     return Failed("Unknown thinking level: " + args[0] +
-                  ". Use none, low, medium, high, default or auto.");
+                  ". Use none, minimal, low, medium, high, xhigh, max, ultra, default or auto.");
   }
 
   runtime_.SetThinkingLevel(ParseThinkingLevel(args[0]));

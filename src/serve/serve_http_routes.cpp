@@ -721,7 +721,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       } else {
         const ThinkingLevel level = ParseThinkingLevel(name);
         if (level == ThinkingLevel::kServerDefault) {
-          throw RequestRefused("'thinking' must be one of: auto, none, low, medium, high");
+          throw RequestRefused("'thinking' must be one of: auto, none, minimal, low, medium, high, xhigh, max, ultra");
         }
         next.thinking = level;
       }

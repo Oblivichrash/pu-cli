@@ -26,7 +26,7 @@ bool SendsNoLevel(ThinkingLevel level) {
 std::string MissingLevelReason(const model::ModelEntry& entry) {
   std::string reason =
       "this model is answered only with a reasoning level and this endpoint sends none; "
-      "set thinking to low, medium or high";
+      "set thinking to minimal, low, medium, high, xhigh, max or ultra";
   if (!entry.caps.default_effort.empty()) {
     reason += " (the catalogue's own default is " + entry.caps.default_effort + ")";
   }

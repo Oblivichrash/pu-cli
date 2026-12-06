@@ -39,7 +39,7 @@ boost::json::value ReadThinking(const boost::json::value& raw) {
   if (name == "auto" || name == "default") return boost::json::value{};  // clears the override
   const ThinkingLevel level = ParseThinkingLevel(name);
   if (name != "none" && level == ThinkingLevel::kServerDefault) {
-    throw RequestRefused("Unknown thinking level: " + name + " (none, low, medium, high, auto)");
+    throw RequestRefused("Unknown thinking level: " + name + " (none, minimal, low, medium, high, xhigh, max, ultra, auto)");
   }
   return boost::json::string(name);
 }

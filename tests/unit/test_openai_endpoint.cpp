@@ -326,9 +326,37 @@ TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") 
     harness->Chat(ChatRequest(history, {}));
 
     auto body = harness.Body();
-    REQUIRE(body.at("reasoning_effort") == ThinkingLevelName(level));
+    REQUIRE(body.at("reasoning_effort") == ThinkingEffortName(level));
     REQUIRE_FALSE(json::HasKey(body, "extra_body"));
   }
+}
+
+TEST_CASE("OpenAIProvider answers the vendor's own effort names", "[openai]") {
+  const auto effort_for = [](ThinkingLevel level) {
+    auto config = RemoteConfig("o4-mini");
+    config.api_key = "test-key";
+    config.thinking = level;
+
+    Harness harness(std::move(config));
+
+    ChatMessage message;
+    message.id = 1;
+    message.timestamp = "now";
+    message.role = "user";
+    message.SetText("think hard");
+    const std::vector<ChatMessage> history = {message};
+    harness->Chat(ChatRequest(history, {}));
+
+    return json::ValueOrDefault<std::string>(harness.Body(), "reasoning_effort", "");
+  };
+
+  CHECK(effort_for(ThinkingLevel::kMinimal) == "low");
+  CHECK(effort_for(ThinkingLevel::kLow) == "low");
+  CHECK(effort_for(ThinkingLevel::kMedium) == "high");
+  CHECK(effort_for(ThinkingLevel::kHigh) == "high");
+  CHECK(effort_for(ThinkingLevel::kXhigh) == "high");
+  CHECK(effort_for(ThinkingLevel::kMax) == "max");
+  CHECK(effort_for(ThinkingLevel::kUltra) == "max");
 }
 
 TEST_CASE("OpenAIProvider reports why the reply stopped", "[openai][streaming]") {

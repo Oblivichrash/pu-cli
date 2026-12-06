@@ -52,7 +52,7 @@ function settingControl(entry) {
   let control;
   if (entry.type === "enum" && entry.name === "thinking") {
     control = document.createElement("select");
-    for (const level of ["auto", "none", "low", "medium", "high"]) {
+    for (const level of ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]) {
       const option = document.createElement("option");
       option.value = level;
       option.textContent = level;

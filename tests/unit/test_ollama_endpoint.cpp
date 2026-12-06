@@ -62,6 +62,10 @@ TEST_CASE("OllamaProvider sends a thinking level as top-level think", "[ollama]"
   REQUIRE(body_for(ThinkingLevel::kNone).at("think") == false);
   REQUIRE(body_for(ThinkingLevel::kLow).at("think") == "low");
   REQUIRE(body_for(ThinkingLevel::kHigh).at("think") == "high");
+  REQUIRE(body_for(ThinkingLevel::kMinimal).at("think") == "minimal");
+  REQUIRE(body_for(ThinkingLevel::kXhigh).at("think") == "xhigh");
+  REQUIRE(body_for(ThinkingLevel::kMax).at("think") == "max");
+  REQUIRE(body_for(ThinkingLevel::kUltra).at("think") == "ultra");
 
   const auto undecided = body_for(ThinkingLevel::kServerDefault);
   REQUIRE_FALSE(undecided.as_object().contains("think"));
