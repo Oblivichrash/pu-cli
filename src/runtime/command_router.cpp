@@ -226,14 +226,9 @@ CommandReply CommandRouter::HandleThinking(Args args) {
 
   if (args.size() > 1) return Failed(FormatUsage("/thinking", "[level|auto]"));
 
-  if (args[0] == "auto") {
+  if (args[0] == "auto" || args[0] == "default") {
     runtime_.SetThinkingLevel(std::nullopt);
     return Replied("Thinking follows the agent's configuration again (" + current() + ").");
-  }
-
-  if (args[0] != "default" && ParseThinkingLevel(args[0]) == ThinkingLevel::kServerDefault) {
-    return Failed("Unknown thinking level: " + args[0] +
-                  ". Use none, minimal, low, medium, high, xhigh, max, ultra, default or auto.");
   }
 
   runtime_.SetThinkingLevel(ParseThinkingLevel(args[0]));

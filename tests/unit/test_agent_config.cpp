@@ -577,7 +577,7 @@ TEST_CASE("LoadAgentsConfig uses defaults for an absent endpoint option", "[agen
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kServerDefault);
+  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kFollowServer);
 }
 
 TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]") {
@@ -634,10 +634,10 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
 
   model::ModelEntry model{"glm-5.1", {}};
   model.caps.only_reasoning = true;
-  model.caps.default_effort = "medium";
+  model.caps.efforts = {"low", "medium", "high"};
 
   const std::string rendered = config::FormatAgentEntry(model, source);
-  REQUIRE(rendered.find("\"thinking\": \"medium\"") != std::string::npos);
+  REQUIRE(rendered.find("\"thinking\": \"high\"") != std::string::npos);
 }
 
 TEST_CASE("A rendered entry leaves a model that does not require a level alone",

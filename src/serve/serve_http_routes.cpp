@@ -452,7 +452,7 @@ boost::json::value EndpointAsJson(Call& call) {
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.thinking == ThinkingLevel::kServerDefault
+  body["thinking"] = current.thinking == ThinkingLevel::kFollowServer
                          ? std::string("auto")
                          : std::string(ThinkingLevelName(current.thinking));
   return body;
@@ -582,7 +582,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
             {"images", entry.caps.supports_images},
             {"reasoning", entry.caps.supports_reasoning},
             {"only_reasoning", entry.caps.only_reasoning},
-            {"effort", entry.caps.default_effort},
+            {"efforts", boost::json::value_from(entry.caps.efforts)},
             {"max_input_tokens", entry.caps.max_input_tokens},
             {"credits", entry.caps.credits},
         };
@@ -713,14 +713,14 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
   if (json::HasKey(body, "thinking")) {
     const boost::json::value& raw = body.at("thinking");
     if (raw.is_null()) {
-      next.thinking = ThinkingLevel::kServerDefault;
+      next.thinking = ThinkingLevel::kFollowServer;
     } else if (raw.is_string()) {
       const std::string name = boost::json::value_to<std::string>(raw);
       if (name == "auto" || name == "default" || name.empty()) {
-        next.thinking = ThinkingLevel::kServerDefault;
+        next.thinking = ThinkingLevel::kFollowServer;
       } else {
         const ThinkingLevel level = ParseThinkingLevel(name);
-        if (level == ThinkingLevel::kServerDefault) {
+        if (level == ThinkingLevel::kFollowServer) {
           throw RequestRefused("'thinking' must be one of: auto, none, minimal, low, medium, high, xhigh, max, ultra");
         }
         next.thinking = level;

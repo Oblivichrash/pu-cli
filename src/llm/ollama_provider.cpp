@@ -43,7 +43,7 @@ std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
       {"keep_alive", config_.keep_alive},
   };
 
-  if (config_.thinking != ThinkingLevel::kServerDefault) {
+  if (config_.thinking != ThinkingLevel::kFollowServer) {
     req.as_object()["think"] = llm::OllamaThinkValue(config_.thinking);
   }
 

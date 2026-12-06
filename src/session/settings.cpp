@@ -31,16 +31,12 @@ struct Setting {
 };
 
 std::string ThinkingName(ThinkingLevel level) {
-  return level == ThinkingLevel::kServerDefault ? std::string("auto") : ThinkingLevelName(level);
+  return level == ThinkingLevel::kFollowServer ? std::string("auto") : ThinkingLevelName(level);
 }
 
 boost::json::value ReadThinking(const boost::json::value& raw) {
   const std::string name = raw.is_string() ? boost::json::value_to<std::string>(raw) : "";
   if (name == "auto" || name == "default") return boost::json::value{};  // clears the override
-  const ThinkingLevel level = ParseThinkingLevel(name);
-  if (name != "none" && level == ThinkingLevel::kServerDefault) {
-    throw RequestRefused("Unknown thinking level: " + name + " (none, minimal, low, medium, high, xhigh, max, ultra, auto)");
-  }
   return boost::json::string(name);
 }
 

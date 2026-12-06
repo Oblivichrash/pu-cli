@@ -234,9 +234,9 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
 
   boost::json::object copied = *endpoint;
   copied["model"] = model.id;
-  if (model.caps.only_reasoning && !model.caps.default_effort.empty()) {
+  if (model.caps.only_reasoning && !model.caps.efforts.empty()) {
     const std::string named = StringMember(copied, "thinking");
-    if (named.empty() || named == "default") copied["thinking"] = model.caps.default_effort;
+    if (named.empty() || named == "auto") copied["thinking"] = model.caps.efforts.back();
   }
   entry["endpoint"] = std::move(copied);
 
@@ -396,7 +396,11 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
     endpoint["address"] = update.address;
   }
   endpoint["temperature"] = update.temperature;
-  endpoint["thinking"] = update.thinking;
+  if (update.thinking.empty() || update.thinking == "auto") {
+    endpoint.erase("thinking");
+  } else {
+    endpoint["thinking"] = update.thinking;
+  }
   if (update.max_tokens) {
     endpoint["max_tokens"] = *update.max_tokens;
   } else {

@@ -29,7 +29,7 @@ class AnthropicProvider : public StreamingProvider {
     int max_tokens = 8192;
     std::optional<float> top_p;
     std::vector<std::string> stop;
-    ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+    ThinkingLevel thinking = ThinkingLevel::kFollowServer;
   };
 
   explicit AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

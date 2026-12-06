@@ -68,11 +68,8 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
     };
   }
 
-  if (config_.thinking == ThinkingLevel::kNone) {
-    boost::json::value extra_body = {{"thinking", {{"type", "disabled"}}}};
-    req.as_object()["extra_body"] = extra_body;
-  } else if (config_.thinking != ThinkingLevel::kServerDefault) {
-    req.as_object()["reasoning_effort"] = ThinkingEffortName(config_.thinking);
+  if (config_.thinking != ThinkingLevel::kFollowServer) {
+    req.as_object()["reasoning_effort"] = ThinkingLevelName(config_.thinking);
   }
 
   req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());

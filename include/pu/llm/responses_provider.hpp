@@ -27,7 +27,7 @@ class ResponsesProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+    ThinkingLevel thinking = ThinkingLevel::kFollowServer;
     llm::RequestStyle request_style;
     model::Billing billing;
   };

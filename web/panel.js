@@ -102,9 +102,13 @@ function renderStatusTitles() {
     const level = settingValue("thinking");
     const source = (PU.composer.settings || []).find((e) => e.name === "thinking");
     const from = source && source.source === "session" ? "this session" : "the agent";
+    const offered = thinkingLevelsNow();
+    const levels = offered.length > 2
+      ? `This model answers ${offered.join(", ")}.`
+      : "This model has not said which levels it answers, so auto and none are offered.";
     thinkingEl.title = level === null
-      ? "No level in force; the vendor decides"
-      : `Reasoning level: ${level} (${from}). Change it in the gear sheet.`;
+      ? `No level in force; the vendor decides. ${levels}`
+      : `Reasoning level: ${level} (${from}). ${levels} Change it in the gear sheet.`;
   }
 }
 
@@ -123,8 +127,19 @@ function modelCapabilityNames(caps) {
   const offered = [];
   if (caps.tools) offered.push("tools");
   if (caps.images) offered.push("images");
-  if (caps.reasoning) offered.push(caps.effort ? `reasoning (${caps.effort})` : "reasoning");
+  if (caps.reasoning) {
+    const levels = Array.isArray(caps.efforts) ? caps.efforts : [];
+    offered.push(levels.length > 0 ? `reasoning (${levels.join(", ")})` : "reasoning");
+  }
   return offered.join(", ");
+}
+
+function thinkingLevelsNow() {
+  // A level is a word the model's own template renders, so the menu offers the
+  // model's own list rather than one the page keeps beside it.
+  const entry = modelEntryFor(PU.vendorShown, PU.endpointProtocolShown || PU.protocolShown);
+  const offered = entry && entry.capabilities ? entry.capabilities.efforts : null;
+  return ["auto", "none"].concat(Array.isArray(offered) ? offered : []);
 }
 
 function modelCatalogueFor(vendor, protocol) {

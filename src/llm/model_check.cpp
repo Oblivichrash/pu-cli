@@ -3,6 +3,7 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/core/text.hpp"
 #include "pu/model/endpoint.hpp"
 
 #include <boost/json.hpp>
@@ -20,15 +21,15 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
 }
 
 bool SendsNoLevel(ThinkingLevel level) {
-  return level == ThinkingLevel::kNone || level == ThinkingLevel::kServerDefault;
+  return level == ThinkingLevel::kNone || level == ThinkingLevel::kFollowServer;
 }
 
 std::string MissingLevelReason(const model::ModelEntry& entry) {
   std::string reason =
       "this model is answered only with a reasoning level and this endpoint sends none; "
-      "set thinking to minimal, low, medium, high, xhigh, max or ultra";
-  if (!entry.caps.default_effort.empty()) {
-    reason += " (the catalogue's own default is " + entry.caps.default_effort + ")";
+      "name one of the levels the model lists";
+  if (!entry.caps.efforts.empty()) {
+    reason += " (" + text::Join(entry.caps.efforts) + ")";
   }
   return reason;
 }

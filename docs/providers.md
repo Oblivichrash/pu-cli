@@ -124,7 +124,9 @@ live catalogue with `ListModels(endpoint, http, shape)` before the row is writte
 does not read is not lost: the vendor's own object rides beside the projection, and
 `pu models --detail unread` names the fields the shape has not met.
 
-The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md).
+The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md). Which thinking words
+each vendor accepts, and what was measured to learn it, is in
+[reasoning-effort.md](design/reasoning-effort.md).
 
 A row is not a fence. Naming a protocol a product's array does not mention still works: the
 route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`
@@ -177,7 +179,7 @@ than by a provider on the way out.
 | Model / temperature | `model`, `options.temperature` | `model`, `temperature` | `model`, `temperature` — erased when thinking is on, which the API refuses beside it |
 | Token cap | not sent; Ollama's own default stands, and `max_tokens` has no effect here | `max_tokens` when set | `max_tokens` always, because the API requires one |
 | Extra options | `keep_alive` is a fixed `30m` (not configurable) | nothing beyond the level below | nothing beyond the level below |
-| Thinking level | top-level `think`: `false` for `none`, the level name for `minimal`/`low`/`medium`/`high`/`xhigh`/`max`/`ultra`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` otherwise, nothing for `default`. The eight names are this build's, not the vendor's: `reasoning_effort` is sent as `minimal`→`low`, `low`→`low`, `medium`→`high`, `high`→`high`, `xhigh`→`high`, `max`→`max`, `ultra`→`max`, so a level without a spelling answers the nearest one that has. A vendor that does not reason by default has nothing for the first field to suppress, so it is inert there — [tencent's vendor](design/tencent-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for every level but `default` and `none`, which this API has no way to express: 1024 for `minimal` and `low`, 4096 for `medium`, `high` and `xhigh`, and the cap less 1024 for `max` and `ultra` |
+| Thinking level | top-level `think`: `false` for `none`, the level's own word otherwise, not sent for `auto` | the word goes on `reasoning_effort` unchanged, nothing for `auto` | `thinking: {type:"enabled", budget_tokens}`, absent for `auto`; the budget is the rung the level sits on: 1024 for `none` and `minimal`, 4096 for `medium` and `high`, the cap less 1024 from `xhigh` up |
 | Role mapping | `user`/`assistant`/`system`/`tool`; anything else falls back to `user` | `tool_result` rewritten to `tool`; others verbatim | `tool` becomes a `user` turn holding a `tool_result` block; `system` messages are dropped because the prompt is a field |
 | Assistant with tool calls | `content` sent as-is | `content` forced to `null` | `[{type:"text"}]` plus one `{type:"tool_use"}` block per call |
 | Reasoning on request | sent on assistant messages as `thinking` when non-empty | sent on assistant messages as `reasoning_content` when non-empty | sent as a `thinking` block carrying the signature it came with |

@@ -105,8 +105,8 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
 
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
-  if (config_.thinking != ThinkingLevel::kServerDefault) {
-    req.as_object()["reasoning"] = boost::json::value{{"effort", ThinkingEffortName(config_.thinking)}};
+  if (config_.thinking != ThinkingLevel::kFollowServer) {
+    req.as_object()["reasoning"] = boost::json::value{{"effort", ThinkingLevelName(config_.thinking)}};
   }
 
   std::string instructions;

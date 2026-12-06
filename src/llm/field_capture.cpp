@@ -185,7 +185,7 @@ ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient
   expect(target->shape.supports_images);
   expect(target->shape.supports_reasoning);
   expect(target->shape.only_reasoning);
-  expect(target->shape.effort_field);
+  expect(target->shape.efforts_key);
   expect(target->shape.max_input_tokens);
   expect(target->shape.credits);
   return report;

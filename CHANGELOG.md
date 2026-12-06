@@ -5,13 +5,15 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
-### Added
-
-- Thinking has eight names, not four: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` and `ultra`, beside `default`. A vendor's own field cannot spell all of them, so the level answers the nearest name it has: `reasoning_effort` is sent as `low`, `low`, `high`, `high`, `high`, `max`, `max`, and Anthropic's budget rises from 1024 to 4096 to the cap less 1024.
-
 ### Changed
 
-- `DefaultHostFor` is now `DefaultAddressFor`, and `StreamingProvider`'s address member is `address_`, so the name the file, the route table and the Web page use is the name the code uses. `host` now means a URL's hostname and nothing else.
+- A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one vendor's word into another's, because which words exist is the vendor's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a vendor does not know comes back as its own refusal.
+- `default` is now `auto`, and a file that names `auto` writes no `thinking` key at all, because a level that is not asked for is an absence rather than a word.
+- `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
+
+### Fixed
+
+- Anthropic's budget follows the level it is given, so `xhigh`, `max` and `ultra` no longer answer `high`'s budget.
 
 ## 0.7.4
 

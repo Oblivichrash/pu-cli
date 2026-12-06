@@ -28,7 +28,7 @@ struct Endpoint {
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
   std::optional<int> max_tokens;
-  ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+  ThinkingLevel thinking = ThinkingLevel::kFollowServer;
   std::optional<float> top_p;
   std::optional<int> seed;
   std::vector<std::string> stop;

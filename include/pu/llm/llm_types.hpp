@@ -19,7 +19,7 @@
 namespace pu {
 
 enum class ThinkingLevel {
-  kServerDefault,
+  kFollowServer,
   kNone,
   kMinimal,
   kLow,
@@ -48,10 +48,10 @@ inline const char* ThinkingLevelName(ThinkingLevel level) {
       return "max";
     case ThinkingLevel::kUltra:
       return "ultra";
-    case ThinkingLevel::kServerDefault:
+    case ThinkingLevel::kFollowServer:
       break;
   }
-  return "default";
+  return "auto";
 }
 
 inline ThinkingLevel ParseThinkingLevel(const std::string& name) {
@@ -63,34 +63,15 @@ inline ThinkingLevel ParseThinkingLevel(const std::string& name) {
   if (name == "xhigh") return ThinkingLevel::kXhigh;
   if (name == "max") return ThinkingLevel::kMax;
   if (name == "ultra") return ThinkingLevel::kUltra;
-  return ThinkingLevel::kServerDefault;
+  return ThinkingLevel::kFollowServer;
 }
 
-// The name a reasoning-capable vendor's own field reads: an OpenAI-compatible
-// `reasoning_effort`. The levels this build names do not all have a spelling the
-// vendor knows, so two of them answer a level the vendor does understand rather
-// than a word it would refuse.
-inline const char* ThinkingEffortName(ThinkingLevel level) {
-  switch (level) {
-    case ThinkingLevel::kMinimal:
-      return "low";
-    case ThinkingLevel::kMedium:
-      return "high";
-    case ThinkingLevel::kXhigh:
-      return "high";
-    case ThinkingLevel::kUltra:
-      return "max";
-    default:
-      break;
-  }
-  return ThinkingLevelName(level);
-}
 
 inline ThinkingLevel ReadThinkingLevel(const boost::json::value& j) {
   if (json::HasKey(j, "thinking") && j.at("thinking").is_string()) {
     return ParseThinkingLevel(boost::json::value_to<std::string>(j.at("thinking")));
   }
-  return ThinkingLevel::kServerDefault;
+  return ThinkingLevel::kFollowServer;
 }
 
 inline constexpr const char* kUserRole = "user";

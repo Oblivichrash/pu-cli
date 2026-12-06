@@ -61,7 +61,7 @@ wizard are the same shape.
 | `api_key` | unset | Sent as `Authorization: Bearer` when set |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
-| `thinking` | `default` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, or `default`. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. A level the vendor's own field cannot spell answers the nearest one it can; which is in [providers.md](providers.md) |
+| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}` |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 | `system_prompt` | unset | Merged with the injected context |
 
@@ -228,7 +228,7 @@ fast
   address         https://copilot.tencent.com/v2   (default for this vendor)
   model        deepseek-v4.1-flash
   api_key      (set, 59 characters)
-  thinking     default
+  thinking     auto
   context      250000
   sandbox      /home/me/work
   forbids      'X1', 'X2'

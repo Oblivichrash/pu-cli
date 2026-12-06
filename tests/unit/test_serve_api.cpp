@@ -412,7 +412,8 @@ TEST_CASE("serve API /api/endpoint writes auto as the word the loader reads", "[
   REQUIRE(res.status == 200);
   const boost::json::value written = EndpointInFile(harness.Home());
   REQUIRE(written.is_object());
-  CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "default");
+  // "auto" is the absence of a level, so the file names none at all.
+  CHECK_FALSE(written.as_object().contains("thinking"));
   CHECK(boost::json::value_to<std::string>(
       ParseJson(res.body).at("endpoint").at("thinking")) == "auto");
 }
@@ -633,7 +634,7 @@ TEST_CASE("serve API /api/settings names every setting and where it came from",
 
 TEST_CASE("serve API /api/settings accepts a value and reports it as the session's",
           "[serve][api]") {
-  ServeHarness harness("openai");
+  ServeHarness harness("deepseek");
   auto client = harness.Client();
 
   auto set_j = ParseJson(client.Post("/api/settings",
@@ -657,7 +658,7 @@ TEST_CASE("serve API /api/settings accepts a value and reports it as the session
       ParseJson(client.Post("/api/settings", boost::json::object{{"name", "thinking"}}));
   REQUIRE(cleared.at("success") == true);
   const auto back = ParseJson(client.Get("/api/session"));
-  REQUIRE(back.at("thinking") == "default");
+  REQUIRE(back.at("thinking") == "auto");
   REQUIRE_FALSE(back.as_object().count("thinking_override") == 1);
 }
 

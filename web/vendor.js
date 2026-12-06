@@ -24,6 +24,8 @@ function settingsFill() {
   }
   const thinking = document.getElementById("md-thinking");
   if (thinking) {
+    thinking.replaceChildren();
+    for (const level of thinkingLevelsNow()) thinking.append(new Option(level, level));
     const level = PU.endpointParamsShown.thinking;
     const named = level === undefined || level === null || level === "" ? "auto" : String(level);
     const known = Array.from(thinking.options, (option) => option.value);

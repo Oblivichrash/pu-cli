@@ -113,9 +113,9 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
 
   model::ModelEntry needs_level{"glm-5.1", {}};
   needs_level.caps.only_reasoning = true;
-  needs_level.caps.default_effort = "medium";
+  needs_level.caps.efforts = {"low", "medium", "high"};
 
-  for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
+  for (const ThinkingLevel level : {ThinkingLevel::kFollowServer, ThinkingLevel::kNone}) {
     calls = 0;
     model::Endpoint cfg =
         EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
@@ -127,7 +127,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
     REQUIRE(checks[0].model == "glm-5.1");
     REQUIRE_FALSE(checks[0].answered);
     REQUIRE(checks[0].detail.find("reasoning level") != std::string::npos);
-    REQUIRE(checks[0].detail.find("medium") != std::string::npos);
+    REQUIRE(checks[0].detail.find("low, medium, high") != std::string::npos);
     REQUIRE(checks[1].answered);
     REQUIRE(calls == 1);
   }
@@ -148,7 +148,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   const auto checks = llm::VerifyModels(cfg, {needs_level}, http);
 
   REQUIRE(checks[0].answered);
-  REQUIRE(mock->last_body.find("\"reasoning_effort\":\"high\"") != std::string::npos);
+  REQUIRE(mock->last_body.find("\"reasoning_effort\":\"medium\"") != std::string::npos);
 }
 
 TEST_CASE("[model_check] the listing is rendered the one way, whichever command asked",

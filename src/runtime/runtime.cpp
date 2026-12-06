@@ -593,8 +593,8 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
 
 
   try {
-    const std::string thinking = endpoint.thinking == ThinkingLevel::kServerDefault
-                                     ? std::string("default")
+    const std::string thinking = endpoint.thinking == ThinkingLevel::kFollowServer
+                                     ? std::string("auto")
                                      : ThinkingLevelName(endpoint.thinking);
     config::UpdateAgentEndpoint(
         config_path_, config::EndpointUpdate{

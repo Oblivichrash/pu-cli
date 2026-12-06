@@ -100,6 +100,26 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
   REQUIRE(mock->last_get_url == "https://x.example/v1/models");
 }
 
+TEST_CASE("[list_models] a model's own effort levels are what the listing reports",
+          "[list_models]") {
+  // A vendor that publishes the levels its template renders is the only source of
+  // them; nothing in this build keeps a second list beside it.
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[
+      {"id":"reasoning","reasoning_effort_levels":["none","minimal","low","medium","high","xhigh","max"]},
+      {"id":"plain"}
+    ]})"};
+  };
+
+  const auto models = llm::ListModels(
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+  REQUIRE(models.size() == 2);
+  REQUIRE(models[0].caps.efforts ==
+          std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
+  REQUIRE(models[1].caps.efforts.empty());
+}
+
 TEST_CASE("[list_models] a declared window is read when no capability field named one",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();

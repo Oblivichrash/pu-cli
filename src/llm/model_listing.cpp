@@ -43,6 +43,15 @@ int IntField(const boost::json::object& object, const std::string& name) {
   return value != nullptr && value->is_int64() ? static_cast<int>(value->as_int64()) : 0;
 }
 
+std::vector<std::string> ReadStrings(const boost::json::value& array) {
+  if (!array.is_array()) return {};
+  std::vector<std::string> values;
+  for (const auto& entry : array.as_array()) {
+    if (entry.is_string()) values.push_back(boost::json::value_to<std::string>(entry));
+  }
+  return values;
+}
+
 model::Capabilities ReadCapabilities(const boost::json::object& entry, const model::CatalogShape& shape) {
   model::Capabilities caps;
   caps.supports_tools = BoolField(entry, shape.supports_tools);
@@ -52,20 +61,11 @@ model::Capabilities ReadCapabilities(const boost::json::object& entry, const mod
   caps.max_input_tokens = IntField(entry, shape.max_input_tokens);
   caps.credits = StringField(entry, shape.credits);
 
-  if (const boost::json::value* parent = Field(entry, shape.effort_parent);
-      parent != nullptr && parent->is_object()) {
-    caps.default_effort = StringField(parent->as_object(), shape.effort_field);
+  if (const boost::json::value* efforts = Field(entry, shape.efforts_key);
+      efforts != nullptr) {
+    caps.efforts = ReadStrings(*efforts);
   }
   return caps;
-}
-
-std::vector<std::string> ReadStrings(const boost::json::value& array) {
-  if (!array.is_array()) return {};
-  std::vector<std::string> values;
-  for (const auto& entry : array.as_array()) {
-    if (entry.is_string()) values.push_back(boost::json::value_to<std::string>(entry));
-  }
-  return values;
 }
 
 boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
@@ -151,7 +151,7 @@ std::vector<std::string> UnreadKeys(const model::CatalogShape& shape,
   for (const std::string* key : {&shape.container, &shape.id_key, &shape.nested,
                                  &shape.supports_tools, &shape.supports_images,
                                  &shape.supports_reasoning, &shape.only_reasoning,
-                                 &shape.effort_parent, &shape.effort_field,
+                                 &shape.efforts_key,
                                  &shape.max_input_tokens, &shape.context_window,
                                  &shape.credits}) {
     if (!key->empty()) read.insert(*key);
@@ -276,6 +276,7 @@ const model::CatalogShape& OpenAIShape() {
       .path = "/models",
       .container = "data",
       .id_key = "id",
+      .efforts_key = "reasoning_effort_levels",
       .context_window = "context_window",
   };
   return shape;
@@ -290,8 +291,6 @@ const model::CatalogShape& TencentCatalogShape() {
       .supports_images = "supportsImages",
       .supports_reasoning = "supportsReasoning",
       .only_reasoning = "onlyReasoning",
-      .effort_parent = "reasoning",
-      .effort_field = "effort",
       .max_input_tokens = "maxInputTokens",
       .credits = "credits",
   };
@@ -380,9 +379,9 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   flag(caps.supports_images, "images");
   flag(caps.supports_reasoning, "reasoning");
   flag(caps.only_reasoning, "only-reasoning");
-  if (!caps.default_effort.empty()) {
+  if (!caps.efforts.empty()) {
     if (line.tellp() > 0) line << " ";
-    line << "effort=" << caps.default_effort;
+    line << "levels=" << text::Join(caps.efforts);
   }
   if (caps.max_input_tokens > 0) {
     if (line.tellp() > 0) line << " ";

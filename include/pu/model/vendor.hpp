@@ -86,6 +86,11 @@ struct RouteSpec {
   Billing billing{};
 };
 
+// The levels a model says its own chat template renders, highest-alias only.
+// The vocabulary is the vendor's, so it is read from the catalogue rather than
+// kept as a second list here that would drift from it.
+std::vector<std::string> RouteEffortNames(VendorId id, Protocol protocol);
+
 std::string DefaultAddressFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
 
 std::string_view VendorTranscriptionPath(VendorId id);

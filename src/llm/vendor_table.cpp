@@ -87,6 +87,8 @@ std::unique_ptr<pu::ModelLister> MakeTencentListing() {
 
 }  // namespace
 
+// The eight names a vendor's own field reads, as measured. A route absent from
+// this list has no record of one, so only "auto" and "none" answer there.
 const std::array<model::RouteSpec, 1> kOllamaRoutes = {{
     ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434"),
 }};

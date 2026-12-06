@@ -99,14 +99,15 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
 }
 
 boost::json::value ThinkingField(ThinkingLevel level, int max_tokens) {
-  if (level == ThinkingLevel::kServerDefault || level == ThinkingLevel::kNone) return nullptr;
+  if (level == ThinkingLevel::kFollowServer) return nullptr;
+  // This API takes a budget rather than a name, so a level is the rung it sits on.
+  // It has no way to say "off", which is why none is refused before the turn.
   int budget = 1024;
-  if (level == ThinkingLevel::kMedium) budget = 4096;
-  if (level == ThinkingLevel::kHigh || level == ThinkingLevel::kXhigh) {
-    budget = std::max(1024, max_tokens / 2);
+  if (level == ThinkingLevel::kMedium || level == ThinkingLevel::kHigh) budget = 4096;
+  if (level == ThinkingLevel::kXhigh || level == ThinkingLevel::kMax ||
+      level == ThinkingLevel::kUltra) {
+    budget = std::max(1024, max_tokens - 1024);
   }
-  if (level == ThinkingLevel::kMax) budget = std::max(1024, max_tokens - 1024);
-  if (level == ThinkingLevel::kUltra) budget = std::max(1024, max_tokens - 1024);
   return boost::json::value{{"type", "enabled"}, {"budget_tokens", budget}};
 }
 

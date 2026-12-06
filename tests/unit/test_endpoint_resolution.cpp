@@ -66,7 +66,8 @@ class EndpointSourceFixture {
 
 TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]") {
   model::Endpoint cfg;
-  cfg.vendor = model::VendorId::kOpenAI;
+  cfg.vendor = model::VendorId::kDeepSeek;
+  cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
   cfg.thinking = ThinkingLevel::kHigh;
@@ -76,6 +77,23 @@ TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]
 
   REQUIRE(read.thinking == ThinkingLevel::kHigh);
   REQUIRE(read.model == "test-model");
+}
+
+TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") {
+  // Which words exist is the model's answer, read from its catalogue; the route
+  // has no list of its own to check against, so the file's word is kept as written.
+  boost::json::value raw = {
+      {"vendor", "openai"},
+      {"protocol", "chat-completions"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking", "ultra"},
+  };
+
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == ThinkingLevel::kUltra);
+
+  raw.as_object()["thinking"] = "made-up-word";
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).thinking == ThinkingLevel::kFollowServer);
 }
 
 TEST_CASE("An endpoint keeps its type through a round trip", "[endpoint]") {
