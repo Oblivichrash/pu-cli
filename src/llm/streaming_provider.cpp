@@ -15,11 +15,11 @@ StreamingProvider::StreamingProvider(std::string address, std::string endpoint_p
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
                                      llm::RequestStyle request_style)
-    : host_(std::move(address)),
+    : address_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
-      http_(std::move(http)),
-      request_style_(std::move(request_style)) {}
+      request_style_(std::move(request_style)),
+      http_(std::move(http)) {}
 
 std::vector<std::string> StreamingProvider::StyleHeaders() const {
   return request_style_.Headers();
@@ -131,7 +131,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   };
 
   try {
-    http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
+    http_->PostStream(address_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
   } catch (const HttpError& e) {
     if (request.previous_response_id) throw HttpError(std::string(e.what()));
     if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {

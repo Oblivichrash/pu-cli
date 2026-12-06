@@ -5,6 +5,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
+### Changed
+
+- `DefaultHostFor` is now `DefaultAddressFor`, and `StreamingProvider`'s address member is `address_`, so the name the file, the route table and the Web page use is the name the code uses. `host` now means a URL's hostname and nothing else.
+
 ## 0.7.4
 
 ### Breaking

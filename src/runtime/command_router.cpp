@@ -155,7 +155,7 @@ CommandReply CommandRouter::HandleEndpoint(Args args) {
   new_cfg.vendor = *type;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
-  if (new_cfg.address.empty()) new_cfg.address = model::DefaultHostFor(*type);
+  if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
 
   try {
     runtime_.SwitchEndpoint(new_cfg);

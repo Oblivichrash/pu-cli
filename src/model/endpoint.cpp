@@ -19,7 +19,7 @@ Endpoint EndpointForVendor(std::string_view vendor) {
   Endpoint cfg;
   cfg.vendor = *id;
   cfg.protocol = DefaultRoute(*id).protocol;
-  cfg.address = DefaultHostFor(*id, cfg.protocol);
+  cfg.address = DefaultAddressFor(*id, cfg.protocol);
   cfg.api_key = ApiKeyFromEnvironment(*id);
   return cfg;
 }

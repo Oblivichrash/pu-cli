@@ -194,7 +194,7 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
     return pu::http::Response{200, body};
   };
 
-  const std::string address = model::DefaultHostFor(model::VendorId::kTencent);
+  const std::string address = model::DefaultAddressFor(model::VendorId::kTencent);
   const auto models =
       llm::ListModels(EndpointOfType(model::VendorId::kTencent, address), *mock);
 
@@ -217,7 +217,7 @@ TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's c
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultHostFor(model::VendorId::kTencent)),
+      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"glm-5.2"});
   REQUIRE(models.at(0).caps.max_input_tokens == 128000);
@@ -235,7 +235,7 @@ TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultHostFor(model::VendorId::kTencent)),
+      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(models.empty());
 }

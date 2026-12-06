@@ -41,7 +41,7 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent]") {
   model::Endpoint cfg;
   cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultHostFor(model::VendorId::kTencent);
+  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -80,7 +80,7 @@ TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent
 TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[tencent]") {
   model::Endpoint cfg;
   cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultHostFor(model::VendorId::kTencent);
+  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -97,7 +97,7 @@ TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[
   provider->Chat(ChatRequest(history, {}));
 
   REQUIRE(mock_ptr->last_url ==
-          model::DefaultHostFor(model::VendorId::kTencent) + "/chat/completions");
+          model::DefaultAddressFor(model::VendorId::kTencent) + "/chat/completions");
   REQUIRE(mock_ptr->last_body.find("\"stream\":true") != std::string::npos);
   REQUIRE(HeaderValue(mock_ptr->last_headers, "Authorization") == "Bearer key");
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Agent-Intent"));
@@ -107,7 +107,7 @@ TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[
 TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencent]") {
   model::Endpoint cfg;
   cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultHostFor(model::VendorId::kTencent);
+  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -137,7 +137,7 @@ TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencen
 TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
   model::Endpoint cfg;
   cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultHostFor(model::VendorId::kTencent);
+  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -160,7 +160,7 @@ TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
 }
 
 TEST_CASE("Every endpoint type carries a thinking level", "[tencent][openai][ollama]") {
-  REQUIRE(model::DefaultHostFor(model::VendorId::kOllama) == "http://localhost:11434");
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kOllama) == "http://localhost:11434");
 }
 
 TEST_CASE("A configured address is not overridden", "[tencent]") {

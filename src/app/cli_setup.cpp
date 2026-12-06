@@ -142,7 +142,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
   choice.protocol = *protocol;
 
-  const std::optional<std::string> address = Ask("URL", model::DefaultHostFor(choice.vendor, choice.protocol));
+  const std::optional<std::string> address = Ask("URL", model::DefaultAddressFor(choice.vendor, choice.protocol));
   if (!address) return std::nullopt;
   choice.address = *address;
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
@@ -158,7 +158,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   model::Endpoint probe;
   probe.vendor = choice.vendor;
   probe.protocol = choice.protocol;
-  probe.address = choice.address.empty() ? model::DefaultHostFor(choice.vendor, choice.protocol) : choice.address;
+  probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.vendor, choice.protocol) : choice.address;
   if (!choice.api_key.empty()) {
     probe.api_key = choice.api_key;
   } else {

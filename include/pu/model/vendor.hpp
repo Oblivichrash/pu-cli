@@ -86,7 +86,7 @@ struct RouteSpec {
   Billing billing{};
 };
 
-std::string DefaultHostFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
+std::string DefaultAddressFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
 
 std::string_view VendorTranscriptionPath(VendorId id);
 

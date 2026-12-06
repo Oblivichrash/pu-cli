@@ -88,7 +88,7 @@ class StreamingProvider : public LLMProvider {
  private:
   void Attempt(const ChatRequest& request);
 
-  std::string host_;
+  std::string address_;
   std::string endpoint_path_;
   std::string api_key_;
   llm::RequestStyle request_style_;

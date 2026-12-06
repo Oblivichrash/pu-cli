@@ -353,7 +353,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["agent_name"] = session->Spec().agent_name;
   body["vendor"] = model::VendorName(endpoint.vendor);
   body["endpoint_model"] = endpoint.model;
-  body["endpoint_host"] = endpoint.address;
+  body["endpoint_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
   body["thinking"] = ThinkingLevelName(endpoint.thinking);
   if (const auto override_level = runtime.ThinkingOverride()) {
@@ -563,7 +563,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
     }
     const model::Protocol protocol = *parsed;
     protocol_answered = std::string(model::ProtocolName(protocol));
-    const std::string default_address = model::DefaultHostFor(vendor->id, protocol);
+    const std::string default_address = model::DefaultAddressFor(vendor->id, protocol);
     model::Endpoint endpoint;
     endpoint.vendor = vendor->id;
     endpoint.protocol = protocol;
@@ -641,11 +641,11 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
   const model::Protocol protocol = *parsed;
   const bool route_changed = next.vendor != *id || next.protocol != protocol;
   if (route_changed) {
-    next.address = address.empty() ? model::DefaultHostFor(*id, protocol) : address;
+    next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
     next.address = address;
   } else if (json::HasKey(body, "address")) {
-    next.address = model::DefaultHostFor(*id, protocol);
+    next.address = model::DefaultAddressFor(*id, protocol);
   }
   next.vendor = *id;
   next.protocol = protocol;

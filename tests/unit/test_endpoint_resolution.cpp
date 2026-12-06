@@ -217,7 +217,7 @@ TEST_CASE("A vendor name is one product, and the table answers for all of them",
     const std::optional<model::VendorId> id = model::ParseVendorId(name);
     REQUIRE(id.has_value());
     REQUIRE(std::string(model::VendorName(*id)) == name);
-    REQUIRE_FALSE(model::DefaultHostFor(*id).empty());
+    REQUIRE_FALSE(model::DefaultAddressFor(*id).empty());
   }
 }
 
@@ -233,18 +233,18 @@ TEST_CASE("A product names its routes, and only some have more than one", "[endp
               std::string(model::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
     }
-    REQUIRE(model::DefaultHostFor(vendor.id) == vendor.routes.front().default_address);
+    REQUIRE(model::DefaultAddressFor(vendor.id) == vendor.routes.front().default_address);
   }
 }
 
 TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[endpoint]") {
   REQUIRE(model::Vendors().size() == 8);
   REQUIRE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kChatCompletions));
-  REQUIRE(model::DefaultHostFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
           "https://copilot.tencent.com/v2");
   REQUIRE(model::CarriesProtocol(model::VendorId::kOpenAI, model::Protocol::kResponses));
   REQUIRE(model::CarriesProtocol(model::VendorId::kNim, model::Protocol::kResponses));
-  REQUIRE(model::DefaultHostFor(model::VendorId::kNim, model::Protocol::kResponses) ==
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kNim, model::Protocol::kResponses) ==
           "https://integrate.api.nvidia.com/v1");
 }
 

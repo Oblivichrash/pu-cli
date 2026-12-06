@@ -157,7 +157,7 @@ AgentEntry ParseAgentEntry(const json::value& j) {
     throw pu::GenericError("Missing endpoint: an agent file describes one agent's endpoint");
   entry.endpoint = ParseEndpoint(j.at("endpoint"));
   if (entry.endpoint.address.empty())
-    entry.endpoint.address = model::DefaultHostFor(entry.endpoint.vendor, entry.endpoint.protocol);
+    entry.endpoint.address = model::DefaultAddressFor(entry.endpoint.vendor, entry.endpoint.protocol);
   if (entry.endpoint.model.empty()) throw pu::GenericError("Missing model in endpoint");
 
   if (json::HasKey(j, "security") && j.at("security").is_object())

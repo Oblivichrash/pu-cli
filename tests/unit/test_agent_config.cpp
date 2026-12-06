@@ -218,7 +218,7 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.name == "solo");
   REQUIRE(cfg.endpoint.vendor == model::VendorId::kOllama);
   REQUIRE(cfg.endpoint.model == "qwen2.5:0.5b");
-  REQUIRE(cfg.endpoint.address == model::DefaultHostFor(model::VendorId::kOllama));
+  REQUIRE(cfg.endpoint.address == model::DefaultAddressFor(model::VendorId::kOllama));
 }
 
 TEST_CASE("A single-agent file that does not name itself is refused", "[agent_config][single]") {
@@ -759,7 +759,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   CHECK(cfg.endpoint.vendor == model::VendorId::kOllama);
   CHECK(cfg.endpoint.model == "qwen");
-  CHECK(cfg.endpoint.address == model::DefaultHostFor(model::VendorId::kOllama));
+  CHECK(cfg.endpoint.address == model::DefaultAddressFor(model::VendorId::kOllama));
 }
 
 TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][write]") {
