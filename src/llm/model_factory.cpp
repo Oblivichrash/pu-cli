@@ -26,4 +26,10 @@ std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::H
   return listing->ListModels(cfg.host, cfg.api_key.value_or(""), http);
 }
 
+std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::HttpClient& http,
+                                          const model::CatalogShape& shape) {
+  const std::string url = cfg.host + (shape.path.empty() ? "/models" : shape.path);
+  return ReadCatalogue(url, cfg.api_key.value_or(""), {}, http, shape);
+}
+
 }  // namespace pu::llm

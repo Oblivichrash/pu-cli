@@ -9,6 +9,7 @@
 
 #include "pu/model/backend.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/llm/model_listing.hpp"
 #include "pu/tools/exit_code.hpp"
 #include "pu/tools/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
@@ -122,6 +123,39 @@ TEST_CASE("[list_models] a declared window is read when no capability field name
   // leaves the answer at zero rather than inventing a default.
   REQUIRE(models[0].caps.max_input_tokens == 8192);
   REQUIRE(models[1].caps.max_input_tokens == 0);
+}
+
+TEST_CASE("[list_models] a schema's own display names feed the label and the summary",
+          "[list_models]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[
+      {"id":"one","display_name":"Model One","blurb":"The first","credits":"x1"}
+    ]})"};
+  };
+
+  model::Backend backend = BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1");
+  // The default schema reads the OpenAI-compatible spellings; this vendor names its own.
+  const model::CatalogShape named{
+      .container = "data",
+      .id_key = "id",
+      .credits = "credits",
+      .name_key = "display_name",
+      .description_keys = {"blurb"},
+  };
+  const auto models = llm::ListModels(backend, *mock, named);
+  REQUIRE(models.size() == 1);
+  REQUIRE(models[0].label == "one — Model One · x1");
+  REQUIRE(models[0].summary == "The first");
+
+  // The default schema, on the same catalogue: the display fields it reads are absent, so the
+  // label is the id alone and the summary is empty -- and the unread report names what the
+  // schema did not read.
+  const auto plain = llm::ListModels(backend, *mock);
+  REQUIRE(plain[0].label.empty());
+  REQUIRE(plain[0].summary.empty());
+  const std::vector<std::string> unread = llm::UnreadCatalogueKeys(backend, plain);
+  REQUIRE(std::find(unread.begin(), unread.end(), "display_name (1)") != unread.end());
 }
 
 TEST_CASE("[list_models] an api key rides the request as a bearer header", "[list_models]") {  auto [http, mock] = MakeMockHttpClient();

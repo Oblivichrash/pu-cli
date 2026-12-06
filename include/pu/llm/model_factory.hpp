@@ -40,5 +40,9 @@ std::unique_ptr<pu::LLMProvider> CreateBackend(const model::Backend& cfg,
 // model. The gateway answers where that listing lives. A listing that names no model is an
 // empty vector, not an error. Throws HttpError on a failed read.
 std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::HttpClient& http);
+// The same read through a schema the caller brings: what a probe or a test asks a candidate
+// catalogue with, before the vendor's row declares it.
+std::vector<model::ModelEntry> ListModels(const model::Backend& cfg, pu::http::HttpClient& http,
+                                          const model::CatalogShape& shape);
 
 }  // namespace pu::llm

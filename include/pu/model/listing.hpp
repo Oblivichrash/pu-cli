@@ -60,6 +60,11 @@ struct CatalogShape {
   // field named one, because several products state it and none of them promise it.
   std::string context_window{};
   std::string credits{};
+  // The fields that feed the menu line and the hover. Empty stands for the OpenAI-compatible
+  // spellings, which is what a vendor onboarding through the default schema gets; a product
+  // that names them differently declares its own here.
+  std::string name_key{};
+  std::vector<std::string> description_keys{};
 };
 
 // How a gateway's catalogue is fetched once its origin is known: where the listing lives, and

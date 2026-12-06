@@ -114,6 +114,16 @@ A product is a row, a route is an array element: `openai` and `nvidia` are produ
 routes are their `chat` and `responses` protocols. Adding a route to a product never adds a name
 a reader has to learn.
 
+**Onboarding a vendor is a row, and the default schema reads it.** A vendor that speaks the
+OpenAI-compatible catalogue needs one `ListedRoute` and one gateway row — the default schema
+reads `/models`, the `data` array, the `id` key and the capability fields, and fills the menu
+line and the hover from the names every such catalogue spells the same way. A vendor that names
+those fields differently declares its own in its shape (`name_key`, `description_keys`), the way
+Tencent's row declares a catalogue of its own; and a candidate schema can be asked against a
+live catalogue with `ListModels(backend, http, shape)` before the row is written. What a schema
+does not read is not lost: the vendor's own object rides beside the projection, and
+`pu models --detail unread` names the fields the shape has not met.
+
 The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md).
 
 A row is not a fence. Naming a protocol a product's array does not mention still works: the

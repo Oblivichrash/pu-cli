@@ -115,14 +115,19 @@ std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
                      "\" array; its top-level keys were: " + TopLevelKeys(parsed));
 }
 
-// The menu line and the hover line, read from the object the vendor sent: its display name,
-// the price coefficient the projection already carries, and the input window. A model the
-// catalogue says nothing about keeps an empty label, and the id is the whole line.
-void FillDisplay(model::ModelEntry& entry) {
+// The menu line and the hover line, read from the object the vendor sent through the names its
+// schema declares: the display name, the price coefficient the projection already carries, and
+// the input window. A model the catalogue says nothing about keeps an empty label, and the id is
+// the whole line.
+void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
   const boost::json::object* fields = entry.raw.if_object();
   if (fields == nullptr) return;
+  const std::string name_key = shape.name_key.empty() ? "name" : shape.name_key;
+  const std::vector<std::string> description_keys = shape.description_keys.empty()
+      ? std::vector<std::string>{"descriptionZh", "descriptionEn"}
+      : shape.description_keys;
   std::vector<std::string> parts;
-  if (const auto it = fields->find("name");
+  if (const auto it = fields->find(name_key);
       it != fields->end() && it->value().is_string()) {
     std::string name = boost::json::value_to<std::string>(it->value());
     if (!name.empty() && name != entry.id) parts.push_back(std::move(name));
@@ -131,8 +136,11 @@ void FillDisplay(model::ModelEntry& entry) {
   if (entry.caps.max_input_tokens > 0) {
     parts.push_back(std::to_string(entry.caps.max_input_tokens) + " in");
   }
-  for (const std::string& part : parts) entry.label += (entry.label.empty() ? "" : " · ") + part;
-  for (const char* key : {"descriptionZh", "descriptionEn"}) {
+  if (!parts.empty()) {
+    entry.label = entry.id + " — " + parts.front();
+    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " · " + parts[i];
+  }
+  for (const std::string& key : description_keys) {
     if (const auto it = fields->find(key); it != fields->end() && it->value().is_string()) {
       entry.summary = boost::json::value_to<std::string>(it->value());
       break;
@@ -191,7 +199,7 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
       caps.max_input_tokens = IntField(fields, shape.context_window);
     }
     model::ModelEntry model{id, std::move(caps), {}, {}, entry};
-    FillDisplay(model);
+    FillDisplay(shape, model);
     models.push_back(std::move(model));
   }
   const std::vector<std::string> unread = UnreadKeys(shape, models);
@@ -232,7 +240,7 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
       if (id.empty()) continue;
       listed.push_back(id);
       model::ModelEntry model{id, ReadCapabilities(fields, shape), {}, {}, item};
-      FillDisplay(model);
+      FillDisplay(shape, model);
       models.push_back(std::move(model));
     }
   }
@@ -382,6 +390,12 @@ std::vector<std::string> UnreadCatalogueKeys(const model::Backend& backend,
   const std::optional<model::ListingTarget> target = ListingTargetForGateway(backend);
   if (!target) return {};
   return UnreadKeys(target->shape, models);
+}
+
+std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
+                                             const std::vector<std::string>& headers,
+                                             http::HttpClient& http, const model::CatalogShape& shape) {
+  return ReadFlat(FetchListing(url, api_key, headers, http), shape, url);
 }
 
 std::string CapabilityLine(const model::Capabilities& caps) {

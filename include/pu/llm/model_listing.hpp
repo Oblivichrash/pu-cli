@@ -131,6 +131,12 @@ class AnthropicModelLister final : public pu::ModelLister {
 // declaration that lists it. Nothing comes back when the table names no lister for it.
 std::optional<model::ListingTarget> ListingTargetForGateway(const model::Backend& backend);
 
+// One catalogue read through a schema the caller brings: what a probe or a test asks a
+// candidate catalogue with, before the vendor's row declares it.
+std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
+                                             const std::vector<std::string>& headers,
+                                             http::HttpClient& http, const model::CatalogShape& shape);
+
 // The keys a catalogue's model objects carry that its shape reads nowhere, each with the number
 // of models naming it: what the vendor added that this build has not met. Empty when the
 // projection is complete.
