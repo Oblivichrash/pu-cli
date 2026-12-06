@@ -15,9 +15,10 @@ function configOpen(selector) {
   // configuration the running turn already read. The button says so rather than opening onto a grid
   // of greyed-out boxes.
   if (PU.isStreaming) {
-    createSystemMessage("A reply is still arriving. Wait for it to finish, or stop it, before changing the configuration.");
+    showNotice("A reply is still arriving. Wait for it to finish, or stop it, before changing the configuration.");
     return;
   }
+  settingsFill();
   dialog.showModal();
   // A press in the status bar names the fact it wants to change, so the sheet opens with that
   // field in hand rather than at its top. The brief ring is what answers "where did I land" -- a
@@ -55,6 +56,13 @@ function configDialogEvents() {
   const dialog = configDialog();
   const opener = document.getElementById("config-open");
   if (opener) opener.addEventListener("click", () => configOpen());
+  const save = document.getElementById("config-save");
+  if (save) {
+    save.addEventListener("click", async () => {
+      const ok = await withBusy(save, saveSettings);
+      if (ok) dialog.close();
+    });
+  }
   if (!dialog) return;
   // The bar's reasoning level is a read-out now, not a way in: the level moved to the model's own
   // form, where the other properties of the model are written, so there is no row in this sheet

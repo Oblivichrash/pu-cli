@@ -72,7 +72,7 @@ function copyMessage(text) {
     return true;
   }
   if (!copyFallback(text)) {
-    createSystemMessage("Could not copy: the clipboard is not reachable from this page.");
+    showNotice("Could not copy: the clipboard is not reachable from this page.");
     return false;
   }
   return true;
@@ -167,7 +167,7 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
       }
       const text = messageText(blocksOf(el));
       if (!text) {
-        createSystemMessage("There is no text in this message to copy.");
+        showNotice("There is no text in this message to copy.");
         return;
       }
       copyMessage(text);

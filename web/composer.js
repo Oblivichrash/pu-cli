@@ -80,7 +80,7 @@ function stopReply() {
 function sendText(text, existing, forcedTurn, attachments) {
   if (!text && (!attachments || attachments.length === 0)) return false;
   if (!PU.ws || PU.ws.readyState !== WebSocket.OPEN) {
-    createSystemMessage("Not connected to the server.");
+    showNotice("Not connected to the server.");
     return false;
   }
   PU.stopRequested = false;
@@ -147,12 +147,12 @@ function beginEdit(el, event, fromButton) {
   const selection = window.getSelection();
   if (selection && selection.toString().trim()) return;
   if (PU.isStreaming) {
-    createSystemMessage("Cannot edit while a reply is streaming.");
+    showNotice("Cannot edit while a reply is streaming.");
     return;
   }
   const turn = turnOf(el);
   if (!turn) {
-    createSystemMessage("This message has no turn to edit.");
+    showNotice("This message has no turn to edit.");
     return;
   }
   if (PU.editing && PU.editing.el === el) {
@@ -220,7 +220,7 @@ async function sendEdit() {
   try {
     await postJson("/api/rewind", { turn: editing.turn });
   } catch (e) {
-    createSystemMessage("Could not step back: " + e.message);
+    showNotice("Could not step back: " + e.message);
     return false;
   }
   for (const node of dropped) node.remove();

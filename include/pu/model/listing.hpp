@@ -32,6 +32,10 @@ struct Capabilities {
 struct ModelEntry {
   std::string id;
   Capabilities caps;
+  // What the product says about its own model, spelled by the lister that read it: one line
+  // for a menu, one for the hover. Empty when the catalogue states nothing beyond the id.
+  std::string label;
+  std::string summary;
   // The vendor's own object for this model, kept whole. The projection above is allowed to
   // lag a catalogue that grew; this is what a reader inspects when it did.
   boost::json::value raw;

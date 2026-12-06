@@ -703,6 +703,8 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
     try {
       for (const model::ModelEntry& entry : llm::ListModels(backend, call.runtime.Http())) {
         boost::json::object item{{"id", entry.id}};
+        if (!entry.label.empty()) item["label"] = entry.label;
+        if (!entry.summary.empty()) item["summary"] = entry.summary;
         item["capabilities"] = boost::json::object{
             {"tools", entry.caps.supports_tools},
             {"images", entry.caps.supports_images},
@@ -712,7 +714,6 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
             {"max_input_tokens", entry.caps.max_input_tokens},
             {"credits", entry.caps.credits},
         };
-        if (!entry.raw.is_null()) item["raw"] = entry.raw;
         models.emplace_back(std::move(item));
       }
     } catch (const std::exception& e) {

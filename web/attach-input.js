@@ -80,7 +80,7 @@ function addAttachment(attachment) {
 }
 
 function attachFailed(message) {
-  if (typeof createSystemMessage === "function") createSystemMessage(message);
+  if (typeof showNotice === "function") showNotice(message);
 }
 
 // One file, one request. `fetch` rather than the JSON helper, because this body is bytes and

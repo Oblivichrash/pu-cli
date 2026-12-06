@@ -159,42 +159,44 @@
     </span>
   </div>
 
-  <!-- The model, chosen where it is written. The bar already names the model in force, so pressing
-       it opens a form about that question and no other: which model answers, and how it answers --
-       a model carries settings of its own (temperature, cap, window) that the gateway's name has
-       nothing to do with, and a reader who wants to loosen the temperature is not asking to change
-       where the turn is sent. The name is a menu, for the same reason the gateway's is: the
-       catalogue is the list of names the gateway answers to, not advice about them. Like the
-       gateway's own form, nothing here is written until Save. -->
-  <dialog id="model-dialog" aria-labelledby="model-title">
-    <!-- No ✕ here. The sheet ends on Cancel and Save, and a second way out in the corner is the
-         same way out twice: on a form this short both are on screen at once, so the reader is
-         left asking what separates them. Escape, a backdrop click and Cancel all still work; the
-         configuration sheet keeps its ✕ because it has no buttons and that corner is its only
-         way out. -->
-    <form id="model-form" class="config-head">
-      <div id="model-title" class="config-title">Which model answers, and how</div>
+  <dialog id="config-dialog" aria-labelledby="config-title">
+    <form method="dialog" class="config-head">
+      <div id="config-title" class="config-title">Agent configuration</div>
+      <button type="submit" class="config-close" title="Close (Esc)" aria-label="Close">✕</button>
     </form>
 
     <div class="config-body">
+      <!-- No agent section. The name this sheet used to state in its first group is the one the
+           process was started with, and a process serves one agent: the line could not vary, so
+           it told the reader nothing they did not already have. It failed the same way the
+           `Agent default` line failed on the two backend forms, and is gone for the same reason.
+           What is left is what the reader can act on -- the settings, and the tools those
+           settings bound. -->
+      <section class="config-section">
+        <div class="panel-title">Where the conversation goes</div>
+        <label class="field">
+          <span>Gateway</span>
+          <select id="gw-type"></select>
+        </label>
+        <label class="field" id="gw-protocol-field" hidden>
+          <span>Protocol</span>
+          <select id="gw-protocol"></select>
+          <small id="gw-protocol-note"></small>
+        </label>
+        <label class="field">
+          <span>Address</span>
+          <input id="gw-host" type="text" spellcheck="false" autocomplete="off"
+                 placeholder="leave blank to use the gateway's own">
+        </label>
+        <div id="gw-error" class="backend-error" hidden></div>
+      </section>
+
       <section class="config-section">
         <div class="panel-title">Model</div>
         <label class="field" id="md-name-field">
           <span>Name</span>
           <select id="md-name"></select>
-          <!-- Filled from /api/models, and a menu rather than a box: the gateway's catalogue is the
-               list of names it answers to, so the entries are the answer and not advice. The name in
-               force is always one of them -- drawn first when the catalogue does not list it -- so a
-               catalogue that could not be read leaves the field holding what runs rather than empty.
-               A box with a datalist behind it was tried and is not the same control: Chromium shows
-               no picker at all once the box holds a name the list matches, which is every time the
-               form opens, so the reader meets a field that looks closed and cannot be opened. -->
         </label>
-        <!-- The one case the menu cannot answer: a gateway that says it has no models and nothing
-             in force to fall back on. An account whose catalogue is unconfigured is a real state --
-             tencent answers `"agents":null,"models":null` for one -- and a menu of no entries is a
-             dead end the reader cannot type their way out of. The box takes the name and the menu
-             goes away, so there is still one control holding the answer, not two disagreeing. -->
         <label class="field" id="md-typed-field" hidden>
           <span>Type a name</span>
           <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
@@ -204,19 +206,10 @@
 
       <section class="config-section">
         <div class="panel-title">How it answers</div>
-        <!-- Every box here starts from what is in force, and an empty box is a setting nobody
-             stated: a cap the file does not name is not a cap of zero, and the placeholder says
-             what the absence means rather than leaving the reader to guess. -->
         <label class="field">
           <span>Temperature</span>
-          <input id="md-temperature" type="number" min="0" max="2" step="0.1"
-                 placeholder="0.7">
+          <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
         </label>
-        <!-- The level sits with the model because that is whose property it is: which gateway
-             answers decides what "high" puts on the wire, so a level chosen without a model chosen
-             would be a setting with no subject. `auto` is the absence of a level, named rather
-             than left as an empty box: it is a choice the reader makes on purpose, and a blank
-             menu would read as a control that failed to load. -->
         <label class="field">
           <span>Thinking</span>
           <select id="md-thinking">
@@ -248,31 +241,6 @@
         <div id="md-error" class="backend-error" hidden></div>
       </section>
 
-      <div class="gateway-actions">
-        <button id="md-cancel" type="button" class="gateway-button">Cancel</button>
-        <button id="md-save" type="button" class="gateway-button gateway-button-primary">Save</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- Everything the reader writes rather than reads, in one place. It is a dialog rather than
-       three panels in the column because these are one act -- pick what answers, then adjust
-       how it answers -- and the column had them separated by the usage figures, which are the
-       opposite kind of thing. A native dialog also brings the focus trap and the Escape key,
-       which a hand-rolled overlay gets wrong in a page that already binds Escape elsewhere. -->
-  <dialog id="config-dialog" aria-labelledby="config-title">
-    <form method="dialog" class="config-head">
-      <div id="config-title" class="config-title">Agent configuration</div>
-      <button type="submit" class="config-close" title="Close (Esc)" aria-label="Close">✕</button>
-    </form>
-
-    <div class="config-body">
-      <!-- No agent section. The name this sheet used to state in its first group is the one the
-           process was started with, and a process serves one agent: the line could not vary, so
-           it told the reader nothing they did not already have. It failed the same way the
-           `Agent default` line failed on the two backend forms, and is gone for the same reason.
-           What is left is what the reader can act on -- the settings, and the tools those
-           settings bound. -->
       <section class="config-section">
         <div class="panel-title">Session settings</div>
         <!-- One row per setting the server offers, drawn from /api/settings: a setting added
@@ -288,67 +256,12 @@
         <div class="panel-title">Tools</div>
         <ul id="panel-tools" class="tool-list"></ul>
       </section>
-    </div>
-  </dialog>
-
-  <!-- Where the conversation is sent, on its own rather than inside the settings sheet: a reader
-       presses the gateway in the bar to change where the turn goes, and that is one act with three
-       parts -- which gateway, what address, which model -- that the sheet would have buried under
-       the temperature and the tool list. A form also lets the one thing the old inline control
-       could not do: hold a half-typed address without posting it, and take it back if the reader
-       changes their mind. Nothing is written until Save. -->
-  <dialog id="gateway-dialog" aria-labelledby="gateway-title">
-    <!-- The same reading as the model sheet's head: the pair at the foot is the way out, so there
-         is no second one in the corner. -->
-    <form id="gateway-form" class="config-head">
-      <div id="gateway-title" class="config-title">Where the conversation goes</div>
-    </form>
-
-    <div class="config-body">
-      <section class="config-section">
-        <!-- No group title. A section heading says what the fields under it are a group of, and
-             these two are the whole of the sheet: the title in the head already says where the
-             conversation goes, so a second word for the same thing only pushes the fields down.
-             The model sheet keeps its two headings because it has eight fields in two kinds;
-             this one has two fields in one kind and nothing to divide.
-
-             The gateway comes first, because the address belongs to it: an address typed here is
-             read by the gateway it names.
-
-             A menu, not a box. Which gateways exist is the build's fact and not the reader's, so
-             there is nothing for a free name to mean here: the seven rows are the whole answer,
-             and a name outside them is a typo the field would have to be corrected out of. The
-             model's name is a box because a catalogue is advice -- a gateway answers names it does
-             not list -- but this one is a lookup, and a lookup is a list.
-
-             The address below is the one place a reader writes a destination, and it stays a box:
-             the menu's answer only supplies its default. -->
-        <label class="field">
-          <span>Gateway</span>
-          <select id="gw-type"></select>
-        </label>
-        <!-- Shown only for a product that answers more than one protocol. The first option is the
-             product's first route, which is what a file naming no protocol means, so choosing it
-             writes no `protocol` key at all. A product with one route hides the whole field rather
-             than offering a menu of one. -->
-        <label class="field" id="gw-protocol-field" hidden>
-          <span>Protocol</span>
-          <select id="gw-protocol"></select>
-          <small id="gw-protocol-note"></small>
-        </label>
-        <label class="field">
-          <span>Address</span>
-          <input id="gw-host" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the gateway's own">
-        </label>
-        <div id="gw-error" class="backend-error" hidden></div>
-      </section>
       <div class="gateway-actions">
-        <button id="gw-cancel" type="button" class="gateway-button">Cancel</button>
-        <button id="gw-save" type="button" class="gateway-button gateway-button-primary">Save</button>
+        <button id="config-save" type="button" class="gateway-button gateway-button-primary">Save</button>
       </div>
     </div>
   </dialog>
+
 </div>
 
 <script src="approval.js"></script>

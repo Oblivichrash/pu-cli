@@ -43,8 +43,8 @@ own name.
 | `web/history.js` | Folding stored messages back into the bubbles a reader saw |
 | `web/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |
 | `web/session.js` | The REST calls: session, history, thinking, agents, the gateway and model writes (`saveGateway`, `saveModel`), rewind |
-| `web/gateway.js` | The two forms the status bar opens: the **gateway form** at `#gateway-dialog` (which gateway, and the address it is reached at) and the **model form** at `#model-dialog` (which model that gateway answers with, and how — temperature, thinking, max tokens, top P, seed, context window). Both are `<dialog>`s, so the focus trap and Escape come from the browser, and both close only when the server took the answers: a refusal is the form's to show, and a form that closed on one would leave the reader believing a change that was never made |
-| `web/config.js` | The configuration dialog: everything the reader writes rather than reads, opened from the gear in the header. It holds the session settings that are not a model's (the sandbox, the forbidden patterns, the approval list) and the tool list — the gateway, the address, the model and everything a model answers with belong to `gateway.js`'s two forms. It is a `<dialog>`, so the focus trap and Escape come from the browser |
+| `web/gateway.js` | The configuration sheet's backend half: which gateway and protocol answer, the address it is reached at, which model answers, and how — temperature, thinking, max tokens, top P, seed, context window. The sheet fills from what is in force on every open, and one Save writes all of it through `POST /api/backend`; it closes only when the server took the answers, because a sheet that closed on a refusal would leave the reader believing a change that was never made |
+| `web/config.js` | The configuration sheet: everything the reader writes rather than reads, opened from the gear in the header or from pressing the gateway or the model in the status bar. It holds the backend half, the session settings that are not a model's (the sandbox, the forbidden patterns, the approval list) and the tool list. It is a `<dialog>`, so the focus trap and Escape come from the browser |
 | `web/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
 | `web/app.js` | The element lookups and the start-up order, and nothing else |
 
@@ -119,13 +119,13 @@ is left where they are; returning to the bottom resumes following with no other 
 
 **A model is a form, not a menu.** The gateway answers the question *where the turn is sent*; the
 model answers *how it is answered*, and the second is more than a name — the same gateway will
-answer at any temperature, at any reasoning level, under any cap, against any window. The status
-bar therefore opens two dialogs: the gateway form holds the gateway and its address, the model form
-holds the name and everything the model answers with — the sampling settings and the thinking
-level. Both names are menus, and for the same reason. Which gateways exist is the build's fact,
-and which models a gateway serves is the catalogue's: in each case the rows are the answer, and a
-name outside them is a typo the field would have to be corrected out of. A `<datalist>` was tried
-for both and is not the same control — Chromium stops offering a list once the box holds a value
+answer at any temperature, at any reasoning level, under any cap, against any window. The
+configuration sheet holds both questions in one place, because they are one act: pick what
+answers, then adjust how it answers. Both names are menus, and for the same reason. Which
+gateways exist is the build's fact, and which models a gateway serves is the catalogue's: in each
+case the rows are the answer, and a name outside them is a typo the field would have to be
+corrected out of. A `<datalist>` was tried for both and is not the same control — Chromium stops
+offering a list once the box holds a value
 the list already matches, which is exactly the state a form opens in, so the reader meets a field
 that looks closed. The model menu is built from the account's whole catalogue, with any name an
 agent lists but the catalogue omits appended: those are two different questions — what the account
@@ -172,29 +172,27 @@ buttons therefore take `Saving…`, `disabled` and `aria-busy="true"` for the du
 label back afterwards, whether the save succeeded, was refused, or timed out. The button is also
 guarded on `aria-busy`, so a second press while the first is still in flight does nothing.
 
-**The three sheets are one shape.** A `<dialog>` arrives from the browser with a 3px solid black
-border, a square white box and 16px of its own padding. That is close to what this page wants and
-not the same thing: black is not ink here and white is not paper, so a sheet drawn that way reads
-as a different kind of object from every other surface on the page. The configuration sheet was
-written out by hand and the two backend forms were not, so they inherited the browser's box and sat
-beside it in a visibly different style. The shape is therefore written once, on `dialog` by element
-rather than by id, so a fourth sheet added later cannot miss it the way the second and third did.
+**The sheet is one shape.** A `<dialog>` arrives from the browser with a 3px solid black border,
+a square white box and 16px of its own padding. That is close to what this page wants and not the
+same thing: black is not ink here and white is not paper, so a sheet drawn that way reads as a
+different kind of object from every other surface on the page. The shape is therefore written
+once, on `dialog` by element rather than by id, so a second sheet added later cannot miss it.
 
-**A backend form does not name its agent.** Both forms briefly ended with a line reading
-`Agent default`, on the reasoning that each changes one agent's backend and the reader might not
-know which. In practice the line could only ever say one thing: a served process has exactly one
-session and therefore one agent, so the name is a constant on a page whose subject is that agent,
-and a constant is not information. It is gone. The configuration sheet still states the name,
-because that sheet is about the agent itself.
+**The sheet does not name its agent.** It briefly ended with a line reading `Agent default`, on
+the reasoning that the reader might not know which agent they are configuring. In practice the
+line could only ever say one thing: a served process has exactly one session and therefore one
+agent, so the name is a constant on a page whose subject is that agent, and a constant is not
+information. It is gone. The name is still on the wire — `/api/session` reports `agent_name` — it
+simply has no row here.
 
-**A form has one way out.** The gateway and model sheets end on `Cancel` and `Save`, and the `✕`
-that used to sit in their corner is gone. On a configuration sheet with a scroll box and no buttons
-that corner is the only way out and it stays. On these two the corner and the foot were both on
-screen at once, doing the same thing, so the reader was left working out what separated them —
-and a control whose meaning has to be worked out is a control that should not be there. `Cancel`
-is the one visible exit; Escape and a backdrop click remain, and neither is drawn as a button.
+**The sheet has one Save.** The gateway, the model and the sampling settings were once two forms
+with two Saves, and the seam ran through a single decision: a reader who changed the gateway and
+the temperature pressed Save twice and waited twice. One Save writes the whole sheet through
+`POST /api/backend`, which reads every field the sheet owns, and clears the three session
+overrides the sheet would otherwise be pinned under. The `✕` in the corner is the sheet's only
+other exit; Escape and a backdrop click remain, and neither is drawn as a button.
 
-Two consequences worth knowing. The heads of the two backend forms are now a title on its own row,
+Two consequences worth knowing. The sheet's head is a title on its own row,
 so the title style moved from `#config-title` to a `.config-title` class on all three — the same
 lesson as the `dialog` rule above, in a smaller place: an id selector written for one sheet does
 not reach the others. And an Escape pressed while a `<select>` has focus is still the browser's,
@@ -212,7 +210,7 @@ organises nothing, and it was the only reason the form was taller than its conte
 
 **The configuration sheet names no agent.** It used to open on an `Agent` group whose single row
 read the name the process was started with, and that group is gone. The reason is the one that
-took `Agent default` off the two backend forms: a process serves one agent, so the row could not
+took `Agent default` off the backend fields: a process serves one agent, so the row could not
 vary, and a line that cannot vary is not something the reader can act on — it was a restatement
 of the identity they started the program with, in the one sheet they opened to change something.
 What is left is exactly what can be changed. The name is still on the wire — `/api/session`

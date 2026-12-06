@@ -1183,12 +1183,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.32); }
    `dialog` is laid out by the page as soon as it is set to anything, so the state is stated
    here rather than relied on. */
 dialog:not([open]) { display: none; }
-/* The two forms the status bar opens ask one question each, so they stop at the width of that
-   question rather than opening at the configuration sheet's. */
-#gateway-dialog,
-#model-dialog {
-  width: min(400px, calc(100vw - 32px));
-}
 .config-head {
   display: flex;
   align-items: center;

@@ -131,13 +131,13 @@ async function setSetting(name, control) {
   try {
     const data = await postJson("/api/settings", { name, value });
     if (!data.success) {
-      createSystemMessage(`Setting ${name} was refused: ${data.error || "unknown error"}`);
+      showNotice(`Setting ${name} was refused: ${data.error || "unknown error"}`);
       return;
     }
     renderSettings(data.settings);
     renderUsageTotal(data.usage_total);
   } catch (e) {
-    createSystemMessage(`Setting ${name} could not be set: ${e.message}`);
+    showNotice(`Setting ${name} could not be set: ${e.message}`);
   }
 }
 
@@ -145,12 +145,12 @@ async function resetSettings() {
   try {
     const data = await postJson("/api/settings/reset", {});
     if (!data.success) {
-      createSystemMessage(`Settings could not be reset: ${data.error || "unknown error"}`);
+      showNotice(`Settings could not be reset: ${data.error || "unknown error"}`);
       return;
     }
     renderSettings(data.settings);
   } catch (e) {
-    createSystemMessage(`Settings could not be reset: ${e.message}`);
+    showNotice(`Settings could not be reset: ${e.message}`);
   }
 }
 
@@ -450,51 +450,42 @@ async function chooseBackend(gateway, model, host, protocol) {
   return true;
 }
 
-// The gateway and its address, on Save. The model is not part of this form: it is chosen from the
-// bar, where it is already written, and a form that also asked for it would be asking the same
-// question twice. What is sent is the model in force, which `chooseBackend` keeps unless the
-// gateway it belongs to has been left -- switching gateway rightly replaces a name the new one does
-// not serve. `host` goes as typed, including empty: an emptied field is the reader asking for the
-// gateway's own address back, a request that only means something when it is said out loud.
-async function saveGateway() {
+// The sheet's one Save: where the conversation goes, which model answers, and how it answers,
+// written as one request. The route is named whenever the sheet shows the choice, the address
+// goes as typed including empty -- an emptied field is the reader asking for the gateway's own
+// address back -- and a number box that was emptied is a setting the reader cleared, sent as
+// null: the file then holds no key for it rather than a number nobody chose. A box that cannot
+// be read as a number is a typo and is refused here, before a request that would only carry the
+// same problem.
+async function saveSettings() {
   const { gatewaySelect, hostInput, protocolSelect } = PU.composer;
-  if (!gatewaySelect) return false;
-  const gateway = gatewaySelect.value;
-  const protocol = protocolSelect && !document.getElementById("gw-protocol-field").hidden ? protocolSelect.value : "";
-  const host = hostInput ? hostInput.value.trim() : "";
+  const gateway = gatewaySelect ? gatewaySelect.value : "";
   if (!gateway) {
     setBackendError("Pick a gateway.");
     return false;
   }
-  return chooseBackend(gateway, PU.backendModelShown || "", host, protocol);
-}
-
-// The model's own form, on Save: the name and the settings that belong to it. The gateway is not
-// asked for here -- it is the one in force, since a model is a choice inside a gateway and this
-// form was opened from that gateway's name -- and the address is left out entirely, so posting
-// does not reach for the gateway's default back.
-//
-// A number box that was emptied is a setting the reader cleared, sent as null: the file then
-// holds no key for it rather than a number nobody chose. A box that cannot be read as a number is
-// a typo and is refused here, before a request that would only carry the same problem.
-async function saveModel(model, raw) {
-  const payload = { gateway: PU.gatewayShown || "", model };
-  // The level is a string rather than a number, so it is read out of its own menu instead of the
-  // numeric loop below. `auto` is sent as itself: the server reads it as "no level of our own",
-  // which is the state the file spells `default`.
-  if (raw.thinking !== undefined) payload.thinking = raw.thinking;
+  const protocol = protocolSelect && !document.getElementById("gw-protocol-field").hidden ? protocolSelect.value : "";
+  const host = hostInput ? hostInput.value.trim() : "";
+  const menu = document.getElementById("md-name");
+  const typed = document.getElementById("md-typed");
+  const model = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value.trim() : "");
+  if (!model) {
+    modelError(PU.modelTyped
+      ? "Name a model: this account's catalogue is empty, so nothing is listed to pick."
+      : "Pick a model from the list.");
+    return false;
+  }
+  const payload = { gateway, model, host };
+  if (protocol) payload.protocol = protocol;
   const numeric = {
-    temperature: raw.temperature,
-    max_tokens: raw.max_tokens,
-    top_p: raw.top_p,
-    seed: raw.seed,
-    context_window: raw.context_window,
+    temperature: fieldValue("md-temperature").trim(),
+    max_tokens: fieldValue("md-max-tokens").trim(),
+    top_p: fieldValue("md-top-p").trim(),
+    seed: fieldValue("md-seed").trim(),
+    context_window: fieldValue("md-context-window").trim(),
   };
   for (const [key, text] of Object.entries(numeric)) {
     if (text === "") {
-      // A cleared box is a setting the reader removed. For `temperature` that is not "no value":
-      // the backend always answers at some temperature, so clearing it restores the default
-      // rather than sending a null the type cannot hold.
       payload[key] = key === "temperature" ? 0.7 : null;
       continue;
     }
@@ -505,14 +496,12 @@ async function saveModel(model, raw) {
     }
     payload[key] = value;
   }
-  let failure = await postBackend(payload, "The model could not be changed");
-  // The two settings this form writes are also session overrides, and an override outranks the
-  // file: writing the file while a stale override stands would leave the reader looking at the
-  // number the override still holds, not the one they just saved. Clearing those overrides is what
-  // makes the file's value the value in force, which is what "this is the model's temperature"
-  // means. Only on success, and only the three this form owns -- `temperature` is not in the model
-  // file's absence and `max_tokens` is a cap this form sets, not a session knob, while `thinking`
-  // is a property of the model in exactly the way the level's other two neighbours are.
+  payload.thinking = fieldValue("md-thinking") || "auto";
+  let failure = await postBackend(payload, "The backend could not be changed");
+  // Three of the settings this sheet writes are also session overrides, and an override outranks
+  // the file: writing the file while a stale override stands would leave the reader looking at
+  // the number the override still holds, not the one they just saved. Clearing them is what
+  // makes the file's value the value in force.
   if (!failure) {
     for (const name of ["temperature", "max_tokens", "thinking"]) {
       try {
@@ -524,11 +513,14 @@ async function saveModel(model, raw) {
       }
     }
   }
-  // The refusal is shown before the state is read back: a refused save changed nothing, and the
-  // reader should not wait on a round trip to learn why the form is still open.
-  modelError(failure);
-  if (!failure) await loadBackends();
-  return !failure;
+  if (failure) {
+    setBackendError(failure);
+    return false;
+  }
+  modelError("");
+  await loadBackends();
+  setBackendError("");
+  return true;
 }
 
 
