@@ -68,6 +68,8 @@ TEST_CASE("serve API /api/session", "[serve][api]") {
   REQUIRE(j.at("agent_name") == "chat");
   REQUIRE(j.at("vendor") == "ollama");
   REQUIRE(j.at("endpoint_model") == "test-model");
+  REQUIRE(j.as_object().if_contains("endpoint_address") != nullptr);
+  REQUIRE_FALSE(boost::json::value_to<std::string>(j.at("endpoint_address")).empty());
 }
 
 TEST_CASE("serve API /api/session says how much context the model holds", "[serve][api]") {
@@ -484,9 +486,9 @@ TEST_CASE("serve API /api/endpoint emptied address returns the vendor's default"
   const boost::json::value& endpoint = EndpointInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
 }
 
 TEST_CASE("serve API /api/endpoint refuses an address that is not a destination", "[serve][api]") {
@@ -532,7 +534,7 @@ TEST_CASE("serve API /api/endpoint keeps no address across a vendor change", "[s
   CHECK(boost::json::value_to<std::string>(endpoint.at("vendor")) == "openai");
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) != "http://10.0.0.7:11434");
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/vendors lists every vendor this build carries", "[serve][api]") {
@@ -582,7 +584,7 @@ TEST_CASE("serve API /api/vendors says what each vendor's address is",
   }
   const auto& openai = routes.at("openai").as_array().front().as_object();
   CHECK(boost::json::value_to<std::string>(openai.at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that is none",
