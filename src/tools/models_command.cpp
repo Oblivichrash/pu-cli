@@ -21,7 +21,9 @@ model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
   for (const model::ModelEntry& listed : models) {
     if (listed.id == entry_id) return listed;
   }
-  return model::ModelEntry{entry_id, {}};
+  model::ModelEntry entry;
+  entry.id = entry_id;
+  return entry;
 }
 
 }  // namespace
