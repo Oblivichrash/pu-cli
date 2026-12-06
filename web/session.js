@@ -429,9 +429,7 @@ async function chooseBackend(gateway, model, host, protocol) {
     return false;
   }
   const payload = { gateway: sent, model: chosen };
-  // Only a route other than the product's first is sent, because naming the default would say
-  // what its absence already says.
-  if (route && route !== protocolDefaultFor(sent)) payload.protocol = route;
+  if (route) payload.protocol = route;
   // Present and empty is the reader asking for the gateway's default back, which is not the same
   // request as not mentioning the address at all.
   if (host !== undefined) payload.host = host;

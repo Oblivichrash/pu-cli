@@ -529,6 +529,8 @@ boost::json::value BackendAsJson(Call& call) {
       {"gateway", model::GatewayName(current.gateway)},
       {"model", current.model},
       {"host", current.host},
+      {"protocol", current.protocol ? std::string(model::ProtocolName(*current.protocol))
+                                    : std::string()},
   };
   // The sampling settings travel with the backend because they are properties of it: a model
   // answers at a temperature, holds a context window. `null` is a setting nobody stated, which

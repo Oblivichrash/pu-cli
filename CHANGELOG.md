@@ -37,6 +37,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
+- The gateway form names the route it chose even when it is the product's first; naming none
+  kept the route in force, which made a product's second route a one-way door.
+- `GET /api/backend` answers the route in force, so the page redraws the protocol menu that
+  chose it.
 - HTTPS requests verify the certificate against the requested hostname and send SNI for DNS hosts.
 - Remote plaintext HTTP endpoints are refused at the transport; loopback HTTP remains available for local servers.
 - `pu serve` refuses a non-loopback bind unless `PU_SERVE_ALLOW_EXPOSE=1` is set.
