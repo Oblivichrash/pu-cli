@@ -69,8 +69,8 @@ void AddWindowsRootStore(net::ssl::context& ctx) {
 #endif
 
 template <typename SslStream>
-void ConfigureSslStream(SslStream& stream, std::string_view host) {
-  const std::string name(host);
+void ConfigureSslStream(SslStream& stream, std::string_view address) {
+  const std::string name(address);
   beast::error_code address_error;
   net::ip::make_address(name, address_error);
   if (address_error) {
@@ -81,7 +81,8 @@ void ConfigureSslStream(SslStream& stream, std::string_view host) {
   stream.set_verify_callback(net::ssl::host_name_verification(name));
 }
 
-BeastHttpClient::BeastHttpClient() : ssl_ctx_(net::ssl::context::tlsv12_client) {
+BeastHttpClient::BeastHttpClient(HttpBudgets budgets)
+    : ssl_ctx_(net::ssl::context::tlsv12_client), budgets_(budgets) {
   ssl_ctx_.set_default_verify_paths();
 #ifdef _WIN32
   AddWindowsRootStore(ssl_ctx_);
@@ -128,9 +129,9 @@ void AddHeaders(Request& req, const std::vector<std::string>& headers) {
 }
 
 template <typename Request>
-void ApplyHeaders(Request& req, const std::string& host, const std::string& body,
+void ApplyHeaders(Request& req, const std::string& address, const std::string& body,
                   const std::vector<std::string>& headers) {
-  req.set(beast::http::field::host, host);
+  req.set(beast::http::field::host, address);
   req.set(beast::http::field::content_type, "application/json");
   req.set(beast::http::field::content_length, std::to_string(body.size()));
   AddHeaders(req, headers);
@@ -142,27 +143,23 @@ void ApplyHeaders(Request& req, const std::string& host, const std::string& body
 // Beast's documentation is explicit that a stream's timeout covers asynchronous operations, and
 // asio's synchronous calls block where no timer can reach them. Every operation below is
 // therefore started asynchronously and completed by `ioc.run()`, which is the only arrangement
-// in which `expires_after` means anything. Without it, a gateway that accepts a connection and
+// in which `expires_after` means anything. Without it, a vendor that accepts a connection and
 // then says nothing held its caller for as long as the process lived.
-constexpr std::chrono::seconds kConnectBudget{10};
-// A turn is an idle deadline per read, not a cap on the whole reply: a model may think for a
-// long time between fragments and a long answer may take many minutes.
-constexpr std::chrono::seconds kStreamIdleBudget{300};
-// A catalogue or health read is control-plane, not a model answering, so it gets a shorter
-// leash and a single budget for the whole body.
-constexpr std::chrono::seconds kReadIdleBudget{30};
-
 // What a missed deadline is called. `timeout` is the timer firing; anything else is asio's own
 // reason and is passed through unchanged.
 //
 // Every failure this reports is a transport one — a timer, a reset socket, a refused connection
 // — and none of them says the request was wrong, so each is marked retryable. The exception is
 // the one case where the request itself is unreadable, and that never reaches here.
+std::string BudgetText(std::chrono::milliseconds budget) {
+  const long long ms = budget.count();
+  return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
+}
+
 [[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
-                                       std::chrono::seconds budget) {
+                                       std::chrono::milliseconds budget) {
   HttpError error(ec == beast::error::timeout
-                      ? std::string("HTTP ") + what + " timed out after " +
-                            std::to_string(budget.count()) + "s"
+                      ? std::string("HTTP ") + what + " timed out after " + BudgetText(budget)
                       : std::string("HTTP ") + what + " error: " + ec.message());
   error.MarkTransient();
   throw error;
@@ -187,25 +184,25 @@ beast::error_code Drive(net::io_context& ioc, Start start) {
 
 template <typename Stream>
 void ConnectWithDeadline(net::io_context& ioc, Stream& stream,
-                         const tcp::resolver::results_type& endpoints) {
-  stream.expires_after(kConnectBudget);
+                         const tcp::resolver::results_type& endpoints, HttpBudgets budgets) {
+  stream.expires_after(budgets.connect);
   const beast::error_code ec =
       Drive(ioc, [&](auto handler) { stream.async_connect(endpoints, handler); });
-  if (ec) ThrowDeadline(ec, "connect", kConnectBudget);
+  if (ec) ThrowDeadline(ec, "connect", budgets.connect);
 }
 
 template <typename SslStream>
-void HandshakeWithDeadline(net::io_context& ioc, SslStream& stream) {
-  beast::get_lowest_layer(stream).expires_after(kConnectBudget);
+void HandshakeWithDeadline(net::io_context& ioc, SslStream& stream, HttpBudgets budgets) {
+  beast::get_lowest_layer(stream).expires_after(budgets.connect);
   const beast::error_code ec = Drive(ioc, [&](auto handler) {
     stream.async_handshake(net::ssl::stream_base::client, handler);
   });
-  if (ec) ThrowDeadline(ec, "TLS handshake", kConnectBudget);
+  if (ec) ThrowDeadline(ec, "TLS handshake", budgets.connect);
 }
 
 template <typename Stream, typename Request>
 void WriteWithDeadline(net::io_context& ioc, Stream& stream, const Request& req,
-                       std::chrono::seconds budget) {
+                       std::chrono::milliseconds budget) {
   beast::get_lowest_layer(stream).expires_after(budget);
   const beast::error_code ec =
       Drive(ioc, [&](auto handler) { beast::http::async_write(stream, req, handler); });
@@ -216,20 +213,21 @@ void WriteWithDeadline(net::io_context& ioc, Stream& stream, const Request& req,
 template <typename Stream>
 beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context& ioc,
                                                                 Stream& stream,
-                                                                beast::flat_buffer& buffer) {
+                                                                beast::flat_buffer& buffer,
+                                                                HttpBudgets budgets) {
   beast::http::response<beast::http::string_body> res;
-  beast::get_lowest_layer(stream).expires_after(kReadIdleBudget);
+  beast::get_lowest_layer(stream).expires_after(budgets.read_idle);
   const beast::error_code ec = Drive(ioc, [&](auto handler) {
     beast::http::async_read(stream, buffer, res, handler);
   });
-  if (ec) ThrowDeadline(ec, "read", kReadIdleBudget);
+  if (ec) ThrowDeadline(ec, "read", budgets.read_idle);
   return res;
 }
 
 // A streamed body, delivered fragment by fragment. A class rather than a chain of lambdas
 // because the parser, the buffer and the piece being filled have to survive many asynchronous
 // steps, and the deadline is re-armed before each read — an idle deadline per read is what lets
-// a long answer run for minutes while a silent gateway still fails.
+// a long answer run for minutes while a silent vendor still fails.
 template <typename Stream>
 class BodyStream {
  public:
@@ -248,13 +246,13 @@ class BodyStream {
     ioc_.restart();
     ReadHeader();
     ioc_.run();
-    if (failure_) ThrowDeadline(failure_, "read", kStreamIdleBudget);
+    if (failure_) ThrowDeadline(failure_, "read", budgets_.stream_idle);
     if (is_error_) error_body_ = std::move(collected_);
     return status_;
   }
 
  private:
-  void Arm() { beast::get_lowest_layer(stream_).expires_after(kStreamIdleBudget); }
+  void Arm() { beast::get_lowest_layer(stream_).expires_after(budgets_.stream_idle); }
 
   void ReadHeader() {
     Arm();
@@ -317,6 +315,7 @@ class BodyStream {
  private:
   net::io_context& ioc_;
   Stream& stream_;
+  HttpBudgets budgets_;
   beast::flat_buffer& buffer_;
   WriteCallback& write_cb_;
   std::string& error_body_;
@@ -334,7 +333,7 @@ class BodyStream {
 
 namespace {
 
-// Records the machine-readable half of a gateway rejection: the cause it names,
+// Records the machine-readable half of a vendor rejection: the cause it names,
 // its code, and the id its support would ask for. None of these belong in the
 // message a user sees.
 void LogErrorCause(const boost::json::value& j) {
@@ -350,7 +349,7 @@ void LogErrorCause(const boost::json::value& j) {
   std::string detail;
   if (!code.empty()) detail += " code=" + code;
   if (!request_id.empty()) detail += " requestId=" + request_id;
-  spdlog::warn("gateway rejected the request:{}{}", detail,
+  spdlog::warn("vendor rejected the request:{}{}", detail,
                cause.empty() ? "" : " cause=" + cause);
 }
 
@@ -380,7 +379,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw HttpError("refusing plaintext http request to " + std::string(parts.host()));
+    throw HttpError("refusing plaintext http request to " + std::string(parts.address()));
   }
 
   // A context of its own: the client is shared between the turn thread and serve request
@@ -388,11 +387,11 @@ http::Response BeastHttpClient::Get(const std::string& url,
   net::io_context ioc;
   tcp::resolver resolver(ioc);
   beast::tcp_stream stream(ioc);
-  const auto endpoints = resolver.resolve(std::string(parts.host()), std::string(parts.port()));
-  ConnectWithDeadline(ioc, stream, endpoints);
+  const auto endpoints = resolver.resolve(std::string(parts.address()), std::string(parts.port()));
+  ConnectWithDeadline(ioc, stream, endpoints, budgets_);
 
   beast::http::request<beast::http::string_body> req(beast::http::verb::get, std::string(parts.target()), 11);
-  req.set(beast::http::field::host, std::string(parts.host()));
+  req.set(beast::http::field::host, std::string(parts.address()));
   AddHeaders(req, headers);
 
   beast::http::response<beast::http::string_body> res;
@@ -400,15 +399,15 @@ http::Response BeastHttpClient::Get(const std::string& url,
 
   if (parts.is_https()) {
     beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
-    ConfigureSslStream(ssl_stream, parts.host());
-    HandshakeWithDeadline(ioc, ssl_stream);
-    WriteWithDeadline(ioc, ssl_stream, req, kReadIdleBudget);
-    res = ReadWithDeadline(ioc, ssl_stream, buffer);
+    ConfigureSslStream(ssl_stream, parts.address());
+    HandshakeWithDeadline(ioc, ssl_stream, budgets_);
+    WriteWithDeadline(ioc, ssl_stream, req, budgets_.read_idle);
+    res = ReadWithDeadline(ioc, ssl_stream, buffer, budgets_);
     beast::error_code ec;
     beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
   } else {
-    WriteWithDeadline(ioc, stream, req, kReadIdleBudget);
-    res = ReadWithDeadline(ioc, stream, buffer);
+    WriteWithDeadline(ioc, stream, req, budgets_.read_idle);
+    res = ReadWithDeadline(ioc, stream, buffer, budgets_);
     beast::error_code ec;
     stream.socket().shutdown(tcp::socket::shutdown_both, ec);
   }
@@ -437,7 +436,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw HttpError("refusing plaintext http request to " + std::string(parts.host()));
+    throw HttpError("refusing plaintext http request to " + std::string(parts.address()));
   }
     const bool use_ssl = parts.is_https();
 
@@ -446,9 +445,9 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
     tcp::resolver resolver(ioc);
     beast::tcp_stream stream(ioc);
 
-    auto endpoints = resolver.resolve(std::string(parts.host()), std::string(parts.port()));
+    auto endpoints = resolver.resolve(std::string(parts.address()), std::string(parts.port()));
     CheckCancel(cancel_token);
-    ConnectWithDeadline(ioc, stream, endpoints);
+    ConnectWithDeadline(ioc, stream, endpoints, budgets_);
     CheckCancel(cancel_token);
 
     unsigned status = 0;
@@ -456,13 +455,13 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     if (use_ssl) {
       beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
-      ConfigureSslStream(ssl_stream, parts.host());
-      HandshakeWithDeadline(ioc, ssl_stream);
+      ConfigureSslStream(ssl_stream, parts.address());
+      HandshakeWithDeadline(ioc, ssl_stream, budgets_);
       CheckCancel(cancel_token);
 
       beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
-      ApplyHeaders(req, std::string(parts.host()), body, headers);
-      WriteWithDeadline(ioc, ssl_stream, req, kStreamIdleBudget);
+      ApplyHeaders(req, std::string(parts.address()), body, headers);
+      WriteWithDeadline(ioc, ssl_stream, req, budgets_.stream_idle);
       CheckCancel(cancel_token);
 
       beast::flat_buffer buffer;
@@ -481,8 +480,8 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
     } else {
       beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
-      ApplyHeaders(req, std::string(parts.host()), body, headers);
-      WriteWithDeadline(ioc, stream, req, kStreamIdleBudget);
+      ApplyHeaders(req, std::string(parts.address()), body, headers);
+      WriteWithDeadline(ioc, stream, req, budgets_.stream_idle);
       CheckCancel(cancel_token);
 
       beast::flat_buffer buffer;

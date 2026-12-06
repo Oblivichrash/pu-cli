@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //
-// A host that accepts a connection and then says nothing used to hold its caller for as long as
-// the process lived: `pu models` against such a gateway hung rather than failed, and so did a
+// An address that accepts a connection and then says nothing used to hold its caller for as long as
+// the process lived: `pu models` against such a vendor hung rather than failed, and so did a
 // `pu ask` aimed at one.
 //
 // The deadline is proved against a real socket rather than a mock, because the whole difficulty
@@ -79,16 +79,19 @@ class SilentServer {
 // exact number keeps the case about "it ends" rather than about a figure tuned per release; the
 // ceiling is generous enough that a slow machine is not a failure, and finite enough that a
 // missing deadline is.
-TEST_CASE("A read from a host that never answers comes back instead of hanging", "[http][deadline]") {
+TEST_CASE("A read from an address that never answers comes back instead of hanging", "[http][deadline]") {
   SilentServer server;
-  pu::http::BeastHttpClient client;
+  pu::http::BeastHttpClient client(
+      pu::http::HttpBudgets{.connect = std::chrono::milliseconds(50),
+                            .stream_idle = std::chrono::milliseconds(50),
+                            .read_idle = std::chrono::milliseconds(50)});
 
   const auto start = std::chrono::steady_clock::now();
   REQUIRE_THROWS_AS(client.Get(server.Url() + "/models", {}), pu::HttpError);
   const auto elapsed = std::chrono::steady_clock::now() - start;
 
-  CHECK(elapsed < std::chrono::seconds(90));
+  CHECK(elapsed < std::chrono::seconds(2));
   // And it is the deadline that ended it, not an immediate refusal: a client that gave up before
   // waiting at all would also be under the ceiling.
-  CHECK(elapsed >= std::chrono::seconds(1));
+  CHECK(elapsed >= std::chrono::milliseconds(10));
 }

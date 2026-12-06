@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <utility>
 #include <string>
@@ -10,9 +11,15 @@
 
 namespace pu::http {
 
+struct HttpBudgets {
+  std::chrono::milliseconds connect{10000};
+  std::chrono::milliseconds stream_idle{300000};
+  std::chrono::milliseconds read_idle{30000};
+};
+
 using WriteCallback = std::function<size_t(char*, size_t)>;
 
-// The one way an API key becomes a header. Empty stays empty: a gateway told nothing is
+// The one way an API key becomes a header. Empty stays empty: a vendor told nothing is
 // asked in the clear rather than with a bearer of nothing.
 inline std::string BearerHeader(const std::string& api_key) {
   return api_key.empty() ? std::string{} : "Authorization: Bearer " + api_key;
@@ -34,7 +41,7 @@ class HttpClient {
 
   // The status the stream was answered with. A stream is answered in pieces, so the body
   // cannot be the return value, but the code is one value and comes back on its own: a
-  // probe wants to say "200 and no frames" as well as "this gateway refused".
+  // probe wants to say "200 and no frames" as well as "this vendor refused".
   virtual unsigned StreamRequest(HttpMethod method, const std::string& url,
                                  const std::string& body,
                                  const std::vector<std::string>& headers,

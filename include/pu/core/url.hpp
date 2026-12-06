@@ -56,7 +56,7 @@ class Url {
   }
 
   std::string_view scheme() const { return scheme_; }
-  std::string_view host() const { return host_; }
+  std::string_view address() const { return host_; }
   std::string_view port() const { return port_; }
   std::string_view target() const { return target_; }
   std::string_view str() const { return text_; }

@@ -19,7 +19,7 @@ using tcp = net::ip::tcp;
 
 class BeastHttpClient : public HttpClient {
  public:
-  BeastHttpClient();
+  explicit BeastHttpClient(HttpBudgets budgets = {});
   ~BeastHttpClient() override = default;
 
   BeastHttpClient(const BeastHttpClient&) = delete;
@@ -41,6 +41,7 @@ class BeastHttpClient : public HttpClient {
   // serve request threads, and `run()` on one context would have them driving each other's
   // operations. The TLS context is the piece all of them do share.
   net::ssl::context ssl_ctx_;
+  HttpBudgets budgets_;
   std::function<bool()> interrupt_checker_;
 };
 
