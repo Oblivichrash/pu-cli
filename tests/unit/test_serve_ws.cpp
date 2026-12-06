@@ -120,13 +120,13 @@ boost::json::value StoredConversation(pu::tests::ServeHarness& harness) {
   return boost::json::parse(harness.Client().Get("/api/history")).at("messages");
 }
 
-void WaitForTheTurnToReachTheBackend(pu::tests::ServeHarness& harness) {
+void WaitForTheTurnToReachTheEndpoint(pu::tests::ServeHarness& harness) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
   while (std::chrono::steady_clock::now() < deadline) {
-    if (harness.BackendRequests() > 0) return;
+    if (harness.EndpointRequests() > 0) return;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
-  FAIL("the turn never reached the backend");
+  FAIL("the turn never reached the endpoint");
 }
 
 void RequireOnlyTheQuestion(const boost::json::value& history, const std::string& question) {
@@ -138,13 +138,13 @@ void RequireOnlyTheQuestion(const boost::json::value& history, const std::string
 
 }  // namespace
 
-// A backend that fails under a running turn is the ordinary case. A failure the turn *reports*
+// An endpoint that fails under a running turn is the ordinary case. A failure the turn *reports*
 // is survivable; one that unwinds out of the worker is not, because a thread that lets an
 // exception through its entry function calls terminate, and that took the server down along
-// with every page on it. A dead backend is the failure that reproduced it: the transport fails
+// with every page on it. A dead endpoint is the failure that reproduced it: the transport fails
 // where no handler is left to turn it into a returned error.
 TEST_CASE("A turn that throws ends the turn and not the server", "[serve][ws]") {
-  pu::tests::ServeHarness harness{pu::tests::ServeHarness::UnreachableBackend{}};
+  pu::tests::ServeHarness harness{pu::tests::ServeHarness::UnreachableEndpoint{}};
 
   Page page(harness.Port());
   page.Run("hello");
@@ -157,7 +157,7 @@ TEST_CASE("A turn that throws ends the turn and not the server", "[serve][ws]") 
     if (FrameType(*frame) == "error") break;
   }
   if (frames.empty()) {
-    FAIL("no frames; backend_requests=" << harness.BackendRequests());
+    FAIL("no frames; endpoint_requests=" << harness.EndpointRequests());
     return;
   }
   CHECK(FrameType(frames.back()) == "error");
@@ -185,8 +185,8 @@ TEST_CASE("A run streams the answer and ends with done", "[serve][ws]") {
   REQUIRE(ChunkText(frames) == "OK");
 }
 
-TEST_CASE("A run reports the tokens the backend counted", "[serve][ws]") {
-  pu::tests::FakeBackend::ReportUsage(4242, 77);
+TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
+  pu::tests::FakeEndpoint::ReportUsage(4242, 77);
   pu::tests::ServeHarness harness;
 
   Page page(harness.Port());
@@ -204,7 +204,7 @@ TEST_CASE("A run reports the tokens the backend counted", "[serve][ws]") {
   REQUIRE(FrameType(frames.back()) == "done");
   REQUIRE(FrameType(*(usage + 1)) == "done");
 
-  pu::tests::FakeBackend::ReportUsage(1234, 56);
+  pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
 // The page draws two figures from a finished turn: what it cost, and what the conversation has
@@ -212,7 +212,7 @@ TEST_CASE("A run reports the tokens the backend counted", "[serve][ws]") {
 // first has to ask again to learn the second, and a page that does not ask draws a total that
 // stops short of the turn it just watched.
 TEST_CASE("The frame a finished turn sends carries the total it is part of", "[serve][ws][usage]") {
-  pu::tests::FakeBackend::ReportUsage(1000, 100);
+  pu::tests::FakeEndpoint::ReportUsage(1000, 100);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 
@@ -241,7 +241,7 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   CHECK(second_payload.at("total").at("turns").as_int64() == 2);
   CHECK(second_payload.at("total").at("prompt_tokens").as_int64() == 2000);
 
-  pu::tests::FakeBackend::ReportUsage(1234, 56);
+  pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
 // The frame and `/api/history` describe a turn to the same reader, so they must describe it
@@ -249,7 +249,7 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
 // the two agree, and a field the frame forgets is a figure that vanishes on reload.
 TEST_CASE("A turn is written the same way whether it just ended or is replayed",
           "[serve][ws][usage]") {
-  pu::tests::FakeBackend::ReportUsage(3000, 120);
+  pu::tests::FakeEndpoint::ReportUsage(3000, 120);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 
@@ -282,7 +282,7 @@ TEST_CASE("A turn is written the same way whether it just ended or is replayed",
   CHECK(live.contains("total"));
   CHECK_FALSE(replayed->contains("total"));
 
-  pu::tests::FakeBackend::ReportUsage(1234, 56);
+  pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
 TEST_CASE("A second page is told the session is busy", "[serve][ws]") {
@@ -350,7 +350,7 @@ TEST_CASE("A page that reopens its socket mid-turn keeps reading the turn", "[se
   Page first(harness.Port(), "tab-a");
 
   first.Run("hello");
-  WaitForTheTurnToReachTheBackend(harness);  // the answer is being held back
+  WaitForTheTurnToReachTheEndpoint(harness);  // the answer is being held back
 
   // The old socket is left open, the way a page that muted it would: the server closes it
   // when the replacement takes the session.
@@ -377,7 +377,7 @@ TEST_CASE("A page that goes away ends the turn and stores no reply", "[serve][ws
   Page page(harness.Port());
 
   page.Run("hello");
-  WaitForTheTurnToReachTheBackend(harness);  // the answer is being held back
+  WaitForTheTurnToReachTheEndpoint(harness);  // the answer is being held back
   page.Abort();
 
   RequireOnlyTheQuestion(StoredConversation(harness), "hello");
@@ -388,7 +388,7 @@ TEST_CASE("A cancel ends the turn with done and keeps what already arrived", "[s
   Page page(harness.Port());
 
   page.Run("hello");
-  WaitForTheTurnToReachTheBackend(harness);
+  WaitForTheTurnToReachTheEndpoint(harness);
   page.Cancel();
 
   const auto frames = page.ReadUntilEnd(10000);

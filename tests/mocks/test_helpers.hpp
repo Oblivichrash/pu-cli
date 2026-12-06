@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/logging.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -170,21 +170,22 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-// A backend pointed at whatever host a test names, with a model that says it was set.
-inline model::Backend BackendOfType(model::GatewayId type, const std::string& host,
+// An endpoint pointed at whatever address a test names, with a model that says it was set.
+inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& address,
                                      const std::string& key = "") {
-  model::Backend cfg;
-  cfg.gateway = type;
-  cfg.host = host;
+  model::Endpoint cfg;
+  cfg.vendor = type;
+  cfg.protocol = model::DefaultRoute(type).protocol;
+  cfg.address = address;
   cfg.model = "the-active-model";
   if (!key.empty()) cfg.api_key = key;
   return cfg;
 }
 
-// The same backend on a named route, for the products that answer more than one.
-inline model::Backend BackendOnProtocol(model::GatewayId type, model::Protocol protocol,
-                                    const std::string& host, const std::string& key = "") {
-  model::Backend cfg = BackendOfType(type, host, key);
+// The same endpoint on a named route, for the products that answer more than one.
+inline model::Endpoint EndpointOnProtocol(model::VendorId type, model::Protocol protocol,
+                                    const std::string& address, const std::string& key = "") {
+  model::Endpoint cfg = EndpointOfType(type, address, key);
   cfg.protocol = protocol;
   return cfg;
 }

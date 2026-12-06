@@ -13,7 +13,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::session {
@@ -40,9 +40,9 @@ using Overrides = boost::json::object;
 // applied. One value rather than one per setting, because a caller that reads two of them
 // apart can be given two answers that were true a moment apart.
 struct InForce {
-  model::Backend backend;
+  model::Endpoint endpoint;
 
-  static InForce Resolve(const model::Backend& agent_backend,
+  static InForce Resolve(const model::Endpoint& agent_endpoint,
                          const Overrides& overrides);
 };
 
@@ -53,7 +53,7 @@ boost::json::value ParseSetting(const std::string& name, const boost::json::valu
 
 // Every setting this build knows, with the value in force: the session's override where there
 // is one, and the agent's own configuration otherwise.
-std::vector<SettingView> ViewSettings(const model::Backend& agent_backend,
+std::vector<SettingView> ViewSettings(const model::Endpoint& agent_endpoint,
                                       const Overrides& overrides);
 
 }  // namespace pu::session

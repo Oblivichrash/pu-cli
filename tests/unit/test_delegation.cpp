@@ -58,7 +58,7 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   const fs::path root = pu::tests::UniqueTempPath("pu_delegation_wrong_child");
   fs::create_directories(root / "reviewer" / ".pu");
   std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"other","backend":{"gateway":"ollama","model":"unused"}})";
+  file << R"({"name":"other","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
   file.close();
 
   pu::Runtime parent;

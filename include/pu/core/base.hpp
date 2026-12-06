@@ -31,7 +31,7 @@ class GenericError : public RuntimeError {
   using RuntimeError::RuntimeError;
 };
 
-// A request the transport carried and a gateway refused, or one that never completed. The
+// A request the transport carried and a vendor refused, or one that never completed. The
 // status is kept because a caller's next move depends on it: 429 and 5xx are worth asking
 // again, 4xx is not, and the message alone cannot tell them apart without parsing prose.
 class HttpError : public GenericError {
@@ -42,7 +42,7 @@ class HttpError : public GenericError {
   unsigned status() const { return status_; }
 
   // Whether asking again could plausibly answer differently. A rate limit, an overloaded
-  // gateway and a server fault are all transient; a malformed request is not, and repeating
+  // vendor and a server fault are all transient; a malformed request is not, and repeating
   // it only spends the same time twice.
   bool IsTransient() const {
     if (transient_) return true;

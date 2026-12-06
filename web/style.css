@@ -814,9 +814,9 @@ text the two colours alone are too close to carry that. */
    therefore a box-shadow, which is not clipped, and the padding gives that shadow something to
    sit around; the negative margin takes back the width the padding added, so the bar's spacing
    does not change. */
-/* The slash between the gateway and the model belongs to neither: it is a joiner, so it takes no
+/* The slash between the vendor and the model belongs to neither: it is a joiner, so it takes no
    press, no hover, and the plain reading colour. Without a weight of its own it would sit in the
-   gap as if it were part of the gateway's press target. */
+   gap as if it were part of the vendor's press target. */
 .status-sep {
   color: var(--border);
   margin: 0 -8px;
@@ -825,7 +825,7 @@ text the two colours alone are too close to carry that. */
 /* The three press targets in the bar hold names of very different lengths, and the widest of them
    would otherwise set the width of the row for every reader. Each is capped instead, and the
    tooltip carries what is cut -- a name is a thing to press, not a paragraph to read. */
-#status-gateway { max-width: 140px; }
+#status-vendor { max-width: 140px; }
 #status-model { max-width: 180px; }
 #status-tools { max-width: 120px; }
 /* The usage reading: the count, then a hairline saying how full the window is. The number is
@@ -853,7 +853,7 @@ text the two colours alone are too close to carry that. */
 #status-usage.warn #usage-fill { background: var(--warn); }
 #status-usage.high #usage-fill { background: var(--accent); }
 /* The right-hand group is the count and the tool tally: what moves, kept at the far edge where
-   a status bar's readings sit. The gateway and its model lived here too and were removed, because
+   a status bar's readings sit. The vendor and its model lived here too and were removed, because
    they name a configuration rather than a state, and the configuration dialog already holds them. */
 .status-right {
   margin-left: auto;
@@ -942,17 +942,17 @@ text the two colours alone are too close to carry that. */
 }
 #settings-reset:hover { color: var(--ink); }
 #settings-reset:disabled { opacity: 0.55; cursor: not-allowed; }
-/* The way out of the gateway form, offered as the pair a form ends with: the quiet one first, the
+/* The way out of the vendor form, offered as the pair a form ends with: the quiet one first, the
    one that writes second. Save is the accent's only filled shape here, so the button that changes
-   the backend is the one the eye lands on -- Cancel is the same shape unfilled, which is what makes
+   the endpoint is the one the eye lands on -- Cancel is the same shape unfilled, which is what makes
    the pair read as one choice rather than two controls that happen to sit together. */
-.gateway-actions {
+.vendor-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
 }
-.gateway-button {
+.vendor-button {
   background: transparent;
   color: var(--ink-light);
   border: 1px solid var(--border);
@@ -964,13 +964,13 @@ text the two colours alone are too close to carry that. */
   cursor: pointer;
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.gateway-button:hover { color: var(--ink); border-color: var(--ink-light); }
-.gateway-button-primary {
+.vendor-button:hover { color: var(--ink); border-color: var(--ink-light); }
+.vendor-button-primary {
   background: var(--accent);
   color: var(--paper);
   border-color: var(--accent);
 }
-.gateway-button-primary:hover {
+.vendor-button-primary:hover {
   background: color-mix(in srgb, var(--accent) 82%, #000);
   border-color: color-mix(in srgb, var(--accent) 82%, #000);
   color: var(--paper);
@@ -1140,7 +1140,7 @@ text the two colours alone are too close to carry that. */
 
    A `<dialog>` arrives from the browser with a 3px black border, a square white box and its own
    padding. The selector is by element rather than by id because the fault was a missing id: the
-   model and gateway forms were written after this rule and inherited the browser's box instead. */
+   model and vendor forms were written after this rule and inherited the browser's box instead. */
 dialog {
   width: min(460px, calc(100vw - 32px));
   max-height: min(82vh, 720px);
@@ -1171,7 +1171,7 @@ dialog:not([open]) { display: none; }
   background: color-mix(in srgb, var(--paper) 60%, transparent);
 }
 /* The three heads are one shape, written once and by class: this rule was on #config-title alone
-   and the two backend forms' titles carried the browser's default size until the ✕ beside them
+   and the two endpoint forms' titles carried the browser's default size until the ✕ beside them
    was removed and there was nothing left on the row to hide it. */
 .config-title {
   flex: 1;
@@ -1204,9 +1204,9 @@ dialog:not([open]) { display: none; }
 }
 .config-section { display: flex; flex-direction: column; gap: 8px; }
 #config-dialog .tool-list li { font-size: 12px; }
-/* A gateway that cannot be asked is a fact about the menu above it, not a page-level failure, so
+/* A vendor that cannot be asked is a fact about the menu above it, not a page-level failure, so
    it is stated at the size of the field it explains rather than in the browser's default. */
-.backend-error {
+.endpoint-error {
   font-size: 12px;
   color: var(--warn);
   line-height: 1.4;

@@ -59,7 +59,7 @@ the user's file.
   the file. An unset variable expands to an empty string rather than failing the load, which
   is worth knowing before it reaches a provider as a blank key — see
   [configuration.md](configuration.md#agentsjson).
-- No prompt takes a key. `/backend` refuses a fourth argument rather than adopt a backend
+- No prompt takes a key. `/endpoint` refuses a fourth argument rather than adopt an endpoint
   with a key typed at the chat prompt, because that prompt is echo'd into the scrollback,
   into the terminal's own history, and into anything that captures a screen. A keyed
   endpoint is named in `agents.json`.

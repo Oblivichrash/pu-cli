@@ -26,7 +26,7 @@ class StreamingProvider : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) final;
 
  protected:
-  StreamingProvider(std::string host, std::string endpoint_path, std::string api_key,
+  StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,
                     std::shared_ptr<pu::http::HttpClient> http,
                     llm::RequestStyle request_style = {});
 
@@ -41,7 +41,7 @@ class StreamingProvider : public LLMProvider {
   virtual void ParseData(std::string_view event, std::string_view data,
                          const ChatRequest& request) = 0;
 
-  // Whether this gateway frames events or writes one JSON object per line. The parser is told,
+  // Whether this vendor frames events or writes one JSON object per line. The parser is told,
   // so a stream that carries no `data:` prefix is still read as the format it is.
   virtual bool FramesBareLines() const { return false; }
   virtual std::string BuildRequest(const ChatRequest& request) const = 0;
@@ -64,7 +64,7 @@ class StreamingProvider : public LLMProvider {
  public:
   virtual std::vector<std::string> Headers() const;
 
-  // How a turn is asked again when the gateway answers something transient. The default is
+  // How a turn is asked again when the vendor answers something transient. The default is
   // the policy a caller expects of a model endpoint; a caller with a reason to differ — a
   // test, a probe — sets its own before the turn.
   // Where an attachment's bytes are. A message names a buffer rather than carrying it, so the
@@ -83,10 +83,10 @@ class StreamingProvider : public LLMProvider {
                        boost::json::value raw = nullptr);
   void AppendToolCall(ToolCall call, const ChatRequest& request);
 
-  // Notes the keys on `j` that no entry of `read_keys` names. A gateway adding a field is
+  // Notes the keys on `j` that no entry of `read_keys` names. A vendor adding a field is
   // not an error, so nothing is thrown; the names are collected for a caller to look at
   // and a test to assert, which is what would have caught a count that was read nowhere.
-  // A gateway names a field once per stream, so a stream's frames are not walked twice.
+  // A vendor names a field once per stream, so a stream's frames are not walked twice.
   void NoteUnreadFields(const boost::json::value& j, std::span<const std::string_view> read_keys);
 
   // Everything a turn accumulates, as one value. A turn begins by assigning a default one,

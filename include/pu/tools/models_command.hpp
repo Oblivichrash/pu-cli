@@ -11,7 +11,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/tools/exit_code.hpp"
 
 namespace pu::tools {
@@ -24,9 +24,9 @@ namespace pu::tools {
 enum class ModelShape { kIds, kCaps, kUnread, kEntry };
 
 struct ModelsOptions {
-  // Empty: the backend handed in is used as it stands, which is what a caller that already
+  // Empty: the endpoint handed in is used as it stands, which is what a caller that already
   // resolved one wants.
-  std::string gateway;
+  std::string vendor;
   std::string model;
   ModelShape shape = ModelShape::kIds;
   // Which model an `kEntry` report describes. A model outside the listing is the one being
@@ -50,11 +50,11 @@ struct AgentsSource {
 // session: the file is the whole of what it takes.
 AgentsSource ReadAgentsSource(const std::string& config_path, const std::string& agent_name);
 
-// Runs one catalogue read and prints it. The backend is already resolved, and `http` is the
-// only thing this needs from the process: which agent named the gateway, or whether a session
+// Runs one catalogue read and prints it. The endpoint is already resolved, and `http` is the
+// only thing this needs from the process: which agent named the vendor, or whether a session
 // is open, are not this function's concern. `agents` is read only by the `kEntry` shape;
 // `shared_http` is for the verification, which a provider built per model outlives.
-ExitCode RunModels(const ModelsOptions& options, const model::Backend& backend,
+ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
                    http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
                    const std::optional<AgentsSource>& agents);
 

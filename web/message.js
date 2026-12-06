@@ -31,7 +31,7 @@ function usageLine(usage) {
     parts.push(`${Number(usage.rounds)} calls`);
   }
   // No model name here. A turn's cost says what this reply spent; which model spent it is a fact
-  // about the session, held in the Backend panel, and appending it made the one line that is
+  // about the session, held in the Endpoint panel, and appending it made the one line that is
   // meant to be skimmed into the longest line in the footing.
   return parts.join("  ·  ");
 }

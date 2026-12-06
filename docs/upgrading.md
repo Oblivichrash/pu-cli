@@ -17,17 +17,17 @@ this section — a migration step is only skippable when nothing after it depend
 | From | What to do |
 |------|------------|
 | 0.7.3 | Nothing to change in `agents.json`. A session file is refused and a fresh conversation starts, because a message's `content` is now a block list rather than one string (schema 10); a transcript is not worth guessing a shape for. Two optional keys are added under `paging` and default sensibly — `retain_payload_bytes`, `max_payload_bytes` |
-| 0.7.2 | `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The old spellings are not kept as aliases, so rename the gateway in any `agents.json` that names one and move the key to the new variable. |
+| 0.7.2 | `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The old spellings are not kept as aliases, so rename the vendor in any `agents.json` that names one and move the key to the new variable. |
 | 0.7.0 | See below; two of its changes are silent if skipped. |
 
 ## Every version
 
 | From | What to do |
 |------|------------|
-| 0.4.x | Rename `backend.type` to `backend.gateway`. The agent-level `"type": "llm"` is a different field and needs no change. |
+| 0.4.x | Rename `endpoint.type` to `endpoint.vendor`. The agent-level `"type": "llm"` is a different field and needs no change. |
 | 0.5.1 | A cancelled turn now stores its unrun tool calls as `interrupted`. A session saved earlier that still holds a `pending` call keeps refusing `/rewind`; start a new session. |
 | 0.6.0 | `pu sse` takes `--format text\|json\|raw` instead of `--json`/`--raw`. `pu models --entry` and `pu models --caps` moved to `pu check --entry` and `pu check --caps`; no configuration change. |
-| 0.6.1 | `pu serve --host` is `--bind`, and `PU_SERVE_HOST` is `PU_SERVE_BIND`; `serve` in `agents.json` takes `bind`. `GET /api/history` answers `{"messages": [...]}` rather than an array. `GET /api/servers` lists the other servers as `{"name", "port"}`, with no `directory`, `host` or `current`. |
+| 0.6.1 | `pu serve --address` is `--bind`, and `PU_SERVE_HOST` is `PU_SERVE_BIND`; `serve` in `agents.json` takes `bind`. `GET /api/history` answers `{"messages": [...]}` rather than an array. `GET /api/servers` lists the other servers as `{"name", "port"}`, with no `directory`, `address` or `current`. |
 | 0.7.0 | `PU_ASK_DEPTH` no longer exists: a delegated turn gets no `ask_dir`, so it stops at one hop by construction. `ask_dir` takes one `ask` field naming who answers — an agent name from the table's `delegates`, or a directory relative to this one — rather than separate `agent` and `dir` fields; an agent that names no `delegates` may ask nobody. A table that relied on asking an agent by directory is unaffected; one that relied on a tool call spelling out `agent` and `dir` is not. Peer messaging and the task board are removed: `.pu/peers.json`, `PU_PEER_TOKEN`, `send_to_peer`, `/api/jobs`, `/api/peer/message` and `/api/board` no longer exist. Delete the file if a workspace has one; a tool that posted to a peer should use `ask_dir` or read the directory instead. `GET /api/history` no longer reports `from_peer`. |
 | 0.7.2 | Same as the entry above. |
 

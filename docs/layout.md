@@ -1,6 +1,7 @@
 # Layout
 
 Where a file goes, which library it links, and which direction an `#include` may point.
+The protocol and endpoint contract is stated in [protocol-contract.md](protocol-contract.md).
 These are the three facts a contributor needs before writing the first line of a new
 module.
 
@@ -34,7 +35,7 @@ modules sit beside it, and the orchestration layer lives in `runtime/`.
 include/pu/                  src/
 ├── agent_tools/             ├── agent_tools/          # Toolbox, the tools themselves
 ├── app/                     ├── app/                  # main, CLI parsing
-├── config/                  ├── config/               # agents.json, the backend model, the gateways
+├── config/                  ├── config/               # agents.json, the endpoint model, the vendors
 ├── core/                    ├── core/                 # logging, platform, HTTP client, running a command
 ├── llm/                     ├── llm/                  # protocols, providers, streaming parser
 ├── mcp/                     ├── mcp/                  # transports, JSON-RPC client
@@ -132,7 +133,7 @@ failure names the symbol.
 
 `pu_config` answers what `agents.json` says — the agent table and the list of servers a
 turn may reach — and with the provider-reading layers carved out it no longer reaches a
-provider at all. It also holds the one rule for how a session-free tool picks a gateway,
+provider at all. It also holds the one rule for how a session-free tool picks a vendor,
 because that rule is a reading of the table rather than of a turn, and the two binaries
 that read a provider without a session would otherwise each carry their own answer to the
 same question.
@@ -171,20 +172,20 @@ libraries and are reached only by the four executables.
 ## Gates, protocols and providers
 
 Three facts about a vendor that look alike are three different things: a **protocol** is
-*how to talk*, a **gateway** is *which product*, and a connection is *where*.
+*how to talk*, a **vendor** is *which product*, and a connection is *where*.
 
-`model/gateway.hpp` holds the middle one: `GatewayId` names the gateways a build carries,
-`Gateway` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`,
-and `Gateways()` / `FindGateway()` / `GatewayForId()` answer from one explicit table. A
+`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries,
+`Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`,
+and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A
 fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so
-`protocols` is an array of `RouteSpec` — a protocol, its default host and endpoint path, the
+`protocols` is an array of `RouteSpec` — a protocol, its default address and endpoint path, the
 four makers that differ per protocol, and the product facts that ride a specific route:
 `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
-it may have to send, `static_headers` and `per_turn_headers`. Every gateway lives in
-`src/llm/gateway_table.cpp` with its neighbours: a gateway is mostly a table row plus the
-mapping from the backend config to its protocol's config, and those mappings are only
-readable as a set — side by side, a field one gateway fills and another drops is visible,
-and in one file per gateway it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
+it may have to send, `static_headers` and `per_turn_headers`. Every vendor lives in
+`src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the
+mapping from the endpoint config to its protocol's config, and those mappings are only
+readable as a set — side by side, a field one vendor fills and another drops is visible,
+and in one file per vendor it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
 spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
@@ -196,31 +197,31 @@ A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answ
 a product never listed by assembling one from the protocol table and caching it, so the only
 question left is whether the product can speak it at all — `NeedsProductStyling`, which is
 true for a product whose requests must carry `static_headers` or `per_turn_headers` and
-which lists no route for the protocol asked for. That is the one `protocol` a backend may not
+which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not
 name, and it is refused at load rather than fallen back from.
 
 The table is written where the factories it names are visible — above `model`, in `llm` —
 and the reader below lives in `model`. A program therefore installs the table once, from
-its own entry point, with `model::InstallGatewayTable()`: `main.cpp` and the test runner
+its own entry point, with `model::InstallVendorTable()`: `main.cpp` and the test runner
 both do, and a lookup made before that falls back to the one `llm` wrote, so the install
 is an optimisation of the direction rather than a trap.
 
 Billing follows the same split. What a call costs is read in the protocol layer, through
-`ResponseShape`: one gateway names the field `credit`, another names nothing at all, and
+`ResponseShape`: one vendor names the field `credit`, another names nothing at all, and
 the difference never leaves `TokenUsage::credit`. The upper layers never branch on which
-gateway is in use — there is no `if (cfg.gateway == kTencent)` in the code above the
+vendor is in use — there is no `if (cfg.vendor == kTencent)` in the code above the
 protocol, and a turn's usage is the sum over every round its tool loop ran, accumulated in
 the executor.
 
-`agents.json` names a gateway through `gateway`, and a missing or unknown name is refused
-rather than defaulted, so a backend never reaches a host its author did not choose. The
-field is what a stored config carries; `BackendTypeName()` / `ParseBackendType()` are
+`agents.json` names a vendor through `vendor`, and a missing or unknown name is refused
+rather than defaulted, so an endpoint never reaches an address its author did not choose. The
+field is what a stored config carries; `EndpointTypeName()` / `ParseEndpointType()` are
 gone, and one parser resolves the name.
 
-A protocol stays what it was — the implementation of how a gateway talks. `openai` is
+A protocol stays what it was — the implementation of how a vendor talks. `openai` is
 split into `llm/openai_protocol.{hpp,cpp}` (the protocol format) and `OpenAIProvider` (that
-protocol at one host with one set of headers), because a change to the SSE parse and a
-change to a gateway's headers are different changes; `ollama` keeps protocol and provider
+protocol at one address with one set of headers), because a change to the SSE parse and a
+change to a vendor's headers are different changes; `ollama` keeps protocol and provider
 in one class. `anthropic` is a third protocol rather than a variant of `openai`: the text
 arrives as a list of content blocks rather than one string, the frame type is named by the
 SSE `event:` field rather than a field inside the JSON, the system prompt is a request
@@ -228,15 +229,15 @@ field rather than a message, and the key travels in `x-api-key` rather than a be
 `AnthropicProvider` is therefore the one place in the layer where two representations of a
 message meet, and it is the file to read first when that translation goes wrong. A product
 that offers more than one protocol is the `protocols` array above rather than a layer between
-the gateway and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`,
-and `openai` answers `chat` and `responses`, with the backend's `protocol` choosing which. The
-first route is the one a backend naming none gets, so a file that is silent means the same
+the vendor and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`,
+and `openai` answers `chat` and `responses`, with the endpoint's `protocol` choosing which. The
+first route is the one an endpoint naming none gets, so a file that is silent means the same
 thing it always did. [providers.md](providers.md) is the per-field table.
 
 ## Adding one
 
 | What | Where it lands |
 |---|---|
-| A new gateway | A row in `src/llm/gateway_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
+| A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
 | A new module directory | A new CMake target at the layer it belongs to, linking only downward, plus its `include/pu/<module>/` beside its `src/<module>/`. |
 | A new file in an existing module | That module's directory. Nothing else changes. |

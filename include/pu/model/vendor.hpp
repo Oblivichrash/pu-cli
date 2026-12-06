@@ -23,11 +23,11 @@ class HttpClient;
 
 namespace pu::model {
 
-struct Backend;
+struct Endpoint;
 
 // A product is what a reader has an account with: one address, one key, one catalogue. It is
 // not a protocol, because one product may answer several.
-enum class GatewayId {
+enum class VendorId {
   kOllama,
   kOllamaCloud,
   kOpenAI,
@@ -82,10 +82,10 @@ std::string_view ProtocolNamesList();
 // here, so the router never branches on which product it is looking at.
 struct RouteSpec {
   Protocol protocol;
-  std::string_view default_host;
+  std::string_view default_address;
   std::string_view endpoint_path;
-  std::string (*make_probe_body)(const Backend&, std::string_view prompt);
-  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Backend&,
+  std::string (*make_probe_body)(const Endpoint&, std::string_view prompt);
+  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Endpoint&,
                                                     std::shared_ptr<pu::http::HttpClient>);
   std::unique_ptr<pu::ModelLister> (*make_listing)();
   std::vector<std::string> (*listing_headers)();
@@ -105,29 +105,29 @@ struct RouteSpec {
   Billing billing{};
 };
 
-std::string DefaultHostFor(GatewayId id, std::optional<Protocol> protocol = std::nullopt);
+std::string DefaultHostFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
 
-std::string_view GatewayTranscriptionPath(GatewayId id);
+std::string_view VendorTranscriptionPath(VendorId id);
 
-const char* GatewayName(GatewayId id);
-std::string GatewayNames();
+const char* VendorName(VendorId id);
+std::string VendorNames();
 
-std::optional<GatewayId> ParseGatewayId(std::string_view name);
+std::optional<VendorId> ParseVendorId(std::string_view name);
 
-std::string_view ApiKeyEnvFor(GatewayId id);
+std::string_view ApiKeyEnvFor(VendorId id);
 
-std::optional<std::string> ApiKeyFromEnvironment(GatewayId id);
+std::optional<std::string> ApiKeyFromEnvironment(VendorId id);
 
-bool GatewayKeyRequired(GatewayId id);
+bool VendorKeyRequired(VendorId id);
 
-bool GatewayPrefixesAgentName(GatewayId id);
+bool VendorPrefixesAgentName(VendorId id);
 
 // What this call costs on the route in force. A product's two routes may be billed differently,
 // and one of them may report nothing, so this is a route's fact rather than a product's.
-Billing GatewayBilling(GatewayId id, std::optional<Protocol> protocol = std::nullopt);
+Billing VendorBilling(VendorId id, std::optional<Protocol> protocol = std::nullopt);
 
-struct Gateway {
-  GatewayId id;
+struct Vendor {
+  VendorId id;
   std::string_view name;
   std::string_view api_key_env;
   bool key_required = true;
@@ -139,32 +139,32 @@ struct Gateway {
   std::span<const RouteSpec> routes;
 };
 
-void InstallGatewayTable();
+void InstallVendorTable();
 
-std::span<const Gateway> Gateways();
+std::span<const Vendor> Vendors();
 
-const Gateway* FindGateway(std::string_view name);
+const Vendor* FindVendor(std::string_view name);
 
-const Gateway& GatewayForId(GatewayId id);
+const Vendor& VendorForId(VendorId id);
 
 // The route `protocol` names, or the product's first route when it has no such route. Absence of
 // a protocol means the first route, which is what a file naming only a product gets.
-const RouteSpec& RouteSpecFor(GatewayId id, std::optional<Protocol> protocol);
+const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol);
 
 // The route `protocol` names, synthesised when the product's row does not list it: the protocol
-// supplies the protocol path and factories, and the product supplies host, catalogue, headers
-// and billing. Any gateway can therefore speak any protocol.
-const RouteSpec& EffectiveRoute(GatewayId id, Protocol protocol);
+// supplies the protocol path and factories, and the product supplies address, catalogue, headers
+// and billing. Any vendor can therefore speak any protocol.
+const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol);
 
 // The route a product defaults to: the first it lists.
-inline const RouteSpec& DefaultRoute(GatewayId id) { return RouteSpecFor(id, std::nullopt); }
+inline const RouteSpec& DefaultRoute(VendorId id) { return RouteSpecFor(id, std::nullopt); }
 
 // Whether the product answers this protocol. A file naming a protocol its product does not carry is
 // refused at load: falling back would send the turn to a route that carries other things.
-bool CarriesProtocol(GatewayId id, Protocol protocol);
+bool CarriesProtocol(VendorId id, Protocol protocol);
 
-AttachmentFormat RouteAttachments(GatewayId id, Protocol protocol);
+AttachmentFormat RouteAttachments(VendorId id, Protocol protocol);
 
-std::string GatewaysTakingFiles();
+std::string VendorsTakingFiles();
 
 }  // namespace pu::model

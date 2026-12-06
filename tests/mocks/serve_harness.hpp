@@ -112,7 +112,7 @@ inline int FindFreePort() {
 #endif
 }
 
-inline bool WaitForPort(const std::string& host, int port, int timeout_ms) {
+inline bool WaitForPort(const std::string& address, int port, int timeout_ms) {
   auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
   if (!WinsockSession::Ready()) return false;
   while (std::chrono::steady_clock::now() < deadline) {
@@ -122,7 +122,7 @@ inline bool WaitForPort(const std::string& host, int port, int timeout_ms) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(static_cast<u_short>(port));
-    inet_pton(AF_INET, host.c_str(), &addr.sin_addr);
+    inet_pton(AF_INET, address.c_str(), &addr.sin_addr);
     int result = connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
     closesocket(s);
     if (result == 0) return true;
@@ -132,7 +132,7 @@ inline bool WaitForPort(const std::string& host, int port, int timeout_ms) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(static_cast<uint16_t>(port));
-    inet_pton(AF_INET, host.c_str(), &addr.sin_addr);
+    inet_pton(AF_INET, address.c_str(), &addr.sin_addr);
     int result = connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
     close(s);
     if (result == 0) return true;
@@ -264,9 +264,9 @@ class FakeHttpServer {
   std::atomic<bool> stop_requested_{false};
 };
 
-class FakeBackend : public FakeHttpServer {
+class FakeEndpoint : public FakeHttpServer {
  public:
-  explicit FakeBackend(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
+  explicit FakeEndpoint(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
 
   // The answer is built by a static function, so the counts a test wants to observe
   // live where that function can read them.
@@ -286,9 +286,9 @@ class FakeBackend : public FakeHttpServer {
                    R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) + R"(}
 )";
     } else if (req.target() == "/api/tags" && req.method() == http::verb::get) {
-      // The catalogue a gateway is asked for by name. Served here so a case can tell whether the
-      // page's model list was asked at the address this backend owns rather than at the one the
-      // gateway's row names.
+      // The catalogue a vendor is asked for by name. Served here so a case can tell whether the
+      // page's model list was asked at the address this endpoint owns rather than at the one the
+      // vendor's row names.
       res.result(http::status::ok);
       res.set(http::field::content_type, "application/json");
       res.body() = R"({"models":[{"name":"test-model"},{"name":"second-model"}]})";
@@ -311,8 +311,8 @@ inline boost::json::value JsonStr(const std::string& s) {
   return boost::json::value(boost::json::string(s));
 }
 
-inline std::string WriteAgentsFile(const fs::path& dir, int backend_port,
-                                   const std::string& gateway = "ollama",
+inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
+                                   const std::string& vendor = "ollama",
                                    const std::string& mcp_name = "",
                                    const std::string& mcp_url = "",
                                    int mcp_timeout_ms = 0,
@@ -323,10 +323,12 @@ inline std::string WriteAgentsFile(const fs::path& dir, int backend_port,
   REQUIRE_FALSE(ec);
   fs::path path = dir / ".pu" / "agents.json";
 
-  boost::json::object backend;
-  backend["gateway"] = JsonStr(gateway);
-  backend["host"] = JsonStr("http://127.0.0.1:" + std::to_string(backend_port));
-  backend["model"] = JsonStr("test-model");
+  boost::json::object endpoint;
+  endpoint["vendor"] = JsonStr(vendor);
+  endpoint["protocol"] = JsonStr(std::string(model::ProtocolName(
+      model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
+  endpoint["address"] = JsonStr("http://127.0.0.1:" + std::to_string(endpoint_port));
+  endpoint["model"] = JsonStr("test-model");
 
   boost::json::object security;
   // Nothing at all, which is the root under the workspace: the same place `"."` resolves to,
@@ -343,7 +345,7 @@ inline std::string WriteAgentsFile(const fs::path& dir, int backend_port,
   boost::json::object agent;
   agent["name"] = JsonStr("chat");
   agent["description"] = JsonStr("Chat agent");
-  agent["backend"] = std::move(backend);
+  agent["endpoint"] = std::move(endpoint);
   agent["security"] = std::move(security);
 
   // An empty list writes no `tools` key at all, which is what "every builtin" looks like in a
@@ -379,7 +381,7 @@ struct HttpResponse {
 
 class TestHttpClient {
  public:
-  explicit TestHttpClient(const std::string& host, int port) : host_(host), port_(port) {}
+  explicit TestHttpClient(const std::string& address, int port) : host_(address), port_(port) {}
 
   std::string Get(const std::string& path) { return GetRaw(path).body; }
 
@@ -460,7 +462,7 @@ class ServeHarness {
     int timeout_ms = 0;
   };
 
-  struct UnreachableBackend {};
+  struct UnreachableEndpoint {};
 
   // A port that refuses connections for as long as the object lives. A port sampled and then
   // released can be taken by another case in a parallel run, which turns this failure into a
@@ -503,9 +505,9 @@ class ServeHarness {
     int port_ = 0;
   };
 
-  // A harness whose backend is not listening, which is the failure the crash investigation
+  // A harness whose endpoint is not listening, which is the failure the crash investigation
   // reproduced: the turn fails where the transport does, not where a handler returns an error.
-  ServeHarness(UnreachableBackend, const std::string& gateway = "ollama") {
+  ServeHarness(UnreachableEndpoint, const std::string& vendor = "ollama") {
     static std::atomic<int> seq{0};
     std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
                       "_" + std::to_string(seq.fetch_add(1));
@@ -519,7 +521,7 @@ class ServeHarness {
     });
 
     dead_port_ = std::make_unique<ReservedDeadPort>();
-    WriteAgentsFile(home_, dead_port_->Port(), gateway, "", "");
+    WriteAgentsFile(home_, dead_port_->Port(), vendor, "", "");
 
     {
       ScopedWorkingDir in_home(home_);
@@ -537,7 +539,7 @@ class ServeHarness {
 
   // `tools` is the agent's own list, written into the workspace's `agents.json`: a case that
   // cares which builtins an agent has says so here rather than editing the file afterwards.
-  explicit ServeHarness(const std::string& gateway = "ollama", int backend_delay_ms = 0,
+  explicit ServeHarness(const std::string& vendor = "ollama", int endpoint_delay_ms = 0,
                         std::optional<McpServer> mcp = std::nullopt,
                         std::vector<std::string> tools = {}) {
     static std::atomic<int> seq{0};
@@ -561,9 +563,9 @@ class ServeHarness {
         {"PU_HOME", data_home_.string()},
     });
 
-    backend_ = std::make_unique<FakeBackend>(backend_delay_ms);
+    endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
 
-    WriteAgentsFile(home_, backend_->Port(), gateway, mcp ? mcp->name : "",
+    WriteAgentsFile(home_, endpoint_->Port(), vendor, mcp ? mcp->name : "",
                     mcp ? mcp->url : "", mcp ? mcp->timeout_ms : 0, "", tools);
     {
       // Read back what was written, the way the runtime will. A config the harness cannot
@@ -630,7 +632,7 @@ class ServeHarness {
 
   int Port() const { return port_; }
 
-  int BackendRequests() const { return backend_ ? backend_->Requests() : 0; }
+  int EndpointRequests() const { return endpoint_ ? endpoint_->Requests() : 0; }
 
   Runtime& RuntimeRef() { return *runtime_; }
 
@@ -641,8 +643,8 @@ class ServeHarness {
   // Restores HOME and PU_HOME together, in the order they were set, whenever this harness
   // stops being alive — including on the way out of a failed constructor.
   std::unique_ptr<ScopedEnvironment> env_;
-  std::unique_ptr<FakeBackend> backend_;
-  // Held so the backend port refuses connections for the whole life of this harness.
+  std::unique_ptr<FakeEndpoint> endpoint_;
+  // Held so the endpoint port refuses connections for the whole life of this harness.
   std::unique_ptr<ReservedDeadPort> dead_port_;
   int port_ = 0;
   std::unique_ptr<pu::Runtime> runtime_;

@@ -55,8 +55,8 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   REQUIRE(rendered.find("x0.17 credits") != std::string::npos);
 }
 
-TEST_CASE("A column the gateway said nothing about is absent, not empty", "[caps]") {
-  // Every field defaulted: this is a gateway that reports ids and nothing else.
+TEST_CASE("A column the vendor said nothing about is absent, not empty", "[caps]") {
+  // Every field defaulted: this is a vendor that reports ids and nothing else.
   const std::vector<model::ModelEntry> models = {ModelWith("plain", {})};
   const std::string rendered = llm::FormatModelList(models, "ollama", "http://127.0.0.1:1",
                                                     "plain", llm::ListingDetail::kCaps);

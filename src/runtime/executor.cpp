@@ -37,7 +37,7 @@ std::string StopNotice(const std::string& finish_reason) {
   if (finish_reason.empty()) return "";
   if (finish_reason == "length") {
     return "The reply stopped at a token limit, so it may be incomplete. Set "
-           "max_tokens for this backend to lengthen it, or leave it unset to use the "
+           "max_tokens for this endpoint to lengthen it, or leave it unset to use the "
            "provider's own limit.";
   }
   if (finish_reason == "content_filter") {
@@ -54,7 +54,7 @@ std::string StopNotice(const std::string& finish_reason) {
 // The share is approximate by construction. `prompt_tokens` is the provider's own count of one
 // request, and the harness overhead of the next one -- tool definitions, the system block -- is
 // not in it, so the boundary unit is a thought about the next request rather than a measurement
-// of it. Saying so is the point: a ceiling nobody can see is what produces the gateway's own
+// of it. Saying so is the point: a ceiling nobody can see is what produces the vendor's own
 // refusal a round later.
 std::string WindowNotice(int prompt_tokens, int window) {
   if (window <= 0 || prompt_tokens <= 0) return "";
@@ -67,9 +67,9 @@ std::string WindowNotice(int prompt_tokens, int window) {
   return oss.str();
 }
 
-// What to say when a gateway refuses a request for being larger than the window it holds. The
-// gateway's own sentence is kept under a diagnostic, because it names the figures; what is put
-// in front of it is the part the reader has to act on, which the gateway has no way to state.
+// What to say when a vendor refuses a request for being larger than the window it holds. The
+// vendor's own sentence is kept under a diagnostic, because it names the figures; what is put
+// in front of it is the part the reader has to act on, which the vendor has no way to state.
 std::string TooLargeMessage(const std::string& said, int window) {
   std::ostringstream oss;
   oss << "The conversation outgrew this model's context window";
@@ -80,7 +80,7 @@ std::string TooLargeMessage(const std::string& said, int window) {
   return oss.str();
 }
 
-// Whether a `what()` names a request the provider refused for its size. Gateways spell this
+// Whether a `what()` names a request the provider refused for its size. Vendors spell this
 // differently -- llama.cpp says "exceeds the available context size", OpenAI "maximum context
 // length", Anthropic "prompt is too long" -- so the test is on the subject rather than on one
 // product's wording, which is the mistake this function exists to stop being made twice.
@@ -375,7 +375,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   request.tools = tools;
   request.cancel_token = turn.cancel_token;
   if (turn.continuation != nullptr && !turn.continuation->response_id.empty() &&
-      turn.continuation->fingerprint == turn.backend_fingerprint) {
+      turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
   }
   request.on_reasoning = turn.reasoning_callback;
@@ -393,7 +393,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   try {
     ChatResult chat_result = turn.provider->Chat(request);
     if (turn.continuation != nullptr) {
-      turn.continuation->fingerprint = turn.backend_fingerprint;
+      turn.continuation->fingerprint = turn.endpoint_fingerprint;
       turn.continuation->response_id = chat_result.response_id.value_or("");
     }
     if (chat_result.usage) {
@@ -547,7 +547,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
   // The note rides after every receipt of this round: inside the loop it would land
   // between two tool receipts, and a user message splitting the assistant's
-  // tool_calls from their receipts is answered 400 by the gateway on the next round.
+  // tool_calls from their receipts is answered 400 by the vendor on the next round.
   if (!user_note_.empty() && turn.cancel_token) {
     ChatMessage note_msg;
     note_msg.role = "user";
@@ -644,7 +644,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     result.has_error = true;
     result.error_message =
         "Model returned an empty response without any tool calls. "
-        "Please check the backend service or try again.";
+        "Please check the endpoint service or try again.";
     return result;
   }
 

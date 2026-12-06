@@ -75,7 +75,7 @@ class Runtime {
   // line has no equivalent, because the file names one agent and there is no second to name.
   void SetDefaultAgent(const std::string& agent_name);
   void SwitchAgent(const config::AgentEntry& new_agent);
-  void SwitchBackend(const model::Backend& backend);
+  void SwitchEndpoint(const model::Endpoint& endpoint);
 
   std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
   const std::string& ConfigPath() const { return config_path_; }
@@ -94,7 +94,7 @@ class Runtime {
   // Ask fires on the turn thread when a command matches the policy; Resolve answers it from
   // the serve thread.
   void EnableApprovalGate() {
-    assert(is_initialized_ && "Initialize() must run before any gateway");
+    assert(is_initialized_ && "Initialize() must run before any vendor");
     executor_->EnableApprovalGate();
   }
   void SetOnApprovalAsk(std::function<void(const std::string&)> cb) {
@@ -131,12 +131,12 @@ class Runtime {
 
   bool RewindBefore(size_t turn);
 
-  model::Backend CurrentBackend() const;
+  model::Endpoint CurrentEndpoint() const;
 
   ThinkingLevel CurrentThinkingLevel() const;
   // The active model's `context_window`, or `0` when it names none. Never read over the
   // network: the session's lock is held here, and a catalogue read would stall every other
-  // request behind the gateway's thirty-second budget. `pu check --caps` prints the value.
+  // request behind the vendor's thirty-second budget. `pu check --caps` prints the value.
   // Advisory — nothing is trimmed or refused for outgrowing it.
   int ContextWindow() const;
   std::optional<ThinkingLevel> ThinkingOverride() const;
@@ -151,7 +151,7 @@ class Runtime {
   void ClearSettings();
 
  private:
-  model::Backend ConfiguredBackend() const;
+  model::Endpoint ConfiguredEndpoint() const;
   // The budget the agent names, pushed into the executor after an override or a switch.
   void Activate(const config::AgentEntry& agent);
   void RebuildToolbox(const config::AgentEntry& agent);

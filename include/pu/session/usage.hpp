@@ -33,7 +33,7 @@ struct TurnUsage {
   // own — two products' units are not comparable, and nothing here converts them.
   std::optional<Cost> cost;
   std::string model;
-  std::string gateway;
+  std::string vendor;
 };
 
 // What a whole session spent, summed from its turns.

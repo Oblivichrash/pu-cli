@@ -8,7 +8,7 @@
 
 namespace pu::cli {
 
-// Asks the questions a workspace with no agents.json cannot answer for itself -- gateway, URL,
+// Asks the questions a workspace with no agents.json cannot answer for itself -- vendor, URL,
 // key, model -- and returns what the reader chose, or `nullptr` when they gave no usable
 // answer or the file is already there.
 //

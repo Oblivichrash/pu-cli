@@ -14,7 +14,7 @@ using pu::model::Protocol;
 namespace {
 
 // Every key one frame carries, filed the way a capture files it. The format is named by the
-// caller, as it is in production: a probe passes its gateway's protocol, and its reader
+// caller, as it is in production: a probe passes its vendor's protocol, and its reader
 // passes its own.
 std::map<std::string, std::set<std::string>> Collect(const boost::json::value& frame,
                                                     Protocol protocol) {
@@ -75,7 +75,7 @@ TEST_CASE("an Ollama frame files its own keys at the top level and its reply und
 TEST_CASE("the two formats read the same frame differently", "[projection][shape]") {
   // An Ollama frame has no `choices`, so the OpenAI walk finds nothing below the top level
   // and says so instead of inventing a container. This is the point of naming the format:
-  // the answer follows the gateway, not the bytes.
+  // the answer follows the vendor, not the bytes.
   const boost::json::value frame = boost::json::parse(R"({"message": {"content": "hi"}})");
 
   const auto as_ollama = Collect(frame, Protocol::kOllamaNative);

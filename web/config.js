@@ -28,7 +28,7 @@ function configOpen(selector) {
   //
   // The move waits a frame. `showModal` puts the sheet up and only then settles focus on its first
   // control, so a `focus` called on the same tick is undone a moment later and the reader lands on
-  // the gateway whatever they pressed. One frame is enough for the dialog to have its focus.
+  // the vendor whatever they pressed. One frame is enough for the dialog to have its focus.
   if (selector) {
     requestAnimationFrame(() => {
       const field = dialog.querySelector(selector);

@@ -4,25 +4,23 @@
 #include <optional>
 #include <string>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 
 namespace pu::config {
 
 // What a first run asks for, before it is written down.
 //
-// One agent, because that is what a first run is: a backend to talk to and a name to record
+// One agent, because that is what a first run is: an endpoint to talk to and a name to record
 // the choice under. The name is not asked for -- it is the agent the session will say it is
 // using, and the file is written in the single-agent form where the name has no counterpart
 // to sit beside. `agent_name` defaults to "default", which is what a reader who has no
 // opinion would type anyway; a caller who has one sets it.
 struct SetupChoice {
-  model::GatewayId gateway = model::GatewayId::kOllama;
-  // The route this product answers. Absent is the product's first, which is what a file naming
-  // no `protocol` means.
-  std::optional<model::Protocol> protocol;
-  std::string host;
+  model::VendorId vendor = model::VendorId::kOllama;
+  model::Protocol protocol = model::Protocol::kChatCompletions;
+  std::string address;
   std::string model;
-  // Empty for a backend that answers without one: a local Ollama has no key, and a file
+  // Empty for an endpoint that answers without one: a local Ollama has no key, and a file
   // written with `api_key: ""` would ask a product for a key it never had.
   std::string api_key;
   std::string agent_name = "default";
@@ -31,11 +29,11 @@ struct SetupChoice {
 // The two questions the wizard cannot answer for the reader: which agent this is, and what
 // the endpoint is. Everything else is a default that a first run can accept.
 //
-// `host` is the address the reader typed. Empty means "the gateway's own default", which is
+// `address` is the address the reader typed. Empty means "the vendor's own default", which is
 // what `DefaultHostFor` answers and is the right answer for every product whose address does
 // not differ per customer.
 //
-// `api_key` is checked against the gateway rather than accepted blindly: a product that
+// `api_key` is checked against the vendor rather than accepted blindly: a product that
 // authenticates needs one, and a first run that wrote a file without it would fail on the
 // first turn with a message about a header instead of about the missing key.
 //
@@ -44,7 +42,7 @@ struct SetupChoice {
 // was still looking at the question.
 void ValidateSetupChoice(const SetupChoice& choice);
 
-// The agents.json this choice becomes, as text, in the single-agent form: `name`, `backend`
+// The agents.json this choice becomes, as text, in the single-agent form: `name`, `endpoint`
 // and nothing else. The key is written only when there is one, so a local product's file does
 // not carry a field whose value is a lie about authentication.
 //

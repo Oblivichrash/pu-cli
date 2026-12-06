@@ -10,7 +10,7 @@
 // The listening is done by the model server behind `pu serve`, not by the browser. The browser's
 // own `SpeechRecognition` is Chrome and Edge's, cloud-backed there -- it would send the reader's
 // voice to Google, which is not a thing a page attached to a local server should do behind their
-// back. So the page records and the backend transcribes; where the backend has no audio model
+// back. So the page records and the endpoint transcribes; where the endpoint has no audio model
 // loaded the button is removed rather than routed somewhere else.
 //
 // `MediaRecorder` would be the obvious recorder and is the wrong one: it produces webm/opus, and
@@ -181,12 +181,12 @@ async function stopListening() {
     });
     insertTranscript(answer.text);
   } catch (error) {
-    // The backend in force cannot transcribe at all. That is not something a retry fixes and not
+    // The endpoint in force cannot transcribe at all. That is not something a retry fixes and not
     // something the reader can act on mid-sentence, so the button goes: a control whose every
     // press ends in the same notice is worse than an absent one.
     if (error.status === 501 || error.status === 404) {
       removeMicButton();
-      speechFailed("this backend has no audio model loaded");
+      speechFailed("this endpoint has no audio model loaded");
       return;
     }
     speechFailed(error.message || "the server could not hear that");
@@ -217,14 +217,14 @@ function removeMicButton() {
   if (mic) mic.remove();
 }
 
-// Asked once, at load, and again nowhere. The question is whether the backend in force has an
+// Asked once, at load, and again nowhere. The question is whether the endpoint in force has an
 // audio model, which is a fact about the model and not about this page, so a server that changes
 // its model while the page is open is a reload rather than a live answer.
 async function transcribesHere() {
   try {
     // A fraction of a second of silence, not an empty body: the route refuses an empty upload
-    // before it asks the backend anything, so a body that is empty here would answer 400 for
-    // every gateway and the probe would never see the 501 it is asking about. Four frames is
+    // before it asks the endpoint anything, so a body that is empty here would answer 400 for
+    // every vendor and the probe would never see the 501 it is asking about. Four frames is
     // enough to be a file and short enough not to matter.
     await apiJson("/api/transcribe", {
       method: "POST",
@@ -233,7 +233,7 @@ async function transcribesHere() {
     });
     return true;
   } catch (error) {
-    // 501 is the backend saying it has no audio model. A 404 means the route is not there at
+    // 501 is the endpoint saying it has no audio model. A 404 means the route is not there at
     // all, which for a page the server itself served is a server too old to have it.
     return error.status !== 404 && error.status !== 501;
   }

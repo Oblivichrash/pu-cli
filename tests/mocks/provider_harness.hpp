@@ -26,7 +26,7 @@
 
 namespace pu::tests {
 
-// Read a captured response as the bytes a gateway actually sent, rather than a
+// Read a captured response as the bytes a vendor actually sent, rather than a
 // rewrite of them.
 inline std::string ReadFixture(const std::string& name) {
   std::ifstream file(std::string(PU_FIXTURES_DIR) + "/" + name, std::ios::binary);

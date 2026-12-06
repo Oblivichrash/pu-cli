@@ -2,7 +2,7 @@
 // The first run: the questions a workspace with no agents.json has to answer before a turn
 // can be sent, asked in the order a reader can answer them.
 //
-// It exists because the file it writes is the one thing `pu` cannot guess. A gateway, a host
+// It exists because the file it writes is the one thing `pu` cannot guess. A vendor, an address
 // and a model are three facts about the reader's account that no default gets right, and the
 // catalogue of models behind them is the one thing the reader usually does not know from
 // memory -- so the list is fetched and shown rather than typed blind.
@@ -19,7 +19,7 @@
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 
 #include <algorithm>
 #include <iomanip>
@@ -54,11 +54,11 @@ std::optional<std::string> Ask(const std::string& question, const std::string& f
   return trimmed.empty() ? fallback : trimmed;
 }
 
-// The gateway, chosen by number or by name. The list is printed with its numbers because a
-// first run has no reason to remember how a gateway spells itself, and a number is one
+// The vendor, chosen by number or by name. The list is printed with its numbers because a
+// first run has no reason to remember how a vendor spells itself, and a number is one
 // keystroke.
-std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
-                                                   std::span<const model::Gateway> offered) {
+std::optional<model::VendorId> ParseVendorAnswer(const std::string& answer,
+                                                   std::span<const model::Vendor> offered) {
   if (answer.empty()) return std::nullopt;
   bool digits = true;
   for (const char c : answer) {
@@ -74,7 +74,7 @@ std::optional<model::GatewayId> ParseGatewayAnswer(const std::string& answer,
     }
     return std::nullopt;
   }
-  return model::ParseGatewayId(answer);
+  return model::ParseVendorId(answer);
 }
 
 }  // namespace
@@ -91,19 +91,19 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
 
   std::cerr << "No agents.json here yet. Three questions and this workspace is ready.\n\n";
 
-  // The table is the list, in the order it is written: a gateway added to the table is one
+  // The table is the list, in the order it is written: a vendor added to the table is one
   // the first run offers, and one the wizard leaves out by being written somewhere else is
   // one a reader has to know the name of before they can use it.
-  const std::span<const model::Gateway> all = model::Gateways();
+  const std::span<const model::Vendor> all = model::Vendors();
   if (all.empty()) {
-    std::cerr << "No gateways are built into this binary.\n";
+    std::cerr << "No vendors are built into this binary.\n";
     return std::nullopt;
   }
 
   std::size_t widest = 0;
-  for (const model::Gateway& gateway : all) widest = std::max(widest, gateway.name.size());
+  for (const model::Vendor& vendor : all) widest = std::max(widest, vendor.name.size());
 
-  std::cerr << "Which gateway?\n";
+  std::cerr << "Which vendor?\n";
   // A product that answers several routes says so beside its name, which is the question this
   // list leads to.
   for (std::size_t i = 0; i < all.size(); ++i) {
@@ -119,28 +119,29 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
   std::cerr << "\n";
 
-  // Either a number or a name is accepted, and the default is the first gateway's name: it
+  // Either a number or a name is accepted, and the default is the first vendor's name: it
   // says which one <enter> takes, where a `1` would have described the list by a position
   // the reader then has to look up two lines above. The list is numbered so a number is
   // still one keystroke away.
-  const std::optional<std::string> gateway_answer = Ask("Gateway", std::string(all.front().name));
-  if (!gateway_answer) return std::nullopt;
-  const std::optional<model::GatewayId> chosen =
-      ParseGatewayAnswer(*gateway_answer, all);
+  const std::optional<std::string> vendor_answer = Ask("Vendor", std::string(all.front().name));
+  if (!vendor_answer) return std::nullopt;
+  const std::optional<model::VendorId> chosen =
+      ParseVendorAnswer(*vendor_answer, all);
   if (!chosen) {
-    std::cerr << "Not a gateway: " << *gateway_answer << ". One of: " << model::GatewayNames()
+    std::cerr << "Not a vendor: " << *vendor_answer << ". One of: " << model::VendorNames()
               << "\n";
     return std::nullopt;
   }
 
   config::SetupChoice choice;
-  choice.gateway = *chosen;
+  choice.vendor = *chosen;
+  choice.protocol = model::DefaultRoute(choice.vendor).protocol;
 
   // Asked for every product, because any protocol this build speaks may be chosen on any product:
   // a reader pointing a product at a proxy that answers another protocol is not a mistake, and
   // the product's own routes are offered first. The question states a default, so a reader who
   // wants the product's usual protocol presses enter.
-  const model::Gateway& row = model::GatewayForId(choice.gateway);
+  const model::Vendor& row = model::VendorForId(choice.vendor);
   std::cerr << "Which protocol for " << row.name << "?\n";
   // The product's own routes first, then every other protocol this build speaks, so what the
   // row lists reads as the answer and the rest as the remainder.
@@ -157,7 +158,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     if (w >= row.routes.size()) std::cerr << "  (this product's row does not list it)";
     // What the choice costs, where it is made: the routes of one product carry different
     // kinds of message.
-    switch (model::RouteAttachments(choice.gateway, offered[w])) {
+    switch (model::RouteAttachments(choice.vendor, offered[w])) {
       case model::AttachmentFormat::kMessagesBlocks:
         std::cerr << "  (pictures and documents)";
         break;
@@ -171,7 +172,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     std::cerr << "\n";
   }
   const std::optional<std::string> protocol_answer =
-      Ask("Protocol", std::string(model::ProtocolName(row.routes.front().protocol)));
+      Ask("Protocol", std::string(model::ProtocolName(choice.protocol)));
   if (!protocol_answer) return std::nullopt;
   const std::optional<model::Protocol> protocol = model::ParseProtocol(*protocol_answer);
   if (!protocol) {
@@ -179,22 +180,22 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
               << "\n";
     return std::nullopt;
   }
-  choice.protocol = protocol;
+  choice.protocol = *protocol;
 
-  // Asked with the address the gateway itself would use as its default, so `<enter>` is an
-  // answer the reader can see the result of: "blank for the gateway's own" names a value they
+  // Asked with the address the vendor itself would use as its default, so `<enter>` is an
+  // answer the reader can see the result of: "blank for the vendor's own" names a value they
   // would have to remember from two questions ago, and a default that has to be remembered is
   // one that gets typed wrong. The default follows the route, since two routes of one product
   // are reached at different addresses.
-  const std::optional<std::string> host = Ask("URL", model::DefaultHostFor(choice.gateway, choice.protocol));
-  if (!host) return std::nullopt;
-  choice.host = *host;
-  // Asked for every gateway, because every row names a variable and a reader may set any of
+  const std::optional<std::string> address = Ask("URL", model::DefaultHostFor(choice.vendor, choice.protocol));
+  if (!address) return std::nullopt;
+  choice.address = *address;
+  // Asked for every vendor, because every row names a variable and a reader may set any of
   // them. What differs is the wording: a product that authenticates would have nothing to
   // answer a blank, where a server the reader runs themselves may have been started with a key
   // or without, so the question says the answer may be empty rather than implying it may not.
-  const std::string_view env_name = model::ApiKeyEnvFor(choice.gateway);
-  const std::string hint = model::GatewayKeyRequired(choice.gateway)
+  const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
+  const std::string hint = model::VendorKeyRequired(choice.vendor)
                                ? "API key (or leave blank to read " + std::string(env_name) + ")"
                                : "API key (optional; blank if the server has none, or leave "
                                  "blank to read " +
@@ -206,17 +207,17 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // The catalogue, read with what has been answered so far. A listing that fails is not fatal:
   // a model whose id the reader knows can still be typed, and a wizard that stopped at the
   // first network error would be unusable on a machine behind a proxy.
-  model::Backend probe;
-  probe.gateway = choice.gateway;
+  model::Endpoint probe;
+  probe.vendor = choice.vendor;
   probe.protocol = choice.protocol;
-  probe.host = choice.host.empty() ? model::DefaultHostFor(choice.gateway, choice.protocol) : choice.host;
+  probe.address = choice.address.empty() ? model::DefaultHostFor(choice.vendor, choice.protocol) : choice.address;
   // A blank answer means "use the variable the question named", so the listing asks with that
   // key: a wizard that could not list the catalogue for a key the environment already holds
   // would send the reader back to typing an id they came here to avoid.
   if (!choice.api_key.empty()) {
     probe.api_key = choice.api_key;
   } else {
-    probe.api_key = model::ApiKeyFromEnvironment(choice.gateway);
+    probe.api_key = model::ApiKeyFromEnvironment(choice.vendor);
   }
 
   std::vector<model::ModelEntry> listed;
@@ -229,7 +230,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
 
   if (!listed.empty()) {
-    std::cerr << "\nWhat this gateway offers:\n";
+    std::cerr << "\nWhat this vendor offers:\n";
     // The number is what the answer is typed as, so the columns beside it have to clear it.
     // Measured against the last index rather than assumed: a catalogue of a hundred and six
     // entries is one more digit than one of ninety-nine.
@@ -266,7 +267,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     const std::string& model_answer = *model_prompt;
     if (Trimmed(model_answer).empty()) {
       std::cerr << "A model is needed: "
-                << (listed.empty() ? "type the id your gateway knows it by.\n"
+                << (listed.empty() ? "type the id your vendor knows it by.\n"
                                    : "type its number, or its id.\n");
       continue;
     }

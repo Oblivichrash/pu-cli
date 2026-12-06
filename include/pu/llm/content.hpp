@@ -31,7 +31,7 @@ namespace pu {
 enum class BlockKind {
   kText,
   kImage,
-  // A file the model is given as a document rather than as an inline picture. Not every gateway
+  // A file the model is given as a document rather than as an inline picture. Not every vendor
   // has a block for one; a projection that does not says so rather than sending it as text.
   kFile,
 };

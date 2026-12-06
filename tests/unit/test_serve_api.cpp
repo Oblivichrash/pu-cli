@@ -3,7 +3,7 @@
 
 #include "serve/serve_internal.hpp"
 #include "pu/app/cli.hpp"
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
@@ -72,13 +72,13 @@ TEST_CASE("serve API /api/session", "[serve][api]") {
 
   REQUIRE(j.at("success") == true);
   REQUIRE(j.at("agent_name") == "chat");
-  REQUIRE(j.at("gateway") == "ollama");
-  REQUIRE(j.at("backend_model") == "test-model");
+  REQUIRE(j.at("vendor") == "ollama");
+  REQUIRE(j.at("endpoint_model") == "test-model");
 }
 
 // The page draws a context bar against this figure, so an absent one has to be answered rather
-// than left out: `0` means "this gateway states no window", which is what a blank bar reads as.
-// The harness's fake backend serves no catalogue, so this is also the gateway-that-says-nothing
+// than left out: `0` means "this vendor states no window", which is what a blank bar reads as.
+// The harness's fake endpoint serves no catalogue, so this is also the vendor-that-says-nothing
 // case — the shape a NIM agent arrives in.
 TEST_CASE("serve API /api/session says how much context the model holds", "[serve][api]") {
   ServeHarness harness;
@@ -90,22 +90,22 @@ TEST_CASE("serve API /api/session says how much context the model holds", "[serv
   CHECK(j.at("context_window") == 0);
 }
 
-TEST_CASE("serve API /api/session names the backend it is talking to", "[serve][api]") {
+TEST_CASE("serve API /api/session names the endpoint it is talking to", "[serve][api]") {
   ServeHarness harness("tencent");
   auto client = harness.Client();
 
   auto j = ParseJson(client.Get("/api/session"));
 
   REQUIRE(j.at("success") == true);
-  REQUIRE(j.at("gateway") == "tencent");
-  REQUIRE(j.at("backend_model") == "test-model");
+  REQUIRE(j.at("vendor") == "tencent");
+  REQUIRE(j.at("endpoint_model") == "test-model");
 }
 
 // The page drops its microphone when `/api/transcribe` answers 501, so what this route says a
-// backend that cannot hear is the whole of whether the button is offered. A gateway whose row
+// endpoint that cannot hear is the whole of whether the button is offered. A vendor whose row
 // states no route is a 501 rather than a 404: the route is there on this server, and the answer
 // is about the product behind it.
-TEST_CASE("serve API /api/transcribe names a backend that cannot listen", "[serve][api]") {
+TEST_CASE("serve API /api/transcribe names an endpoint that cannot listen", "[serve][api]") {
   ServeHarness harness;  // ollama: its row carries no transcription path.
   auto client = harness.Client();
 
@@ -292,36 +292,36 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
   REQUIRE(turn.at("page").at("stored").at("dropped").as_int64() == 3420);
 }
 
-TEST_CASE("serve API /api/backend says what is in force", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint says what is in force", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/backend")).at("backend");
+  const auto j = ParseJson(client.Get("/api/endpoint")).at("endpoint");
 
-  // The backend in force, from the agent file. The harness writes an ollama gateway by default;
+  // The endpoint in force, from the agent file. The harness writes an ollama vendor by default;
   // the model is the one it wrote.
-  REQUIRE(j.at("gateway") == "ollama");
+  REQUIRE(j.at("vendor") == "ollama");
   REQUIRE(j.at("model") == "test-model");
-  // What it could be instead is not carried here: the gateways are the build's own table and the
-  // models belong to one gateway, each asked at its own address.
+  // What it could be instead is not carried here: the vendors are the build's own table and the
+  // models belong to one vendor, each asked at its own address.
   const auto& obj = j.as_object();
-  REQUIRE(!obj.contains("gateways"));
+  REQUIRE(!obj.contains("vendors"));
   REQUIRE(!obj.contains("models"));
   REQUIRE(!obj.contains("model_error"));
-  // The level travels with the backend the way the sampling settings do, named the way the page's
+  // The level travels with the endpoint the way the sampling settings do, named the way the page's
   // menu names it: a model that stated no level answers `auto`, not `default`, because that is the
   // word its form offers and the word a write accepts.
   CHECK(obj.at("thinking") == "auto");
 }
 
-// gateway that answers perfectly well.
-TEST_CASE("serve API /api/models asks the configured address, not the gateway default", "[serve][api]") {
+// vendor that answers perfectly well.
+TEST_CASE("serve API /api/catalogue asks the configured address, not the vendor default", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/models?gateway=ollama"));
+  const auto j = ParseJson(client.Get("/api/catalogue?vendor=ollama&protocol=ollama-native"));
 
-  // The harness wrote `ollama` with the fake backend's port as its address, while the gateway's
+  // The harness wrote `ollama` with the fake endpoint's port as its address, while the vendor's
   // own row names 11434, where nothing is listening here.
   REQUIRE(j.at("error") == "");
   const auto& models = j.at("models");
@@ -333,13 +333,13 @@ TEST_CASE("serve API /api/models asks the configured address, not the gateway de
   REQUIRE(models.as_array()[0].at("capabilities").is_object());
 }
 
-// The backend is written back to the agent file, and the address goes with the gateway and the
-// model: a reader pointing a local gateway at a port the table has never heard of has to be able
+// The endpoint is written back to the agent file, and the address goes with the vendor and the
+// model: a reader pointing a local vendor at a port the table has never heard of has to be able
 // to put that address somewhere that survives the process.
 namespace {
-// What the agent file says about its backend, read from disk rather than from a reply: the
+// What the agent file says about its endpoint, read from disk rather than from a reply: the
 // question is whether the write landed, and the server's own answer cannot settle that.
-boost::json::value BackendInFile(const fs::path& home) {
+boost::json::value EndpointInFile(const fs::path& home) {
   std::ifstream file(home / ".pu" / "agents.json", std::ios::binary);
   REQUIRE(file.is_open());
   const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -348,17 +348,17 @@ boost::json::value BackendInFile(const fs::path& home) {
   // reference into a document that dies at the end of the statement.
   const boost::json::value document = boost::json::parse(text);
   const boost::json::object& root = document.as_object();
-  REQUIRE(root.contains("backend"));
-  return root.at("backend");
+  REQUIRE(root.contains("endpoint"));
+  return root.at("endpoint");
 }
 
 }  // namespace
 
-// A backend that names a dictation server of its own is dialled there, not at the chat host. The
+// An endpoint that names a dictation server of its own is dialled there, not at the chat address. The
 // recording cannot arrive at a port with nothing behind it -- but the answer is about that far
-// side rather than about the gateway's row, which is the whole of what naming a host changes:
-// `ollama` has no route of its own, and this backend still asked one.
-TEST_CASE("serve API /api/transcribe follows the backend's dictation host", "[serve][api]") {
+// side rather than about the vendor's row, which is the whole of what naming an address changes:
+// `ollama` has no route of its own, and this endpoint still asked one.
+TEST_CASE("serve API /api/transcribe follows the endpoint's dictation address", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
@@ -367,36 +367,38 @@ TEST_CASE("serve API /api/transcribe follows the backend's dictation host", "[se
 
   const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
   const auto set = client.PostFull(
-      "/api/backend", boost::json::object{
-                          {"gateway", "ollama"},
+      "/api/endpoint", boost::json::object{
+                          {"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                           {"model", "test-model"},
-                          {"transcription_host", dictation},
+                          {"transcription_address", dictation},
                       });
   REQUIRE(set.status == 200);
-  // The route is written with the host, into the file the next start reads: the table would not
-  // have known a route for that host, so nothing but this write could have supplied one.
-  const boost::json::value& written = BackendInFile(harness.Home());
-  CHECK(boost::json::value_to<std::string>(written.at("transcription_host")) == dictation);
+  // The route is written with the address, into the file the next start reads: the table would not
+  // have known a route for that address, so nothing but this write could have supplied one.
+  const boost::json::value& written = EndpointInFile(harness.Home());
+  CHECK(boost::json::value_to<std::string>(written.at("transcription_address")) == dictation);
   CHECK(boost::json::value_to<std::string>(written.at("transcription_path")) ==
         "/v1/audio/transcriptions");
 
   // The clear is the other half of the same rule: emptying the field takes the route with it,
-  // so the file never names a route that belongs to a host it no longer has.
+  // so the file never names a route that belongs to an address it no longer has.
   const auto cleared =
-      client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+      client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                           {"model", "test-model"},
-                                                          {"transcription_host", ""}});
+                                                          {"transcription_address", ""}});
   REQUIRE(cleared.status == 200);
-  const boost::json::value& after = BackendInFile(harness.Home());
-  CHECK(after.as_object().if_contains("transcription_host") == nullptr);
+  const boost::json::value& after = EndpointInFile(harness.Home());
+  CHECK(after.as_object().if_contains("transcription_address") == nullptr);
   CHECK(after.as_object().if_contains("transcription_path") == nullptr);
 }
 
 // The recording is dialled at the named server rather than at the chat one, and the answer is
 // that server's: nothing is listening where the file points, so the refusal names the transport
-// rather than the gateway's row. `501` would be the row's answer -- "this product cannot listen"
-// -- and is exactly what naming a host rules out.
-TEST_CASE("serve API /api/transcribe posts the recording to the dictation host", "[serve][api]") {
+// rather than the vendor's row. `501` would be the row's answer -- "this product cannot listen"
+// -- and is exactly what naming an address rules out.
+TEST_CASE("serve API /api/transcribe posts the recording to the dictation address", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
@@ -405,10 +407,11 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation host",
   const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
 
   REQUIRE(client
-              .PostFull("/api/backend",
-                        boost::json::object{{"gateway", "ollama"},
+              .PostFull("/api/endpoint",
+                        boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                             {"model", "test-model"},
-                                            {"transcription_host", dictation}})
+                                            {"transcription_address", dictation}})
               .status == 200);
 
   const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
@@ -416,75 +419,79 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation host",
   CHECK(res.status != 501);
   CHECK(res.status == 500);
   CHECK(res.body.find("connect") != std::string::npos);
-  // The chat backend was never asked: its catalogue, its turns and this route are three facts,
+  // The chat endpoint was never asked: its catalogue, its turns and this route are three facts,
   // and a recording that reached it would have been a second copy of the request.
-  CHECK(harness.BackendRequests() == 0);
+  CHECK(harness.EndpointRequests() == 0);
 }
 
-TEST_CASE("serve API /api/backend writes a thinking level into the agent file", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint writes a thinking level into the agent file", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
   for (const auto& [sent, expected] : std::vector<std::pair<std::string, std::string>>{
            {"none", "none"}, {"low", "low"}, {"medium", "medium"}, {"high", "high"}}) {
-    const auto res = client.PostFull("/api/backend",
-                                     boost::json::object{{"gateway", "ollama"},
+    const auto res = client.PostFull("/api/endpoint",
+                                     boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                          {"model", "test-model"},
                                                          {"thinking", sent}});
     REQUIRE(res.status == 200);
     // The file is what outlives the process, so it is what the level has to reach: the reply and
     // the file agree, and a level this build does not know is refused rather than written.
-    const boost::json::value written = BackendInFile(harness.Home());
+    const boost::json::value written = EndpointInFile(harness.Home());
     REQUIRE(written.is_object());
     CHECK(boost::json::value_to<std::string>(written.at("thinking")) == expected);
     // The reply is read through a named value too: `as_object()` on a returned temporary would
     // leave the reference it hands back pointing at a document that dies at the end of the
     // statement.
     const boost::json::value echoed = ParseJson(res.body);
-    CHECK(boost::json::value_to<std::string>(echoed.at("backend").at("thinking")) == expected);
+    CHECK(boost::json::value_to<std::string>(echoed.at("endpoint").at("thinking")) == expected);
   }
 }
 
-TEST_CASE("serve API /api/backend writes auto as the word the loader reads", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint writes auto as the word the loader reads", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  REQUIRE(client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+  REQUIRE(client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                              {"model", "test-model"},
                                                              {"thinking", "high"}})
               .status == 200);
   // `auto` is the absence of a level, and the file spells that absence `default`: the type cannot
-  // hold a hole, so writing the word is what keeps "the gateway decides" a state the loader can
+  // hold a hole, so writing the word is what keeps "the vendor decides" a state the loader can
   // read back rather than a key it silently ignores.
-  const auto res = client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
                                                                        {"thinking", "auto"}});
   REQUIRE(res.status == 200);
-  const boost::json::value written = BackendInFile(harness.Home());
+  const boost::json::value written = EndpointInFile(harness.Home());
   REQUIRE(written.is_object());
   CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "default");
   CHECK(boost::json::value_to<std::string>(
-      ParseJson(res.body).at("backend").at("thinking")) == "auto");
+      ParseJson(res.body).at("endpoint").at("thinking")) == "auto");
 }
 
-TEST_CASE("serve API /api/backend refuses a thinking level it does not know", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint refuses a thinking level it does not know", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
   // The harness's own agent file need not name a level, so the "before" is read the way the
   // loader reads it: an absent key is `default`, not an error.
-  const boost::json::value before_file = BackendInFile(harness.Home());
+  const boost::json::value before_file = EndpointInFile(harness.Home());
   REQUIRE(before_file.is_object());
   const std::string before =
       before_file.as_object().contains("thinking")
           ? boost::json::value_to<std::string>(before_file.at("thinking"))
           : std::string("default");
 
-  const auto res = client.PostFull("/api/backend", boost::json::object{{"gateway", "ollama"},
+  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
                                                                        {"thinking", "loud"}});
   CHECK(res.status != 200);
   // A refused write changes nothing: the file still holds the level that was there.
-  const boost::json::value after = BackendInFile(harness.Home());
+  const boost::json::value after = EndpointInFile(harness.Home());
   REQUIRE(after.is_object());
   const std::string now = after.as_object().contains("thinking")
                               ? boost::json::value_to<std::string>(after.at("thinking"))
@@ -492,191 +499,198 @@ TEST_CASE("serve API /api/backend refuses a thinking level it does not know", "[
   CHECK(now == before);
 }
 
-// `/api/models` asks the gateway the request names, and it must ask it at the address the agent
-// file gives rather than at the one the build's gateway row names: a reader who pointed their
-// gateway somewhere else would otherwise get an empty list after a connect timeout, for a
-TEST_CASE("serve API /api/backend writes a typed host into the agent file", "[serve][api]") {
+// `/api/catalogue` asks the vendor the request names, and it must ask it at the address the agent
+// file gives rather than at the one the build's vendor row names: a reader who pointed their
+// vendor somewhere else would otherwise get an empty list after a connect timeout, for a
+TEST_CASE("serve API /api/endpoint writes a typed address into the agent file", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/backend",
-                                   boost::json::object{{"gateway", "ollama"},
+  const auto res = client.PostFull("/api/endpoint",
+                                   boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                        {"model", "test-model"},
-                                                       {"host", "http://10.0.0.7:11434"}});
+                                                       {"address", "http://10.0.0.7:11434"}});
   REQUIRE(res.status == 200);
 
-  const boost::json::value& backend = BackendInFile(harness.Home());
-  REQUIRE(backend.is_object());
-  CHECK(boost::json::value_to<std::string>(backend.at("host")) == "http://10.0.0.7:11434");
-  CHECK(boost::json::value_to<std::string>(backend.at("model")) == "test-model");
+  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  REQUIRE(endpoint.is_object());
+  CHECK(boost::json::value_to<std::string>(endpoint.at("address")) == "http://10.0.0.7:11434");
+  CHECK(boost::json::value_to<std::string>(endpoint.at("model")) == "test-model");
   // The reply is the same shape a read answers in, so the page draws what it just wrote.
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("backend").at("host")) ==
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
         "http://10.0.0.7:11434");
 }
 
-TEST_CASE("serve API /api/backend writes a placeholder host as spelled", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint writes a placeholder address as spelled", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
   // `${VAR}` is how a file names an environment rather than an address, so it is neither expanded
   // here nor refused by the scheme check: the next load is where it becomes a destination.
-  const auto res = client.PostFull("/api/backend",
-                                   boost::json::object{{"gateway", "openai"},
+  const auto res = client.PostFull("/api/endpoint",
+                                   boost::json::object{{"vendor", "openai"},
+                      {"protocol", "chat-completions"},
                                                        {"model", "test-model"},
-                                                       {"host", "${OPENAI_BASE_URL}"}});
+                                                       {"address", "${OPENAI_BASE_URL}"}});
   REQUIRE(res.status == 200);
   // Read through a named value: `as_object()` on a returned temporary would leave the reference
   // it hands back pointing at a document that dies at the end of the statement.
-  const boost::json::value written = BackendInFile(harness.Home());
+  const boost::json::value written = EndpointInFile(harness.Home());
   REQUIRE(written.is_object());
-  CHECK(boost::json::value_to<std::string>(written.at("host")) == "${OPENAI_BASE_URL}");
+  CHECK(boost::json::value_to<std::string>(written.at("address")) == "${OPENAI_BASE_URL}");
 }
 
-TEST_CASE("serve API /api/backend emptied host returns the gateway's default", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint emptied address returns the vendor's default", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  // A reader who clears the field is asking for the address the gateway comes with, not for an
+  // A reader who clears the field is asking for the address the vendor comes with, not for an
   // empty string: the reply and the file both name the default, so the page can leave the field
-  // showing what the gateway will actually use.
-  const auto res = client.PostFull("/api/backend",
-                                   boost::json::object{{"gateway", "ollama"},
-                                                       {"model", "test-model"}, {"host", ""}});
+  // showing what the vendor will actually use.
+  const auto res = client.PostFull("/api/endpoint",
+                                   boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
+                                                       {"model", "test-model"}, {"address", ""}});
   REQUIRE(res.status == 200);
-  const boost::json::value& backend = BackendInFile(harness.Home());
-  REQUIRE(backend.is_object());
-  CHECK(boost::json::value_to<std::string>(backend.at("host")) ==
-        pu::model::DefaultHostFor(pu::model::GatewayId::kOllama));
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("backend").at("host")) ==
-        pu::model::DefaultHostFor(pu::model::GatewayId::kOllama));
+  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  REQUIRE(endpoint.is_object());
+  CHECK(boost::json::value_to<std::string>(endpoint.at("address")) ==
+        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
+        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
 }
 
-TEST_CASE("serve API /api/backend refuses a host that is not a destination", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint refuses an address that is not a destination", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
   const std::string written =
-      boost::json::value_to<std::string>(BackendInFile(harness.Home()).as_object().at("host"));
+      boost::json::value_to<std::string>(EndpointInFile(harness.Home()).as_object().at("address"));
 
   // No scheme: the address the page would build from it has none either, and the turn it broke
   // would fail a long way from the field that was typed in.
-  const auto bare = client.PostFull("/api/backend",
-                                    boost::json::object{{"gateway", "ollama"},
+  const auto bare = client.PostFull("/api/endpoint",
+                                    boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                         {"model", "test-model"},
-                                                        {"host", "127.0.0.1:11434"}});
+                                                        {"address", "127.0.0.1:11434"}});
   CHECK(bare.status == 400);
-  CHECK(ParseJson(bare.body).at("error") == "'host' must start with http:// or https://");
+  CHECK(ParseJson(bare.body).at("error") == "'address' must start with http:// or https://");
 
-  const auto spaced = client.PostFull("/api/backend",
-                                      boost::json::object{{"gateway", "ollama"},
+  const auto spaced = client.PostFull("/api/endpoint",
+                                      boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
                                                           {"model", "test-model"},
-                                                          {"host", "http://1.2.3.4 :80"}});
+                                                          {"address", "http://1.2.3.4 :80"}});
   CHECK(spaced.status == 400);
 
   // Neither refusal wrote anything: the file still holds the address the harness gave it.
   CHECK(boost::json::value_to<std::string>(
-            BackendInFile(harness.Home()).as_object().at("host")) == written);
+            EndpointInFile(harness.Home()).as_object().at("address")) == written);
 }
 
-TEST_CASE("serve API /api/backend keeps no address across a gateway change", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint keeps no address across a vendor change", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
-  REQUIRE(client.PostFull("/api/backend",
-                          boost::json::object{{"gateway", "ollama"}, {"model", "test-model"},
-                                              {"host", "http://10.0.0.7:11434"}}).status == 200);
+  REQUIRE(client.PostFull("/api/endpoint",
+                          boost::json::object{{"vendor", "ollama"},
+                      {"protocol", "ollama-native"}, {"model", "test-model"},
+                                              {"address", "http://10.0.0.7:11434"}}).status == 200);
 
-  // One gateway's address means nothing to the next: a menu that swapped the scheme and kept the
+  // One vendor's address means nothing to the next: a menu that swapped the scheme and kept the
   // port would point openai at ollama's server.
-  const auto res = client.PostFull("/api/backend",
-                                   boost::json::object{{"gateway", "openai"},
+  const auto res = client.PostFull("/api/endpoint",
+                                   boost::json::object{{"vendor", "openai"},
+                      {"protocol", "chat-completions"},
                                                        {"model", "test-model"}});
   REQUIRE(res.status == 200);
-  const boost::json::value& backend = BackendInFile(harness.Home());
-  REQUIRE(backend.is_object());
-  CHECK(boost::json::value_to<std::string>(backend.at("gateway")) == "openai");
-  CHECK(boost::json::value_to<std::string>(backend.at("host")) != "http://10.0.0.7:11434");
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("backend").at("host")) ==
-        pu::model::DefaultHostFor(pu::model::GatewayId::kOpenAI));
+  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  REQUIRE(endpoint.is_object());
+  CHECK(boost::json::value_to<std::string>(endpoint.at("vendor")) == "openai");
+  CHECK(boost::json::value_to<std::string>(endpoint.at("address")) != "http://10.0.0.7:11434");
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
+        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
 }
 
-TEST_CASE("serve API /api/gateways lists every gateway this build carries", "[serve][api]") {
+TEST_CASE("serve API /api/vendors lists every vendor this build carries", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/gateways"));
-  const auto& gateways = j.at("gateways").as_array();
+  const auto j = ParseJson(client.Get("/api/vendors"));
+  const auto& vendors = j.at("vendors").as_array();
   // The table itself, in its order: a build that lost one of these could not be told to use it.
-  REQUIRE(gateways.size() == 8);
+  REQUIRE(vendors.size() == 8);
   const std::vector<std::string> wanted = {"ollama",  "ollama-cloud", "openai",   "deepseek",
                                            "nvidia",  "tencent",      "anthropic", "llamacpp"};
   for (const std::string& name : wanted) {
     bool saw = false;
-    for (const auto& gateway : gateways) {
-      if (gateway.as_string() == name) saw = true;
+    for (const auto& vendor : vendors) {
+      if (vendor.as_string() == name) saw = true;
     }
     REQUIRE(saw);
   }
   // A product that answers more than one route says so, because that is the question the page
   // has to ask and the one it must not ask of a product with a single answer.
   const auto& routes = j.at("routes").as_object();
-  CHECK(routes.size() == gateways.size());
+  CHECK(routes.size() == vendors.size());
   CHECK(routes.at("tencent").as_array().size() == 1);
   CHECK(routes.at("openai").as_array().size() == 2);
   CHECK(routes.at("nvidia").as_array().size() == 2);
   CHECK(routes.at("deepseek").as_array().size() == 1);
 }
 
-TEST_CASE("serve API /api/gateways says what each gateway's address is",
+TEST_CASE("serve API /api/vendors says what each vendor's address is",
           "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/gateways"));
+  const auto j = ParseJson(client.Get("/api/vendors"));
   REQUIRE(j.at("success") == true);
-  const auto& gateways = j.at("gateways").as_array();
+  const auto& vendors = j.at("vendors").as_array();
   const auto& routes = j.at("routes").as_object();
   // Every name in the list answers with at least one route, and every route carries the address
   // the table would dial when the file names none. The page fills its address box from the route
-  // the reader picks, so a missing host is a box left with another route's endpoint.
-  CHECK(routes.size() == gateways.size());
-  for (const auto& gateway : gateways) {
-    const std::string name = boost::json::value_to<std::string>(gateway);
+  // the reader picks, so a missing address is a box left with another route's endpoint.
+  CHECK(routes.size() == vendors.size());
+  for (const auto& vendor : vendors) {
+    const std::string name = boost::json::value_to<std::string>(vendor);
     REQUIRE(routes.contains(name));
     const auto& variants = routes.at(name).as_array();
     REQUIRE_FALSE(variants.empty());
     for (const auto& variant : variants) {
       const auto& route = variant.as_object();
       CHECK(route.contains("protocol"));
-      CHECK_FALSE(boost::json::value_to<std::string>(route.at("host")).empty());
+      CHECK_FALSE(boost::json::value_to<std::string>(route.at("address")).empty());
     }
   }
   // One known answer, so the map is the table's and not a set of identical strings: `openai`'s
   // first route is the one the routing layer would use when no protocol is named.
   const auto& openai = routes.at("openai").as_array().front().as_object();
-  CHECK(boost::json::value_to<std::string>(openai.at("host")) ==
-        pu::model::DefaultHostFor(pu::model::GatewayId::kOpenAI));
+  CHECK(boost::json::value_to<std::string>(openai.at("address")) ==
+        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
 }
 
-TEST_CASE("serve API /api/backend names the gateways when it refuses a name that is none",
+TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that is none",
           "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
   const std::string written =
-      boost::json::value_to<std::string>(BackendInFile(harness.Home()).as_object().at("host"));
+      boost::json::value_to<std::string>(EndpointInFile(harness.Home()).as_object().at("address"));
 
-  // The page lets a gateway be typed rather than picked, so the refusal is the only place a reader
-  // is told what the list held. A bare "Unknown gateway: gpt" would leave them guessing at the
+  // The page lets a vendor be typed rather than picked, so the refusal is the only place a reader
+  // is told what the list held. A bare "Unknown vendor: gpt" would leave them guessing at the
   // spelling of a name the menu cannot offer while they are typing in a box.
   const auto res = client.PostFull(
-      "/api/backend", boost::json::object{{"gateway", "gpt"}, {"model", "test-model"}});
+      "/api/endpoint", boost::json::object{{"vendor", "gpt"}, {"model", "test-model"}});
   REQUIRE(res.status == 400);
   const std::string error = boost::json::value_to<std::string>(ParseJson(res.body).at("error"));
-  CHECK(error.find("Unknown gateway: gpt") != std::string::npos);
+  CHECK(error.find("Unknown vendor: gpt") != std::string::npos);
   for (const std::string& name : {"ollama", "openai", "deepseek", "anthropic"}) {
     CHECK(error.find(name) != std::string::npos);
   }
   // A refusal wrote nothing: the file still holds what the harness gave it.
   CHECK(boost::json::value_to<std::string>(
-            BackendInFile(harness.Home()).as_object().at("host")) == written);
+            EndpointInFile(harness.Home()).as_object().at("address")) == written);
 }
 
 TEST_CASE("serve API /api/settings names every setting and where it came from",
@@ -1070,12 +1084,12 @@ TEST_CASE("serve API /api/attachment stores an upload under the name it was give
   CHECK(back.body == png);
 }
 
-TEST_CASE("serve API /api/attachment stores a type no gateway on this build carries",
+TEST_CASE("serve API /api/attachment stores a type no vendor on this build carries",
           "[serve][api]") {
-  // The store has no opinion about kinds: which ones a turn can use is the gateway's answer,
-  // and it is given at the turn rather than at the upload. A type refused here that some gateway
-  // would have carried is a file the reader uploaded for nothing, and the gateway set changes
-  // with the backend rather than with the build.
+  // The store has no opinion about kinds: which ones a turn can use is the vendor's answer,
+  // and it is given at the turn rather than at the upload. A type refused here that some vendor
+  // would have carried is a file the reader uploaded for nothing, and the vendor set changes
+  // with the endpoint rather than with the build.
   ServeHarness harness;
   auto client = harness.Client();
 
@@ -1084,11 +1098,11 @@ TEST_CASE("serve API /api/attachment stores a type no gateway on this build carr
   CHECK(stored.status == 200);
 }
 
-TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carries",
+TEST_CASE("serve API /api/capabilities names the kinds the vendor in force carries",
           "[serve][api]") {
   // The page sets what its picker offers from this answer rather than from a list of its own,
-  // which would be a second copy of the gateway table. Anthropic's block list has a document
-  // block and Ollama's has nowhere to put one, so the answer differs by gateway and this pins
+  // which would be a second copy of the vendor table. Anthropic's block list has a document
+  // block and Ollama's has nowhere to put one, so the answer differs by vendor and this pins
   // both sides of the difference.
   {
     ServeHarness harness("anthropic");
@@ -1118,11 +1132,11 @@ TEST_CASE("serve API /api/capabilities names the kinds the gateway in force carr
   }
 }
 
-TEST_CASE("serve API /api/gateways says what a protocol can carry", "[serve][api]") {
+TEST_CASE("serve API /api/vendors says what a protocol can carry", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/gateways"));
+  const auto j = ParseJson(client.Get("/api/vendors"));
   const auto& routes = j.at("routes").as_object();
   // The product whose routes this build still declares two of: the capabilities travel on the
   // route, so the same protocol answers differently per product and the page reads it from here.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The contract is docs/errors.md#what-a-command-exits-with-and-what-it-prints. Each case
-// points the harness's backend at an answer or at a closed port.
+// points the harness's endpoint at an answer or at a closed port.
 
 #include <catch2/catch_test_macros.hpp>
 

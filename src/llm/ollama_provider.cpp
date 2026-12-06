@@ -29,7 +29,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
 }  // namespace
 
 OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
@@ -134,7 +134,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.usage->prompt_tokens = json::ValueOrDefault<int>(j, "prompt_eval_count", 0);
     acc_.usage->completion_tokens = json::ValueOrDefault<int>(j, "eval_count", 0);
     // The cached prompt rides on the same line under Ollama's own name; without it the
-    // count reads as a gateway that cached nothing.
+    // count reads as a vendor that cached nothing.
     acc_.usage->cached_tokens = json::ValueOrDefault<int>(j, "prompt_eval_cached_count", 0);
 
     // Ollama reports no usage object: the counts and durations ride on the final line,

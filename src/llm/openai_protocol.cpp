@@ -38,7 +38,7 @@ namespace llm {
 }  // namespace llm
 
 OpenAIProtocol::OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style), config_(config) {}
+    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style), config_(config) {}
 
 void OpenAIProtocol::ResetTurnState() {
   pending_tools_.clear();
@@ -64,9 +64,9 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
   if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
-  // A schema turns the reply into a contract the gateway enforces, so a malformed argument
+  // A schema turns the reply into a contract the vendor enforces, so a malformed argument
   // is refused rather than parsed and discovered later. `strict` is stated because the
-  // field is what makes a gateway check it rather than merely prefer it.
+  // field is what makes a vendor check it rather than merely prefer it.
   if (config_.response_schema) {
     req.as_object()["response_format"] = boost::json::value{
         {"type", "json_schema"},
@@ -103,7 +103,7 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
   // three names after it are the chunk's identity -- present on every frame of every
   // OpenAI-compatible stream, saying which completion and which kind of object this is. They
   // are listed because they arrive always, and a warning that fires on every turn is a warning
-  // nobody reads; a field that only some gateways send still has no entry here.
+  // nobody reads; a field that only some vendors send still has no entry here.
   static constexpr std::string_view kReadKeys[] = {
       "error", "choices", "usage", "model", "done", "id", "object", "created",
   };
@@ -186,7 +186,7 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     if (!shape.total_tokens_field.empty()) {
       counted.total_tokens = json::ValueOrDefault<int>(usage, shape.total_tokens_field, 0);
     }
-    // The cached prompt is named in the nested OpenAI field by one gateway and at the
+    // The cached prompt is named in the nested OpenAI field by one vendor and at the
     // top level by another; both carry the same count.
     if (!shape.cached_tokens_parent.empty() && json::HasKey(usage, shape.cached_tokens_parent)) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage.at(shape.cached_tokens_parent),
@@ -234,7 +234,7 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
       } else {
         // The cap that ended the reply is what left the arguments half written, so
         // the call never finished; keeping the fragment would run a tool on a
-        // truncated argument. A backend that answers with something other than JSON
+        // truncated argument. An endpoint that answers with something other than JSON
         // is a different thing, and its text is kept as it stands.
         if (acc_.finish_reason == "length") {
           throw GenericError("tool call '" + acc.name + "' was cut off by the output token cap");

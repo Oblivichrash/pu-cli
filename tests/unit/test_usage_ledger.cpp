@@ -30,7 +30,7 @@ pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int promp
   usage.cached_tokens = cached;
   if (credit > 0.0) usage.cost = pu::Cost{credit, "credits"};
   usage.model = "test-model";
-  usage.gateway = "ollama";
+  usage.vendor = "ollama";
   return usage;
 }
 
@@ -59,7 +59,7 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   REQUIRE(usage->cost->amount == 0.17);
   REQUIRE(usage->cost->unit == "credits");
   REQUIRE(usage->model == "test-model");
-  REQUIRE(usage->gateway == "ollama");
+  REQUIRE(usage->vendor == "ollama");
 }
 
 TEST_CASE("The conversation does not carry the usage with it", "[session][usage]") {

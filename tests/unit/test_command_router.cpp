@@ -54,9 +54,10 @@ struct RouterFixture {
     boost::json::value cfg = {
         {"name", "chat"},
         {"description", "Default agent"},
-        {"backend",
-         {{"gateway", "ollama"},
-          {"host", "http://127.0.0.1:11434"},
+        {"endpoint",
+         {{"vendor", "ollama"},
+                      {"protocol", "ollama-native"},
+          {"address", "http://127.0.0.1:11434"},
           {"model", "chat-model"}}},
     };
     std::ofstream out(root.Path() / ".pu" / "agents.json", std::ios::trunc);
@@ -75,7 +76,7 @@ TEST_CASE("CommandRouter dispatches registered commands through the registry", "
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("/help") != std::string::npos);
-  REQUIRE(output.find("/backend") != std::string::npos);
+  REQUIRE(output.find("/endpoint") != std::string::npos);
   REQUIRE(output.find("/exit, /quit") != std::string::npos);
 
   reply = f.Route("/clear");
@@ -148,24 +149,24 @@ TEST_CASE("CommandRouter distinguishes a failed command from a line that is not 
   }
 }
 
-TEST_CASE("CommandRouter gives /backend the host its type implies", "[router]") {
+TEST_CASE("CommandRouter gives /endpoint the address its type implies", "[router]") {
   RouterFixture f;
   CommandReply reply;
   std::string output;
 
-  reply = f.Route("/backend tencent deepseek-v4-flash");
+  reply = f.Route("/endpoint tencent deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultHostFor(model::GatewayId::kTencent)) != std::string::npos);
+  REQUIRE(output.find(model::DefaultHostFor(model::VendorId::kTencent)) != std::string::npos);
 
-  reply = f.Route("/backend ollama llama3");
+  reply = f.Route("/endpoint ollama llama3");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("http://localhost:11434") != std::string::npos);
 
   // Was a command, and said so as its answer: a bad type is the command's failure, not a
   // refusal to route. `ok` names only the second thing, so this reads false.
-  reply = f.Route("/backend gpt whatever");
+  reply = f.Route("/endpoint gpt whatever");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
   output = reply.text;
@@ -181,7 +182,7 @@ TEST_CASE("CommandRouter will not take a key at the prompt", "[router]") {
   // whatever captures a screen, which is the opposite of what docs/security.md promises.
   // Refusing the argument must not half-apply it: the active agent is where it started.
   // Typed with too many words, the command is refused, which is what `ok` reports.
-  reply = f.Route("/backend ollama llama3 http://localhost:11434 sk-secret");
+  reply = f.Route("/endpoint ollama llama3 http://localhost:11434 sk-secret");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
   output = reply.text;
@@ -189,20 +190,20 @@ TEST_CASE("CommandRouter will not take a key at the prompt", "[router]") {
   REQUIRE(output.find("sk-secret") == std::string::npos);
 
   // Refusing the argument must not half-apply it: the active agent is where it started.
-  reply = f.Route("/backend");
+  reply = f.Route("/endpoint");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  // Three arguments are still a host, and still accepted.
-  reply = f.Route("/backend ollama llama3 http://localhost:11500");
+  // Three arguments are still an address, and still accepted.
+  reply = f.Route("/endpoint ollama llama3 http://localhost:11500");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("Switched backend to") != std::string::npos);
+  REQUIRE(output.find("Switched endpoint to") != std::string::npos);
   REQUIRE(output.find("http://localhost:11500") != std::string::npos);
 }
 
-TEST_CASE("CommandRouter reports one current state for /backend and /agents", "[router]") {
+TEST_CASE("CommandRouter reports one current state for /endpoint and /agents", "[router]") {
   RouterFixture f;
   CommandReply reply;
   std::string output;
@@ -213,12 +214,12 @@ TEST_CASE("CommandRouter reports one current state for /backend and /agents", "[
   REQUIRE(output.find("chat") != std::string::npos);
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  reply = f.Route("/backend tencent deepseek-v4-flash");
+  reply = f.Route("/endpoint tencent deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("tencent") != std::string::npos);
 
-  // One agent has one backend: a backend switch changes the gateway under the same agent, so
+  // One agent has one endpoint: an endpoint switch changes the vendor under the same agent, so
   // the agent keeps its name and stays the active one.
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
@@ -227,33 +228,33 @@ TEST_CASE("CommandRouter reports one current state for /backend and /agents", "[
   REQUIRE(output.find("tencent") != std::string::npos);
   REQUIRE(output.find("deepseek-v4-flash") != std::string::npos);
 
-  reply = f.Route("/backend");
+  reply = f.Route("/endpoint");
   REQUIRE(reply.ok);
   const std::string current = reply.text;
   REQUIRE(current.find("tencent") != std::string::npos);
   REQUIRE(current.find("deepseek-v4-flash") != std::string::npos);
 }
 
-TEST_CASE("A backend switch keeps the agent and its name", "[router]") {
+TEST_CASE("An endpoint switch keeps the agent and its name", "[router]") {
   RouterFixture f;
   CommandReply reply;
   std::string output;
 
-  // One agent has one backend, so switching the backend replaces it in place: no second agent
-  // appears under the backend's name, and the list of agents does not change.
-  reply = f.Route("/backend ollama llama3");
+  // One agent has one endpoint, so switching the endpoint replaces it in place: no second agent
+  // appears under the endpoint's name, and the list of agents does not change.
+  reply = f.Route("/endpoint ollama llama3");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("Switched backend to") != std::string::npos);
+  REQUIRE(output.find("Switched endpoint to") != std::string::npos);
 
-  reply = f.Route("/backend");
+  reply = f.Route("/endpoint");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("ollama") != std::string::npos);
   REQUIRE(output.find("llama3") != std::string::npos);
 
-  // One agent has one backend: the switch changes the gateway under the same agent, so the
-  // name `chat` is still the one reported, with ollama as the gateway that answers it.
+  // One agent has one endpoint: the switch changes the vendor under the same agent, so the
+  // name `chat` is still the one reported, with ollama as the vendor that answers it.
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
   output = reply.text;

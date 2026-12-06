@@ -92,12 +92,12 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string_view ResponsesProvider::StatusHint(unsigned status) const {
   if (status == 404) {
-    return "the product may not route this model to its responses backend; switch the protocol "
+    return "the product may not route this model to its responses endpoint; switch the protocol "
            "or the model";
   }
   return {};

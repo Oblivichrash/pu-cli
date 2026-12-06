@@ -91,7 +91,7 @@ class TlsServer {
 
 }  // namespace
 
-TEST_CASE("An https request verifies the certificate against the requested host", "[tls]") {
+TEST_CASE("An https request verifies the certificate against the requested address", "[tls]") {
   TlsServer server;
   pu::http::BeastHttpClient client;
   client.AddTrustedCertificate(ReadTlsFixture("localhost.crt"));
@@ -101,7 +101,7 @@ TEST_CASE("An https request verifies the certificate against the requested host"
   REQUIRE(response.body == "ok");
 }
 
-TEST_CASE("An https request refuses a certificate for another host", "[tls]") {
+TEST_CASE("An https request refuses a certificate for another address", "[tls]") {
   TlsServer server;
   pu::http::BeastHttpClient client;
   client.AddTrustedCertificate(ReadTlsFixture("localhost.crt"));

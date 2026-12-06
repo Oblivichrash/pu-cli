@@ -6,8 +6,8 @@
 
 const MAX_BUSY_RETRIES = 2;
 
-// How much context each `gateway · model` holds, as the server last reported it. The key carries
-// both because a window is a fact about a model, and two gateways serve the same id at different
+// How much context each `vendor · model` holds, as the server last reported it. The key carries
+// both because a window is a fact about a model, and two vendors serve the same id at different
 // sizes. Empty means nobody stated one, and a blank bar is the honest answer: NIM reports no
 // window at all, and a nominal figure a product does not enforce would draw a fill that lies.
 const CONTEXT_WINDOWS = {};
@@ -57,23 +57,25 @@ const PU = {
   editing: null,
   currentAssistantBlocks: [],
   currentAssistantEl: null,
-  gatewayShown: "",
-  // Each gateway's routes, in table order, from /api/gateways. A route carries both its protocol
+  vendorShown: "",
+  // Each vendor's routes, in table order, from /api/vendors. A route carries both its protocol
   // and the address that protocol uses, so the form reads one fact instead of two parallel maps.
-  gatewayRoutes: {},
+  vendorRoutes: {},
+  vendorDefaultProtocols: {},
   // The protocol in force, empty when the product's first route answers. Kept apart from
-  // `gatewayShown` because the two questions are answered separately.
+  // `vendorShown` because the two questions are answered separately.
   protocolShown: "",
-  backendModelShown: "",
+  endpointProtocolShown: "",
+  endpointModelShown: "",
   // Which control in the model form holds the name: the menu when the catalogue had entries, a
   // typed box when it had none. Set by the fill that shows one and hides the other, so Save reads
   // the box the reader is actually looking at rather than re-deriving that from the DOM.
   modelTyped: false,
-  backendHostShown: "",
-  // The sampling settings in force, as `/api/backend` states them. A `null` member is a setting
+  endpointAddressShown: "",
+  // The sampling settings in force, as `/api/endpoint` states them. A `null` member is a setting
   // nobody named, which is not zero: the model form draws it as an empty box, and clearing a box
   // sends the null back rather than a number invented here.
-  backendParamsShown: {
+  endpointParamsShown: {
     temperature: null,
     max_tokens: null,
     top_p: null,
@@ -99,7 +101,7 @@ const PU = {
     inputEl: null,
     sendBtn: null,
     messagesEl: null,
-    gatewaySelect: null,
+    vendorSelect: null,
     protocolSelect: null,
     // The settings the server offered, as it last reported them: the rows are drawn from this
     // and the status bar reads it, so a setting added on the server needs no change here.
@@ -137,7 +139,7 @@ function setConnectionState(state) {
     : (state === "offline" ? "Disconnected" : "Reconnecting…");
   if (dot) {
     dot.className = "conn-dot " + state;
-    dot.title = text;
+    dot.title = PU.self.name ? `${text} — ${PU.self.name}` : text;
   }
   const label = document.getElementById("conn-text");
   if (label) label.textContent = text;
@@ -149,19 +151,19 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function contextWindowKey(gateway, model) {
-  return `${gateway || ""} · ${model || ""}`;
+function contextWindowKey(vendor, model) {
+  return `${vendor || ""} · ${model || ""}`;
 }
 
-function contextWindowFor(gateway, model) {
-  return CONTEXT_WINDOWS[contextWindowKey(gateway, model)] || null;
+function contextWindowFor(vendor, model) {
+  return CONTEXT_WINDOWS[contextWindowKey(vendor, model)] || null;
 }
 
 // The window a server stated for the model it is running. `0` is "nobody said one", which is
 // answered by forgetting the model rather than by storing a zero: a figure that is absent and a
 // figure of zero are different answers, and only the first should leave the bar blank.
-function setContextWindow(gateway, model, window) {
-  const key = contextWindowKey(gateway, model);
+function setContextWindow(vendor, model, window) {
+  const key = contextWindowKey(vendor, model);
   if (Number.isFinite(window) && window > 0) {
     CONTEXT_WINDOWS[key] = window;
   } else {

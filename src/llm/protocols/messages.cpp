@@ -18,11 +18,11 @@ constexpr std::string_view kContainers[] = {"message", "delta", "content_block",
 
 constexpr ReplyShape kReply{.containers = kContainers};
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
   AnthropicProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
-  // This API states a cap that thinking must fit inside; the backend's is optional and this
+  // This API states a cap that thinking must fit inside; the endpoint's is optional and this
   // route's is required, so an absent one takes the default the provider states rather than
   // sending nothing to a route that refuses it.
   protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
@@ -39,7 +39,7 @@ std::vector<std::string> ListingHeaders() {
 
 // The cap is a required field here, so a probe that left it out would be answered 400 and
 // report a refusal about a request shape the provider never sends.
-std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
+std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},

@@ -66,9 +66,9 @@ TEST_CASE("A subcommand's page names that command's flags", "[options]") {
 
   REQUIRE(Names(line.HelpFor("serve"), "bind"));
   REQUIRE(Names(line.HelpFor("serve"), "port"));
-  // `host` is a backend's to name; a listener has a `bind`, and the two are not the same word
+  // `address` is an endpoint's to name; a listener has a `bind`, and the two are not the same word
   // because only one of them is an address a browser can be pointed at.
-  REQUIRE_FALSE(Names(line.HelpFor("serve"), "host"));
+  REQUIRE_FALSE(Names(line.HelpFor("serve"), "address"));
   REQUIRE_FALSE(Names(line.HelpFor("models"), "bind"));
 
   REQUIRE(Names(line.HelpFor("check"), "config"));

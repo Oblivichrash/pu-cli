@@ -184,8 +184,8 @@ void Session::SetAgent(const std::string& agent_name) {
 }
 
 std::unique_ptr<LLMProvider> Session::CreateProvider(
-    const model::Backend& backend, std::shared_ptr<pu::http::HttpClient> http) const {
-  return llm::CreateBackend(backend, std::move(http));
+    const model::Endpoint& endpoint, std::shared_ptr<pu::http::HttpClient> http) const {
+  return llm::CreateEndpoint(endpoint, std::move(http));
 }
 
 boost::json::value Session::Serialize() const {

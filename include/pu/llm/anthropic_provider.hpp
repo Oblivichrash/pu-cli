@@ -40,7 +40,7 @@ class AnthropicProvider : public StreamingProvider {
   static constexpr const char* kApiVersion = "2023-06-01";
 
   struct Config {
-    std::string host = "https://api.anthropic.com/v1";
+    std::string address = "https://api.anthropic.com/v1";
     std::string endpoint_path = "/messages";
     std::string model;
     float temperature = 0.7f;

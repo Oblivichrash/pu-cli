@@ -93,7 +93,7 @@ one of these, update the document in the same commit:
 | Known limitations: what is absent, and which of it is by design | `docs/limitations.md` |
 | Which keys moved between versions, and what an older session file does | `docs/upgrading.md` |
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
-| What a backend puts on the wire | `docs/providers.md` |
+| What an endpoint puts on the wire | `docs/providers.md` |
 | Release history, and how a release is cut | `CHANGELOG.md` and `docs/releases.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
 
@@ -102,7 +102,7 @@ that follows from it belongs to the files above. A stale document is a bug.
 
 Conventions:
 
-- Probed findings that are expected to drift — which fields a gateway honors, which
+- Probed findings that are expected to drift — which fields a vendor honors, which
   model ids answer — go in a `*-fieldnotes.md` beside the contract and say plainly that
   they are observations rather than requirements. That is what keeps the contract
   document able to be stale-proof.

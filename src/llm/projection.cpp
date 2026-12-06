@@ -47,7 +47,7 @@ boost::json::value ProjectArguments(const boost::json::value& arguments,
                : arguments;
   }
   if (!arguments.is_string()) return arguments;
-  // A stored argument blob that is not JSON is echoed as the string it is: the gateway that
+  // A stored argument blob that is not JSON is echoed as the string it is: the vendor that
   // wrote it is the one that will read it back.
   std::optional<boost::json::value> parsed =
       json::TryParse(boost::json::value_to<std::string>(arguments));
@@ -123,7 +123,7 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
 
 std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
   // `base64` in the header is a promise about what follows it, and the store holds bytes. Every
-  // provider decodes this part, so an unencoded picture is a request no gateway accepts.
+  // provider decodes this part, so an unencoded picture is a request no vendor accepts.
   return "data:" + block.media_type + ";base64," + text::EncodeBase64(PayloadOf(block, lookup));
 }
 
@@ -145,9 +145,9 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw RequestRefused("a file attachment cannot be sent to this gateway: it has no "
+        throw RequestRefused("a file attachment cannot be sent to this vendor: it has no "
                              "document block, and the block list is where a file would go. "
-                             "Remove the file from the message, or use a gateway that carries "
+                             "Remove the file from the message, or use a vendor that carries "
                              "one");
     }
   }
@@ -170,7 +170,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   if (has_tool_calls && !capabilities.allows_content_with_tool_calls) {
     projected.as_object()["content"] = boost::json::value();
   } else if (!has_attachments) {
-    // The overwhelming case, and it stays one string: a gateway that receives a block list for
+    // The overwhelming case, and it stays one string: a vendor that receives a block list for
     // a message made only of words is one more shape to be wrong about, and some of them refuse
     // it.
     projected.as_object()["content"] = message.Text();
@@ -191,9 +191,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw RequestRefused("a file attachment cannot be sent to this gateway: it carries "
+          throw RequestRefused("a file attachment cannot be sent to this vendor: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
-                               "the message, or use a gateway with a document block");
+                               "the message, or use a vendor with a document block");
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
@@ -201,12 +201,12 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     // Anthropic's block list is built by its own provider, which has its own translation for
     // tool calls; a message that reaches here with that protocol named is a misconfiguration rather
     // than a conversation.
-    throw RequestRefused("this gateway's attachment protocol is not built here yet");
+    throw RequestRefused("this vendor's attachment protocol is not built here yet");
   } else {
     // A product that takes no attachment at all. Said plainly, and with no advice to remove the
-    // file: the file is not the mistake, the gateway is.
-    throw RequestRefused("this gateway takes no attachments. Remove the attachment, or switch "
-                         "to a gateway that carries one");
+    // file: the file is not the mistake, the vendor is.
+    throw RequestRefused("this vendor takes no attachments. Remove the attachment, or switch "
+                         "to a vendor that carries one");
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {

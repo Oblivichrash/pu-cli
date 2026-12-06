@@ -17,7 +17,7 @@ namespace pu {
 class OllamaProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string host = "http://localhost:11434";
+    std::string address = "http://localhost:11434";
     std::string endpoint_path = "/api/chat";
     std::string model;
     float temperature = 0.7f;

@@ -7,7 +7,7 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include <boost/program_options.hpp>
@@ -24,7 +24,7 @@
 #include <vector>
 
 // Which command the line named, and what it does. `main.cpp` holds only what must happen
-// before any command runs: the signal handler and the gateway table.
+// before any command runs: the signal handler and the vendor table.
 namespace pu::cli {
 
 namespace po = boost::program_options;
@@ -259,7 +259,7 @@ int RunCommandLine(int argc, char* argv[]) {
       }
       const std::string entry = OptionOr(vm, "entry", "");
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
-      return pu::cli::RunModels(OptionOr(vm, "gateway", ""), OptionOr(vm, "model", ""), shape,
+      return pu::cli::RunModels(OptionOr(vm, "vendor", ""), OptionOr(vm, "model", ""), shape,
                                entry, vm.count("verify") > 0, runtime);
     }
 
@@ -336,7 +336,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "probe") {
-      return pu::cli::RunProbe(OptionOr(vm, "gateway", ""), OptionOr(vm, "model", ""),
+      return pu::cli::RunProbe(OptionOr(vm, "vendor", ""), OptionOr(vm, "model", ""),
                                OptionOr(vm, "prompt", "Say the single word: pong"),
                                OptionOr(vm, "out", "./provider-probes"), vm.count("no-save") == 0,
                                vm.count("listing") > 0, runtime);

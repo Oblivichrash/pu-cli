@@ -17,7 +17,7 @@ constexpr const char* kCachedKey = "cached_tokens";
 constexpr const char* kCostAmountKey = "amount";
 constexpr const char* kCostUnitKey = "unit";
 constexpr const char* kModelKey = "model";
-constexpr const char* kGatewayKey = "gateway";
+constexpr const char* kVendorKey = "vendor";
 
 }  // namespace
 
@@ -85,7 +85,7 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
       {kCachedKey, usage.cached_tokens},
       {kRoundsKey, usage.rounds},
       {kModelKey, usage.model},
-      {kGatewayKey, usage.gateway},
+      {kVendorKey, usage.vendor},
   };
   // A price only where the product reported one. Absent and zero are different answers:
   // a call a product priced at nothing is not a product that prices nothing.
@@ -123,7 +123,7 @@ boost::json::value UsageLedger::Serialize() const {
     // Empty means "the provider did not say", which is not the same as a name, so a stored
     // file leaves the key out; a reader of one entry is entitled to a blank field.
     if (usage.model.empty()) entry.erase(kModelKey);
-    if (usage.gateway.empty()) entry.erase(kGatewayKey);
+    if (usage.vendor.empty()) entry.erase(kVendorKey);
     // The node is the key; repeating it inside lets a reader take one entry on its own.
     entry[kNodeKey] = node_id;
     out[node_id] = std::move(entry);
@@ -148,7 +148,7 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
                         json::ValueOrDefault<std::string>(cost, kCostUnitKey, "")};
     }
     usage.model = json::ValueOrDefault<std::string>(entry, kModelKey, "");
-    usage.gateway = json::ValueOrDefault<std::string>(entry, kGatewayKey, "");
+    usage.vendor = json::ValueOrDefault<std::string>(entry, kVendorKey, "");
     ledger.entries_.emplace(usage.node_id, std::move(usage));
   }
   return ledger;

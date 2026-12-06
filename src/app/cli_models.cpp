@@ -3,7 +3,7 @@
 // `pu models` as the `pu` command frame sees it.
 //
 // The work is in `tools/models.cpp`, which the standalone `pu-models` reaches too. What is
-// left here is the part that belongs to `pu`: resolving a gateway from the running session's
+// left here is the part that belongs to `pu`: resolving a vendor from the running session's
 // own table, which is the one thing a standalone binary has to do for itself.
 //
 #include "pu/app/cli.hpp"
@@ -13,7 +13,7 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/tools/models_command.hpp"
 
@@ -21,11 +21,11 @@
 
 namespace pu::cli {
 
-int RunModels(const std::string& gateway, const std::string& model, ModelShape shape,
+int RunModels(const std::string& vendor, const std::string& model, ModelShape shape,
               const std::string& entry_id, bool verify, Runtime& runtime) {
   return WithInitializedRuntime(runtime, [&] {
     tools::ModelsOptions options;
-    options.gateway = gateway;
+    options.vendor = vendor;
     options.model = model;
     options.shape = static_cast<tools::ModelShape>(shape);
     options.entry_id = entry_id;
@@ -43,7 +43,7 @@ int RunModels(const std::string& gateway, const std::string& model, ModelShape s
     }
 
     return static_cast<int>(tools::RunModels(
-        options, ReadOnlyBackend(gateway, model, runtime),
+        options, ReadOnlyEndpoint(vendor, model, runtime),
                                                  runtime.Http(), runtime.SharedHttp(), agents));
   });
 }

@@ -18,26 +18,26 @@ namespace pu::llm {
 
 namespace {
 
-model::Protocol ProtocolOf(const model::Backend& backend) { return backend.ProtocolId(); }
+model::Protocol ProtocolOf(const model::Endpoint& endpoint) { return endpoint.ProtocolId(); }
 
-// The gateway's own headers plus the bearer, which is what both probes send. A gateway that
+// The vendor's own headers plus the bearer, which is what both probes send. A vendor that
 // names none still gets the content type a POST needs.
-std::vector<std::string> ProbeHeaders(const model::Backend& backend,
+std::vector<std::string> ProbeHeaders(const model::Endpoint& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
-  if (headers.empty()) headers = backend.Route().listing_headers();
+  if (headers.empty()) headers = endpoint.Route().listing_headers();
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
       })) {
     headers.push_back("Content-Type: application/json");
   }
-  const std::string bearer = http::BearerHeader(backend.api_key.value_or(""));
+  const std::string bearer = http::BearerHeader(endpoint.api_key.value_or(""));
   if (!bearer.empty()) headers.push_back(bearer);
   return headers;
 }
 
-std::string ProbeBody(const model::Backend& backend, const std::string& prompt) {
-  return backend.Route().make_probe_body(backend, prompt);
+std::string ProbeBody(const model::Endpoint& endpoint, const std::string& prompt) {
+  return endpoint.Route().make_probe_body(endpoint, prompt);
 }
 
 // Reads a capture with the parser the live stream uses, so a probe reports the frames the
@@ -58,9 +58,9 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
   parser.Finish();
 }
 
-// Every key one frame carries, filed under the protocol path the gateway's own format reaches it
+// Every key one frame carries, filed under the protocol path the vendor's own format reaches it
 // by: `usage.prompt_tokens_details` for an OpenAI nested member, `message` for Ollama's. The
-// format is the gateway's protocol, passed in rather than guessed from the frame.
+// format is the vendor's protocol, passed in rather than guessed from the frame.
 void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
                       std::map<std::string, std::set<std::string>>& keys) {
   ForEachReplyKeyAtPath(
@@ -72,17 +72,17 @@ void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
 
 }  // namespace
 
-FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& http,
+FieldCapture CaptureFields(const model::Endpoint& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path) {
   FieldCapture report;
-  report.gateway = model::GatewayName(backend.gateway);
-  report.host = backend.host;
-  report.model = backend.model;
+  report.vendor = model::VendorName(endpoint.vendor);
+  report.address = endpoint.address;
+  report.model = endpoint.model;
 
   std::string raw;
   report.http_status =
-      http.PostStream(backend.host + std::string(backend.Route().endpoint_path),
-                      ProbeBody(backend, prompt), ProbeHeaders(backend),
+      http.PostStream(endpoint.address + std::string(endpoint.Route().endpoint_path),
+                      ProbeBody(endpoint, prompt), ProbeHeaders(endpoint),
                       [&](char* ptr, size_t total) -> size_t {
                         raw.append(ptr, total);
                         return total;
@@ -95,7 +95,7 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
     out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
   }
 
-  const model::Protocol protocol = ProtocolOf(backend);
+  const model::Protocol protocol = ProtocolOf(endpoint);
   ForEachFrame(raw, [&](const boost::json::value& frame) {
     ++report.frames;
     CollectReplyKeys(frame, protocol, report.keys);
@@ -103,9 +103,9 @@ FieldCapture CaptureFields(const model::Backend& backend, pu::http::HttpClient& 
   report.stream_parsed = report.frames > 0;
   if (!report.stream_parsed) {
     // The one thing worth saying when nothing parsed: how much arrived, and whether the
-    // gateway even answered a stream. A 200 with an empty body and a 200 carrying one
+    // vendor even answered a stream. A 200 with an empty body and a 200 carrying one
     // unreadable line are different findings.
-    report.error = raw.empty() ? "the gateway answered no bytes"
+    report.error = raw.empty() ? "the vendor answered no bytes"
                                : "no frame of " + std::to_string(raw.size()) + " bytes parsed";
   }
   return report;
@@ -131,18 +131,18 @@ void CollectListingKeys(const boost::json::value& entry, std::map<std::string, s
 
 }  // namespace
 
-ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& http) {
+ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient& http) {
   ListingReport report;
-  report.gateway = model::GatewayName(backend.gateway);
+  report.vendor = model::VendorName(endpoint.vendor);
 
-  const std::optional<model::ListingTarget> target = ListingTargetForGateway(backend);
+  const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
   if (!target) {
-    report.error = "no listing is known for gateway " + report.gateway;
+    report.error = "no listing is known for vendor " + report.vendor;
     return report;
   }
   report.url = target->url;
 
-  const http::Response response = http.Get(target->url, ProbeHeaders(backend));
+  const http::Response response = http.Get(target->url, ProbeHeaders(endpoint));
   report.http_status = response.status;
   report.bytes = response.body.size();
 
@@ -168,7 +168,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
     }
   }
 
-  // The container the shape names, wherever the gateway puts it: Tencent wraps everything
+  // The container the shape names, wherever the vendor puts it: Tencent wraps everything
   // in `data` and then nests two deep (`data.agents[].models[]`), the others carry one array
   // at the top. Following the shape rather than guessing keeps this the same walk the lister
   // does, so a listing that reads is a listing that probes.
@@ -193,7 +193,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
       entries = &it->value().as_array();
       report.entries = entries->size();
       // Every entry, not the first: `onlyReasoning` is carried only by the models that
-      // reason, so one entry would report a field this gateway does send as missing.
+      // reason, so one entry would report a field this vendor does send as missing.
       for (const auto& entry : *entries) CollectListingKeys(entry, report.keys);
     }
   }
@@ -221,7 +221,7 @@ ListingReport ProbeListing(const model::Backend& backend, pu::http::HttpClient& 
 
 std::string FormatListingReport(const ListingReport& report) {
   std::ostringstream out;
-  out << "gateway: " << report.gateway << "  listing: " << report.url << "\n";
+  out << "vendor: " << report.vendor << "  listing: " << report.url << "\n";
   if (!report.error.empty()) {
     out << "http " << report.http_status << "  " << report.error << "\n";
     return out.str();
@@ -245,14 +245,14 @@ std::string FormatListingReport(const ListingReport& report) {
     for (const std::string& field : report.shape_fields_absent) {
       out << "  " << field << "\n";
     }
-    out << "a shape for this gateway names these differently, or drops them\n";
+    out << "a shape for this vendor names these differently, or drops them\n";
   }
   return out.str();
 }
 
 std::string FormatFieldCapture(const FieldCapture& report) {
   std::ostringstream out;
-  out << "gateway: " << report.gateway << "  host: " << report.host
+  out << "vendor: " << report.vendor << "  address: " << report.address
       << "  model: " << report.model << "\n";
   // The code is printed whether or not frames arrived: "200 and nothing parsed" is the
   // finding a capture is run for, and a probe that leaves it out asks the reader to guess.

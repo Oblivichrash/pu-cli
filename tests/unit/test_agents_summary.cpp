@@ -20,11 +20,11 @@
 namespace {
 
 pu::app::AgentSummary AgentOf(const std::string& name, const std::string& description,
-                              const std::string& gateway, const std::string& model) {
+                              const std::string& vendor, const std::string& model) {
   pu::app::AgentSummary agent;
   agent.name = name;
   agent.description = description;
-  agent.gateway = gateway;
+  agent.vendor = vendor;
   agent.model = model;
   return agent;
 }
@@ -38,7 +38,7 @@ TEST_CASE("The JSON shape is the one the API answers with", "[agents]") {
 
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "name", "") == "fast");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "description", "") == "the cheap one");
-  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "gateway", "") == "tencent");
+  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "vendor", "") == "tencent");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "model", "") == "flash");
 
   // An agent with no description still carries the field: a reader of the shape should not

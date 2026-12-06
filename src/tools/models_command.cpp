@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The catalogue read itself. It names a gateway and prints what that gateway offers; it opens
+// The catalogue read itself. It names a vendor and prints what that vendor offers; it opens
 // no session, writes no transcript, and adopts nothing -- asking what a product carries leaves
 // the workspace where it was.
 
@@ -32,11 +32,11 @@ model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
 
 }  // namespace
 
-ExitCode RunModels(const ModelsOptions& options, const model::Backend& backend,
+ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
                    http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
                    const std::optional<AgentsSource>& agents) {  // The listing is read once for every shape. Two of them ask nothing else of the network, and
   // the third only adds a token request per model.
-  const std::vector<model::ModelEntry> models = llm::ListModels(backend, http);
+  const std::vector<model::ModelEntry> models = llm::ListModels(endpoint, http);
 
   if (options.shape == ModelShape::kEntry) {
     if (agents && agents->entry) {
@@ -52,7 +52,7 @@ ExitCode RunModels(const ModelsOptions& options, const model::Backend& backend,
   }
 
   if (options.shape == ModelShape::kUnread) {
-    const std::vector<std::string> unread = llm::UnreadCatalogueKeys(backend, models);
+    const std::vector<std::string> unread = llm::UnreadCatalogueKeys(endpoint, models);
     if (unread.empty()) {
       std::cout << "every field the catalogue carries is read\n";
     } else {
@@ -64,14 +64,14 @@ ExitCode RunModels(const ModelsOptions& options, const model::Backend& backend,
 
   if (!options.verify) {
     std::cout << llm::FormatModelList(
-                     models, model::GatewayName(backend.gateway), backend.host, backend.model,
+                     models, model::VendorName(endpoint.vendor), endpoint.address, endpoint.model,
                      options.shape == ModelShape::kCaps ? llm::ListingDetail::kCaps
                                                         : llm::ListingDetail::kIds)
               << "\n";
     return ExitCode::kOk;
   }
 
-  const std::vector<llm::ModelCheck> checks = llm::VerifyModels(backend, models, shared_http);
+  const std::vector<llm::ModelCheck> checks = llm::VerifyModels(endpoint, models, shared_http);
   int answered = 0;
   for (const llm::ModelCheck& check : checks) {
     std::cout << check.model << "  ";

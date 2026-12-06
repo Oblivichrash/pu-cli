@@ -4,8 +4,8 @@
 // What a configuration file resolves to, printed without asking anything of a provider.
 //
 // Three things turn a written config into the values that actually run: `${ENV}` expansion,
-// a gateway's default host, and the workspace a sandbox root is relative to. A file can be
-// wrong at any of them and look right at every one — a config that names the wrong gateway
+// a vendor's default address, and the workspace a sandbox root is relative to. A file can be
+// wrong at any of them and look right at every one — a config that names the wrong vendor
 // fails as a refused connection, and an unset variable fails as an unauthorized key. This
 // prints the resolved values so the mistake is read rather than deduced from a failed turn.
 //
@@ -26,8 +26,8 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/backend.hpp"
-#include "pu/model/gateway.hpp"
+#include "pu/model/endpoint.hpp"
+#include "pu/model/vendor.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
@@ -57,19 +57,19 @@ void WarnIgnoredKeys(const boost::json::object& object, const std::set<std::stri
   }
 }
 
-std::string ApiKeyState(const model::Backend& backend, const boost::json::value& raw_backend,
+std::string ApiKeyState(const model::Endpoint& endpoint, const boost::json::value& raw_endpoint,
                         std::vector<std::string>& warnings) {
-  if (!backend.api_key) return "(none)";
-  if (backend.api_key->empty()) {
+  if (!endpoint.api_key) return "(none)";
+  if (endpoint.api_key->empty()) {
     // What an unset ${VAR} expands to: an empty key, which a provider answers with a 401
     // rather than with "that variable is not set".
-    const std::string declared = json::ValueOrDefault<std::string>(raw_backend, "api_key", "");
+    const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "api_key", "");
     const std::string detail =
         declared.empty() ? std::string() : " (declared as " + declared + "; is the variable set?)";
-    warnings.push_back("api_key in this backend resolves to empty" + detail);
+    warnings.push_back("api_key in this endpoint resolves to empty" + detail);
     return "(empty)";
   }
-  return "(set, " + std::to_string(backend.api_key->size()) + " characters)";
+  return "(set, " + std::to_string(endpoint.api_key->size()) + " characters)";
 }
 
 // Where the toolbox will actually be allowed to write, resolved by the same rule the runtime
@@ -97,36 +97,36 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
-  out << "  gateway      " << model::GatewayName(entry.backend.gateway) << "\n";
-  out << "  host         " << entry.backend.host;
-  // A host the file did not name came from the gateway's own default, which is worth
-  // saying: it is the value a wrong gateway name silently produces.
-  if (raw_agent != nullptr && raw_agent->contains("backend")) {
-    const boost::json::value& raw_backend = raw_agent->at("backend");
-    const std::string declared = json::ValueOrDefault<std::string>(raw_backend, "host", "");
-    if (declared.empty()) out << "   (default for this gateway)";
-    else if (declared != entry.backend.host) out << "   (from " << declared << ")";
+  out << "  vendor      " << model::VendorName(entry.endpoint.vendor) << "\n";
+  out << "  address         " << entry.endpoint.address;
+  // An address the file did not name came from the vendor's own default, which is worth
+  // saying: it is the value a wrong vendor name silently produces.
+  if (raw_agent != nullptr && raw_agent->contains("endpoint")) {
+    const boost::json::value& raw_endpoint = raw_agent->at("endpoint");
+    const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "address", "");
+    if (declared.empty()) out << "   (default for this vendor)";
+    else if (declared != entry.endpoint.address) out << "   (from " << declared << ")";
   }
   out << "\n";
-  out << "  model        " << entry.backend.model << "\n";
-  if (raw_agent != nullptr && raw_agent->contains("backend")) {
-    out << "  api_key      " << ApiKeyState(entry.backend, raw_agent->at("backend"), warnings)
+  out << "  model        " << entry.endpoint.model << "\n";
+  if (raw_agent != nullptr && raw_agent->contains("endpoint")) {
+    out << "  api_key      " << ApiKeyState(entry.endpoint, raw_agent->at("endpoint"), warnings)
         << "\n";
   } else {
     // The resolved key is known from the environment whether or not the file could be read,
     // and a key that expanded to nothing is the failure this report exists to catch.
     out << "  api_key      "
-        << (entry.backend.api_key ? "(set, " + std::to_string(entry.backend.api_key->size()) +
+        << (entry.endpoint.api_key ? "(set, " + std::to_string(entry.endpoint.api_key->size()) +
                                         " characters)"
                                   : "(none)")
         << "\n";
   }
-  out << "  thinking     " << ThinkingLevelName(entry.backend.thinking) << "\n";
-  if (entry.backend.max_tokens) {
-    out << "  max_tokens   " << *entry.backend.max_tokens << "\n";
+  out << "  thinking     " << ThinkingLevelName(entry.endpoint.thinking) << "\n";
+  if (entry.endpoint.max_tokens) {
+    out << "  max_tokens   " << *entry.endpoint.max_tokens << "\n";
   }
-  if (entry.backend.context_window) {
-    out << "  context      " << *entry.backend.context_window << "\n";
+  if (entry.endpoint.context_window) {
+    out << "  context      " << *entry.endpoint.context_window << "\n";
   }
   out << "  sandbox      " << SandboxState(entry.security, workspace, warnings) << "\n";
   if (!entry.security.forbidden_patterns.empty()) {
@@ -168,10 +168,10 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
 
   if (raw_agent != nullptr) WarnIgnoredKeys(*raw_agent, config::ReadAgentKeys(), entry.name,
                                             warnings);
-  if (raw_agent != nullptr && raw_agent->contains("backend") &&
-      raw_agent->at("backend").is_object()) {
-    WarnIgnoredKeys(raw_agent->at("backend").as_object(), config::ReadBackendKeys(),
-                    entry.name + ".backend", warnings);
+  if (raw_agent != nullptr && raw_agent->contains("endpoint") &&
+      raw_agent->at("endpoint").is_object()) {
+    WarnIgnoredKeys(raw_agent->at("endpoint").as_object(), config::ReadEndpointKeys(),
+                    entry.name + ".endpoint", warnings);
   }
   if (raw_agent != nullptr && raw_agent->contains("security") &&
       raw_agent->at("security").is_object()) {

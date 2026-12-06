@@ -9,45 +9,45 @@ PU.announce = showNotice;
 PU.composer.messagesEl = document.getElementById("messages");
 PU.composer.inputEl = document.getElementById("input");
 PU.composer.sendBtn = document.getElementById("send");
-PU.composer.gatewaySelect = document.getElementById("gw-type");
-PU.composer.protocolSelect = document.getElementById("gw-protocol");
-PU.composer.hostInput = document.getElementById("gw-host");
+PU.composer.vendorSelect = document.getElementById("vendor-select");
+PU.composer.protocolSelect = document.getElementById("protocol-select");
+PU.composer.addressInput = document.getElementById("endpoint-address");
 PU.composer.settingsRows = document.getElementById("settings-rows");
 PU.composer.settingsReset = document.getElementById("settings-reset");
 
 PU.composer.settingsReset.addEventListener("click", resetSettings);
 // Nothing in this form writes until Save. The controls hold an intention, not a change: a reader
-// who tries three gateways looking for the one they meant should not have switched the backend
-// three times, and an address half typed is not an address to send. A gateway switch is therefore
+// who tries three vendors looking for the one they meant should not have switched the endpoint
+// three times, and an address half typed is not an address to send. A vendor switch is therefore
 // only drawn here; the model, which is the other half of the same decision, is chosen from the bar
-// once the gateway is in force.
+// once the vendor is in force.
 //
-// The address is drawn along with it, because it is a fact about the gateway and not about the
-// form: leaving the previous gateway's host in the box would show an address for another vendor's
-// endpoint, and saving would post this gateway's name to it. The box takes the new gateway's own
+// The address is drawn along with it, because it is a fact about the vendor and not about the
+// form: leaving the previous vendor's host in the box would show an address for another vendor's
+// endpoint, and saving would post this vendor's name to it. The box takes the new vendor's own
 // default, which is the address the server would dial if the file named none, and the reader may
-// then edit it -- a proxy, a local mirror, a gateway served on another port. Without this the box
-// would be filled once at open and go on showing the address of a gateway they had left.
-// The address and the protocol both follow the gateway, and the protocol decides the address's default:
+// then edit it -- a proxy, a local mirror, a vendor served on another port. Without this the box
+// would be filled once at open and go on showing the address of a vendor they had left.
+// The address and the protocol both follow the vendor, and the protocol decides the address's default:
 // a product's two routes can sit on different bases, so switching route without switching
 // address would leave the box holding the other route's endpoint. The order matters -- the protocol
 // menu is redrawn first so the address reads the route that will actually be dialled.
-const followGateway = () => {
-  const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
-  if (!gateway) return;
-  renderProtocolChoices(gateway, protocolDefaultFor(gateway));
+const followVendor = () => {
+  const vendor = PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "";
+  if (!vendor) return;
+  renderProtocolChoices(vendor, vendorDefaultProtocol(vendor));
   followProtocol();
 };
-PU.composer.gatewaySelect.addEventListener("change", followGateway);
+PU.composer.vendorSelect.addEventListener("change", followVendor);
 
 // A route change is the same question one level down: the address it names, and the catalogue it
-// serves. A backend still being written is not a reason to keep the old route's list on screen.
+// serves. An endpoint still being written is not a reason to keep the old route's list on screen.
 const followProtocol = () => {
-  const gateway = PU.composer.gatewaySelect ? PU.composer.gatewaySelect.value : "";
+  const vendor = PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "";
   const protocol = PU.composer.protocolSelect ? PU.composer.protocolSelect.value : "";
   PU.protocolShown = protocol;
-  if (PU.composer.hostInput) PU.composer.hostInput.value = routeHost(gateway, protocol);
-  loadModelsFor(gateway, protocol);
+  if (PU.composer.addressInput) PU.composer.addressInput.value = routeAddress(vendor, protocol);
+  loadModelsFor(vendor, protocol);
 };
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);
 PU.composer.sendBtn.addEventListener("click", sendMessage);
@@ -87,7 +87,7 @@ installVoiceInput();
 connectWebSocket();
 
 (async () => {
-  await loadBackends();
+  await loadEndpoints();
   await loadSession();
 })();
 

@@ -105,7 +105,7 @@ class Executor {
   // How much context the model this turn asks holds, or 0 when the entry names none. Advisory:
   // nothing is trimmed against it and no turn is refused for outgrowing it. It is read for two
   // things a caller cannot see without it -- how full the last request was, which the near-window
-  // notice states, and what "exceeds the available context size" from a gateway actually means.
+  // notice states, and what "exceeds the available context size" from a vendor actually means.
   void SetContextWindow(int tokens) { context_window_ = tokens; }
 
   // Who is answering this turn, in the runtime's own words. Carried into the static context
@@ -162,7 +162,7 @@ class Executor {
     // asked for it: `ask_dir` passes the asking turn's token here so a stop reaches the child.
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;
-    std::string backend_fingerprint;
+    std::string endpoint_fingerprint;
   };
 
   // `attachments` ride on the message this turn appends rather than following it: a prompt and

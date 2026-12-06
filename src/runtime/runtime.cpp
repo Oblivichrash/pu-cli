@@ -248,24 +248,24 @@ const config::AgentEntry& Runtime::ActiveAgent() const {
   return *agent_manager_->AgentConfig(agent_manager_->ActiveAgentName());
 }
 
-model::Backend Runtime::ConfiguredBackend() const {
+model::Endpoint Runtime::ConfiguredEndpoint() const {
   // Through the index rather than a copy, because a switch rewrites the entry in place and
-  // every later read of the backend has to see the rewrite.
-  return ActiveAgent().backend;
+  // every later read of the endpoint has to see the rewrite.
+  return ActiveAgent().endpoint;
 }
 
-model::Backend Runtime::CurrentBackend() const {
-  const model::Backend backend = ConfiguredBackend();
-  if (!current_session_) return backend;
-  return session::InForce::Resolve(backend, Overrides()).backend;
+model::Endpoint Runtime::CurrentEndpoint() const {
+  const model::Endpoint endpoint = ConfiguredEndpoint();
+  if (!current_session_) return endpoint;
+  return session::InForce::Resolve(endpoint, Overrides()).endpoint;
 }
 
-ThinkingLevel Runtime::CurrentThinkingLevel() const { return CurrentBackend().thinking; }
+ThinkingLevel Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().thinking; }
 
 int Runtime::ContextWindow() const {
   // The file's figure, and nothing else. A catalogue read here would be a network call under the
   // session's lock, and this build's HTTP client has no deadline to end it.
-  return ConfiguredBackend().context_window.value_or(0);
+  return ConfiguredEndpoint().context_window.value_or(0);
 }
 
 std::optional<ThinkingLevel> Runtime::ThinkingOverride() const {
@@ -286,7 +286,7 @@ session::Overrides Runtime::Overrides() const {
 }
 
 std::vector<session::SettingView> Runtime::Settings() const {
-  return session::ViewSettings(ConfiguredBackend(), Overrides());
+  return session::ViewSettings(ConfiguredEndpoint(), Overrides());
 }
 
 void Runtime::SetSetting(const std::string& name, const boost::json::value& raw) {
@@ -314,10 +314,10 @@ void Runtime::ClearSettings() {
 
 namespace {
 
-std::string ContinuationFingerprint(const model::Backend& backend) {
-  return std::string(model::GatewayName(backend.gateway)) + "|" +
-         (backend.protocol ? std::string(model::ProtocolName(*backend.protocol)) : std::string()) +
-         "|" + backend.model + "|" + backend.host;
+std::string ContinuationFingerprint(const model::Endpoint& endpoint) {
+  return std::string(model::VendorName(endpoint.vendor)) + "|" +
+         std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
+         endpoint.address;
 }
 
 // What this turn cost, filed against the node it produced.
@@ -327,7 +327,7 @@ std::string ContinuationFingerprint(const model::Backend& backend) {
 // stand behind it. A turn that produced no assistant node — an error, a command — spent
 // nothing worth a line.
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
-                     const model::Backend& backend) {
+                     const model::Endpoint& endpoint) {
   if (!result.usage) return;
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
@@ -343,7 +343,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
   usage.cached_tokens = result.usage->cached_tokens;
   usage.cost = result.usage->cost;
   usage.model = result.model;
-  usage.gateway = model::GatewayName(backend.gateway);
+  usage.vendor = model::VendorName(endpoint.vendor);
   session.Usage().Record(usage);
 }
 
@@ -406,11 +406,11 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
       carried.push_back(std::move(block));
     }
 
-    const model::Backend backend = CurrentBackend();
-    auto provider = session->CreateProvider(backend, http_client_);
+    const model::Endpoint endpoint = CurrentEndpoint();
+    auto provider = session->CreateProvider(endpoint, http_client_);
     Continuation* continuation = nullptr;
-    if (backend.protocol && llm::ProtocolSpecs()[static_cast<std::size_t>(*backend.protocol)]
-                                .capabilities.server_state) {
+    if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
+            .capabilities.server_state) {
       continuation = &session->ContinuationState();
     }
     // Where an attachment's bytes are. The runtime holds the pager, so the projection asks
@@ -431,10 +431,10 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
                             .cancel_token = cancel_token,
                             .command_stop_token = command_stop_token,
                             .continuation = continuation,
-                            .backend_fingerprint = ContinuationFingerprint(backend)},
+                            .endpoint_fingerprint = ContinuationFingerprint(endpoint)},
                            std::move(carried));
     result = std::move(exec_result);
-    RecordTurnUsage(*session, result, backend);
+    RecordTurnUsage(*session, result, endpoint);
     SaveCurrentSession();
     return result;
   } catch (const std::exception& e) {
@@ -476,7 +476,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         "'" + target.string() +
         "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
-        "\"backend\": {\"gateway\": ..., \"model\": ...}}), then ask again.";
+        "\"endpoint\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
     return result;
   }
 
@@ -668,11 +668,11 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
   executor_->SetSecurityPolicy(std::move(security));
-  executor_->SetSystemPrompt(agent.backend.system_prompt.value_or(""));
+  executor_->SetSystemPrompt(agent.endpoint.system_prompt.value_or(""));
   executor_->SetAgentIdentity(agent.name, agent.description);
   // Same source as ContextWindow(): the file's own figure, read here so the executor can say
-  // what a gateway's refusal means and how full the last request was.
-  executor_->SetContextWindow(agent.backend.context_window.value_or(0));
+  // what a vendor's refusal means and how full the last request was.
+  executor_->SetContextWindow(agent.endpoint.context_window.value_or(0));
   agent_manager_->SetActiveAgent(agent.name);
 }
 
@@ -694,14 +694,14 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
   Activate(new_agent);
 }
 
-void Runtime::SwitchBackend(const model::Backend& backend) {
+void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
-  // One agent has one backend: a switch replaces it in place, so the name and the tooling the
+  // One agent has one endpoint: a switch replaces it in place, so the name and the tooling the
   // agent was configured with stay as they are and no second agent appears. The entry is also
-  // written back into the index, because every read of the backend (CurrentBackend, the toolbox,
+  // written back into the index, because every read of the endpoint (CurrentEndpoint, the toolbox,
   // a new session) goes through that index rather than through a copy held elsewhere.
   config::AgentEntry switched = ActiveAgent();
-  switched.backend = backend;
+  switched.endpoint = endpoint;
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);
@@ -709,7 +709,7 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
   }
   agent_manager_->LoadAgentConfigs(entries);
 
-  // The index is what `ConfiguredBackend` reads through `spec.agent_name`, so the new entry is
+  // The index is what `ConfiguredEndpoint` reads through `spec.agent_name`, so the new entry is
   // already reachable and no re-activation is needed to make it so. Calling `Activate` here would
   // rebuild the toolbox on every address edit -- reconnecting every MCP server and re-registering
   // every builtin -- for a change that touches one string, and it would do it before a session
@@ -719,36 +719,33 @@ void Runtime::SwitchBackend(const model::Backend& backend) {
   // speaking, and the file remembers what it speaks through. A file that cannot be written
   // leaves the switch in memory only for this run, and says so rather than pretending.
   //
-  // The host goes with them. A value spelled `${VAR}` is written back as spelled, and `""` is
-  // written as the absence of the key, so emptying the field in the page restores the gateway's
+  // The address goes with them. A value spelled `${VAR}` is written back as spelled, and `""` is
+  // written as the absence of the key, so emptying the field in the page restores the vendor's
   // own default rather than pinning an address that resolves to nothing.
   try {
     // The level is spelled the way the file spells it: `default` is what the loader reads back as
     // "no level", so writing the enum's own name here would leave a word the loader does not know.
-    const std::string thinking = backend.thinking == ThinkingLevel::kServerDefault
+    const std::string thinking = endpoint.thinking == ThinkingLevel::kServerDefault
                                      ? std::string("default")
-                                     : ThinkingLevelName(backend.thinking);
-    config::UpdateAgentBackend(
-        config_path_, config::BackendUpdate{
-                         .gateway = model::GatewayName(backend.gateway),
-                         // Only a second route is spelled out; the first is the absence of the key.
-                         .protocol = backend.protocol && *backend.protocol != model::DefaultRoute(backend.gateway).protocol
-                                     ? std::string(model::ProtocolName(*backend.protocol))
-                                     : std::string(),
-                         .model = backend.model,
-                                                 .host = backend.host,
-                                                 .temperature = backend.temperature,
-                                                 .max_tokens = backend.max_tokens,
-                                                 .top_p = backend.top_p,
-                                                 .seed = backend.seed,
-                                                 .context_window = backend.context_window,
-                                                 .transcription_host =
-                                                     backend.transcription_host.value_or(""),
-                                                 .transcription_path = backend.transcription_path,
+                                     : ThinkingLevelName(endpoint.thinking);
+    config::UpdateAgentEndpoint(
+        config_path_, config::EndpointUpdate{
+                         .vendor = model::VendorName(endpoint.vendor),
+                         .protocol = std::string(model::ProtocolName(endpoint.protocol)),
+                         .model = endpoint.model,
+                                                 .address = endpoint.address,
+                                                 .temperature = endpoint.temperature,
+                                                 .max_tokens = endpoint.max_tokens,
+                                                 .top_p = endpoint.top_p,
+                                                 .seed = endpoint.seed,
+                                                 .context_window = endpoint.context_window,
+                                                 .transcription_address =
+                                                     endpoint.transcription_address.value_or(""),
+                                                 .transcription_path = endpoint.transcription_path,
                                                  .thinking = thinking,
                                              });
   } catch (const std::exception& e) {
-    spdlog::error("Backend switched for this run only: {}", e.what());
+    spdlog::error("Endpoint switched for this run only: {}", e.what());
   }
 }
 

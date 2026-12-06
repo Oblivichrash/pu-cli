@@ -6,7 +6,7 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -103,31 +103,31 @@ paging::Budget ParsePaging(const json::value& j) {
   return budget;
 }
 
-model::Backend ParseBackend(const json::value& j) {
-  model::Backend cfg;
-  model::ReadBackendFields(cfg, j);
-  // A stored backend keeps what the file resolved to, so it must not expand twice.
-  cfg.host = ExpandEnvVars(cfg.host);
+model::Endpoint ParseEndpoint(const json::value& j) {
+  model::Endpoint cfg;
+  model::ReadEndpointFields(cfg, j);
+  // A stored endpoint keeps what the file resolved to, so it must not expand twice.
+  cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
   if (cfg.api_key) {
     cfg.api_key = ExpandEnvVars(*cfg.api_key);
   } else {
-    // The gateway's own variable, when the file names no key at all. A backend that says
+    // The vendor's own variable, when the file names no key at all. An endpoint that says
     // which product it talks to and not which key it uses is the ordinary case: the key is a
     // secret in the environment, and writing the variable's name in every entry is asking the
-    // file to restate what the gateway already knows. Only an absent `api_key` reaches here —
+    // file to restate what the vendor already knows. Only an absent `api_key` reaches here —
     // an explicit one, even one that expanded to empty, is the author's answer and is left as
     // they wrote it, so a typo in a variable name stays visible instead of being papered over
     // by a second lookup.
-    cfg.api_key = model::ApiKeyFromEnvironment(cfg.gateway);
+    cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
   }
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
-  // The dictation host, path and key expand like every other address here for the same
+  // The dictation address, path and key expand like every other address here for the same
   // reason: a config that spells a key out is a file holding a secret, and one that names a
   // variable is not. `transcription_model` is deliberately left literal -- it is a model id,
   // not an address, and a `${}` in it would be an id nobody ships.
-  if (cfg.transcription_host) cfg.transcription_host = ExpandEnvVars(*cfg.transcription_host);
+  if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
   cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
   if (cfg.transcription_api_key)
     cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
@@ -173,12 +173,12 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   AgentEntry entry;
   entry.name = json::ValueOrDefault<std::string>(j, "name", "");
   entry.description = json::ValueOrDefault<std::string>(j, "description", "");
-  if (!json::HasKey(j, "backend") || !j.at("backend").is_object())
-    throw pu::GenericError("Missing backend: an agent file describes one agent's backend");
-  entry.backend = ParseBackend(j.at("backend"));
-  if (entry.backend.host.empty())
-    entry.backend.host = model::DefaultHostFor(entry.backend.gateway, entry.backend.protocol);
-  if (entry.backend.model.empty()) throw pu::GenericError("Missing model in backend");
+  if (!json::HasKey(j, "endpoint") || !j.at("endpoint").is_object())
+    throw pu::GenericError("Missing endpoint: an agent file describes one agent's endpoint");
+  entry.endpoint = ParseEndpoint(j.at("endpoint"));
+  if (entry.endpoint.address.empty())
+    entry.endpoint.address = model::DefaultHostFor(entry.endpoint.vendor, entry.endpoint.protocol);
+  if (entry.endpoint.model.empty()) throw pu::GenericError("Missing model in endpoint");
 
   if (json::HasKey(j, "security") && j.at("security").is_object())
     entry.security = ParseSecurityPolicy(j.at("security"));
@@ -220,12 +220,12 @@ AgentEntry ParseAgentEntry(const json::value& j) {
 
 namespace {
 
-// A proxy gateway's name belongs in the identifier; a vendor's own API leaves the model id.
+// A proxy vendor's name belongs in the identifier; a vendor's own API leaves the model id.
 // Which product that is, is the table's fact rather than this file's: the row says so, and a
-// gateway added tomorrow gets the right answer without a line here.
-std::string AgentNameFor(const model::ModelEntry& model, const std::string& gateway) {
-  const std::optional<model::GatewayId> id = model::ParseGatewayId(gateway);
-  if (id && model::GatewayPrefixesAgentName(*id)) return gateway + "-" + model.id;
+// vendor added tomorrow gets the right answer without a line here.
+std::string AgentNameFor(const model::ModelEntry& model, const std::string& vendor) {
+  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
+  if (id && model::VendorPrefixesAgentName(*id)) return vendor + "-" + model.id;
   return model.id;
 }
 
@@ -241,28 +241,28 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
   const boost::json::object* src = source.if_object();
   if (src == nullptr) throw GenericError("Cannot render an entry from something that is not an object");
 
-  const boost::json::object* backend = nullptr;
-  if (const auto it = src->find("backend"); it != src->end()) backend = it->value().if_object();
-  if (backend == nullptr)
-    throw GenericError("The agent this command runs as carries no backend to copy");
+  const boost::json::object* endpoint = nullptr;
+  if (const auto it = src->find("endpoint"); it != src->end()) endpoint = it->value().if_object();
+  if (endpoint == nullptr)
+    throw GenericError("The agent this command runs as carries no endpoint to copy");
 
-  const std::string gateway = StringMember(*backend, "gateway");
+  const std::string vendor = StringMember(*endpoint, "vendor");
 
   boost::json::object entry;
-  entry["name"] = AgentNameFor(model, gateway);
+  entry["name"] = AgentNameFor(model, vendor);
 
-  std::string description = model.id + " via " + gateway;
+  std::string description = model.id + " via " + vendor;
   if (!model.caps.credits.empty()) description += ", " + model.caps.credits;
   entry["description"] = std::move(description);
 
-  boost::json::object copied = *backend;
+  boost::json::object copied = *endpoint;
   copied["model"] = model.id;
   // A reasoning-only model rejects a request carrying no effort; a named level is kept.
   if (model.caps.only_reasoning && !model.caps.default_effort.empty()) {
     const std::string named = StringMember(copied, "thinking");
     if (named.empty() || named == "default") copied["thinking"] = model.caps.default_effort;
   }
-  entry["backend"] = std::move(copied);
+  entry["endpoint"] = std::move(copied);
 
   for (const char* key : {"security", "mcp_servers"}) {
     if (const auto it = src->find(key); it != src->end()) entry[key] = it->value();
@@ -299,7 +299,7 @@ std::string FindConfigPath() {
   // The file a run was told to read outranks every guess below. `Runtime::Initialize()` already
   // honours `PU_AGENTS_CONFIG`, and this function did not, so a run that named its table was
   // configured as far as the runtime was concerned and unconfigured as far as the setup wizard
-  // was concerned: `pu chat` worked and `pu ask` asked for a gateway that was already in the
+  // was concerned: `pu chat` worked and `pu ask` asked for a vendor that was already in the
   // file. One order, written once, for every caller that asks where the table is.
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
@@ -406,7 +406,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
   // The wide call, because the ANSI one reads the paths in the machine's code page and loses any
   // character outside it -- a user name, a temporary directory that is not ASCII. Moving over an
   // existing file needs the target to be closed by everyone, which is why the reader in
-  // `UpdateAgentBackend` closes before it gets here; when something else still holds it, the move
+  // `UpdateAgentEndpoint` closes before it gets here; when something else still holds it, the move
   // fails and the file is replaced by deleting it first rather than left unwritten.
   if (!::MoveFileExW(std::filesystem::path(staged).wstring().c_str(),
                      std::filesystem::path(path).wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
@@ -428,7 +428,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
 #endif
 }
 
-void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& update) {
+void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update) {
   ConfigLock lock(config_path);
   std::string original;
   {
@@ -440,65 +440,60 @@ void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& upd
   if (!parsed) throw pu::GenericError(config_path + " is not JSON");
   json::value& root = *parsed;
   if (!root.is_object()) throw pu::GenericError(config_path + " is not a JSON object");
-  if (!json::HasKey(root, "backend") || !root.at("backend").is_object())
-    throw pu::GenericError(config_path + " has no backend to change");
-  boost::json::object& backend = root.at("backend").as_object();
-  backend["gateway"] = update.gateway;
-  backend["model"] = update.model;
-  // The route follows the address' rule: stated, it is written; not stated, the key is gone.
-  if (update.protocol.empty()) {
-    backend.erase("protocol");
-  } else {
-    backend["protocol"] = update.protocol;
-  }
+  if (!json::HasKey(root, "endpoint") || !root.at("endpoint").is_object())
+    throw pu::GenericError(config_path + " has no endpoint to change");
+  boost::json::object& endpoint = root.at("endpoint").as_object();
+  endpoint["vendor"] = update.vendor;
+  endpoint["model"] = update.model;
+  endpoint["protocol"] = update.protocol;
   // The address is written as the reader spelled it. `${VAR}` is left standing so the file keeps
   // naming the environment rather than this run's expansion of it, and an empty value deletes the
-  // key: a host key holding "" would pin the empty address, while no key at all is what lets the
-  // gateway supply its own default on the next load.
-  if (update.host.empty()) {
-    backend.erase("host");
+  // key: an address key holding "" would pin the empty address, while no key at all is what lets the
+  // vendor supply its own default on the next load.
+  if (update.address.empty()) {
+    endpoint.erase("address");
   } else {
-    backend["host"] = update.host;
+    endpoint["address"] = update.address;
   }
   // The sampling settings follow the address' rule: stated, they are written; not stated, the key
   // is gone. A key holding a number nobody chose is worse than no key, because the file then
   // claims a pin the reader never asked for. `temperature` is the exception: it is not optional
-  // in the type, so a backend always answers at some value and the file always says which.
-  backend["temperature"] = update.temperature;
+  // in the type, so an endpoint always answers at some value and the file always says which.
+  endpoint["temperature"] = update.temperature;
   // `thinking` is the other exception, and for the same reason: `kServerDefault` is a level the
   // file spells `default` rather than a missing key, so an absent level is written as the word
-  // the loader reads back as "no level". Writing holes here would make "the backend decides" and
+  // the loader reads back as "no level". Writing holes here would make "the endpoint decides" and
   // "nobody said" two different states the loader cannot tell apart.
-  backend["thinking"] = update.thinking;
+  endpoint["thinking"] = update.thinking;
   if (update.max_tokens) {
-    backend["max_tokens"] = *update.max_tokens;
+    endpoint["max_tokens"] = *update.max_tokens;
   } else {
-    backend.erase("max_tokens");
+    endpoint.erase("max_tokens");
   }
   if (update.top_p) {
-    backend["top_p"] = *update.top_p;
+    endpoint["top_p"] = *update.top_p;
   } else {
-    backend.erase("top_p");
+    endpoint.erase("top_p");
   }
   if (update.seed) {
-    backend["seed"] = *update.seed;
+    endpoint["seed"] = *update.seed;
   } else {
-    backend.erase("seed");
+    endpoint.erase("seed");
   }
   if (update.context_window) {
-    backend["context_window"] = *update.context_window;
+    endpoint["context_window"] = *update.context_window;
   } else {
-    backend.erase("context_window");
+    endpoint.erase("context_window");
   }
-  if (update.transcription_host.empty()) {
-    backend.erase("transcription_host");
+  if (update.transcription_address.empty()) {
+    endpoint.erase("transcription_address");
   } else {
-    backend["transcription_host"] = update.transcription_host;
+    endpoint["transcription_address"] = update.transcription_address;
   }
   if (update.transcription_path.empty()) {
-    backend.erase("transcription_path");
+    endpoint.erase("transcription_path");
   } else {
-    backend["transcription_path"] = update.transcription_path;
+    endpoint["transcription_path"] = update.transcription_path;
   }
 
   const std::string text = boost::json::serialize(root);
@@ -624,15 +619,15 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
 void ApplyPersona(AgentEntry& entry, const json::value& table,
                   const std::filesystem::path& table_dir) {
   const bool names_file = json::HasKey(table, "persona");
-  const bool inline_prompt = json::HasKey(table, "backend") &&
-                             json::HasKey(table.at("backend"), "system_prompt");
+  const bool inline_prompt = json::HasKey(table, "endpoint") &&
+                             json::HasKey(table.at("endpoint"), "system_prompt");
   if (!names_file) return;
   if (!table.at("persona").is_string() || table.at("persona").get_string().empty()) {
     throw pu::GenericError("persona must be a path, in the table of " + entry.name);
   }
   if (inline_prompt) {
     throw pu::GenericError("the table of " + entry.name +
-                           " names both persona and backend.system_prompt; keep one");
+                           " names both persona and endpoint.system_prompt; keep one");
   }
 
   const std::filesystem::path declared(boost::json::value_to<std::string>(table.at("persona")));
@@ -651,7 +646,7 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
   if (prompt.empty()) {
     throw pu::GenericError("persona file for " + entry.name + " is empty: " + path.string());
   }
-  entry.backend.system_prompt = ExpandEnvVars(prompt);
+  entry.endpoint.system_prompt = ExpandEnvVars(prompt);
 }
 
 const std::vector<std::string>& BuiltinToolNames() {
@@ -683,18 +678,18 @@ AgentEntry LoadAgentConfig(const std::string& config_path) {
 // parser: the edit that adds a field is an edit to a parser, and the list is what the reader of
 // that function checks against.
 const std::set<std::string>& ReadAgentKeys() {
-  static const std::set<std::string> keys{"name",      "description", "backend",
+  static const std::set<std::string> keys{"name",      "description", "endpoint",
                                           "security",  "paging",      "mcp_servers",
                                           "delegates", "tools",       "persona"};
   return keys;
 }
 
-const std::set<std::string>& ReadBackendKeys() {
-  // `ReadBackendFields` in `model::Backend` is what reads these; the system prompt is added by
-  // `ParseBackend`, which is why it is here rather than there.
-  static const std::set<std::string> keys{"gateway",
+const std::set<std::string>& ReadEndpointKeys() {
+  // `ReadEndpointFields` in `model::Endpoint` is what reads these; the system prompt is added by
+  // `ParseEndpoint`, which is why it is here rather than there.
+  static const std::set<std::string> keys{"vendor",
                                           "protocol",
-                                          "host",
+                                          "address",
                                           "model",
                                           "api_key",
                                           "temperature",
@@ -706,7 +701,7 @@ const std::set<std::string>& ReadBackendKeys() {
                                           "response_schema",
                                           "thinking",
                                           "context_window",
-                                          "transcription_host",
+                                          "transcription_address",
                                           "transcription_path",
                                           "transcription_model",
                                           "transcription_api_key"};

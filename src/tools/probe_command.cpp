@@ -13,10 +13,10 @@
 
 namespace pu::tools {
 
-ExitCode RunProbe(const ProbeOptions& options, const model::Backend& backend,
+ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
                   http::HttpClient& http) {
-  // A catalogue read names no model; a turn does, and a gateway alone cannot say which.
-  if (!options.listing && backend.model.empty()) {
+  // A catalogue read names no model; a turn does, and a vendor alone cannot say which.
+  if (!options.listing && endpoint.model.empty()) {
     std::cerr << "a probe needs a model: pass --model, or --listing to read the catalogue\n";
     return ExitCode::kUsage;
   }
@@ -24,7 +24,7 @@ ExitCode RunProbe(const ProbeOptions& options, const model::Backend& backend,
   if (options.listing) {
     // A listing is one answer rather than a stream, so there is nothing to keep as raw
     // bytes beyond the body the client already returned.
-    const llm::ListingReport report = llm::ProbeListing(backend, http);
+    const llm::ListingReport report = llm::ProbeListing(endpoint, http);
     std::cout << "\n" << llm::FormatListingReport(report) << "\n";
     return report.Succeeded() ? ExitCode::kOk : ExitCode::kProvider;
   }
@@ -38,13 +38,13 @@ ExitCode RunProbe(const ProbeOptions& options, const model::Backend& backend,
       return ExitCode::kUsage;
     }
     raw_path = (std::filesystem::path(options.out_dir) /
-                (std::string(model::GatewayName(backend.gateway)) + ".raw"))
+                (std::string(model::VendorName(endpoint.vendor)) + ".raw"))
                    .string();
     std::cout << "raw stream: " << *raw_path << "\n";
   }
 
   const std::string prompt = options.prompt.empty() ? "say hi" : options.prompt;
-  const llm::FieldCapture report = llm::CaptureFields(backend, http, prompt, raw_path);
+  const llm::FieldCapture report = llm::CaptureFields(endpoint, http, prompt, raw_path);
   std::cout << "\n" << llm::FormatFieldCapture(report) << "\n";
   return report.Succeeded() ? ExitCode::kOk : ExitCode::kProvider;
 }

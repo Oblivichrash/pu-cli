@@ -6,7 +6,7 @@
 
 #include <string>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/tools/exit_code.hpp"
 
@@ -14,7 +14,7 @@ namespace pu::tools {
 
 struct ProbeOptions {
   std::string agent;
-  std::string gateway;
+  std::string vendor;
   std::string model;
   std::string prompt;
   std::string out_dir;
@@ -22,10 +22,10 @@ struct ProbeOptions {
   bool listing = false;
 };
 
-// Runs the probe and prints its report. The backend is already resolved: who chose it —
+// Runs the probe and prints its report. The endpoint is already resolved: who chose it —
 // a running session's config, or a standalone invocation's own config read — is not this
 // function's concern, and keeping it that way is what lets the tool skip the Runtime.
-ExitCode RunProbe(const ProbeOptions& options, const model::Backend& backend,
+ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
                     http::HttpClient& http);
 
 }  // namespace pu::tools

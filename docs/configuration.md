@@ -1,8 +1,8 @@
 # Configuration
 
 Every field `pu` reads. Where a value belongs to the build rather than to a file (a
-gateway's default host, the variable a key is read from), it is a fact of the gateway
-table in `src/llm/gateway_table.cpp`, not of this document.
+vendor's default address, the variable a key is read from), it is a fact of the vendor
+table in `src/llm/vendor_table.cpp`, not of this document.
 
 ## `agents.json`
 
@@ -14,24 +14,24 @@ default). See [Configure](../README.md#configuration) for a full example.
 
 | Field | Description |
 |-------|-------------|
-| `name` | Required; what identifies this agent in `pu check`, `/backend` and the session |
+| `name` | Required; what identifies this agent in `pu check`, `/endpoint` and the session |
 | `serve` | Optional; `{"bind": ..., "port": ...}` for `pu serve`, used for whichever of the two neither the command line nor the environment names. `bind` is the interface the listener sits on, not an address to dial |
 
 The file describes one agent. The fields below are that agent's, at the top level of the file;
-`backend` is the one that must be there.
+`endpoint` is the one that must be there.
 
 **One agent, no table**
 
 ```json
 {
   "name": "default",
-  "backend": { "gateway": "ollama", "model": "qwen2.5:0.5b" }
+  "endpoint": { "vendor": "ollama", "model": "qwen2.5:0.5b" }
 }
 ```
 
-`name` is required: a turn, a session and a `/backend` all name the agent they mean, and a file
-that does not name itself leaves nothing to name. A file with no `backend` is refused with
-`Missing backend`: it describes an agent, and the backend is the part a turn cannot be sent
+`name` is required: a turn, a session and a `/endpoint` all name the agent they mean, and a file
+that does not name itself leaves nothing to name. A file with no `endpoint` is refused with
+`Missing endpoint`: it describes an agent, and the endpoint is the part a turn cannot be sent
 without.
 
 `pu setup` writes this form, so a workspace configured by hand and one configured by the
@@ -41,28 +41,28 @@ wizard are the same shape.
 
 | Field | Description |
 |-------|-------------|
-| `name` | Identifier used by `/backend <agent>` and the session |
+| `name` | Identifier used by `/endpoint <agent>` and the session |
 | `description` | Optional text shown when the agent connects |
-| `backend` | Required object; see below |
+| `endpoint` | Required object; see below |
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
 | `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path; `ask_dir` resolves it under this workspace and that directory's `.pu/agents.json` must name the same agent. A file cannot check the directory before the question is asked, so a missing child is refused then, with the file a caller writes to recover |
 | `system_prompt` | Optional; this agent's system prompt, merged with the injected context |
 
-**Backend fields**
+**Endpoint fields**
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `gateway` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a backend never reaches a host its author did not choose |
-| `protocol` | the product's first | Which of that product's routes this backend takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product. A product's row supplies its host, catalogue, headers and billing; the protocol supplies its path and protocol |
-| `host` | per route | Base URL; omitted, it falls back to the route's own `default_host`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
+| `vendor` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose |
+| `protocol` | the product's first | Which of that product's routes this endpoint takes. Optional; naming none is the same as naming the first, so every file written before products had routes still means what it did. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and protocol |
+| `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `api_key` | unset | Sent as `Authorization: Bearer` when set |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
 | `thinking` | `default` | `none`, `low`, `medium`, `high`, or `default`. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. What each level puts on the wire is in [providers.md](providers.md) |
-| `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the gateway's own catalogue says, which is where a number to write here comes from |
+| `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 | `system_prompt` | unset | Merged with the injected context |
 
 ### Asking a directory that is not an agent of yours
@@ -100,41 +100,41 @@ do not treat a child's file as evidence that a repository agreed to anything. It
 by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
 malformed child file fails at the refusal, not at load.
 
-`tencent` is the Tencent cloud gateway, and it answers three protocols: `chat` at
+`tencent` is the Tencent cloud vendor, and it answers three protocols: `chat` at
 `/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the
 product root. Only `messages` takes a `document` block, so a file reaches this product on
-`"protocol": "messages"` and nowhere else; the gateway's contract is in
+`"protocol": "messages"` and nowhere else; the vendor's contract is in
 [design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its supported models are the
-account's, so a request naming one the account may not use is answered by the gateway itself.
+account's, so a request naming one the account may not use is answered by the vendor itself.
 
 ```json
-"backend": {
-  "gateway": "tencent",
+"endpoint": {
+  "vendor": "tencent",
   "protocol": "messages",
-  "host": "https://copilot.tencent.com/v1",
+  "address": "https://copilot.tencent.com/v1",
   "model": "deepseek-v4-flash",
   "api_key": "${TENCENT_API_KEY}"
 }
 ```
 
-`host`, `model`, `api_key`, `system_prompt`, and the MCP `url`/`headers` values
+`address`, `model`, `api_key`, `system_prompt`, and the MCP `url`/`headers` values
 support `${ENV_VAR}` expansion; an unset variable expands to an empty string and
 logs a warning.
 
 **Dictation on a server of its own**
 
 Speech input is a route rather than a model property, and this build ships one: `llamacpp`
-answers `POST {host}/audio/transcriptions` while a model with an audio projector is loaded.
-No cloud gateway's row here states one, so a cloud backend's microphone button is removed
-rather than left broken. A backend can point dictation at a *different* server than the one
+answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded.
+No cloud vendor's row here states one, so a cloud endpoint's microphone button is removed
+rather than left broken. An endpoint can point dictation at a *different* server than the one
 it chats with — the model that hears need not be the one that reads the turns:
 
 ```json
-"backend": {
-  "gateway": "tencent",
-  "host": "https://copilot.tencent.com/v2",
+"endpoint": {
+  "vendor": "tencent",
+  "address": "https://copilot.tencent.com/v2",
   "model": "deepseek-v4.1-flash",
-  "transcription_host": "http://localhost:8099",
+  "transcription_address": "http://localhost:8099",
   "transcription_path": "/v1/audio/transcriptions",
   "transcription_model": "whisper-1",
   "transcription_api_key": "${AUDIO_API_KEY}"
@@ -143,13 +143,13 @@ it chats with — the model that hears need not be the one that reads the turns:
 
 | Field | Description |
 |-------|-------------|
-| `transcription_host` | The server that turns a recording into words. Absent means the chat `host`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
-| `transcription_path` | The route on that server. Absent is the gateway row's route when no host is named (so a bare `llamacpp` backend needs nothing here); a dedicated host defaults to `/v1/audio/transcriptions` when the page writes the host, and is the file's to state otherwise |
+| `transcription_address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
+| `transcription_path` | The route on that server. Absent is the vendor row's route when no address is named (so a bare `llamacpp` endpoint needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
 | `transcription_api_key` | The key the audio server is asked with. Absent means `api_key` |
 
 The recording is posted, turned into text, and dropped: nothing is stored and no audio joins
-the conversation. `transcription_host`, `transcription_path` and `transcription_api_key`
+the conversation. `transcription_address`, `transcription_path` and `transcription_api_key`
 expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left
 as written.
 
@@ -187,7 +187,7 @@ The budget buys lines for the end the call asked for, so a model reading a log c
 **`mcp_servers`**
 
 Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url`
-is set. `mcp_servers` sits inside an agent, beside `backend`.
+is set. `mcp_servers` sits inside an agent, beside `endpoint`.
 
 ```json
 {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}
@@ -203,10 +203,10 @@ is set. `mcp_servers` sits inside an agent, beside `backend`.
 ### Reading it back: `pu check`
 
 `agents.json` is not the values that run. Three steps stand between the two and none of them
-shows anywhere: `${ENV}` is expanded, a gateway supplies the host a backend did not name, and
+shows anywhere: `${ENV}` is expanded, a vendor supplies the address an endpoint did not name, and
 a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file
 looks right — an unset variable becomes an empty key that the provider answers with 401, and a
-host that came from the wrong gateway fails as a refused connection.
+address that came from the wrong vendor fails as a refused connection.
 
 `pu check [--config PATH]` prints the resolved values without contacting a provider:
 
@@ -224,8 +224,8 @@ session  /home/me/work/.pu/session.json
   names  fast
 
 fast
-  gateway      tencent
-  host         https://copilot.tencent.com/v2   (default for this gateway)
+  vendor      tencent
+  address         https://copilot.tencent.com/v2   (default for this vendor)
   model        deepseek-v4.1-flash
   api_key      (set, 59 characters)
   thinking     default
@@ -234,10 +234,10 @@ fast
   forbids      'X1', 'X2'
 ```
 
-A host marked `(default for this gateway)` is one the file never named. A key printed as
+An address marked `(default for this vendor)` is one the file never named. A key printed as
 `(empty)` is a reference that expanded to nothing, and the warning beside it names the
 variable. A field this build never reads is listed under `warnings`, named with the path it
-sits at — the agent itself, `backend`, `security` or `paging` — because a build may be older
+sits at — the agent itself, `endpoint`, `security` or `paging` — because a build may be older
 than the file, and that is a warning and not a failure.
 
 A session naming an agent the file does not name is reported as a warning. The file has one
@@ -245,19 +245,19 @@ agent, so the next turn uses that one and the session is corrected rather than t
 [runtime.md](runtime.md#single-session-auto-persistence)).
 
 The command exits `1` only when the file cannot be loaded — which is what the 0.5.0 rename of
-`backend.type` to `backend.gateway` produces, without spending a turn to find out. The status
+`endpoint.type` to `endpoint.vendor` produces, without spending a turn to find out. The status
 table is in [errors.md](errors.md).
 
 ### Writing it the first time: `pu setup`
 
 A workspace with no `agents.json` has nothing a turn can be sent with, and three of the facts
-the file holds — gateway, address, model — are the reader's own account rather than anything
+the file holds — vendor, address, model — are the reader's own account rather than anything
 this build can guess. `pu setup` asks for them and writes the file:
 
 ```
 No agents.json here yet. Three questions and this workspace is ready.
 
-Which gateway?
+Which vendor?
   1) ollama
   2) ollama-cloud
   3) openai
@@ -267,9 +267,9 @@ Which gateway?
   7) llamacpp
   8) anthropic
 
-Gateway [ollama]: 
-URL [http://localhost:11434]: 
-What this gateway offers:
+Vendor [ollama]:
+URL [http://localhost:11434]:
+What this vendor offers:
   1) qwen2.5:0.5b          tools max-in=32768
   2) llama3.1:8b           tools max-in=131072
 
@@ -277,13 +277,13 @@ Model (number or id): 1
 Wrote .pu/agents.json
 ```
 
-The menu is the gateway table itself, in the order it is written, so a gateway added to
-`src/llm/gateway_table.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and
+The menu is the vendor table itself, in the order it is written, so a vendor added to
+`src/llm/vendor_table.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and
 `nvidia` were missing from a hand-maintained list of four. The list names the products and
-nothing else: which variable holds a gateway's key is a question the next prompt answers, and
+nothing else: which variable holds a vendor's key is a question the next prompt answers, and
 printing it twice made the menu a paragraph where a list was wanted.
 
-The gateway prompt shows the first entry as its default, so `<enter>` takes it and a name or
+The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or
 number typed instead replaces it.
 
 Every question follows the same shape, and it is the shape a shell prompt has: the default is
@@ -293,9 +293,9 @@ the answers a reader gives. The terminal is never put in a mode of its own — n
 line editing here — so the reader's own keymap, history and screen reader all work as they do
 everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
 
-It asks in the order a reader can answer: the gateway first, because it decides both the
+It asks in the order a reader can answer: the vendor first, because it decides both the
 default address and whether a key is needed at all; then the URL, where blank means the
-gateway's own; then the key, asked for every gateway because every one of them names a
+vendor's own; then the key, asked for every vendor because every one of them names a
 variable to read it from. The catalogue is
 then fetched with the answers so far and printed with numbers beside what the catalogue says
 about each model — the same capability line `pu models --caps` prints, including `tools`,
@@ -303,17 +303,17 @@ about each model — the same capability line `pu models --caps` prints, includi
 nothing about is marked `(nothing stated)` rather than left blank, because a blank column reads
 as one that failed to print. The number is a keystroke where the id would be a spelling.
 
-The key question names the variable the gateway reads, and blank there means that variable:
+The key question names the variable the vendor reads, and blank there means that variable:
 the catalogue is listed with it, and the written file names no key at all, so the secret stays
 in the environment where it already was. A variable that is unset is refused only where the
-gateway cannot answer without a key — `openai` and its siblings — because nothing would answer
+vendor cannot answer without a key — `openai` and its siblings — because nothing would answer
 the question then and the turn would fail on its first request somewhere far from this prompt.
 A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started
 with a key or without, so a blank answer there is a valid file rather than a mistake, and the
 question says as much (`API key (optional; ...)`). A key typed in is written to the file.
 
 A listing that fails is not the end of the run: the model can be typed, which is what a
-machine with no route to the gateway needs. A blank model is refused, because there is nothing
+machine with no route to the vendor needs. A blank model is refused, because there is nothing
 to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same
 single-agent form shown above — and an existing file is never replaced.
 

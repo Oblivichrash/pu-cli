@@ -13,11 +13,11 @@ is sent every turn — the system prompt is agent configuration, not remote stat
 
 ## Wiring
 
-- `Session` holds one `Continuation` — the `response_id` and the backend fingerprint it answers
+- `Session` holds one `Continuation` — the `response_id` and the endpoint fingerprint it answers
   for. Never serialized; a restart replays.
 - `Runtime` hands the slot to a turn only when the route's `server_state` capability is set, and
-  clears it on backend switch, agent switch, and rewind.
-- `Executor` offers the handle when the fingerprint names the backend in force, and stores each
+  clears it on endpoint switch, agent switch, and rewind.
+- `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each
   reply's `response_id` back. A failed round clears it.
 - `ResponsesProvider` is the only code that reads or writes the field on the wire.
 

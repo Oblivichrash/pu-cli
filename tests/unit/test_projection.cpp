@@ -256,7 +256,7 @@ llm::PayloadLookup StoreOf(const std::string& source, const std::string& bytes) 
 }  // namespace
 
 TEST_CASE("A message of words alone stays one string on every protocol", "[projection]") {
-  // The common case, and it must not become a block list: a gateway handed one for a message
+  // The common case, and it must not become a block list: a vendor handed one for a message
   // made only of text is one more shape to be wrong about.
   const ChatMessage message = Text("user", "hello");
   for (const auto capabilities : {OpenAiLike(), OllamaLike()}) {

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/llm/field_capture.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -23,7 +23,7 @@ const char* kOpenAIStream =
     "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"pong\","
     "\"reasoning_content\":\"thinking\"},\"finish_reason\":null}]}\n"
     "\n"
-    // One usage payload split over two `data:` lines, the way a gateway that flushes
+    // One usage payload split over two `data:` lines, the way a vendor that flushes
     // mid-object sends it: the fragments join, and the summary reads the joined frame.
     "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"prompt_tokens_details\":"
     "{\"cached_tokens\":2},\"comp"
@@ -45,7 +45,7 @@ TEST_CASE("[probe] an openai stream names its fields at each level", "[probe]") 
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(mock->last_url == "https://x.example/v1/chat/completions");
@@ -66,7 +66,7 @@ TEST_CASE("[probe] an ollama stream reads its own shape", "[probe]") {
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(BackendOfType(model::GatewayId::kOllama, "http://localhost:11434"), *mock,
+      llm::CaptureFields(EndpointOfType(model::VendorId::kOllama, "http://localhost:11434"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(mock->last_url == "http://localhost:11434/api/chat");
@@ -78,21 +78,21 @@ TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string raw = "<html>gateway error</html>\n";
+    const std::string raw = "<html>vendor error</html>\n";
     std::string copy = raw; cb(copy.data(), copy.size());
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE_FALSE(report.stream_parsed);
   REQUIRE(report.frames == 0);
-  // The code and the byte count are what tell "the gateway answered a page" apart from
-  // "the gateway answered a stream whose shape changed", which is the whole point of a
+  // The code and the byte count are what tell "the vendor answered a page" apart from
+  // "the vendor answered a stream whose shape changed", which is the whole point of a
   // capture run.
   REQUIRE(report.http_status == 200);
-  REQUIRE(report.bytes == std::string("<html>gateway error</html>\n").size());
+  REQUIRE(report.bytes == std::string("<html>vendor error</html>\n").size());
   REQUIRE(report.error == "no frame of " + std::to_string(report.bytes) + " bytes parsed");
 
   const std::string text = llm::FormatFieldCapture(report);
@@ -100,18 +100,18 @@ TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
   REQUIRE(text.find("bytes parsed") != std::string::npos);
 }
 
-TEST_CASE("[probe] an empty answer says the gateway sent nothing", "[probe]") {
+TEST_CASE("[probe] an empty answer says the vendor sent nothing", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&, pu::http::WriteCallback) {};
 
   const llm::FieldCapture report =
-      llm::CaptureFields(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(report.http_status == 200);
   REQUIRE(report.bytes == 0);
-  REQUIRE(report.error == "the gateway answered no bytes");
+  REQUIRE(report.error == "the vendor answered no bytes");
 }
 
 TEST_CASE("[probe] the raw stream lands where --out names", "[probe]") {
@@ -125,7 +125,7 @@ TEST_CASE("[probe] the raw stream lands where --out names", "[probe]") {
   const auto path = std::filesystem::temp_directory_path() / "pu_probe_test.raw";
   std::filesystem::remove(path);
 
-  llm::CaptureFields(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock,
+  llm::CaptureFields(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock,
                    "Say the single word: pong", path.string());
 
   REQUIRE(std::filesystem::file_size(path) == std::string(kOpenAIStream).size());
@@ -143,14 +143,14 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock);
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.parsed);
   REQUIRE(report.http_status == 200);
   REQUIRE(report.entries == 2);
   REQUIRE(report.url == "https://x.example/v1/models");
   REQUIRE(report.keys.at("top-level").count("data") == 1);
-  // Both entries are walked: a field one of them carries is a field this gateway sends.
+  // Both entries are walked: a field one of them carries is a field this vendor sends.
   REQUIRE(report.keys.at("entry").count("context_window") == 1);
   REQUIRE(report.keys.at("entry.effort").count("default_level") == 1);
 }
@@ -162,10 +162,10 @@ TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]")
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock);
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
   // The OpenAI shape names no capability field, so nothing is reported absent: a shape that
-  // does not ask is not a gateway that dropped anything.
+  // does not ask is not a vendor that dropped anything.
   REQUIRE(report.shape_fields_absent.empty());
 }
 
@@ -177,7 +177,7 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock);
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(report.parsed);
   REQUIRE(report.error.find("does not parse as JSON") != std::string::npos);
@@ -201,10 +201,10 @@ TEST_CASE("[probe] both report types answer success by whether the answer parsed
   };
 
   const llm::FieldCapture capture = llm::CaptureFields(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock, "hi",
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
   const llm::ListingReport listing =
-      llm::ProbeListing(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock);
+      llm::ProbeListing(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(capture.stream_parsed);
   REQUIRE(capture.Succeeded());
@@ -216,7 +216,7 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string raw = "<html>gateway error</html>\n";
+    const std::string raw = "<html>vendor error</html>\n";
     std::string copy = raw; cb(copy.data(), copy.size());
   };
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
@@ -224,10 +224,10 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   };
 
   const llm::FieldCapture capture = llm::CaptureFields(
-      BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock, "hi",
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
   const llm::ListingReport listing =
-      llm::ProbeListing(BackendOfType(model::GatewayId::kOpenAI, "https://x.example/v1"), *mock);
+      llm::ProbeListing(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());
@@ -235,22 +235,24 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
 
 TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
   // A probe has no provider to ask for a request, and a body it hard-codes is a second copy of
-  // the gateway row. The copy that mattered was the one missing: three protocols answered a body
+  // the vendor row. The copy that mattered was the one missing: three protocols answered a body
   // shaped for a fourth, so the probe reported a refusal the product never gave.
-  auto probe = [](model::GatewayId type, const std::string& host,
-                  std::optional<model::Protocol> protocol = std::nullopt) {
+  auto probe = [](model::VendorId type, const std::string& address,
+                  model::Protocol protocol) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
                                  const std::vector<std::string>&, pu::http::WriteCallback cb) {
       std::string frame = "data: [DONE]\n\n";
       cb(frame.data(), frame.size());
     };
-    model::Backend backend = BackendOfType(type, host);
-    backend.protocol = protocol;
-    llm::CaptureFields(backend, *mock, "pong", std::nullopt);
+    model::Endpoint endpoint = EndpointOfType(type, address);
+    endpoint.vendor = type;
+    endpoint.protocol = protocol;
+    llm::CaptureFields(endpoint, *mock, "pong", std::nullopt);
     return boost::json::parse(mock->last_body).as_object();
   };
-  const boost::json::object openai = probe(model::GatewayId::kOpenAI, "https://x.example/v1");
+  const boost::json::object openai =
+      probe(model::VendorId::kOpenAI, "https://x.example/v1", model::Protocol::kChatCompletions);
   REQUIRE(openai.at("messages").as_array().size() == 1);
   REQUIRE(openai.at("messages").as_array()[0].as_object().at("content") == "pong");
   REQUIRE(openai.contains("stream_options"));
@@ -258,20 +260,22 @@ TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
 
   // The cap is required on this protocol, so a probe that left it out would measure the 400 rather
   // than the model.
-  const boost::json::object anthropic = probe(model::GatewayId::kAnthropic, "https://x.example");
+  const boost::json::object anthropic =
+      probe(model::VendorId::kAnthropic, "https://x.example", model::Protocol::kMessages);
   REQUIRE(anthropic.at("max_tokens").as_int64() > 0);
   REQUIRE_FALSE(anthropic.contains("stream_options"));
 
   // A Responses turn is a list of items, and the system prompt is a field rather than an item.
   const boost::json::object responses =
-      probe(model::GatewayId::kOpenAI, "https://x.example/v1", model::Protocol::kResponses);
+      probe(model::VendorId::kOpenAI, "https://x.example/v1", model::Protocol::kResponses);
   REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
   REQUIRE(responses.at("input").as_array()[0].as_object().at("content").as_array()[0]
               .as_object().at("type") == "input_text");
   REQUIRE_FALSE(responses.contains("messages"));
 
   // Ollama takes no stream options and names the model like the rest.
-  const boost::json::object ollama = probe(model::GatewayId::kOllama, "http://localhost:11434");
+  const boost::json::object ollama =
+      probe(model::VendorId::kOllama, "http://localhost:11434", model::Protocol::kOllamaNative);
   REQUIRE(ollama.at("model") == "the-active-model");
   REQUIRE_FALSE(ollama.contains("stream_options"));
 }

@@ -2,7 +2,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 #include "pu/core/base.hpp"
@@ -48,20 +48,21 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
       boost::json::value_from(entry.security.forbidden_patterns);
   j.as_object()["security"] = security;
 
-  json::value backend = {
-      {"gateway", (entry.backend.gateway == model::GatewayId::kOpenAI) ? "openai" : "ollama"},
-      {"host", entry.backend.host},
-      {"model", entry.backend.model},
-      {"temperature", entry.backend.temperature},
-      {"thinking", ThinkingLevelName(entry.backend.thinking)},
+  json::value endpoint = {
+      {"vendor", (entry.endpoint.vendor == model::VendorId::kOpenAI) ? "openai" : "ollama"},
+      {"protocol", std::string(model::ProtocolName(entry.endpoint.protocol))},
+      {"address", entry.endpoint.address},
+      {"model", entry.endpoint.model},
+      {"temperature", entry.endpoint.temperature},
+      {"thinking", ThinkingLevelName(entry.endpoint.thinking)},
   };
-  if (entry.backend.api_key) backend.as_object()["api_key"] = *entry.backend.api_key;
-  if (entry.backend.context_window) {
-    backend.as_object()["context_window"] = *entry.backend.context_window;
+  if (entry.endpoint.api_key) endpoint.as_object()["api_key"] = *entry.endpoint.api_key;
+  if (entry.endpoint.context_window) {
+    endpoint.as_object()["context_window"] = *entry.endpoint.context_window;
   }
-  if (entry.backend.system_prompt)
-    backend.as_object()["system_prompt"] = *entry.backend.system_prompt;
-  j.as_object()["backend"] = backend;
+  if (entry.endpoint.system_prompt)
+    endpoint.as_object()["system_prompt"] = *entry.endpoint.system_prompt;
+  j.as_object()["endpoint"] = endpoint;
 
   if (!entry.mcp_servers.empty()) {
     json::array mcp_array;
@@ -212,27 +213,27 @@ TEST_CASE("FindServeOptions reads the workspace's own bind and port", "[agent_co
 }
 
 // A file that describes one agent has nothing to choose between and nothing to default to:
-// the name is at the top and the backend beneath it, which is the whole of what a workspace
+// the name is at the top and the endpoint beneath it, which is the whole of what a workspace
 // with one agent has to record.
-TEST_CASE("A one-agent file uses the top-level name and backend shape", "[agent_config][single]") {
+TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "backend": { "gateway": "ollama", "model": "qwen2.5:0.5b" }
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(cfg.name == "solo");
-  REQUIRE(cfg.backend.gateway == model::GatewayId::kOllama);
-  REQUIRE(cfg.backend.model == "qwen2.5:0.5b");
-  // The host was left out, so it is the gateway's own rather than empty: a backend with no
-  // address named the one the gateway always has.
-  REQUIRE(cfg.backend.host == model::DefaultHostFor(model::GatewayId::kOllama));
+  REQUIRE(cfg.endpoint.vendor == model::VendorId::kOllama);
+  REQUIRE(cfg.endpoint.model == "qwen2.5:0.5b");
+  // The address was left out, so it is the vendor's own rather than empty: an endpoint with no
+  // address named the one the vendor always has.
+  REQUIRE(cfg.endpoint.address == model::DefaultHostFor(model::VendorId::kOllama));
 }
 
 TEST_CASE("A single-agent file that does not name itself is refused", "[agent_config][single]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "backend": { "gateway": "ollama", "model": "m" } })");
+  tmp.write(R"({ "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })");
 
   // There is no directory and no table to supply the name, and a name is what a session
   // records, so nobody but the file's author can answer it.
@@ -240,29 +241,29 @@ TEST_CASE("A single-agent file that does not name itself is refused", "[agent_co
                       Catch::Matchers::ContainsSubstring("must name itself"));
 }
 
-TEST_CASE("A backend that names no key takes the gateway's own variable", "[agent_config][single]") {
+TEST_CASE("An endpoint that names no key takes the vendor's own variable", "[agent_config][single]") {
   TempConfigFile tmp;
   // No `api_key` at all, which is the ordinary case: the key is a secret in the environment
-  // and writing the variable's name in every entry asks the file to restate what the gateway
+  // and writing the variable's name in every entry asks the file to restate what the vendor
   // already knows.
   tmp.write(R"({
     "name": "solo",
-    "backend": { "gateway": "tencent", "model": "deepseek-v4.1-flash" }
+    "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
   })");
 
   SECTION("set") {
     ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
     const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-    REQUIRE(cfg.backend.api_key.has_value());
-    REQUIRE(*cfg.backend.api_key == "sk-from-the-environment");
+    REQUIRE(cfg.endpoint.api_key.has_value());
+    REQUIRE(*cfg.endpoint.api_key == "sk-from-the-environment");
   }
 
   SECTION("unset") {
-    // Nothing to take, so nothing is invented: the backend has no key and the first turn
+    // Nothing to take, so nothing is invented: the endpoint has no key and the first turn
     // says so, rather than carrying an empty one that reads as a key which is wrong.
     ScopedEnvVar env("TENCENT_API_KEY", "");
     const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-    REQUIRE(!cfg.backend.api_key.has_value());
+    REQUIRE(!cfg.endpoint.api_key.has_value());
   }
 }
 
@@ -270,41 +271,41 @@ TEST_CASE("A key the file names is not replaced by the environment", "[agent_con
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "backend": { "gateway": "tencent", "model": "m", "api_key": "${MY_OWN_KEY}" }
+    "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${MY_OWN_KEY}" }
   })");
 
   ScopedEnvVar own("MY_OWN_KEY", "from-the-file");
-  ScopedEnvVar gateway("TENCENT_API_KEY", "from-the-gateway");
+  ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
 
-  // The file's own answer, even though the gateway has one: a written key is the author's
+  // The file's own answer, even though the vendor has one: a written key is the author's
   // choice, and falling back past it would silently use an account they did not name.
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.backend.api_key.has_value());
-  REQUIRE(*cfg.backend.api_key == "from-the-file");
+  REQUIRE(cfg.endpoint.api_key.has_value());
+  REQUIRE(*cfg.endpoint.api_key == "from-the-file");
 }
 
 TEST_CASE("An explicit empty key stays empty rather than falling back", "[agent_config][single]") {
   TempConfigFile tmp;
   // A variable that is not set: the expansion is empty, and that empty key is the author's
-  // answer. Taking the gateway's variable instead would paper over a typo in the name they
+  // answer. Taking the vendor's variable instead would paper over a typo in the name they
   // wrote, which is the mistake this leaves visible.
   tmp.write(R"({
     "name": "solo",
-    "backend": { "gateway": "tencent", "model": "m", "api_key": "${NOT_SET_ANYWHERE}" }
+    "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${NOT_SET_ANYWHERE}" }
   })");
 
-  ScopedEnvVar gateway("TENCENT_API_KEY", "from-the-gateway");
+  ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   // A key that expanded to nothing keeps the empty answer the author wrote rather than the
-  // gateway's variable: the variable they named is the one they meant, and taking another one
+  // vendor's variable: the variable they named is the one they meant, and taking another one
   // would hide the typo. `pu check` reports this as "(empty)" with a warning.
-  REQUIRE(cfg.backend.api_key.has_value());
-  REQUIRE(cfg.backend.api_key->empty());
+  REQUIRE(cfg.endpoint.api_key.has_value());
+  REQUIRE(cfg.endpoint.api_key->empty());
 }
 
 TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kTencent;
+  choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
   // The question offered this variable as the default, so a blank answer is the intended one;
   // refusing it would make the prompt's own instruction unusable.
@@ -314,12 +315,12 @@ TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
   // secret into the workspace for no reason.
   const std::string rendered = config::RenderSetupConfig(choice);
   const boost::json::value parsed = boost::json::parse(rendered);
-  REQUIRE(!parsed.at("backend").as_object().contains("api_key"));
+  REQUIRE(!parsed.at("endpoint").as_object().contains("api_key"));
 }
 
 TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kTencent;
+  choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
   // Nothing would answer the question, so the turn would fail on its first request somewhere
   // far from this prompt.
@@ -327,36 +328,36 @@ TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
   REQUIRE_THROWS_AS(config::ValidateSetupChoice(choice), GenericError);
 }
 
-TEST_CASE("Every gateway names a key variable, and the two optional ones take none",
+TEST_CASE("Every vendor names a key variable, and the two optional ones take none",
           "[setup]") {
   // A row with no variable was read as "this product needs no key", which made a server the
   // reader had put a key on unreachable -- the address cannot say which kind it is. Naming a
   // variable everywhere and asking `key_required` separately keeps the two questions apart.
-  for (const model::Gateway& gateway : model::Gateways()) {
-    INFO(gateway.name);
-    REQUIRE(!model::ApiKeyEnvFor(gateway.id).empty());
+  for (const model::Vendor& vendor : model::Vendors()) {
+    INFO(vendor.name);
+    REQUIRE(!model::ApiKeyEnvFor(vendor.id).empty());
   }
 
   // A server a reader runs themselves may have been started with a key or without, so a blank
   // answer is a file rather than a mistake: the question says the field may be empty.
-  for (const model::GatewayId id : {model::GatewayId::kLlamaCpp, model::GatewayId::kOllama}) {
-    INFO(model::GatewayName(id));
-    REQUIRE(model::GatewayKeyRequired(id) == false);
+  for (const model::VendorId id : {model::VendorId::kLlamaCpp, model::VendorId::kOllama}) {
+    INFO(model::VendorName(id));
+    REQUIRE(model::VendorKeyRequired(id) == false);
     config::SetupChoice choice;
-    choice.gateway = id;
+    choice.vendor = id;
     choice.model = "m";
     REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
   }
 
-  // The variable, not a rule per gateway, is what a reader sets to reach a server that wants
+  // The variable, not a rule per vendor, is what a reader sets to reach a server that wants
   // one; and the file that names no key is written with no key rather than an empty one.
   ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
   config::SetupChoice local;
-  local.gateway = model::GatewayId::kLlamaCpp;
+  local.vendor = model::VendorId::kLlamaCpp;
   local.model = "m";
-  REQUIRE(model::ApiKeyEnvFor(model::GatewayId::kLlamaCpp) == "LLAMA_API_KEY");
+  REQUIRE(model::ApiKeyEnvFor(model::VendorId::kLlamaCpp) == "LLAMA_API_KEY");
   REQUIRE(!boost::json::parse(config::RenderSetupConfig(local))
-               .at("backend")
+               .at("endpoint")
                .as_object()
                .contains("api_key"));
 }
@@ -364,8 +365,8 @@ TEST_CASE("Every gateway names a key variable, and the two optional ones take no
 TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there is none",
           "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kOllama;
-  choice.host = "http://localhost:9999";
+  choice.vendor = model::VendorId::kOllama;
+  choice.address = "http://localhost:9999";
   choice.model = "qwen2.5:0.5b";
   choice.agent_name = "default";
 
@@ -376,18 +377,18 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(!json::HasKey(parsed, "default_agent"));
   REQUIRE(!json::HasKey(parsed, "agents"));
   REQUIRE(boost::json::value_to<std::string>(parsed.at("name")) == "default");
-  const auto& backend = parsed.at("backend").as_object();
-  REQUIRE(boost::json::value_to<std::string>(backend.at("gateway")) == "ollama");
-  REQUIRE(boost::json::value_to<std::string>(backend.at("host")) == "http://localhost:9999");
-  REQUIRE(boost::json::value_to<std::string>(backend.at("model")) == "qwen2.5:0.5b");
+  const auto& endpoint = parsed.at("endpoint").as_object();
+  REQUIRE(boost::json::value_to<std::string>(endpoint.at("vendor")) == "ollama");
+  REQUIRE(boost::json::value_to<std::string>(endpoint.at("address")) == "http://localhost:9999");
+  REQUIRE(boost::json::value_to<std::string>(endpoint.at("model")) == "qwen2.5:0.5b");
   // Absent rather than empty: a file that said `api_key: ""` would read as a key that is
   // wrong, where saying nothing reads as a product that never asked for one.
-  REQUIRE(backend.find("api_key") == backend.end());
+  REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 
-TEST_CASE("A gateway that reads a key is refused when the choice has none", "[setup]") {
+TEST_CASE("A vendor that reads a key is refused when the choice has none", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kOpenAI;
+  choice.vendor = model::VendorId::kOpenAI;
   choice.model = "gpt-4o-mini";
 
   // A file written without it would fail on the first turn with a message about a header,
@@ -402,7 +403,7 @@ TEST_CASE("A gateway that reads a key is refused when the choice has none", "[se
 
 TEST_CASE("A choice with no model is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kOllama;
+  choice.vendor = model::VendorId::kOllama;
   choice.model = "   ";
 
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
@@ -411,7 +412,7 @@ TEST_CASE("A choice with no model is refused", "[setup]") {
 
 TEST_CASE("A choice with no agent name is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kOllama;
+  choice.vendor = model::VendorId::kOllama;
   choice.model = "m";
   choice.agent_name = " ";
 
@@ -428,11 +429,11 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
   fs::create_directories(workspace / ".pu");
   {
     std::ofstream file(workspace / ".pu" / "agents.json", std::ios::trunc);
-    file << R"({ "name": "kept", "backend": { "gateway": "ollama", "model": "m" } })";
+    file << R"({ "name": "kept", "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })";
   }
 
   config::SetupChoice choice;
-  choice.gateway = model::GatewayId::kOllama;
+  choice.vendor = model::VendorId::kOllama;
   choice.model = "other";
 
   REQUIRE_THROWS_WITH(config::WriteSetupConfig(choice, workspace.string()),
@@ -440,7 +441,7 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
   // The file that was there is the one still there.
   const config::AgentEntry kept =
       config::LoadAgentConfig((workspace / ".pu" / "agents.json").string());
-  REQUIRE(kept.backend.model == "m");
+  REQUIRE(kept.endpoint.model == "m");
 
   fs::remove_all(workspace, ec);
 }
@@ -450,9 +451,9 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
   std::string json = R"({
         "name": "chat",
         "description": "Local Chat",
-        "backend": {
-          "gateway": "ollama",
-          "host": "http://localhost:11434",
+        "endpoint": {
+          "vendor": "ollama", "protocol": "ollama-native",
+          "address": "http://localhost:11434",
           "model": "qwen3.5:4b",
           "temperature": 0.7
         },
@@ -466,8 +467,8 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
     config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
 
     REQUIRE(cfg.name == "chat");
-    REQUIRE(cfg.backend.gateway == model::GatewayId::kOllama);
-    REQUIRE(cfg.backend.model == "qwen3.5:4b");
+    REQUIRE(cfg.endpoint.vendor == model::VendorId::kOllama);
+    REQUIRE(cfg.endpoint.model == "qwen3.5:4b");
     REQUIRE(cfg.security.sandbox_root == "/tmp");
   }
 }
@@ -483,35 +484,35 @@ TEST_CASE("LoadAgentsConfig throws on invalid JSON", "[agent_config]") {
   REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
 }
 
-TEST_CASE("A backend may leave out the host its gateway supplies", "[agent_config]") {
+TEST_CASE("An endpoint may leave out the address its vendor supplies", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "backend": { "gateway": "ollama", "model": "qwen" }
+        "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" }
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
 
-  REQUIRE(cfg.backend.host == "http://localhost:11434");
+  REQUIRE(cfg.endpoint.address == "http://localhost:11434");
 }
 
-TEST_CASE("A backend without a model is still refused", "[agent_config]") {
+TEST_CASE("An endpoint without a model is still refused", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "name": "chat", "backend": { "gateway": "ollama" } })");
+  tmp.write(R"({ "name": "chat", "endpoint": { "vendor": "ollama", "protocol": "ollama-native" } })");
 
   REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
 }
 
-TEST_CASE("A backend naming no gateway is refused, and says which field is missing",
+TEST_CASE("An endpoint naming no vendor is refused, and says which field is missing",
           "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "name": "chat", "backend": { "host": "http://localhost", "model": "x" } })");
+  tmp.write(R"({ "name": "chat", "endpoint": { "address": "http://localhost", "model": "x" } })");
 
   try {
     (void)config::LoadAgentConfig(tmp.path.string());
-    FAIL("a backend with no gateway was accepted");
+    FAIL("an endpoint with no vendor was accepted");
   } catch (const std::exception& e) {
-    REQUIRE(std::string(e.what()).find("Missing gateway") != std::string::npos);
+    REQUIRE(std::string(e.what()).find("Missing vendor") != std::string::npos);
     REQUIRE(std::string(e.what()).find("ollama") != std::string::npos);
   }
 }
@@ -521,84 +522,84 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   config::AgentEntry entry;
   entry.name = "test";
   entry.description = "desc";
-  entry.backend.gateway = model::GatewayId::kOpenAI;
-  entry.backend.host = "https://api.test.com";
-  entry.backend.model = "test-model";
-  entry.backend.api_key = "secret";
+  entry.endpoint.vendor = model::VendorId::kOpenAI;
+  entry.endpoint.address = "https://api.test.com";
+  entry.endpoint.model = "test-model";
+  entry.endpoint.api_key = "secret";
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(loaded.name == "test");
-  REQUIRE(loaded.backend.gateway == model::GatewayId::kOpenAI);
-  REQUIRE(loaded.backend.host == "https://api.test.com");
-  REQUIRE(loaded.backend.api_key == "secret");
+  REQUIRE(loaded.endpoint.vendor == model::VendorId::kOpenAI);
+  REQUIRE(loaded.endpoint.address == "https://api.test.com");
+  REQUIRE(loaded.endpoint.api_key == "secret");
 }
 
-TEST_CASE("CreateBackend creates OllamaBackend", "[agent_config]") {
-  model::Backend cfg;
-  cfg.gateway = model::GatewayId::kOllama;
-  cfg.host = "http://localhost:11434";
+TEST_CASE("CreateEndpoint creates OllamaEndpoint", "[agent_config]") {
+  model::Endpoint cfg;
+  cfg.vendor = model::VendorId::kOllama;
+  cfg.address = "http://localhost:11434";
   cfg.model = "llama3.2";
   cfg.temperature = 0.5f;
   cfg.system_prompt = "Be helpful.";
 
   auto mock_http = std::make_shared<MockHttpClient>();
-  auto backend = llm::CreateBackend(cfg, std::move(mock_http));
-  REQUIRE(backend != nullptr);
+  auto endpoint = llm::CreateEndpoint(cfg, std::move(mock_http));
+  REQUIRE(endpoint != nullptr);
 }
 
-TEST_CASE("CreateBackend creates OpenAIBackend", "[agent_config]") {
-  model::Backend cfg;
-  cfg.gateway = model::GatewayId::kOpenAI;
-  cfg.host = "https://api.openai.com/v1";
+TEST_CASE("CreateEndpoint creates OpenAIEndpoint", "[agent_config]") {
+  model::Endpoint cfg;
+  cfg.vendor = model::VendorId::kOpenAI;
+  cfg.address = "https://api.openai.com/v1";
   cfg.model = "gpt-4o-mini";
   cfg.api_key = "key";
 
   auto mock_http = std::make_shared<MockHttpClient>();
-  auto backend = llm::CreateBackend(cfg, std::move(mock_http));
-  REQUIRE(backend != nullptr);
+  auto endpoint = llm::CreateEndpoint(cfg, std::move(mock_http));
+  REQUIRE(endpoint != nullptr);
 }
 
 TEST_CASE("ExpandEnvVars warns on undefined variable", "[agent_config]") {
   TempConfigFile tmp;
   std::string json = R"({
         "name": "x",
-        "backend": {
-          "gateway": "ollama",
-          "host": "http://localhost:11434",
+        "endpoint": {
+          "vendor": "ollama", "protocol": "ollama-native",
+          "address": "http://localhost:11434",
           "model": "llama3.2",
           "system_prompt": "${UNDEFINED_VAR_FOR_TEST}"
         }
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.backend.system_prompt.has_value());
-  REQUIRE(cfg.backend.system_prompt->empty());
+  REQUIRE(cfg.endpoint.system_prompt.has_value());
+  REQUIRE(cfg.endpoint.system_prompt->empty());
 }
 
 TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
   TempConfigFile tmp;
   std::string json = R"({
         "name": "deepseek",
-        "backend": {
-          "gateway": "openai",
-          "host": "https://api.deepseek.com/v1",
+        "endpoint": {
+          "vendor": "openai", "protocol": "chat-completions",
+          "address": "https://api.deepseek.com/v1",
           "model": "deepseek-reasoner",
           "thinking": "high"
         }
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.backend.thinking == ThinkingLevel::kHigh);
+  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kHigh);
 }
 
 TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "cb",
-        "backend": {
-          "gateway": "tencent",
+        "endpoint": {
+          "vendor": "tencent", "protocol": "chat-completions",
           "model": "deepseek-v4.1-flash",
           "context_window": 250000
         }
@@ -606,43 +607,43 @@ TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_conf
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   // A nominal figure a product does not enforce is corrected here, so the file outranks the
   // catalogue: the number is kept as written rather than checked against anything.
-  REQUIRE(cfg.backend.context_window.has_value());
-  REQUIRE(*cfg.backend.context_window == 250000);
+  REQUIRE(cfg.endpoint.context_window.has_value());
+  REQUIRE(*cfg.endpoint.context_window == 250000);
 }
 
 TEST_CASE("An absent context window stays absent", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "backend": {"gateway": "ollama", "model": "m"} })");
+  tmp.write(R"({"name": "a", "endpoint": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"} })");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  // Absent is not zero: absent is what sends the resolver to the gateway's own catalogue, and a
+  // Absent is not zero: absent is what sends the resolver to the vendor's own catalogue, and a
   // zero here would read as "this model holds nothing".
-  REQUIRE_FALSE(cfg.backend.context_window.has_value());
+  REQUIRE_FALSE(cfg.endpoint.context_window.has_value());
 }
 
-TEST_CASE("LoadAgentsConfig uses defaults for an absent backend option", "[agent_config]") {
+TEST_CASE("LoadAgentsConfig uses defaults for an absent endpoint option", "[agent_config]") {
   TempConfigFile tmp;
   std::string json = R"({
         "name": "chat",
-        "backend": { "gateway": "ollama", "host": "http://localhost:11434", "model": "qwen" }
+        "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen" }
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.backend.thinking == ThinkingLevel::kServerDefault);
+  REQUIRE(cfg.endpoint.thinking == ThinkingLevel::kServerDefault);
 }
 
 TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]") {
   TempConfigFile tmp;
   config::AgentEntry entry;
   entry.name = "deepseek";
-  entry.backend.gateway = model::GatewayId::kOpenAI;
-  entry.backend.host = "https://api.deepseek.com/v1";
-  entry.backend.model = "deepseek-reasoner";
-  entry.backend.thinking = ThinkingLevel::kMedium;
+  entry.endpoint.vendor = model::VendorId::kOpenAI;
+  entry.endpoint.address = "https://api.deepseek.com/v1";
+  entry.endpoint.model = "deepseek-reasoner";
+  entry.endpoint.thinking = ThinkingLevel::kMedium;
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(loaded.backend.thinking == ThinkingLevel::kMedium);
+  REQUIRE(loaded.endpoint.thinking == ThinkingLevel::kMedium);
 }
 
 TEST_CASE("A rendered entry copies the file's own surroundings and expands nothing",
@@ -651,8 +652,8 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
     "description": "whatever it says",
-    "backend": {
-      "gateway": "tencent",
+    "endpoint": {
+      "vendor": "tencent", "protocol": "chat-completions",
       "model": "some-model",
       "api_key": "${SOME_KEY}",
       "temperature": 0.3,
@@ -682,7 +683,7 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "backend": {"gateway": "tencent", "model": "some-model", "api_key": "${K}"}
+    "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "some-model", "api_key": "${K}"}
   })");
 
   model::ModelEntry model{"glm-5.1", {}};
@@ -697,18 +698,18 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "backend": {"gateway": "openai", "host": "https://api.deepseek.com/v1", "model": "m"}
+    "endpoint": {"vendor": "openai", "protocol": "chat-completions", "address": "https://api.deepseek.com/v1", "model": "m"}
   })");
 
   const std::string rendered = config::FormatAgentEntry(model::ModelEntry{"plain", {}}, source);
   REQUIRE(rendered.find("thinking") == std::string::npos);
-  // The vendor's own gateway leaves the model id as the name.
+  // The vendor's own vendor leaves the model id as the name.
   REQUIRE(rendered.find("\"name\": \"plain\"") != std::string::npos);
 }
 
 TEST_CASE("FindRawAgentEntry reads the file as written, not as resolved", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "backend": {"gateway": "tencent", "model": "m1", "api_key": "${KEY_A}"} })");
+  tmp.write(R"({"name": "a", "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "m1", "api_key": "${KEY_A}"} })");
 
   const std::optional<boost::json::value> found =
       config::FindRawAgentEntry(tmp.path.string(), "a");
@@ -724,7 +725,7 @@ TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]"
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "backend": { "gateway": "ollama", "model": "qwen" },
+        "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "paging": { "page_lines": 40, "max_lines": 90, "capture_bytes": 4096,
                     "retain_bytes": 8192, "retain_buffers": 3 }
       })");
@@ -746,7 +747,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "backend": { "gateway": "ollama", "model": "qwen" },
+        "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "paging": { "page_lines": 0, "max_lines": 0, "capture_bytes": 1,
                     "retain_bytes": 1, "retain_buffers": 0 }
       })");
@@ -763,7 +764,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
 
 TEST_CASE("An agent with no paging block keeps the default budget", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "name": "chat", "backend": { "gateway": "ollama", "model": "qwen" } })");
+  tmp.write(R"({ "name": "chat", "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" } })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   const paging::Budget defaults;
@@ -781,7 +782,7 @@ TEST_CASE("An output block from an older config is ignored, not fatal", "[agent_
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "backend": { "gateway": "ollama", "model": "qwen" },
+        "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "output": { "page_lines": 40 }
       })");
 
@@ -790,14 +791,14 @@ TEST_CASE("An output block from an older config is ignored, not fatal", "[agent_
   REQUIRE(cfg.paging.page_lines == paging::Budget{}.page_lines);
 }
 
-TEST_CASE("A backend write keeps the file's own spelling of every key it was not asked to change",
+TEST_CASE("An endpoint write keeps the file's own spelling of every key it was not asked to change",
           "[agent_config][write]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "a",
     "description": "kept",
-    "backend": {
-      "gateway": "tencent",
+    "endpoint": {
+      "vendor": "tencent", "protocol": "chat-completions",
       "model": "m",
       "api_key": "$TENCENT_API_KEY",
       "temperature": 0.3
@@ -805,10 +806,11 @@ TEST_CASE("A backend write keeps the file's own spelling of every key it was not
     "delegates": ["b"]
   })");
 
-  config::BackendUpdate update;
-  update.gateway = "ollama";
+  config::EndpointUpdate update;
+  update.protocol = "ollama-native";
+  update.vendor = "ollama";
   update.model = "qwen";
-  config::UpdateAgentBackend(tmp.path.string(), update);
+  config::UpdateAgentEndpoint(tmp.path.string(), update);
 
   std::ifstream in(tmp.path);
   const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -817,19 +819,20 @@ TEST_CASE("A backend write keeps the file's own spelling of every key it was not
   CHECK(text.find("\"delegates\"") != std::string::npos);
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  CHECK(cfg.backend.gateway == model::GatewayId::kOllama);
-  CHECK(cfg.backend.model == "qwen");
-  CHECK(cfg.backend.host == model::DefaultHostFor(model::GatewayId::kOllama));
+  CHECK(cfg.endpoint.vendor == model::VendorId::kOllama);
+  CHECK(cfg.endpoint.model == "qwen");
+  CHECK(cfg.endpoint.address == model::DefaultHostFor(model::VendorId::kOllama));
 }
 
-TEST_CASE("A backend write leaves no staged file behind", "[agent_config][write]") {
+TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][write]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "backend": {"gateway": "ollama", "model": "m"}})");
+  tmp.write(R"({"name": "a", "endpoint": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"}})");
 
-  config::BackendUpdate update;
-  update.gateway = "ollama";
+  config::EndpointUpdate update;
+  update.protocol = "ollama-native";
+  update.vendor = "ollama";
   update.model = "qwen";
-  config::UpdateAgentBackend(tmp.path.string(), update);
+  config::UpdateAgentEndpoint(tmp.path.string(), update);
 
   std::size_t leftovers = 0;
   for (const auto& entry : fs::directory_iterator(fs::path(tmp.path).parent_path())) {

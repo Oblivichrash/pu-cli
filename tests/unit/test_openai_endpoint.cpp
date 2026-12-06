@@ -15,13 +15,13 @@ namespace {
 
 using Harness = ProviderHarness<OpenAIProvider, OpenAIProvider::Config>;
 
-// The config every test here starts from: one model behind one gateway, with a key
+// The config every test here starts from: one model behind one vendor, with a key
 // to send. A test that needs something else copies this and changes that one field.
 OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
-                                    const char* host = "https://api.openai.com/v1") {
+                                    const char* address = "https://api.openai.com/v1") {
   OpenAIProvider::Config config;
   config.model = model;
-  config.host = host;
+  config.address = address;
   config.api_key = "test-key";
   return config;
 }
@@ -83,7 +83,7 @@ TEST_CASE("OpenAIProvider does not send Authorization header when api_key is emp
   REQUIRE_FALSE(has_auth);
 }
 
-TEST_CASE("OpenAIProvider sends the extra headers a gateway asks for", "[openai]") {
+TEST_CASE("OpenAIProvider sends the extra headers a vendor asks for", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
   config.request_style.static_headers.push_back("X-Domain: example.invalid");
 
@@ -160,7 +160,7 @@ TEST_CASE("OpenAIProvider asks for token usage and reports it", "[openai][usage]
   REQUIRE(result.usage->completion_tokens == 7);
 }
 
-TEST_CASE("OpenAIProvider reads the counts it models from a real gateway response",
+TEST_CASE("OpenAIProvider reads the counts it models from a real vendor response",
           "[openai][usage][fixture]") {
   auto config = RemoteConfig("deepseek-v4-flash");
 
@@ -190,7 +190,7 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real gateway respons
   REQUIRE(result.usage->cached_tokens == 549376);
 
   // The frame carried more than the counts above, and the parts nothing reads yet are
-  // kept as the gateway wrote them rather than dropped with the frame.
+  // kept as the vendor wrote them rather than dropped with the frame.
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
   REQUIRE(json::HasKey(result.raw_usage, "prompt_tokens_details"));
   REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 180);
@@ -216,11 +216,11 @@ TEST_CASE("OpenAIProvider names the fields on a captured frame that nothing read
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  // The set is asserted whole rather than one name at a time: a gateway that adds a field
-  // to what this capture holds fails here, which is the signal that a name the backend
+  // The set is asserted whole rather than one name at a time: a vendor that adds a field
+  // to what this capture holds fails here, which is the signal that a name the endpoint
   // should have read may have arrived and been missed by every read above. `id`, `object` and
   // `created` are the chunk's identity, on every frame of every OpenAI-compatible stream, so
-  // they are read past at the protocol; `system_fingerprint` is sent by some gateways only,
+  // they are read past at the protocol; `system_fingerprint` is sent by some vendors only,
   // and its presence here is the reminder that it is not read.
   REQUIRE(result.unread_fields == std::vector<std::string>{"system_fingerprint"});
 }
@@ -504,7 +504,7 @@ TEST_CASE("OpenAIProvider keeps a tool call whose arguments are not JSON", "[ope
 
   Harness harness(std::move(config));
 
-  // A complete, non-JSON argument string is a backend that answers with something
+  // A complete, non-JSON argument string is an endpoint that answers with something
   // other than JSON; it is not the token cap cutting a reply short.
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback cb) {
@@ -727,7 +727,7 @@ TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][stre
 
 TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
-  // What the product says a call costs, and where: the provider is told by the gateway that
+  // What the product says a call costs, and where: the provider is told by the vendor that
   // built it, because the protocol does not say whether a price is there or what it is in.
   config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
 
@@ -763,7 +763,7 @@ TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[op
   REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
 }
 
-TEST_CASE("OpenAIProvider reads a cached prompt the gateway names at the top level",
+TEST_CASE("OpenAIProvider reads a cached prompt the vendor names at the top level",
           "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
 

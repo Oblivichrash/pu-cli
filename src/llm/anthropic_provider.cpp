@@ -142,7 +142,7 @@ boost::json::value ThinkingField(ThinkingLevel level, int max_tokens) {
 }  // namespace
 
 AnthropicProvider::AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.host, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::vector<std::string> AnthropicProvider::Headers() const {

@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 #include "pu/llm/openai_provider.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 

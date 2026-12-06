@@ -124,8 +124,8 @@ inline std::string ErrorMessage(const value& j) {
   return ValueOrDefault<std::string>(j, "msg", "");
 }
 
-// The user-facing wording a gateway supplies in place of its own log line. A
-// gateway that writes `displayMsg` as an object gets its `en` member; the caller
+// The user-facing wording a vendor supplies in place of its own log line. A
+// vendor that writes `displayMsg` as an object gets its `en` member; the caller
 // falls back to `ErrorMessage` when this is empty.
 inline std::string DisplayMessage(const value& j) {
   const object* obj = j.if_object();
@@ -137,7 +137,7 @@ inline std::string DisplayMessage(const value& j) {
   return ValueOrDefault<std::string>(it->value(), "en", "");
 }
 
-// What to show a user for a rejected request: the gateway's `displayMsg` when it
+// What to show a user for a rejected request: the vendor's `displayMsg` when it
 // supplies one, else whatever names the cause.
 inline std::string UserFacingError(const value& j) {
   const std::string display = DisplayMessage(j);

@@ -10,7 +10,7 @@
 #include <map>
 #include <set>
 #include "pu/llm/anthropic_provider.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 
 #include <boost/json.hpp>
 
@@ -100,8 +100,8 @@ const boost::json::array* ArrayAt(const boost::json::value& parsed, const std::s
   return &it->value().as_array();
 }
 
-// An absent key is a gateway this build cannot read and is refused; a key holding null is
-// the gateway saying it has nothing, which is an answer.
+// An absent key is a vendor this build cannot read and is refused; a key holding null is
+// the vendor saying it has nothing, which is an answer.
 std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
                                              const std::string& key, const char* url) {
   const boost::json::object* obj = parsed.if_object();
@@ -193,7 +193,7 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
     const std::string id = StringField(fields, shape.id_key);
     if (id.empty()) continue;
     model::Capabilities caps = ReadCapabilities(fields, shape);
-    // A window is not a capability a gateway promises, so it is read only when no capability
+    // A window is not a capability a vendor promises, so it is read only when no capability
     // field named one: a product that states it says so in its shape, and the rest say nothing.
     if (caps.max_input_tokens == 0) {
       caps.max_input_tokens = IntField(fields, shape.context_window);
@@ -324,51 +324,51 @@ const model::CatalogShape& TencentCatalogShape() {
 
 }  // namespace
 
-std::optional<model::ListingTarget> OllamaModelLister::Target(const std::string& host) const {
-  return model::ListingTarget{host + OllamaShape().path, OllamaShape()};
+std::optional<model::ListingTarget> OllamaModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{address + OllamaShape().path, OllamaShape()};
 }
 
-std::optional<model::ListingTarget> OpenAIModelLister::Target(const std::string& host) const {
-  return model::ListingTarget{host + OpenAIShape().path, OpenAIShape()};
+std::optional<model::ListingTarget> OpenAIModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{address + OpenAIShape().path, OpenAIShape()};
 }
 
-std::optional<model::ListingTarget> TencentModelLister::Target(const std::string& host) const {
-  return model::ListingTarget{TencentCatalogUrl(host), TencentCatalogShape()};
+std::optional<model::ListingTarget> TencentModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{TencentCatalogUrl(address), TencentCatalogShape()};
 }
 
-std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::string& host) const {
-  return model::ListingTarget{host + OpenAIShape().path, OpenAIShape()};
+std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{address + OpenAIShape().path, OpenAIShape()};
 }
 
-std::optional<model::ListingTarget> ListingTargetForGateway(const model::Backend& backend) {
-  // The lister the gateway table names decides both where the catalogue lives and how it
+std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint) {
+  // The lister the vendor table names decides both where the catalogue lives and how it
   // reads: a probe cannot disagree with a listing about either, because there is one answer.
-  const std::unique_ptr<pu::ModelLister> lister = backend.Route().make_listing();
+  const std::unique_ptr<pu::ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
-  return lister->Target(backend.host);
+  return lister->Target(endpoint.address);
 }
 
-std::vector<model::ModelEntry> OllamaModelLister::ListModels(const std::string& host,
+std::vector<model::ModelEntry> OllamaModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
-  const std::string url = host + OllamaShape().path;
+  const std::string url = address + OllamaShape().path;
   return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), url);
 }
 
-std::vector<model::ModelEntry> OpenAIModelLister::ListModels(const std::string& host,
+std::vector<model::ModelEntry> OpenAIModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
-  const std::string url = host + OpenAIShape().path;
+  const std::string url = address + OpenAIShape().path;
   return ReadFlat(FetchListing(url, api_key, {}, http), OpenAIShape(), url);
 }
 
-std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::string& host,
+std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::string& address,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
   // `GET /v1/models` answers the same `{"data":[{"id":...}]}` shape the OpenAI catalogue does,
   // so the same reader is used; what differs is the headers the request must carry and that a
   // key sent as a bearer is not the header this API reads.
-  const std::string url = host + OpenAIShape().path;
+  const std::string url = address + OpenAIShape().path;
   std::vector<std::string> headers;
   if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
   headers.push_back(std::string("anthropic-version: ") + AnthropicProvider::kApiVersion);
@@ -378,16 +378,16 @@ std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::strin
 TencentModelLister::TencentModelLister(std::vector<std::string> headers)
     : headers_(std::move(headers)) {}
 
-std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string& host,
+std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string& address,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
-  const std::string url = TencentCatalogUrl(host);
+  const std::string url = TencentCatalogUrl(address);
   return ReadTencentCatalog(FetchListing(url, api_key, headers_, http), TencentCatalogShape(), url);
 }
 
-std::vector<std::string> UnreadCatalogueKeys(const model::Backend& backend,
+std::vector<std::string> UnreadCatalogueKeys(const model::Endpoint& endpoint,
                                              const std::vector<model::ModelEntry>& models) {
-  const std::optional<model::ListingTarget> target = ListingTargetForGateway(backend);
+  const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
   if (!target) return {};
   return UnreadKeys(target->shape, models);
 }
@@ -400,7 +400,7 @@ std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::
 
 std::string CapabilityLine(const model::Capabilities& caps) {
   // The columns that decide between two models a reader has already narrowed to. Each says what
-  // it knows and nothing where it was told nothing: a blank column is "this gateway did not
+  // it knows and nothing where it was told nothing: a blank column is "this vendor did not
   // say" rather than "no".
   std::ostringstream line;
   auto flag = [&](bool set, const char* name) {
@@ -411,7 +411,7 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   flag(caps.supports_tools, "tools");
   flag(caps.supports_images, "images");
   flag(caps.supports_reasoning, "reasoning");
-  // The one flag that predicts a request the gateway refuses: an effort is mandatory here,
+  // The one flag that predicts a request the vendor refuses: an effort is mandatory here,
   // and a turn that sends none is answered 400.
   flag(caps.only_reasoning, "only-reasoning");
   if (!caps.default_effort.empty()) {
@@ -426,18 +426,18 @@ std::string CapabilityLine(const model::Capabilities& caps) {
 }
 
 std::string FormatModelList(const std::vector<model::ModelEntry>& models,
-                            std::string_view gateway,
-                            std::string_view host,
+                            std::string_view vendor,
+                            std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail) {
-  // A listing is the subset its agent may run, which the backend's own model can sit outside;
+  // A listing is the subset its agent may run, which the endpoint's own model can sit outside;
   // the running model is named rather than dropped from the one row that matters.
   const bool active_listed =
       std::any_of(models.begin(), models.end(),
                   [&](const model::ModelEntry& model) { return model.id == active_model; });
 
   if (models.empty())
-    return "No models reported by " + std::string(gateway) + " at " + std::string(host);
+    return "No models reported by " + std::string(vendor) + " at " + std::string(address);
 
   // The id column is as wide as the longest id, so the columns beside it line up: a table
   // whose columns move per row is one a reader has to parse twice.
@@ -446,7 +446,7 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
   width += std::string(" (active)").size();
 
   std::ostringstream oss;
-  oss << models.size() << " model(s) reported by " << gateway << " at " << host << ":\n";
+  oss << models.size() << " model(s) reported by " << vendor << " at " << address << ":\n";
   for (const model::ModelEntry& model : models) {
     std::ostringstream left;
     left << model.id;
@@ -461,7 +461,7 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
     oss << "\n";
   }
   if (!active_model.empty() && !active_listed) {
-    oss << "  " << active_model << " (active, not listed by this gateway)\n";
+    oss << "  " << active_model << " (active, not listed by this vendor)\n";
   }
   return oss.str();
 }

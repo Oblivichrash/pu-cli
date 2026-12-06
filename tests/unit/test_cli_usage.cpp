@@ -43,7 +43,7 @@ TEST_CASE("The usage flag writes the cost to stderr and leaves stdout to the ans
           "[cli][usage]") {
   pu::tests::ServeHarness harness;
 
-  // The harness's runtime already points at its fake backend, which reports a usage object.
+  // The harness's runtime already points at its fake endpoint, which reports a usage object.
   CapturedStream out(std::cout);
   CapturedStream err(std::cerr);
   const int status =
@@ -51,7 +51,7 @@ TEST_CASE("The usage flag writes the cost to stderr and leaves stdout to the ans
 
   REQUIRE(status == static_cast<int>(pu::cli::ExitCode::kOk));
   REQUIRE(err.text().find("usage:") != std::string::npos);
-  // The counts the backend reported, named in the order a reader expects.
+  // The counts the endpoint reported, named in the order a reader expects.
   REQUIRE(err.text().find("prompt") != std::string::npos);
   REQUIRE(err.text().find("completion") != std::string::npos);
   // stdout carries the answer, and the cost is not in it: a caller piping the reply gets the

@@ -139,7 +139,7 @@ function handleDone(payload) {
   if (PU.currentAssistantEl) {
     if (PU.currentAssistantBlocks.length === 0) {
       removeCurrentAssistantMessage();
-      createSystemMessage("The reply came back empty. Try rephrasing, or check the backend.");
+      createSystemMessage("The reply came back empty. Try rephrasing, or check the endpoint.");
     } else {
       finishAssistantMessage();
     }
@@ -153,7 +153,7 @@ function handleDone(payload) {
     createSystemMessage("Stopped.");
     PU.stopRequested = false;
   }
-  if (payload && payload.model) setBackendLabel(PU.gatewayShown, payload.model);
+  if (payload && payload.model) setEndpointLabel(PU.vendorShown, payload.model);
 }
 
 function handleError(payload) {

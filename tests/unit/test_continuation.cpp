@@ -39,7 +39,7 @@ TEST_CASE("A continuation handle rides on the request the fingerprint names",
 
   executor.Execute("first", conversation,
                    {.provider = &provider, .toolbox = &toolbox,
-                    .continuation = &slot, .backend_fingerprint = "nvidia|responses|m|h"});
+                    .continuation = &slot, .endpoint_fingerprint = "nvidia|responses|m|h"});
   REQUIRE(provider.seen.size() == 1);
   REQUIRE(provider.seen[0] == std::nullopt);
   REQUIRE(slot.response_id == "resp_1");
@@ -47,14 +47,14 @@ TEST_CASE("A continuation handle rides on the request the fingerprint names",
 
   executor.Execute("second", conversation,
                    {.provider = &provider, .toolbox = &toolbox,
-                    .continuation = &slot, .backend_fingerprint = "nvidia|responses|m|h"});
+                    .continuation = &slot, .endpoint_fingerprint = "nvidia|responses|m|h"});
   REQUIRE(provider.seen[1] == std::optional<std::string>("resp_1"));
   REQUIRE(slot.response_id == "resp_2");
 
   executor.Execute("third", conversation,
                    {.provider = &provider, .toolbox = &toolbox,
                     .continuation = &slot,
-                    .backend_fingerprint = "deepseek|chat-completions|m|h"});
+                    .endpoint_fingerprint = "deepseek|chat-completions|m|h"});
   REQUIRE(provider.seen[2] == std::nullopt);
   REQUIRE(slot.fingerprint == "deepseek|chat-completions|m|h");
 }
@@ -87,7 +87,7 @@ TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][conti
   const ExecutionResult result =
       executor.Execute("go", conversation,
                        {.provider = &provider, .toolbox = &toolbox,
-                        .continuation = &slot, .backend_fingerprint = "nvidia|responses|m|h"});
+                        .continuation = &slot, .endpoint_fingerprint = "nvidia|responses|m|h"});
 
   REQUIRE(result.content == "done");
   REQUIRE(provider.seen.size() == 2);
@@ -116,7 +116,7 @@ TEST_CASE("A round that never answered leaves no handle behind", "[executor][con
   const ExecutionResult result =
       executor.Execute("go", conversation,
                        {.provider = &provider, .toolbox = &toolbox,
-                        .continuation = &slot, .backend_fingerprint = "nvidia|responses|m|h"});
+                        .continuation = &slot, .endpoint_fingerprint = "nvidia|responses|m|h"});
 
   REQUIRE(result.has_error);
   REQUIRE(provider.seen[0] == std::optional<std::string>("resp_stale"));

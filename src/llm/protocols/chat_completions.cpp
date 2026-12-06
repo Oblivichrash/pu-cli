@@ -31,7 +31,7 @@ std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OpenAIM
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
-std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
+std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -40,13 +40,13 @@ std::string ProbeBody(const model::Backend& cfg, std::string_view prompt) {
   });
 }
 
-// The config the OpenAI protocol's provider reads, filled from the backend and the route's own
+// The config the OpenAI protocol's provider reads, filled from the endpoint and the route's own
 // facts. A schema and a seed are protocol facts here rather than protocol ones: Ollama has no
 // `response_format`, so they are filled for the products that do rather than in the filler
 // every protocol shares. The headers and the billing come from the route rather than from the
 // product's row: what a request says about its caller, and what the call costs, are facts about
 // one route and a product's two may not share them.
-OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
+OpenAIProvider::Config OpenAIConfig(const model::Endpoint& cfg) {
   const model::RouteSpec& route = cfg.Route();
   OpenAIProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
@@ -57,7 +57,7 @@ OpenAIProvider::Config OpenAIConfig(const model::Backend& cfg) {
   return protocol;
 }
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Backend& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
   return std::make_unique<OpenAIProvider>(OpenAIConfig(cfg), std::move(http));
 }

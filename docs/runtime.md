@@ -31,7 +31,7 @@ Key responsibilities:
 ### Web server lifecycle
 
 `pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end
-(`RunServe` in `src/serve/serve_runner.cpp`), on the host and port that the command line, the
+(`RunServe` in `src/serve/serve_runner.cpp`), on the address and port that the command line, the
 environment, or the workspace's own `serve` block names:
 
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
@@ -176,8 +176,8 @@ does, folds it into that place from the same message, so the two cannot disagree
 
 **What each turn cost is kept beside the conversation, not inside it.** `usage` is a
 sibling of `conversation` in the file, keyed by the assistant node the turn produced:
-prompt, completion and cached tokens, the credit the gateway priced it at, how many
-provider calls the turn took, and which model and gateway answered. A model never reads
+prompt, completion and cached tokens, the credit the vendor priced it at, how many
+provider calls the turn took, and which model and vendor answered. A model never reads
 it, `History()` never renders it, and a page draws it next to the reply rather than as
 part of it — which is why it is not a field of `AssistantPayload`. It is kept because it
 is the only record that an optimization changed anything: a prompt edited so the cache
@@ -188,9 +188,9 @@ schema version did not move. A turn that has left the chain — a rewound turn, 
 takes its entry with it on the next save.
 
 `session_spec` names the agent and carries the session's own thinking level when
-`/thinking` set one. Backend fields are read from `agents.json` on each start, so
-editing the configuration takes effect without touching the session. `/backend <type>
-<model>` adopts the model named by the file, so the backend a session reports and the
+`/thinking` set one. Endpoint fields are read from `agents.json` on each start, so
+editing the configuration takes effect without touching the session. `/endpoint <type>
+<model>` adopts the model named by the file, so the endpoint a session reports and the
 agent it names are always the same answer. It takes no key: a key typed at the prompt is
 written into the scrollback, so an endpoint that needs one is named in `agents.json`,
 where it can come from the environment. A restart resumes the agent the session names; a
@@ -361,7 +361,7 @@ null there.
 
 It is merged with the agent's configured `system_prompt`, which comes from
 `agents.json` via `Runtime::RebuildToolbox` and is not session state, so
-switching the backend does not clear it.
+switching the endpoint does not clear it.
 
 **Structured tool output.** Tools return JSON through the schema in
 `include/pu/agent_tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the
@@ -528,7 +528,7 @@ Chat runs exclusively over the `/ws` WebSocket. A run message is queued to the
 hands each streamed chunk back through the connection, which queues it and writes it on
 the connection's strand, producing the typewriter effect in the browser. The
 `ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
-`id`. Commands and non-streaming backends deliver their full text as a single chunk
+`id`. Commands and non-streaming endpoints deliver their full text as a single chunk
 frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
 `web/ws.js`.
 

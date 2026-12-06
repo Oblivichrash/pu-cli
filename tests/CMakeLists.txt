@@ -15,13 +15,13 @@ add_executable(pu_tests
     unit/test_agent_manager.cpp
     unit/test_agents_summary.cpp
     unit/test_answer.cpp
-    unit/test_anthropic_backend.cpp
+    unit/test_anthropic_endpoint.cpp
     unit/test_approval_gate.cpp
     unit/test_approval_abandon.cpp
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
     unit/test_read_file.cpp
-    unit/test_backend_resolution.cpp
+    unit/test_endpoint_resolution.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
     unit/test_capabilities.cpp
@@ -30,7 +30,7 @@ add_executable(pu_tests
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp
-    unit/test_tencent_backend.cpp
+    unit/test_tencent_endpoint.cpp
     unit/test_tencent_catalog.cpp
     unit/test_command_router.cpp
     unit/test_continuation.cpp
@@ -53,8 +53,8 @@ add_executable(pu_tests
     unit/test_message.cpp
     unit/test_model_caps.cpp
     unit/test_model_check.cpp
-    unit/test_ollama_backend.cpp
-    unit/test_openai_backend.cpp
+    unit/test_ollama_endpoint.cpp
+    unit/test_openai_endpoint.cpp
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
@@ -62,7 +62,7 @@ add_executable(pu_tests
     unit/test_projection.cpp
     unit/test_reply_keys.cpp
     unit/test_request.cpp
-    unit/test_responses_backend.cpp
+    unit/test_responses_endpoint.cpp
     unit/test_rewind.cpp
     unit/test_retry.cpp
     unit/test_run.cpp

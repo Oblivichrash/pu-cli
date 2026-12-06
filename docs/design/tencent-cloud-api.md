@@ -3,10 +3,10 @@
 > **Frozen record, observed 2026-11.** This is an outside service's wire format, not ours.
 > It is kept as measured rather than maintained: the shapes here cannot be re-derived from
 > this repository, and the account that answered them may not be available again. If the
-> gateway changes, add a dated section rather than editing what is written below — a record
+> vendor changes, add a dated section rather than editing what is written below — a record
 > that quietly follows the moving target tells you nothing about what used to be true.
 
-What a native `tencent` backend has to speak. Every fact here was observed, not
+What a native `tencent` endpoint has to speak. Every fact here was observed, not
 inferred: the shapes come from the request the installed Tencent client makes, and
 the responses were captured by calling the endpoint directly with a real account key.
 The probes that did so were scratch files, kept only for as long as they were being read.
@@ -16,7 +16,7 @@ a client would need that CLI installed, while this endpoint is reachable on its 
 is already the surface the installed client uses. The code side of this — the type's
 name, where the base and the header set live — is in [providers.md](../providers.md).
 
-What was measured *about* this gateway rather than required *of* it — which fields are
+What was measured *about* this vendor rather than required *of* it — which fields are
 honored and which models answer — is recorded where it decides something: `reasoning_effort`
 is the field that makes it reason at all, so it is required rather than one level among
 many, and a model whose `onlyReasoning` is true answers `400 11150` to a request carrying
@@ -32,7 +32,7 @@ POST {base}/chat/completions        base = https://copilot.tencent.com/v2
 ```
 
 `GET /v2/models`, `GET /config/models` and `GET /v2/config` do **not** exist (404 from
-the gateway), so a listing cannot be read from the chat base. The model catalogue lives
+the vendor), so a listing cannot be read from the chat base. The model catalogue lives
 at the base's `/v3/config`, below, and that is what `ListModels` reads for this type.
 
 ## 2. Model listing
@@ -48,7 +48,7 @@ answered 200. So the catalogue URL is the chat base with its trailing version se
 replaced, which is what `TencentCatalogUrl` (`include/pu/llm/model_listing.hpp`)
 does rather than concatenating.
 
-The same headers as a turn (section 3), which is why the gateway builds them and hands them
+The same headers as a turn (section 3), which is why the vendor builds them and hands them
 to the lister rather than the lister naming them. `Authorization` carries the account key
 and is
 the only header shown to matter: a bare `Authorization` request was answered 200, as were
@@ -90,10 +90,10 @@ response header.
 ## 4. Headers
 
 The set is the one the installed client sends and every captured request used:
-the sixteen in `src/llm/gateway_table.cpp`, with the bearer token, `Accept`
+the sixteen in `src/llm/vendor_table.cpp`, with the bearer token, `Accept`
 and `Content-Type` headers the HTTP layer adds. Only
 `Authorization` is required: dropping any other header, or all of them, still
-returns 200, and the gateway answers with nothing but the key present. The rest
+returns 200, and the vendor answers with nothing but the key present. The rest
 are the client's own telemetry and product routing, sent to match the client
 exactly rather than to satisfy the server.
 
@@ -102,7 +102,7 @@ sends because it is generated from an SDK; the conversation and request ids are
 correlation values the server records rather than echoes. The three per-call ids are
 one shape, a uuid with its dashes removed, spliced from the client's generator rather
 than a second id format, while the two values that name a thing rather than an event
-keep their dashes. The gateway in `src/llm/gateway_table.cpp` is the source for that shape
+keep their dashes. The vendor in `src/llm/vendor_table.cpp` is the source for that shape
 and for each id's lifetime.
 
 ## 5. Request body
@@ -111,7 +111,7 @@ An OpenAI chat-completions body. Two things differ from a plain OpenAI call:
 
 - **`stream` is effectively required.** The third-party bridge forces `stream: true`
   before forwarding, with the comment that the endpoint only answers streamed. The
-  provider sends it unconditionally for every backend, so nothing has to change here.
+  provider sends it unconditionally for every endpoint, so nothing has to change here.
 - **Two messages minimum.** The same bridge prepends a system message when the request
   carries a single user message. This is not implemented: the provider sends the
   history it is given, so a session whose first turn has no system prompt sends one
@@ -123,7 +123,7 @@ An OpenAI chat-completions body. Two things differ from a plain OpenAI call:
 call for it (section 7).
 
 `temperature` and `max_tokens` are accepted. `reasoning_effort` is honoured — it is what
-makes this gateway reason at all — while `extra_body.thinking` is accepted and inert.
+makes this vendor reason at all — while `extra_body.thinking` is accepted and inert.
 
 ## 6. Response stream
 
@@ -172,7 +172,7 @@ ends with `finish_reason: "tool_calls"`.
 
 Nothing in the observed stream is Tencent-specific except the header set and the
 error envelope: text, reasoning and calls all arrive in the shapes an OpenAI-compatible
-backend produces.
+endpoint produces.
 
 ## 8. Errors
 
@@ -196,4 +196,4 @@ that reasons only when told to.
 
 What the provider does with a non-200 body: `displayMsg.en` becomes the error a user
 reads, and `msg`, `code` and `requestId` go to the log at warning. A body carrying no
-`displayMsg` falls back to `msg`, which is what every other gateway already relies on.
+`displayMsg` falls back to `msg`, which is what every other vendor already relies on.

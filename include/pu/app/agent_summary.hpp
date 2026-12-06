@@ -26,7 +26,7 @@ namespace app {
 struct AgentSummary {
   std::string name;
   std::string description;
-  std::string gateway;
+  std::string vendor;
   std::string model;
 };
 
@@ -38,7 +38,7 @@ struct AgentSummary {
 AgentSummary SummarizeAgent(const AgentManager& agents);
 
 // The shape `GET /api/agents` answers with, and the one `pu agents --json` prints:
-// `{name, description, gateway, model}`, or `null` when no agent is configured. One function
+// `{name, description, vendor, model}`, or `null` when no agent is configured. One function
 // so the two cannot drift into two shapes for one fact.
 boost::json::value AgentAsJson(const AgentSummary& agent);
 

@@ -2,12 +2,12 @@
 #pragma once
 
 //
-// What a gateway says about the models it offers, as data.
+// What a vendor says about the models it offers, as data.
 //
 // A capability is a promise, a context window is a claim, and the price coefficient is a number
 // to compare two models by — all three are read from a catalogue and then used far from the
 // socket that read them, by the table, the agents summary and the listing a person reads. They
-// live here, beside `Backend`, because both describe a model rather than the way one is reached.
+// live here, beside `Endpoint`, because both describe a model rather than the way one is reached.
 //
 // The listers that fetch a catalogue stay in `llm`, where the network is.
 //
@@ -25,7 +25,7 @@ struct Capabilities {
   bool only_reasoning = false;
   std::string default_effort;
   int max_input_tokens = 0;
-  // The gateway's own price coefficient, the one number deciding between two models that work.
+  // The vendor's own price coefficient, the one number deciding between two models that work.
   std::string credits;
 };
 
@@ -41,7 +41,7 @@ struct ModelEntry {
   boost::json::value raw;
 };
 
-// How a gateway's catalogue is shaped, as the lister that reads it declares: which member
+// How a vendor's catalogue is shaped, as the lister that reads it declares: which member
 // holds the entries, which key of an entry is its id, and what a model says about itself.
 struct CatalogShape {
   std::string path{};
@@ -67,7 +67,7 @@ struct CatalogShape {
   std::vector<std::string> description_keys{};
 };
 
-// How a gateway's catalogue is fetched once its origin is known: where the listing lives, and
+// How a vendor's catalogue is fetched once its origin is known: where the listing lives, and
 // the shape its answer is read with. Exposed so a probe can fetch the same endpoint the lister
 // does and diff the bytes against the same names, rather than restating either.
 struct ListingTarget {

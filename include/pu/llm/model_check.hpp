@@ -16,17 +16,17 @@ namespace pu::llm {
 struct ModelCheck {
   std::string model;
   bool answered = false;
-  // The gateway's own words when it refused, the reason no request went out when none
+  // The vendor's own words when it refused, the reason no request went out when none
   // did, and empty when the model answered.
   std::string detail;
 };
 
 // Asks each model for a one-token reply and reports what came back, one entry per
 // model, in the order given. A refusal is a check result and not a throw: the loop's
-// job is to report every model, and a credential the host rejects fails all of them.
+// job is to report every model, and a credential the address rejects fails all of them.
 // A model the catalogue says is answered only with a reasoning level is not asked at all
-// when the backend sends none, since that request cannot succeed.
-std::vector<ModelCheck> VerifyModels(const model::Backend& cfg,
+// when the endpoint sends none, since that request cannot succeed.
+std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
                                      const std::vector<model::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http);
 

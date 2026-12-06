@@ -1,32 +1,32 @@
 # Provider differences
 
-What each backend puts on the wire, and what it does with what comes back. This
+What each endpoint puts on the wire, and what it does with what comes back. This
 is reference material: which layer decides the provider is in
 [layout.md](layout.md).
 
 ## Which provider a request reaches
 
-A gateway answers for a backend type. `src/llm/gateway_table.cpp` holds the gateway table, and
-a row states that gateway's name, default host, provider and catalogue read; `CreateBackend`
-and `ListModels` (`config/backend.hpp`) only look the type up in that table, so neither spells
-a gateway's endpoint or provider itself. Adding a gateway is a row, and removing one is the
-reverse. `Gateways()` is the list a build carries, so it is the answer to "which gateways does
+A vendor answers for an endpoint type. `src/llm/vendor_table.cpp` holds the vendor table, and
+a row states that vendor's name, default address, provider and catalogue read; `CreateEndpoint`
+and `ListModels` (`config/endpoint.hpp`) only look the type up in that table, so neither spells
+a vendor's endpoint or provider itself. Adding a vendor is a row, and removing one is the
+reverse. `Vendors()` is the list a build carries, so it is the answer to "which vendors does
 this build know" rather than any sentence here.
 
-The OpenAI protocol itself is a layer below the gateway: `src/llm/openai_protocol.cpp` holds
+The OpenAI protocol itself is a layer below the vendor: `src/llm/openai_protocol.cpp` holds
 the endpoint, the request body and the SSE parse, and `OpenAIProvider`
-(`openai_provider.{hpp,cpp}`) is the shell that puts one host and one set of headers on it.
-So the `openai` and `tencent` gateways build the same protocol, and an agent of the `openai`
-gateway changes only the host, the headers and the response shape.
+(`openai_provider.{hpp,cpp}`) is the shell that puts one address and one set of headers on it.
+So the `openai` and `tencent` vendors build the same protocol, and an agent of the `openai`
+vendor changes only the address, the headers and the response shape.
 
-The gateways a build knows are the rows `Gateways()` returns, and the refusal lists them, so a
+The vendors a build knows are the rows `Vendors()` returns, and the refusal lists them, so a
 misspelt name answers with the set rather than a pointer to this page. An entry that names
-none of them is refused at load time, as is one that names no gateway at all. "OpenAI
-compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible gateways, all of which
-are the one `openai` gateway with a different `host`.
+none of them is refused at load time, as is one that names no vendor at all. "OpenAI
+compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible vendors, all of which
+are the one `openai` vendor with a different `address`.
 
 `llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It
-speaks the same protocol, so it is one helper call in `gateway_table.cpp`; the separate name
+speaks the same protocol, so it is one helper call in `vendor_table.cpp`; the separate name
 exists because the answer to "which product answered this" is `llamacpp`, and a call priced as
 an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the
 same server also answers is not used: it would demand a version header and a `max_tokens` a
@@ -40,25 +40,25 @@ proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the v
 the file names no key, and neither demands one: an unset variable leaves the turn keyless,
 which is what such a server wants, and a server started with a key answers `401` without it.
 
-It is also the one row that transcribes. `POST {host}/audio/transcriptions` takes a multipart
+It is also the one row that transcribes. `POST {address}/audio/transcriptions` takes a multipart
 upload and answers the words in it, converting the upload to an `input_audio` chat turn on the
 way — so dictation and a picture in a prompt reach the model by the same route. The row carries
-the path and `GatewayTranscriptionPath` reads it, which is how a caller asks whether a product
+the path and `VendorTranscriptionPath` reads it, which is how a caller asks whether a product
 transcribes instead of asking whether it is `llamacpp`. Two things the route does not promise:
 it exists only while a model with an audio projector (`-mmproj`) is loaded, and the format it
 reads is `miniaudio`'s — wav, mp3 or flac. A model loaded without one answers `501`, which is
 the whole of the "no audio model here" case and the reason the page drops its microphone button
-rather than retrying. Note that `serve` and this default host both want port 8080, so a
-`llamacpp` backend beside a running server needs one of the two moved.
+rather than retrying. Note that `serve` and this default address both want port 8080, so a
+`llamacpp` endpoint beside a running server needs one of the two moved.
 
-A gateway is spelled in one place for the same reason as before — a stored session, an
+A vendor is spelled in one place for the same reason as before — a stored session, an
 `agents.json` entry and an `/api/session` answer all name it, and answering "is it
-OpenAI?" separately at each site is what turns a third gateway into a lie rather than a
-failure. Whether a gateway carries a thinking level follows from the gateway, and no provider
+OpenAI?" separately at each site is what turns a third vendor into a lie rather than a
+failure. Whether a vendor carries a thinking level follows from the vendor, and no provider
 subclass overrides it.
 
 `tencent` is one of these, not a third protocol: the same stream at a different
-base URL plus a header set. Its gateway behavior is recorded in
+base URL plus a header set. Its vendor behavior is recorded in
 [design/tencent-cloud-api.md](design/tencent-cloud-api.md).
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
@@ -93,7 +93,7 @@ Each protocol is one file under `src/llm/protocols/`, holding everything that pr
 is read, what a one-turn probe posts to it, the factories that build a turn and a listing, and
 the headers a listing carries. A fifth protocol is five edits:
 
-1. `Protocol` one value in `include/pu/model/gateway.hpp`, before `kCount`. That member
+1. `Protocol` one value in `include/pu/model/vendor.hpp`, before `kCount`. That member
    is the count, so a value appended after it is not counted and `ProtocolSpecs()` is not checked
    against it.
 2. `src/llm/protocols/xxx_protocol.cpp`, exporting `XxxSpec()` with a `ReplyShape` (which members of a
@@ -105,22 +105,22 @@ the headers a listing carries. A fifth protocol is five edits:
 4. `XxxProvider : StreamingProvider` in `src/llm/` if the protocol needs its own parser, as
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
-5. A `RouteSpec` in the product's array in `src/llm/gateway_table.cpp`, naming its
-   `default_host`, `endpoint_path` and `attachments`; a row that takes everything the protocol
+5. A `RouteSpec` in the product's array in `src/llm/vendor_table.cpp`, naming its
+   `default_address`, `endpoint_path` and `attachments`; a row that takes everything the protocol
    brings is one `ListedRoute` call. A product's array lists every route it answers, and its
-   first element is what a backend that names no `protocol` gets.
+   first element is the default the wizard writes into `protocol`; runtime endpoints always name one.
 
 A product is a row, a route is an array element: `openai` and `nvidia` are products whose two
 routes are their `chat` and `responses` protocols. Adding a route to a product never adds a name
 a reader has to learn.
 
 **Onboarding a vendor is a row, and the default schema reads it.** A vendor that speaks the
-OpenAI-compatible catalogue needs one `ListedRoute` and one gateway row — the default schema
+OpenAI-compatible catalogue needs one `ListedRoute` and one vendor row — the default schema
 reads `/models`, the `data` array, the `id` key and the capability fields, and fills the menu
 line and the hover from the names every such catalogue spells the same way. A vendor that names
 those fields differently declares its own in its shape (`name_key`, `description_keys`), the way
 Tencent's row declares a catalogue of its own; and a candidate schema can be asked against a
-live catalogue with `ListModels(backend, http, shape)` before the row is written. What a schema
+live catalogue with `ListModels(endpoint, http, shape)` before the row is written. What a schema
 does not read is not lost: the vendor's own object rides beside the projection, and
 `pu models --detail unread` names the fields the shape has not met.
 
@@ -130,7 +130,7 @@ A row is not a fence. Naming a protocol a product's array does not mention still
 route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`
 answers `messages` and `deepseek` answers `responses` without either row growing an entry. What
 a row is for is the part that is a fact about the product rather than about the protocol — its
-default host, a path of its own, and its `billing`. Product facts that only some requests can
+default address, a path of its own, and its `billing`. Product facts that only some requests can
 carry live on the route: `static_headers` is the fingerprint every request repeats,
 `per_turn_headers` is the part that changes per request. A product with either of those cannot
 answer a protocol it never listed, because there is nothing to synthesise them from, and
@@ -150,19 +150,19 @@ bytes, and encoding happens per protocol. Base64 appears on all three, but never
 | Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
 
 A file is carried only by the two block-list protocols. Neither the OpenAI nor the Ollama protocol has
-a document block, so a `file` block is refused there with a `RequestRefused` naming the gateway
+a document block, so a `file` block is refused there with a `RequestRefused` naming the vendor
 that would take it, rather than folded into the text as if it were words. A message carrying
 only words is still sent as one string on every protocol, because a block list for plain text is one
-more shape for a gateway to be wrong about. A picture whose buffer the store has since dropped
+more shape for a vendor to be wrong about. A picture whose buffer the store has since dropped
 is refused at projection time rather than sent as an empty base64 string.
 
-Which protocol a gateway speaks is its own table row's `attachments`, not its protocol: two products
+Which protocol a vendor speaks is its own table row's `attachments`, not its protocol: two products
 on the same wire format can differ, and the page reads that column (`/api/capabilities`) rather
-than inferring it from the protocol name. A gateway whose row states `kNone` takes no attachment
+than inferring it from the protocol name. A vendor whose row states `kNone` takes no attachment
 at all, and a turn carrying one is refused with that answer rather than with a protocol's.
 
 Whether the model can see a picture is not this build's question: an attachment reaches the
-gateway in the form the gateway accepts, and a model with no projector answers about the words.
+vendor in the form the vendor accepts, and a model with no projector answers about the words.
 The one refusal that is this build's is the size bound — `max_payload_bytes` in
 [configuration.md](configuration.md) — which is stated where the attachment is made rather
 than by a provider on the way out.
@@ -171,13 +171,13 @@ than by a provider on the way out.
 
 | Dimension | Ollama | OpenAI compatible | Anthropic |
 |-----------|--------|-------------------|-----------|
-| Endpoint | `{host}/api/chat` | `{host}/chat/completions` | `{host}/messages` |
+| Endpoint | `{address}/api/chat` | `{address}/chat/completions` | `{address}/messages` |
 | Auth | `Authorization: Bearer` only when a key is set | same | `x-api-key`, plus `anthropic-version: 2023-06-01` on every route; a bearer is not sent |
 | Streaming | NDJSON, one object per line, ends at `{"done":true}` | SSE, `data: ` lines, ends at `data: [DONE]` | SSE with an `event:` name on every frame, ends at `message_stop` |
 | Model / temperature | `model`, `options.temperature` | `model`, `temperature` | `model`, `temperature` — erased when thinking is on, which the API refuses beside it |
 | Token cap | not sent; Ollama's own default stands, and `max_tokens` has no effect here | `max_tokens` when set | `max_tokens` always, because the API requires one |
 | Extra options | `keep_alive` is a fixed `30m` (not configurable) | nothing beyond the level below | nothing beyond the level below |
-| Thinking level | top-level `think`: `false` for `none`, the level name for `low`/`medium`/`high`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` for `low`/`medium`/`high`, nothing for `default`. A gateway that does not reason by default has nothing for the first field to suppress, so it is inert there — [tencent's gateway](design/tencent-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for `low`/`medium`/`high` (1024 / 4096 / half the cap), absent for `default` and `none`, which this API has no way to express |
+| Thinking level | top-level `think`: `false` for `none`, the level name for `low`/`medium`/`high`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` for `low`/`medium`/`high`, nothing for `default`. A vendor that does not reason by default has nothing for the first field to suppress, so it is inert there — [tencent's vendor](design/tencent-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for `low`/`medium`/`high` (1024 / 4096 / half the cap), absent for `default` and `none`, which this API has no way to express |
 | Role mapping | `user`/`assistant`/`system`/`tool`; anything else falls back to `user` | `tool_result` rewritten to `tool`; others verbatim | `tool` becomes a `user` turn holding a `tool_result` block; `system` messages are dropped because the prompt is a field |
 | Assistant with tool calls | `content` sent as-is | `content` forced to `null` | `[{type:"text"}]` plus one `{type:"tool_use"}` block per call |
 | Reasoning on request | sent on assistant messages as `thinking` when non-empty | sent on assistant messages as `reasoning_content` when non-empty | sent as a `thinking` block carrying the signature it came with |
@@ -189,7 +189,7 @@ than by a provider on the way out.
 | Reasoning with signatures | n/a | a provider that signs its blocks gets `[{text, signature?}]` instead of one string, replayed verbatim when a block carries the provider's own JSON | always, since every thinking block here is signed |
 | End of reply | `done_reason` on the final object | `finish_reason` on each choice | `stop_reason` on `message_delta` |
 | Error inside the stream | `{"error":"..."}` raised as the request's failure | `{"error":{...}}` raised as the request's failure | an `event: error` frame raised as the request's failure |
-| Error outside the stream | a non-200 body is summarized into the failure detail | same; a gateway that sends `displayMsg` has it shown in place of the log line, and its `msg`, `code` and `requestId` are logged at warning | same as the OpenAI column |
+| Error outside the stream | a non-200 body is summarized into the failure detail | same; a vendor that sends `displayMsg` has it shown in place of the log line, and its `msg`, `code` and `requestId` are logged at warning | same as the OpenAI column |
 | Usage | `prompt_eval_count` / `eval_count` on the final object | `usage`, which the request has to ask for | `input_tokens` on `message_start`, `output_tokens` on `message_delta`; this API states no total, so none is derived |
 
 The level names are newer than the setting they name: until `low`/`medium`/`high`
@@ -207,12 +207,12 @@ An OpenAI-compatible stream is SSE: a line is `field: value` with one optional s
 the colon, a line starting with `:` is a comment, `event`/`id`/`retry` name the event
 rather than carry it, and the event ends at a blank line. Only `data` is read, and a
 payload split over several `data:` lines is joined until what they hold parses — a
-gateway that writes `data:{...}` with no space reads the same as one that writes
+vendor that writes `data:{...}` with no space reads the same as one that writes
 `data: {...}`. Ollama's NDJSON frames nothing, so a blank line there says nothing.
 
 `core::SseParser` (`include/pu/core/sse_parser.hpp`) is that format's implementation, and it is a
 pure function of the bytes fed to it: a caller tests it without a socket, and the same
-parser serves a chat gateway and `pu sse` because the framing belongs to the format rather
+parser serves a chat vendor and `pu sse` because the framing belongs to the format rather
 than to whoever is sending. The details a caller has to know, none of which the format
 states:
 
@@ -221,7 +221,7 @@ states:
 | A `\n` landed mid-character because the read split the sequence | The line waits for the rest of it. Handing the half on would corrupt it, so the parser holds what is incomplete until any split of the stream is whole again |
 | The stream ended on a frame with no blank line | It is still delivered. A server that closes after its last `data:` line sent that line, so `Finish()` reports it rather than dropping it |
 | A `retry:` field arrived | It is read and dropped. The format lets a server suggest a reconnection delay; this build reconnects on its own exponential backoff, so a parser that reported the hint would be offering a number nothing uses |
-| A gateway sends newline-delimited JSON | `SetBareLinesAreEvents` makes a line with no field name an event whose payload is the line. A stream carrying a `data:` line is an event stream regardless, so the setting only decides what to do with a bare line |
+| A vendor sends newline-delimited JSON | `SetBareLinesAreEvents` makes a line with no field name an event whose payload is the line. A stream carrying a `data:` line is an event stream regardless, so the setting only decides what to do with a bare line |
 | Two `data:` lines in one frame | Joined with a newline. A payload split over several lines is one payload, and the split is transport rather than content |
 | A frame with no `data:` line at all | Not an event. `event` and `id` name an event, they do not make one |
 
@@ -229,22 +229,22 @@ states:
 
 Field names are not hardcoded in the reader: `ResponseShape`
 (`include/pu/llm/openai_protocol.hpp`) names every comparison a reply is read with, and a
-provider config carries the shape its gateway speaks. The default is the OpenAI-compatible
-spelling, so a gateway that renames nothing states nothing. `ProviderCapabilities` is the
+provider config carries the shape its vendor speaks. The default is the OpenAI-compatible
+spelling, so a vendor that renames nothing states nothing. `ProviderCapabilities` is the
 counterpart for a request.
 
 | Field | Where it is read from |
 | --- | --- |
 | the two counts the turn is shown against | `prompt_tokens` / `completion_tokens`, or Ollama's `prompt_eval_count` / `eval_count` |
-| `total_tokens` | the provider's own total. A backend that reports none leaves it `0` rather than having it summed from the two counts above |
+| `total_tokens` | the provider's own total. An endpoint that reports none leaves it `0` rather than having it summed from the two counts above |
 | the cached prompt | `prompt_tokens_details.cached_tokens` where nested, else the top-level `prompt_cache_hit_tokens`; Ollama names it `prompt_eval_cached_count` |
-| the call's cost | read only from the field the product's gateway names in `Gateway::billing`, and only where it prices one |
+| the call's cost | read only from the field the product's vendor names in `Vendor::billing`, and only where it prices one |
 
-A name left empty in a shape means the field does not exist on that gateway.
+A name left empty in a shape means the field does not exist on that vendor.
 
-**What a call cost is a product's answer, not a protocol's.** Two gateways share the OpenAI
+**What a call cost is a product's answer, not a protocol's.** Two vendors share the OpenAI
 protocol and only one of them reports a price, so the field it arrives in is a property of the
-product: `config::Gateway::billing` names the field and the unit, and a gateway that prices
+product: `config::Vendor::billing` names the field and the unit, and a vendor that prices
 nothing leaves it `kNone`. Tencent reports `credit`, an amount of its own credits for this
 call — not an account balance, and not comparable to another product's number. No conversion
 is done anywhere, because no rate exists in this tree that could make two products' units
@@ -255,29 +255,29 @@ summed total worth reading.
 Ollama reports no usage object: the counts and durations ride on the final line, which is
 kept whole rather than filtered to a list of names.
 
-The whole object as the gateway sent it is kept on `ChatResult::raw_usage`, so a field no
+The whole object as the vendor sent it is kept on `ChatResult::raw_usage`, so a field no
 row here names is carried rather than dropped. Nothing reads it beyond the `debug` log
 that prints it: it is a record, not a feature.
 
 `ChatResult::unread_fields` names the keys on the first frame that no code reads — a signal,
-not a failure, since a gateway may add a field at will. The tests pinning a captured stream
-assert the set whole, so a new field on a gateway we hold a capture of fails the build. The
+not a failure, since a vendor may add a field at will. The tests pinning a captured stream
+assert the set whole, so a new field on a vendor we hold a capture of fails the build. The
 comparison is one level deep: a key nested inside `choices` or `message` is not seen.
 
 The opposite direction — a name `ResponseShape` declares that a reply never carried — is not
-tracked. A gateway that renames a field leaves the field it was read into at its default,
+tracked. A vendor that renames a field leaves the field it was read into at its default,
 which shows up on the reply itself: an empty `finish_reason`, a missing `usage`. `pu-probe`
-is what tells that apart from a gateway that stopped sending the field at all, because it
+is what tells that apart from a vendor that stopped sending the field at all, because it
 reports what a live stream actually contains.
 
-A count a backend does not report stays `0` rather than being derived. `total_tokens` in
+A count an endpoint does not report stays `0` rather than being derived. `total_tokens` in
 particular is the provider's own total: summing the two counts beside it would produce a
 figure the provider never gave, which reads as an answer where there is none. `cached_tokens`
 is the prompt the provider answered from its cache, and nothing is inferred from it either.
 
 ### Reasoning blocks
 
-A reasoning-capable gateway returns its thinking beside the answer, and `ReasoningBlock`
+A reasoning-capable vendor returns its thinking beside the answer, and `ReasoningBlock`
 carries both forms: `text` is what the model thought, `raw` is the provider's own encoding
 kept replayable, and `signature` is the signed proof an API attaches to a block. A signature
 must be returned verbatim on the next request — a re-serialised block fails verification —
@@ -286,25 +286,25 @@ which is why `raw` exists rather than a reconstruction from the parsed fields.
 ### Completions
 
 The request asks for one completion, so the reply is read from the first choice `index`
-the stream names. A gateway that sends a second index has it reported at `debug` rather
+the stream names. A vendor that sends a second index has it reported at `debug` rather
 than folded into the reply.
 
 ## Retries
 
 A failure that a second try could answer differently is repeated; one that would get the same
 answer is not. `src/core/retry.cpp` holds the decision and `StreamingProvider::Chat` is the
-only caller, so every gateway gets it from one place rather than each provider deciding for
+only caller, so every vendor gets it from one place rather than each provider deciding for
 itself.
 
 | Status | Repeated | Why |
 | --- | --- | --- |
-| 408, 429, 500, 502, 503, 504 | yes | The request was refused for a reason that expires: load, a rate limit, a gateway restarting |
+| 408, 429, 500, 502, 503, 504 | yes | The request was refused for a reason that expires: load, a rate limit, a vendor restarting |
 | Any other 4xx | no | The same request would be answered the same way |
 | No status at all | only when the transport marks it | A deadline or a dropped connection says nothing about whether the request was valid, which is the transport's judgement to make and not this table's |
 
 The wait before each repeat doubles from 500 ms up to an 8 s ceiling. A `Retry-After` header is
 not read: by the time a failure is caught the response headers are gone, and the hint would
-have to be plumbed out of a stream callback that has already returned. A gateway that wants a
+have to be plumbed out of a stream callback that has already returned. A vendor that wants a
 client to wait states a status this build repeats and lets the backoff run.
 
 **A retry is not safe mid-stream.** The callbacks a caller registered with
@@ -317,7 +317,7 @@ behaviour to rely on.
 
 ## Deadlines
 
-Every request is bounded, and the bound is why a gateway that hangs is a failure rather than a
+Every request is bounded, and the bound is why a vendor that hangs is a failure rather than a
 wait. `BeastHttpClient` runs each operation asynchronously and drives it with `io_context::run()`,
 because beast's `expires_after` covers asynchronous operations only and asio's synchronous calls
 block where no timer can reach them. Three budgets, named at the top of
@@ -325,7 +325,7 @@ block where no timer can reach them. Three budgets, named at the top of
 
 | Budget | Value | Bounds |
 | --- | --- | --- |
-| `kConnectBudget` | 10s | Reaching the host: DNS, TCP, and the TLS handshake |
+| `kConnectBudget` | 10s | Reaching the address: DNS, TCP, and the TLS handshake |
 | `kStreamIdleBudget` | 300s | One read of a turn — an idle deadline, not a cap on the reply, so a long answer may run for as long as it keeps producing bytes |
 | `kReadIdleBudget` | 30s | One catalogue or health read, which is control plane rather than a model answering |
 
@@ -336,7 +336,7 @@ at all, which used to hold `pu models --verify` and `pu ask` for as long as the 
 
 ## Limits
 
-No backend implements a capability the table above does not name. All of them
+No endpoint implements a capability the table above does not name. All of them
 stream content and accept parallel tool calls; a provider that has a reasoning
 signature sends it, and Anthropic does so on every thinking block. None accepts
 multimodal input or output.
@@ -347,18 +347,18 @@ thinks, calls a tool, then thinks again keeps that order. A block carries the
 `raw` JSON when it round-trips. Whether a block list reaches the protocol as one string
 or as a list is decided per provider, as the signatures row says.
 
-### What each backend says about a context window
+### What each endpoint says about a context window
 
 Each was asked rather than assumed, and the answers are observations that drift rather than a
 contract to code against. `pu models --detail caps` prints them, and that is their whole use: the
-page's usage reading is drawn from `backend.context_window` in `agents.json` rather than from here. A
+page's usage reading is drawn from `endpoint.context_window` in `agents.json` rather than from here. A
 number worth writing there is the one this table's endpoint reports — with Tencent's caveat
 below in mind, since it states 1M and enforces less.
 
-| Backend | Endpoint | Answer |
+| Endpoint | Endpoint | Answer |
 | --- | --- | --- |
 | DeepSeek | `GET /v1/models` | `context_window: 1048576` on each model, read by the OpenAI shape |
-| Ollama Cloud | `POST /api/show` | a `model_info` key ending in `context_length`; no catalogue endpoint states one, so this gateway states none to `pu` |
+| Ollama Cloud | `POST /api/show` | a `model_info` key ending in `context_length`; no catalogue endpoint states one, so this vendor states none to `pu` |
 | Ollama Cloud | `GET /api/ps` | `401 unauthorized`, so the loaded-model window is unreachable |
 | NVIDIA NIM | `GET /v1/models` | 80 models, keys are only `created`, `id`, `object`, `owned_by` — no window at all |
 | NVIDIA NIM | `GET /v1/metadata` | `404 page not found` |
@@ -373,6 +373,6 @@ Because the figure is advisory, a nominal one that is not what the product enfor
 misleading bar rather than a failed turn. Tencent is the case in point: it truncates instead
 of refusing, so a request carrying two million characters was answered `200` with a normal reply
 whose counts (`prompt_tokens: 250004` against `prompt_cache_hit_tokens: 249856` plus
-`prompt_cache_miss_tokens: 148`) put the cache ceiling at 250,000 tokens. The gateway never said
+`prompt_cache_miss_tokens: 148`) put the cache ceiling at 250,000 tokens. The vendor never said
 so, and nothing on the client side can detect it from the status alone — which is why the
 enforced figure is the one to write in `context_window` for a Tencent entry.

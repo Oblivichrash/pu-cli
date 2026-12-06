@@ -29,7 +29,7 @@
            while a stroke path keeps the weight the rest of the page uses. It is not boxed, since
            nothing else in this bar is: the frame made the one control in the row look like the only
            thing that was not a label. -->
-      <button id="config-open" title="Choose the backend and this session's settings" aria-label="Configure agent">
+      <button id="config-open" title="Choose the endpoint and this session's settings" aria-label="Configure agent">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -88,7 +88,7 @@
                button above is what a reader presses; a visible file field is a browser widget
                beside a page drawn by hand. -->
           <!-- The picker's filter is set from `/api/capabilities` once the page knows which
-               gateway is in force; this is what it offers before that answer arrives. -->
+               vendor is in force; this is what it offers before that answer arrives. -->
           <input id="attach-file" type="file" multiple hidden>
           <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
           <!-- The press is a mark in the corner of the field rather than a block beside it. A
@@ -122,7 +122,7 @@
        that held the usage figures is gone -- so the bar carries them at the shell's own width,
        where nothing can move them.
 
-       Only the three that change are controls, and each is a control of its own: the gateway and
+       Only the three that change are controls, and each is a control of its own: the vendor and
        the model sit in one line but are two presses, because they are two choices, and a reader
        who wants the other model should not have to open a sheet that also asks them about the
        address and the temperature. A shared press target would also have to guess which half of
@@ -138,8 +138,8 @@
       <span id="conn-dot" class="conn-dot" title="Connection"></span>
       <span id="conn-text">connecting</span>
     </span>
-    <span class="status-item" id="status-gateway"
-          title="The gateway that answers">—</span>
+    <span class="status-item" id="status-vendor"
+          title="The vendor that answers">—</span>
     <span class="status-sep" aria-hidden="true">/</span>
     <span class="status-item" id="status-model"
           title="The model that answers">—</span>
@@ -169,26 +169,26 @@
       <!-- No agent section. The name this sheet used to state in its first group is the one the
            process was started with, and a process serves one agent: the line could not vary, so
            it told the reader nothing they did not already have. It failed the same way the
-           `Agent default` line failed on the two backend forms, and is gone for the same reason.
+           `Agent default` line failed on the two endpoint forms, and is gone for the same reason.
            What is left is what the reader can act on -- the settings, and the tools those
            settings bound. -->
       <section class="config-section">
         <div class="panel-title">Where the conversation goes</div>
         <label class="field">
-          <span>Gateway</span>
-          <select id="gw-type"></select>
+          <span>Vendor</span>
+          <select id="vendor-select"></select>
         </label>
-        <label class="field" id="gw-protocol-field" hidden>
+        <label class="field" id="protocol-field" hidden>
           <span>Protocol</span>
-          <select id="gw-protocol"></select>
-          <small id="gw-protocol-note"></small>
+          <select id="protocol-select"></select>
+          <small id="protocol-note"></small>
         </label>
         <label class="field">
           <span>Address</span>
-          <input id="gw-host" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the gateway's own">
+          <input id="endpoint-address" type="text" spellcheck="false" autocomplete="off"
+                 placeholder="leave blank to use the vendor's own">
         </label>
-        <div id="gw-error" class="backend-error" hidden></div>
+        <div id="gw-error" class="endpoint-error" hidden></div>
       </section>
 
       <section class="config-section">
@@ -200,7 +200,7 @@
         <label class="field" id="md-typed-field" hidden>
           <span>Type a name</span>
           <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="a model this gateway serves">
+                 placeholder="a model this vendor serves">
         </label>
       </section>
 
@@ -213,7 +213,7 @@
         <label class="field">
           <span>Thinking</span>
           <select id="md-thinking">
-            <option value="auto">auto (the gateway decides)</option>
+            <option value="auto">auto (the vendor decides)</option>
             <option value="none">none</option>
             <option value="low">low</option>
             <option value="medium">medium</option>
@@ -227,7 +227,7 @@
         <label class="field">
           <span>Top P</span>
           <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                 placeholder="the gateway's own">
+                 placeholder="the vendor's own">
         </label>
         <label class="field">
           <span>Seed</span>
@@ -238,7 +238,7 @@
           <input id="md-context-window" type="number" min="1" step="1"
                  placeholder="whatever the model holds">
         </label>
-        <div id="md-error" class="backend-error" hidden></div>
+        <div id="md-error" class="endpoint-error" hidden></div>
       </section>
 
       <section class="config-section">
@@ -256,8 +256,8 @@
         <div class="panel-title">Tools</div>
         <ul id="panel-tools" class="tool-list"></ul>
       </section>
-      <div class="gateway-actions">
-        <button id="config-save" type="button" class="gateway-button gateway-button-primary">Save</button>
+      <div class="vendor-actions">
+        <button id="config-save" type="button" class="vendor-button vendor-button-primary">Save</button>
       </div>
     </div>
   </dialog>
@@ -285,7 +285,7 @@
 <script src="session.js"></script>
 <script src="composer.js"></script>
 <script src="config.js"></script>
-<script src="gateway.js"></script>
+<script src="vendor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

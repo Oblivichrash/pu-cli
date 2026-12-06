@@ -40,7 +40,7 @@
 namespace pu::serve::detail {
 namespace {
 
-// One value out of a query string, read without decoding: a gateway name is a plain word, and
+// One value out of a query string, read without decoding: a vendor name is a plain word, and
 // the only parameter these handlers ask for is one. Absent or empty answers empty.
 std::string QueryValue(const std::string& query, std::string_view name) {
   std::size_t at = 0;
@@ -254,8 +254,8 @@ std::string PercentDecode(std::string_view text) {
 // message keeps: the `run` frame carries ids, and `/api/attachment` above turns one back into
 // bytes. The reply is JSON rather than a bare id so a refusal has somewhere to say why.
 //
-// What may be sent is the gateway's answer, not this function's: a gateway that takes no
-// attachment refuses the turn and names one that does, and a type refused here that a gateway
+// What may be sent is the vendor's answer, not this function's: a vendor that takes no
+// attachment refuses the turn and names one that does, and a type refused here that a vendor
 // would have carried is a file the reader uploaded for nothing. The store keeps the bytes and
 // says nothing about kinds; the bound it applies is per medium, so a recording and a screenshot
 // are not held to one number.
@@ -270,7 +270,7 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
     type.resize(semi);
   }
   // A page that sent no type at all said nothing it can be held to, and the projection reads a
-  // block with an empty media type as one no gateway can carry. Named here, where the bytes
+  // block with an empty media type as one no vendor can carry. Named here, where the bytes
   // still have a caller to answer.
   if (type.empty()) type = "application/octet-stream";
   const std::string name = [&] {
@@ -358,10 +358,10 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
 
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime.CurrentBackend(), runtime.Http(), std::string(req.body()),
+    transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
                                  type, language);
   } catch (const llm::TranscriptionUnavailable& e) {
-    // Not a failure of this request: the backend in force is one that does not transcribe at
+    // Not a failure of this request: the endpoint in force is one that does not transcribe at
     // all. 501 says exactly that, and the page stops offering the microphone.
     SendError(res, 501, e.what());
     return;
@@ -410,19 +410,19 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   auto session = runtime.DefaultSession();
   if (!session) throw GenericError("No active session");
 
-  const model::Backend backend = runtime.CurrentBackend();
+  const model::Endpoint endpoint = runtime.CurrentEndpoint();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
-  // Named `gateway`, not `backend_type`: the rest of this file and `agents.json` call the
-  // scheme a gateway, and a page that reads one word here and another everywhere else is a
+  // Named `vendor`, not `endpoint_type`: the rest of this file and `agents.json` call the
+  // scheme a vendor, and a page that reads one word here and another everywhere else is a
   // page that has to be told twice.
-  body["gateway"] = model::GatewayName(backend.gateway);
-  body["backend_model"] = backend.model;
-  body["backend_host"] = backend.host;
+  body["vendor"] = model::VendorName(endpoint.vendor);
+  body["endpoint_model"] = endpoint.model;
+  body["endpoint_host"] = endpoint.address;
   // How much context the model holds, `0` when nobody stated one. The page draws its bar
   // against this and shows the count alone when it is absent, so a guess never becomes a fill.
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = ThinkingLevelName(backend.thinking);
+  body["thinking"] = ThinkingLevelName(endpoint.thinking);
   if (const auto override_level = runtime.ThinkingOverride()) {
     body["thinking_override"] = ThinkingLevelName(*override_level);
   }
@@ -519,20 +519,19 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
   return turns;
 }
 
-// The backend the agent speaks through now. What else it could speak through is not here: the
-// gateways are this build's own table and the models belong to one gateway, so each is asked at
-// its own address -- `/api/gateways`, `/api/models` -- by the menu that needs it, rather than
-// carried along on every read of the backend in force.
-boost::json::value BackendAsJson(Call& call) {
-  const model::Backend current = call.runtime.CurrentBackend();
+// The endpoint the agent speaks through now. What else it could speak through is not here: the
+// vendors are this build's own table and the models belong to one vendor, so each is asked at
+// its own address -- `/api/vendors`, `/api/catalogue` -- by the menu that needs it, rather than
+// carried along on every read of the endpoint in force.
+boost::json::value EndpointAsJson(Call& call) {
+  const model::Endpoint current = call.runtime.CurrentEndpoint();
   boost::json::object body{
-      {"gateway", model::GatewayName(current.gateway)},
+      {"vendor", model::VendorName(current.vendor)},
       {"model", current.model},
-      {"host", current.host},
-      {"protocol", current.protocol ? std::string(model::ProtocolName(*current.protocol))
-                                    : std::string()},
+      {"address", current.address},
+      {"protocol", std::string(model::ProtocolName(current.protocol))},
   };
-  // The sampling settings travel with the backend because they are properties of it: a model
+  // The sampling settings travel with the endpoint because they are properties of it: a model
   // answers at a temperature, holds a context window. `null` is a setting nobody stated, which
   // is not the same as a zero and not the same as the provider's default either -- the form
   // shows the difference by leaving the box empty rather than at some number.
@@ -550,12 +549,12 @@ boost::json::value BackendAsJson(Call& call) {
   return body;
 }
 
-boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
-  return BackendAsJson(call);
+boost::json::value HandleApiEndpoint(Call& call, const boost::json::value&) {
+  return EndpointAsJson(call);
 }
 
-// What the gateway in force will carry, so a page can set what it offers before the file is
-// chosen rather than after the turn is refused. Read from the gateway's table row, which is the
+// What the vendor in force will carry, so a page can set what it offers before the file is
+// chosen rather than after the turn is refused. Read from the vendor's table row, which is the
 // one place the answer lives: a page that asked "is this OpenAI?" to decide whether to offer a
 // document would be reading a proxy for the answer instead of the answer, and would be wrong the
 // day two products on that protocol disagreed.
@@ -564,8 +563,8 @@ boost::json::value HandleApiBackend(Call& call, const boost::json::value&) {
 // "image" and "file" are the two things a message can carry and every protocol either has one or
 // does not.
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
-  const model::Backend current = call.runtime.CurrentBackend();
-  const model::AttachmentFormat protocol = model::RouteAttachments(current.gateway, current.ProtocolId());
+  const model::Endpoint current = call.runtime.CurrentEndpoint();
+  const model::AttachmentFormat protocol = model::RouteAttachments(current.vendor, current.ProtocolId());
   boost::json::array kinds;
   std::string name;
   switch (protocol) {
@@ -607,36 +606,39 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
     }
   }
   return boost::json::object{
-      {"gateway", model::GatewayName(current.gateway)},
+      {"vendor", model::VendorName(current.vendor)},
       {"attachments", name},
       {"kinds", std::move(kinds)},
       {"accept", accept},
   };
 }
 
-// Every gateway this build can speak through, in table order. The list is the code's own, so
+// Every vendor this build can speak through, in table order. The list is the code's own, so
 // this asks a provider nothing.
 //
-// Each name arrives with the address that gateway is reached at by default. A reader switching
-// from one gateway to another is switching products, and the address they were shown belonged to
-// the gateway they just left: it is an address for a different vendor's endpoint, so keeping it in
-// the box would post the new gateway's name to the old gateway's host. The default is what the
+// Each name arrives with the address that vendor is reached at by default. A reader switching
+// from one vendor to another is switching products, and the address they were shown belonged to
+// the vendor they just left: it is an address for a different vendor's endpoint, so keeping it in
+// the box would post the new vendor's name to the old vendor's address. The default is what the
 // box should hold until the reader says otherwise -- the same address the server would dial for
-// that gateway if the file named none.
-boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
-  boost::json::array gateways;
+// that vendor if the file named none.
+boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
+  boost::json::array vendors;
   boost::json::object routes;
-  for (const model::Gateway& gateway : model::Gateways()) {
-    const std::string name(gateway.name);
-    gateways.emplace_back(name);
+  boost::json::object default_protocols;
+  for (const model::Vendor& vendor : model::Vendors()) {
+    const std::string name(vendor.name);
+    vendors.emplace_back(name);
+    default_protocols[name] =
+        std::string(model::ProtocolName(model::DefaultRoute(vendor.id).protocol));
     boost::json::array variants;
-    for (const model::RouteSpec& variant : gateway.routes) {
-      // A route is the product's answer on one protocol. Its host belongs to that route, not to
+    for (const model::RouteSpec& variant : vendor.routes) {
+      // A route is the product's answer on one protocol. Its address belongs to that route, not to
       // the product as a whole: two routes of one product already sit on different bases.
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
       variants.emplace_back(boost::json::object{
           {"protocol", model::ProtocolName(variant.protocol)},
-          {"host", std::string(variant.default_host)},
+          {"address", std::string(variant.default_address)},
           {"capabilities", boost::json::object{
                                {"streaming", caps.streaming},
                                {"tool_calls", caps.tool_calls},
@@ -651,57 +653,59 @@ boost::json::value HandleApiGateways(Call&, const boost::json::value&) {
     }
     routes[name] = std::move(variants);
   }
-  return boost::json::object{{"gateways", std::move(gateways)},
+  return boost::json::object{{"vendors", std::move(vendors)},
+                             {"default_protocols", std::move(default_protocols)},
                              {"routes", std::move(routes)}};
 }
 
-// What one gateway serves, asked when the page opens the model list rather than once at load.
-// The gateway is named by the request, so the answer is that gateway's catalogue and not the
-// current backend's; the key is the one a turn would read from the environment, which keeps a
-// key out of the page. A gateway that cannot be asked answers with no models and the reason,
+// What one vendor serves, asked when the page opens the model list rather than once at load.
+// The vendor is named by the request, so the answer is that vendor's catalogue and not the
+// current endpoint's; the key is the one a turn would read from the environment, which keeps a
+// key out of the page. A vendor that cannot be asked answers with no models and the reason,
 // and the page falls back to typing a model name.
-boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
-  const std::string gateway_name = QueryValue(call.query, "gateway");
+boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
+  const std::string vendor_name = QueryValue(call.query, "vendor");
   boost::json::array models;
   std::string error;
-  const model::Gateway* gateway = model::FindGateway(gateway_name);
-  if (gateway == nullptr) {
-    error = "No gateway is named '" + gateway_name + "'.";
+  std::string protocol_answered;
+  const model::Vendor* vendor = model::FindVendor(vendor_name);
+  if (vendor == nullptr) {
+    error = "No vendor is named '" + vendor_name + "'.";
   } else {
     // The catalogue is per route: the routes of one product can hold different models, and an
     // unnamed route is the product's first.
     const std::string protocol_name = QueryValue(call.query, "protocol");
-    std::optional<model::Protocol> protocol;
-    if (!protocol_name.empty()) {
-      protocol = model::ParseProtocol(protocol_name);
-      if (!protocol) {
-        return boost::json::object{
-            {"gateway", gateway_name},
-            {"models", std::move(models)},
-            {"error", std::string(gateway_name) + " does not answer the '" + protocol_name + "' protocol"},
-        };
-      }
+    if (protocol_name.empty()) {
+      throw RequestRefused("Missing 'protocol'; name one of " +
+                           std::string(model::ProtocolNamesList()));
     }
-    const std::string default_host = model::DefaultHostFor(gateway->id, protocol);
-    model::Backend backend;
-    backend.gateway = gateway->id;
-    backend.protocol = protocol;
-    // The address this gateway is actually reached at, which is the configured one when it is
+    const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+    if (!parsed) {
+      throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
+                           std::string(model::ProtocolNamesList()));
+    }
+    const model::Protocol protocol = *parsed;
+    protocol_answered = std::string(model::ProtocolName(protocol));
+    const std::string default_address = model::DefaultHostFor(vendor->id, protocol);
+    model::Endpoint endpoint;
+    endpoint.vendor = vendor->id;
+    endpoint.protocol = protocol;
+    // The address this vendor is actually reached at, which is the configured one when it is
     // already in force and the catalogue's default otherwise. Asking the default while the agent
-    // file names another address would list nothing for a gateway that answers perfectly well,
+    // file names another address would list nothing for a vendor that answers perfectly well,
     // and would spend the connect timeout learning it.
-    const model::Backend current = call.runtime.CurrentBackend();
-    const bool same_route = current.gateway == gateway->id && current.protocol == protocol;
-    backend.host = same_route && !current.host.empty() ? current.host : default_host;
+    const model::Endpoint current = call.runtime.CurrentEndpoint();
+    const bool same_route = current.vendor == vendor->id && current.protocol == protocol;
+    endpoint.address = same_route && !current.address.empty() ? current.address : default_address;
     // A configured address may still be a `${VAR}` placeholder; the file is where one is expanded,
     // and a placeholder is not an address to dial.
-    if (backend.host.find("${") != std::string::npos) backend.host = default_host;
-    // The key the listing is read with, from the variable the row names. A gateway whose key is
+    if (endpoint.address.find("${") != std::string::npos) endpoint.address = default_address;
+    // The key the listing is read with, from the variable the row names. A vendor whose key is
     // optional is not a special case here: an unset variable answers nullopt and the listing
     // goes out without one, which is what a server started without a key wants.
-    backend.api_key = model::ApiKeyFromEnvironment(gateway->id);
+    endpoint.api_key = model::ApiKeyFromEnvironment(vendor->id);
     try {
-      for (const model::ModelEntry& entry : llm::ListModels(backend, call.runtime.Http())) {
+      for (const model::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
         boost::json::object item{{"id", entry.id}};
         if (!entry.label.empty()) item["label"] = entry.label;
         if (!entry.summary.empty()) item["summary"] = entry.summary;
@@ -721,75 +725,77 @@ boost::json::value HandleApiModels(Call& call, const boost::json::value&) {
     }
   }
   return boost::json::object{
-      {"gateway", gateway_name},
+      {"vendor", vendor_name},
+      {"protocol", protocol_answered},
       {"models", std::move(models)},
-      {"error", error},
+      {"error", std::move(error)},
   };
 }
 
-// A host is a destination, so it has to name a scheme and a host and nothing else. `${VAR}` is
+// An address is a destination, so it has to name a scheme and an address and nothing else. `${VAR}` is
 // allowed as it stands -- the file is where a variable is expanded, and a page that resolved it
 // here would write this run's key into the agent file -- but the rest is checked now rather than
 // at the first turn, because an address that cannot work is a mistake to answer at the press
 // that made it.
-std::string HostFromBody(const boost::json::value& body, const char* field = "host") {
+std::string AddressFromBody(const boost::json::value& body, const char* field = "address") {
   if (!json::HasKey(body, field)) return {};
   const boost::json::value& raw = body.at(field);
   if (raw.is_null()) return {};
   if (!raw.is_string()) throw RequestRefused(std::string("'") + field + "' must be a string");
-  const std::string host = boost::json::value_to<std::string>(raw);
-  if (host.empty()) return {};
+  const std::string address = boost::json::value_to<std::string>(raw);
+  if (address.empty()) return {};
   // A placeholder is left whole: it is not an address yet, and parsing it as one would refuse the
   // only spelling that lets a file name an environment rather than a literal.
-  if (host.find("${") != std::string::npos) return host;
-  if (host.find_first_of(" \t\r\n") != std::string::npos) {
+  if (address.find("${") != std::string::npos) return address;
+  if (address.find_first_of(" \t\r\n") != std::string::npos) {
     throw RequestRefused(std::string("'") + field + "' must not contain spaces");
   }
-  if (host.rfind("http://", 0) != 0 && host.rfind("https://", 0) != 0) {
+  if (address.rfind("http://", 0) != 0 && address.rfind("https://", 0) != 0) {
     throw RequestRefused(std::string("'") + field + "' must start with http:// or https://");
   }
-  return host;
+  return address;
 }
 
-boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& body) {
-  const std::string gateway = json::ValueOrDefault<std::string>(body, "gateway", "");
+boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& body) {
+  const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
-  if (gateway.empty()) throw RequestRefused("Missing 'gateway'");
+  if (vendor.empty()) throw RequestRefused("Missing 'vendor'");
   if (model.empty()) throw RequestRefused("Missing 'model'");
-  const std::optional<model::GatewayId> id = model::ParseGatewayId(gateway);
-  // The names, not only the fact that this one is wrong: the page lets a gateway be typed rather
+  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
+  // The names, not only the fact that this one is wrong: the page lets a vendor be typed rather
   // than picked, and a box that was typed in is the one place a reader has to be told what the
   // list said -- the menu beside it is a suggestion, not a guard.
   if (!id) {
-    throw RequestRefused("Unknown gateway: " + gateway + "; name one of " + model::GatewayNames());
+    throw RequestRefused("Unknown vendor: " + vendor + "; name one of " + model::VendorNames());
   }
   // Absent and empty both mean "no address of its own", which is how the page asks for the
-  // gateway's default back.
-  const std::string host = HostFromBody(body);
-  model::Backend next = call.runtime.CurrentBackend();
-  // A product may answer more than one route; naming none keeps the route in force when the
-  // product is the same and takes the product's first when it is not, which is exactly what a
-  // menu that lists products does.
-  std::optional<model::Protocol> protocol = next.gateway == *id ? next.protocol : std::nullopt;
-  if (const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", ""); !protocol_name.empty()) {
-    protocol = model::ParseProtocol(protocol_name);
-    if (!protocol) {
-      throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " + std::string(model::ProtocolNamesList()));
-    }
+  // vendor's default back.
+  const std::string address = AddressFromBody(body);
+  model::Endpoint next = call.runtime.CurrentEndpoint();
+  const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
+  if (protocol_name.empty()) {
+    throw RequestRefused("Missing 'protocol'; name one of " +
+                         std::string(model::ProtocolNamesList()));
   }
-  const bool route_changed = next.gateway != *id || next.protocol != protocol;
+  const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+  if (!parsed) {
+    throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
+                         std::string(model::ProtocolNamesList()));
+  }
+  const model::Protocol protocol = *parsed;
+  const bool route_changed = next.vendor != *id || next.protocol != protocol;
   if (route_changed) {
     // The old route's address means nothing to a new one: a menu that swapped the scheme and
-    // kept the address would point the new gateway at the old one's port.
-    next.host = host.empty() ? model::DefaultHostFor(*id, protocol) : host;
-  } else if (!host.empty()) {
-    next.host = host;
-  } else if (json::HasKey(body, "host")) {
-    // An explicit empty host on the route already in force is the reader asking for the default
+    // kept the address would point the new vendor at the old one's port.
+    next.address = address.empty() ? model::DefaultHostFor(*id, protocol) : address;
+  } else if (!address.empty()) {
+    next.address = address;
+  } else if (json::HasKey(body, "address")) {
+    // An explicit empty address on the route already in force is the reader asking for the default
     // back, not a request that forgot the field.
-    next.host = model::DefaultHostFor(*id, protocol);
+    next.address = model::DefaultHostFor(*id, protocol);
   }
-  next.gateway = *id;
+  next.vendor = *id;
   next.protocol = protocol;
   next.model = model;
   // The sampling settings, each one optional in the request for the same reason it is optional
@@ -852,20 +858,20 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.context_window = v; });
-  // Dictation, when the reader points it at a server of its own. Only a host is a form field
-  // here: the path, model and key are the file's to state, since a path guessed at a typed host
+  // Dictation, when the reader points it at a server of its own. Only an address is a form field
+  // here: the path, model and key are the file's to state, since a path guessed at a typed address
   // is the wrong server's route and a key is not a form's to set. An explicit null or an empty
-  // string clears it back to "the host this backend's turns go to", which is what a gateway
+  // string clears it back to "the address this endpoint's turns go to", which is what a vendor
   // whose row carries a transcription route wants and what every other row leaves unavailable.
-  const std::string dictation = HostFromBody(body, "transcription_host");
-  if (json::HasKey(body, "transcription_host")) {
-    next.transcription_host =
+  const std::string dictation = AddressFromBody(body, "transcription_address");
+  if (json::HasKey(body, "transcription_address")) {
+    next.transcription_address =
         dictation.empty() ? std::optional<std::string>{} : std::optional<std::string>(dictation);
-    // A dedicated host needs a route that belongs to *it*, and the gateway's row describes the
+    // A dedicated address needs a route that belongs to *it*, and the vendor's row describes the
     // chat product: the OpenAI-compatible transcription server is `/v1/audio/transcriptions`,
-    // and no chat row says so. Written with the host so the file never names one without the
+    // and no chat row says so. Written with the address so the file never names one without the
     // other, and cleared with it for the same reason. A file that already states a route for a
-    // host it is keeping commands an edge case -- a second host on the same page would be a
+    // address it is keeping commands an edge case -- a second address on the same page would be a
     // second field -- so this keeps the stored route rather than overwriting it with a guess.
     if (dictation.empty()) {
       next.transcription_path.clear();
@@ -873,7 +879,7 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  // The level is a property of the model the way the cap is: which gateway answers decides what
+  // The level is a property of the model the way the cap is: which vendor answers decides what
   // "high" puts on the protocol, so it belongs to the choice of model rather than to a session knob.
   // `auto` and an explicit null both mean "no level of our own", which is the state the file
   // spells `default`; the file is where it is written, since the type cannot hold the absence.
@@ -899,8 +905,8 @@ boost::json::value HandleApiSetBackend(Call& call, const boost::json::value& bod
       throw RequestRefused("'thinking' must be a string");
     }
   }
-  call.runtime.SwitchBackend(next);
-  return BackendAsJson(call);
+  call.runtime.SwitchEndpoint(next);
+  return EndpointAsJson(call);
 }
 
 // The other servers on this machine, so the page can name a workspace instead of a port. The one
@@ -968,26 +974,26 @@ boost::json::value HandleApiResetSettings(Call& call, const boost::json::value&)
 
 // Every route this server answers, with the two things a row cannot leave implicit: who may read
 // it, and the shape of what it returns. `key` names the member a listing is filed under, so
-// `/api/history` answers `{"messages": [...]}` the way `/api/backend` answers `{"backend": {...}}`:
+// `/api/history` answers `{"messages": [...]}` the way `/api/endpoint` answers `{"endpoint": {...}}`:
 // one envelope, read from this table, instead of a rule each handler restates.
 constexpr Route kRoutes[] = {
     //   target,              method,          handler,              key,          audience,                 status, body
     {"/api/session", http::verb::get, &HandleApiSession, "", Audience::kAnyone, 200, false},
     {"/api/history", http::verb::get, &HandleApiHistory, "messages", Audience::kAnyone, 200, false},
-    // The page reads one agent's backend, and writes it back when a choice is made there. Both
-    // go through /api/backend: nothing on the page enumerates agents, because there is one.
+    // The page reads one agent's endpoint, and writes it back when a choice is made there. Both
+    // go through /api/endpoint: nothing on the page enumerates agents, because there is one.
     //
     // A write has to read its body on both of its rows. The two rows differ only in the envelope
-    // -- the first answers under `backend`, the second as a bare object -- but the dispatcher
+    // -- the first answers under `endpoint`, the second as a bare object -- but the dispatcher
     // takes the first match, so a first row that did not read the body would hand the handler an
-    // empty one and answer "Missing 'gateway'" to every write.
-    {"/api/backend", http::verb::get, &HandleApiBackend, "backend", Audience::kAnyone, 200, false},
-    {"/api/backend", http::verb::post, &HandleApiSetBackend, "backend", Audience::kAnyone, 200, true},
-    {"/api/backend", http::verb::get, &HandleApiBackend, "", Audience::kAnyone, 200, false},
-    {"/api/backend", http::verb::post, &HandleApiSetBackend, "", Audience::kAnyone, 200, true},
-    {"/api/gateways", http::verb::get, &HandleApiGateways, "", Audience::kAnyone, 200, false},
+    // empty one and answer "Missing 'vendor'" to every write.
+    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "endpoint", Audience::kAnyone, 200, false},
+    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "endpoint", Audience::kAnyone, 200, true},
+    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "", Audience::kAnyone, 200, false},
+    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "", Audience::kAnyone, 200, true},
+    {"/api/vendors", http::verb::get, &HandleApiVendors, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
-    {"/api/models", http::verb::get, &HandleApiModels, "", Audience::kAnyone, 200, false},
+    {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},
     {"/api/rewind", http::verb::post, &HandleApiRewind, "", Audience::kAnyone, 200, true},
     {"/api/settings", http::verb::get, &HandleApiSettings, "", Audience::kAnyone, 200, false},
     {"/api/settings", http::verb::post, &HandleApiSetSetting, "", Audience::kAnyone, 200, true},
@@ -1085,7 +1091,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
     // The session lock is not taken here on purpose: transcribing is a round trip to another
     // server, and holding the conversation's mutex across it would stop a running turn's
     // frames for as long as the model takes to listen. Nothing in this handler touches the
-    // session — it reads the backend and answers with text.
+    // session — it reads the endpoint and answers with text.
     try {
       TranscribeAudio(runtime, req, res);
     } catch (const std::exception& e) {

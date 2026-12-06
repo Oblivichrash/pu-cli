@@ -118,7 +118,7 @@ struct Cost {
   std::string unit;
 };
 
-// A field a backend does not report stays zero rather than being derived. docs/providers.md#usage
+// A field an endpoint does not report stays zero rather than being derived. docs/providers.md#usage
 struct TokenUsage {
   int prompt_tokens = 0;
   int completion_tokens = 0;

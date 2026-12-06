@@ -4,14 +4,14 @@
 
 "use strict";
 
-const BACKEND_FIELDS = { type: "gw-type", host: "gw-host" };
+const ENDPOINT_FIELDS = { type: "vendor-select", host: "endpoint-address" };
 
 function setText(id, text) {
   const el = document.getElementById(id);
   if (el) el.textContent = text || "—";
 }
 
-// The gateway sits in a select, so the label is written into the control's value: textContent on a
+// The vendor sits in a select, so the label is written into the control's value: textContent on a
 // select would read as its options rather than as the one chosen.
 function setSelectValue(id, value) {
   const el = document.getElementById(id);
@@ -23,7 +23,7 @@ function setSelectValue(id, value) {
 // a value arriving while the reader has the field in hand must not overwrite what they are typing.
 // Only an unfocused field takes the drawn value.
 function setHostValue(host) {
-  const el = document.getElementById(BACKEND_FIELDS.host);
+  const el = document.getElementById(ENDPOINT_FIELDS.host);
   if (!el) return;
   if (document.activeElement !== el) el.value = host || "";
 }
@@ -31,44 +31,103 @@ function setHostValue(host) {
 // The form holds what the build carries; a label says which one is in force and never grows the
 // list. The model is no longer drawn into a control here -- it is chosen from the bar -- so this
 // only has to keep the reading of it in step with the server's answer.
-function setBackendLabel(gateway, model, host) {
-  if (gateway) PU.gatewayShown = gateway;
-  setSelectValue(BACKEND_FIELDS.type, PU.gatewayShown);
-  // An absent host is a drawn fact, not a skipped one: the field shows the gateway's default when
+function setEndpointLabel(vendor, model, host) {
+  if (vendor) PU.vendorShown = vendor;
+  setSelectValue(ENDPOINT_FIELDS.type, PU.vendorShown);
+  // An absent host is a drawn fact, not a skipped one: the field shows the vendor's default when
   // the server answers with no address, so the reader can see what would be written if they typed
   // over it. `undefined` is a caller with nothing to say; `""` is the server saying so.
   if (host !== undefined) {
     setHostValue(host);
-    PU.backendHostShown = host || "";
+    PU.endpointAddressShown = host || "";
   }
-  if (model) PU.backendModelShown = model;
+  if (model) PU.endpointModelShown = model;
   renderStatusBar();
   // The window is filed under the model, so a label naming a different one changes which window
-  // applies. A gateway that picked the model (`done` names it) has to redraw the bar here.
+  // applies. A vendor that picked the model (`done` names it) has to redraw the bar here.
   renderContextBar();
 }
 
 // The bar repeats what the dialog holds, in one line.
 function renderStatusBar() {
-  // The gateway and the model are drawn apart because they are two choices, not one: a reader
+  // The vendor and the model are drawn apart because they are two choices, not one: a reader
   // who wants the other model has no reason to be shown the address and the temperature, and a
   // shared target would have to guess which half of "openai / stub-model" was pressed. Each takes
   // a dash rather than being emptied when there is nothing to say, so the bar keeps its shape
   // through the first render.
-  setText("status-gateway", PU.gatewayShown || "");
-  setText("status-model", PU.backendModelShown || "");
+  setText("status-vendor", PU.vendorShown || "");
+  setText("status-model", PU.endpointModelShown || "");
 
   // What the server last said about thinking, rather than what a control holds: a setting an
   // older page does not draw is still a fact about the session.
   const thinking = settingValue("thinking");
   setText("status-thinking", thinking === null ? "—" : String(thinking));
 
-  // The usage item states its own figures -- the count and the hairline -- so the bar only has
-  // to keep them in step with whatever landed last.
   renderContextBar();
+  renderStatusTitles();
 }
 
-// "1,234 tok · 40% cached", or the count alone where the gateway said nothing about a cache.
+function renderStatusTitles() {
+  const vendorEl = document.getElementById("status-vendor");
+  const modelEl = document.getElementById("status-model");
+  const thinkingEl = document.getElementById("status-thinking");
+  const vendor = PU.vendorShown || "";
+  const protocol = PU.endpointProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
+  const address = PU.endpointAddressShown || routeAddress(vendor, protocol);
+
+  if (vendorEl) {
+    const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
+    if (address) lines.push(`Address: ${address}`);
+    vendorEl.title = lines.join("\n");
+  }
+
+  if (modelEl) {
+    const lines = [`Model: ${PU.endpointModelShown || "—"}`];
+    const entry = modelEntryFor(vendor, protocol);
+    if (entry) {
+      if (entry.label && entry.label !== entry.id) lines.push(`Name: ${entry.label}`);
+      if (entry.summary) lines.push(entry.summary);
+      const caps = entry.capabilities || {};
+      const offered = [];
+      if (caps.tools) offered.push("tools");
+      if (caps.images) offered.push("images");
+      if (caps.reasoning) offered.push(caps.effort ? `reasoning (${caps.effort})` : "reasoning");
+      if (offered.length) lines.push(`Supports: ${offered.join(", ")}`);
+      if (Number(caps.max_input_tokens) > 0) {
+        lines.push(`Catalogue window: ${Number(caps.max_input_tokens).toLocaleString()} tokens`);
+      }
+      if (caps.credits) lines.push(`Credits: ${caps.credits}`);
+    }
+    lines.push("Change it in the gear sheet");
+    modelEl.title = lines.join("\n");
+  }
+
+  if (thinkingEl) {
+    const level = settingValue("thinking");
+    const source = (PU.composer.settings || []).find((e) => e.name === "thinking");
+    const from = source && source.source === "session" ? "this session" : "the agent";
+    thinkingEl.title = level === null
+      ? "No level in force; the vendor decides"
+      : `Reasoning level: ${level} (${from}). Change it in the gear sheet.`;
+  }
+}
+
+function modelEntryFor(vendor, protocol) {
+  if (!PU.modelCache || !PU.endpointModelShown) return null;
+  const direct = PU.modelCache.get(vendor + "\u0000" + protocol);
+  if (direct) {
+    const found = direct.models.find((m) => m.id === PU.endpointModelShown);
+    if (found) return found;
+  }
+  for (const [key, entry] of PU.modelCache) {
+    if (key !== vendor && !key.startsWith(vendor + "\u0000")) continue;
+    const found = entry.models.find((m) => m.id === PU.endpointModelShown);
+    if (found) return found;
+  }
+  return null;
+}
+
+// "1,234 tok · 40% cached", or the count alone where the vendor said nothing about a cache.
 function tokenLine(prompt, cached) {
   if (!Number.isFinite(prompt)) return "";
   let line = `${prompt.toLocaleString()} tokens`;
@@ -142,7 +201,7 @@ function renderContextBar() {
   const barEl = document.getElementById("status-usage");
   if (!fill || !barEl) return;
   const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.gatewayShown, PU.backendModelShown);
+  const window = contextWindowFor(PU.vendorShown, PU.endpointModelShown);
 
   if (!Number.isFinite(prompt)) {
     // Nothing has been spent yet, so there is no ratio to draw and no colour to give it.
@@ -161,7 +220,7 @@ function renderContextBar() {
       : `${prompt.toLocaleString()} tok`);
 
   if (!window) {
-    // No window: the count stands alone, which is what every gateway but the ones that state a
+    // No window: the count stands alone, which is what every vendor but the ones that state a
     // size leaves it. The hairline stays empty, since there is nothing to be a fraction of.
     fill.style.width = "0";
     fill.className = "";
@@ -186,7 +245,7 @@ function renderUsageTitle() {
   if (!barEl) return;
   const prompt = PU.lastTurnPrompt;
   if (!Number.isFinite(prompt)) return;
-  const window = contextWindowFor(PU.gatewayShown, PU.backendModelShown);
+  const window = contextWindowFor(PU.vendorShown, PU.endpointModelShown);
   const lines = [PU.lastTurnLine || `${prompt.toLocaleString()} tokens`];
   if (window) {
     lines.push(`${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`);
@@ -195,9 +254,9 @@ function renderUsageTitle() {
   }
   // What the prompt actually cost. A provider that answers the unchanged prefix from its cache
   // bills that share at a fraction of the full rate, so the number this turn was charged is
-  // closer to the uncached part than to `prompt`. Stated only where the gateway reported a
+  // closer to the uncached part than to `prompt`. Stated only where the vendor reported a
   // cache: a zero here means "nothing was cached", which is a fact, and silence means the
-  // gateway said nothing, which is a different fact.
+  // vendor said nothing, which is a different fact.
   const cached = PU.lastTurnCached;
   if (Number.isFinite(cached) && prompt > 0) {
     const share = Math.min(cached / prompt, 1);
@@ -225,7 +284,7 @@ function renderUsageTitle() {
       // Some turns were priced and some were not, or two units were mixed: a total would lie.
       lines.push(`price not summed (${sum(total.priced_turns)} of ${sum(total.turns)} turns priced)`);
     } else {
-      lines.push("no gateway here reported a price");
+      lines.push("no vendor here reported a price");
     }
   }
   barEl.title = lines.join("\n");

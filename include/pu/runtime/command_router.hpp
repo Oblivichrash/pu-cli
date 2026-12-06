@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/session/session.hpp"
 
 namespace pu {
@@ -60,9 +60,9 @@ class CommandRouter {
   CommandReply RequireMinArgs(Args args, size_t min, const std::string& usage) const;
   std::string FormatUsage(const std::string& cmd, const std::string& usage) const;
 
-  CommandReply HandleBackend(Args args);
+  CommandReply HandleEndpoint(Args args);
   CommandReply HandleModels(Args args);
-  CommandReply ReportModels(const model::Backend& cfg);
+  CommandReply ReportModels(const model::Endpoint& cfg);
   CommandReply HandleAgents(Args args, Session& session);
   CommandReply HandleRewind(Args args, Session& session);
   CommandReply HandleThinking(Args args);

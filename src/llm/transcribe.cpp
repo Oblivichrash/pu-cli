@@ -83,29 +83,29 @@ std::string ReadTranscript(const std::string& body) {
 
 }  // namespace
 
-std::string Transcribe(const model::Backend& cfg, pu::http::HttpClient& http,
+std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language) {
-  // The route is a fact about the product, but the host may be a second one: a backend that
-  // names a transcription host is sent there, and one that names none transcribes on the host
-  // its turns go to. `route` is the path that host answers, empty where it offers none.
-  const bool dedicated = cfg.transcription_host.has_value();
-  const std::string host = cfg.TranscriptionHost();
+  // The route is a fact about the product, but the address may be a second one: an endpoint that
+  // names a transcription address is sent there, and one that names none transcribes on the address
+  // its turns go to. `route` is the path that address answers, empty where it offers none.
+  const bool dedicated = cfg.transcription_address.has_value();
+  const std::string address = cfg.TranscriptionHost();
 
-  // The path, from the backend when it states one, else from the gateway's row. A dedicated
-  // host is a *different server*, so the table's row -- which describes the chat product, not
+  // The path, from the endpoint when it states one, else from the vendor's row. A dedicated
+  // address is a *different server*, so the table's row -- which describes the chat product, not
   // that server -- is the wrong source for its path: an OpenAI-compatible transcription server
   // is `/v1/audio/transcriptions` and a table row for the chat product would never say so.
   std::string_view route = cfg.transcription_path;
-  if (route.empty() && !dedicated) route = model::GatewayTranscriptionPath(cfg.gateway);
+  if (route.empty() && !dedicated) route = model::VendorTranscriptionPath(cfg.vendor);
   if (route.empty()) {
-    throw TranscriptionUnavailable("the gateway " + std::string(model::GatewayName(cfg.gateway)) +
+    throw TranscriptionUnavailable("the vendor " + std::string(model::VendorName(cfg.vendor)) +
                                    " has no transcription route");
   }
   if (audio.empty()) return {};
 
   // The uploaded name is derived from the type the page stated, so the decoder is handed both
-  // a container and a spelling of it. A model is named only when the backend has one: an empty
+  // a container and a spelling of it. A model is named only when the endpoint has one: an empty
   // `model` field is a field a server validates against its catalogue, and sending one would
   // turn "the loaded model" into "a model named nothing".
   const std::string model = cfg.transcription_model.value_or(cfg.model);
@@ -122,7 +122,7 @@ std::string Transcribe(const model::Backend& cfg, pu::http::HttpClient& http,
 
   std::string answer;
   const unsigned status =
-      http.PostStream(host + std::string(route), body, headers,
+      http.PostStream(address + std::string(route), body, headers,
                       [&answer](char* data, size_t total) -> size_t {
                         answer.append(data, total);
                         return total;

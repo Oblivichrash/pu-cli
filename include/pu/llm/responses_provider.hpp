@@ -45,7 +45,7 @@ namespace pu {
 class ResponsesProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string host = "https://api.openai.com/v1";
+    std::string address = "https://api.openai.com/v1";
     std::string endpoint_path = "/responses";
     std::string model;
     float temperature = 0.7f;
@@ -59,7 +59,7 @@ class ResponsesProvider : public StreamingProvider {
     ThinkingLevel thinking = ThinkingLevel::kServerDefault;
     llm::RequestStyle request_style;
     // How the product that built this provider prices a call. Default `kNone`: a provider built
-    // without a gateway behind it — a test, a probe — must not invent a price.
+    // without a vendor behind it — a test, a probe — must not invent a price.
     model::Billing billing;
   };
 

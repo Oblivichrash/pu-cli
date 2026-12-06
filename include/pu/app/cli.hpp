@@ -91,10 +91,10 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage = false,
 // open their own with `read_file`.
 int RunChat(Runtime& runtime, const std::vector<std::string>& attachments = {});
 // A developer tool, kept off the top-level listing: it captures a provider's raw bytes for
-// someone writing a gateway adapter, which is not a question `agents.json` has an answer to.
-// `gateway` reads a product without an agents.json entry; `listing` reads the catalogue where
+// someone writing a vendor adapter, which is not a question `agents.json` has an answer to.
+// `vendor` reads a product without an agents.json entry; `listing` reads the catalogue where
 // `models` reads and prints it, and is kept for the raw report rather than the ids.
-int RunProbe(const std::string& gateway, const std::string& model, const std::string& prompt,
+int RunProbe(const std::string& vendor, const std::string& model, const std::string& prompt,
              const std::string& out_dir, bool save, bool listing, Runtime& runtime);
 // What `models` prints, and how much of it. The three shapes are exclusive answers to the same
 // listing, so they are one choice rather than three flags that could be set together: `kIds`
@@ -104,16 +104,16 @@ int RunProbe(const std::string& gateway, const std::string& model, const std::st
 // standalone `pu-models` call the one implementation.
 using ModelShape = pu::tools::ModelShape;
 
-// The backend a read-only command reads — `models` and `probe`, the two that ask a product
-// something without taking a turn. A named gateway is built from the table and never adopted,
+// The endpoint a read-only command reads — `models` and `probe`, the two that ask a product
+// something without taking a turn. A named vendor is built from the table and never adopted,
 // so asking what one offers leaves the session where it was; an unnamed one is the agent's
-// own backend, which is the one a turn would use. Stated once because it was written twice,
-// byte for byte, and two answers to "which gateway did this read" is the drift that only
+// own endpoint, which is the one a turn would use. Stated once because it was written twice,
+// byte for byte, and two answers to "which vendor did this read" is the drift that only
 // shows up when they disagree.
-model::Backend ReadOnlyBackend(const std::string& gateway, const std::string& model,
+model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
                                Runtime& runtime);
 
-int RunModels(const std::string& gateway, const std::string& model, ModelShape shape,
+int RunModels(const std::string& vendor, const std::string& model, ModelShape shape,
               const std::string& entry_id, bool verify, Runtime& runtime);
 int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runtime);
 // docs/configuration.md#reading-it-back-pu-check
@@ -142,7 +142,7 @@ std::string FormatSseEvent(const core::SseEvent& event, const SseOptions& option
 
 // Everything `main` does once it has the argv a process was started with. The entry point
 // itself holds only the two things that must happen before any command: the signal handler
-// and the gateway table. Kept here rather than in `main.cpp` because the parse, the page a
+// and the vendor table. Kept here rather than in `main.cpp` because the parse, the page a
 // wrong flag is answered with and the dispatch are one decision — which command this line
 // is about — and a reader looking for what `pu <cmd>` runs should not have to open the file
 // that starts the process.

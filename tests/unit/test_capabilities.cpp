@@ -36,7 +36,7 @@ std::vector<model::ModelEntry> ListTencent(const std::string& body, MockHttpClie
 
 }  // namespace
 
-TEST_CASE("[capabilities] a tencent entry carries what the host says about it",
+TEST_CASE("[capabilities] a tencent entry carries what the address says about it",
           "[capabilities]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::vector<model::ModelEntry> models = ListTencent(TencentBody(), *mock);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/model/gateway.hpp"
+#include "pu/model/vendor.hpp"
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/core/base.hpp"
 
 #include "pu/llm/model_listing.hpp"
@@ -16,11 +16,11 @@
 #include <utility>
 #include <vector>
 
-// The table that says which provider a gateway makes. A provider and a lister are `llm`'s
+// The table that says which provider a vendor makes. A provider and a lister are `llm`'s
 // types, so the row that names them is written here rather than beside the ways to look a
-// gateway up: the data about a product stays in `model`, the factories that open it do not.
-// Looking a gateway up still works from below `llm`, because the table is installed into
-// `model` through `InstallGatewayTable` rather than reached for from underneath.
+// vendor up: the data about a product stays in `model`, the factories that open it do not.
+// Looking a vendor up still works from below `llm`, because the table is installed into
+// `model` through `InstallVendorTable` rather than reached for from underneath.
 namespace pu::llm {
 
 namespace {
@@ -38,11 +38,11 @@ std::vector<std::string> NoListingHeaders() { return {}; }
 // A route that takes everything the protocol offers, which is every row but the two Tencent ones.
 // Spelled as one call so a field added to `RouteSpec` reaches them all rather than the nine
 // rows this file writes out.
-model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_host) {
+model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address) {
   const ProtocolSpec& shape = Spec(protocol);
   return model::RouteSpec{
       .protocol = protocol,
-      .default_host = default_host,
+      .default_address = default_address,
       .endpoint_path = shape.endpoint_path,
       .make_probe_body = shape.probe_body,
       .make_provider = shape.make_provider,
@@ -105,7 +105,7 @@ std::unique_ptr<pu::ModelLister> MakeTencentListing() {
 
 }  // namespace
 
-// One array per product. A protocol owns its host and path, so two products on one protocol need an
+// One array per product. A protocol owns its address and path, so two products on one protocol need an
 // array each: they dial different addresses.
 const std::array<model::RouteSpec, 1> kOllamaRoutes = {{
     ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434"),
@@ -120,7 +120,7 @@ const std::array<model::RouteSpec, 1> kOllamaCloudRoutes = {{
 const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
-        .default_host = "https://api.openai.com/v1",
+        .default_address = "https://api.openai.com/v1",
         .endpoint_path = Spec(model::Protocol::kChatCompletions).endpoint_path,
         .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
         .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
@@ -134,7 +134,7 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
     // no block here.
     {
         .protocol = model::Protocol::kResponses,
-        .default_host = "https://api.openai.com/v1",
+        .default_address = "https://api.openai.com/v1",
         .endpoint_path = "/responses",
         .make_probe_body = Spec(model::Protocol::kResponses).probe_body,
         .make_provider = Spec(model::Protocol::kResponses).make_provider,
@@ -161,7 +161,7 @@ const std::array<model::RouteSpec, 2> kNimRoutes = {{
 const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
-        .default_host = "https://copilot.tencent.com/v2",
+        .default_address = "https://copilot.tencent.com/v2",
         .endpoint_path = "/chat/completions",
         .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
         // The protocol's own factory, not a wrapper around it: the only thing this product adds is
@@ -183,7 +183,7 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
 const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
-        .default_host = "http://localhost:8080/v1",
+        .default_address = "http://localhost:8080/v1",
         .endpoint_path = Spec(model::Protocol::kChatCompletions).endpoint_path,
         .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
         .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
@@ -201,9 +201,9 @@ const std::array<model::RouteSpec, 1> kAnthropicRoutes = {{
 
 // One row per product. A product that answers several routes lists them, so adding a route does
 // not lengthen this table or add a name a reader has to know.
-const std::array<model::Gateway, 8> kGateways = {
-    model::Gateway{
-        .id = model::GatewayId::kOllama,
+const std::array<model::Vendor, 8> kVendors = {
+    model::Vendor{
+        .id = model::VendorId::kOllama,
         .name = "ollama",
         // Every row names a variable, so `OLLAMA_API_KEY` reaches a daemon behind a proxy that
         // authenticates; `key_required` is what says the daemon itself usually does not ask.
@@ -211,26 +211,26 @@ const std::array<model::Gateway, 8> kGateways = {
         .key_required = false,
         .routes = kOllamaRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kOllamaCloud,
+    model::Vendor{
+        .id = model::VendorId::kOllamaCloud,
         .name = "ollama-cloud",
         .api_key_env = "OLLAMA_API_KEY",
         .routes = kOllamaCloudRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kOpenAI,
+    model::Vendor{
+        .id = model::VendorId::kOpenAI,
         .name = "openai",
         .api_key_env = "OPENAI_API_KEY",
         .routes = kOpenAIRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kDeepSeek,
+    model::Vendor{
+        .id = model::VendorId::kDeepSeek,
         .name = "deepseek",
         .api_key_env = "DEEPSEEK_API_KEY",
         .routes = kDeepSeekRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kNim,
+    model::Vendor{
+        .id = model::VendorId::kNim,
         .name = "nvidia",
         .api_key_env = "NVIDIA_API_KEY",
         .routes = kNimRoutes,
@@ -239,31 +239,31 @@ const std::array<model::Gateway, 8> kGateways = {
     // A catalogue id here is unique inside this proxy rather than across products, so the
     // product's name goes in front. The billing field itself rides on the route, because a
     // product's two protocols may one day be priced differently.
-    model::Gateway{
-        .id = model::GatewayId::kTencent,
+    model::Vendor{
+        .id = model::VendorId::kTencent,
         .name = "tencent",
         .api_key_env = "TENCENT_API_KEY",
         .prefixes_agent_name = true,
         .routes = kTencentRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kLlamaCpp,
+    model::Vendor{
+        .id = model::VendorId::kLlamaCpp,
         .name = "llamacpp",
         .api_key_env = "LLAMA_API_KEY",
         .key_required = false,
         .routes = kLlamaRoutes,
     },
-    model::Gateway{
-        .id = model::GatewayId::kAnthropic,
+    model::Vendor{
+        .id = model::VendorId::kAnthropic,
         .name = "anthropic",
         .api_key_env = "ANTHROPIC_API_KEY",
         .routes = kAnthropicRoutes,
     },
 };
 
-std::span<const model::Gateway> Table() { return kGateways; }
+std::span<const model::Vendor> Table() { return kVendors; }
 
-std::span<const model::Gateway> Rows() { return Table(); }
+std::span<const model::Vendor> Rows() { return Table(); }
 
 }  // namespace pu::llm
 
@@ -273,42 +273,42 @@ namespace pu::model {
 
 namespace {
 
-const std::span<const Gateway>*& Installed() {
-  static const std::span<const Gateway>* table = nullptr;
+const std::span<const Vendor>*& Installed() {
+  static const std::span<const Vendor>* table = nullptr;
   return table;
 }
 
-std::span<const Gateway> Fallback() { return llm::Rows(); }
+std::span<const Vendor> Fallback() { return llm::Rows(); }
 
 }  // namespace
 
-void InstallGatewayTable() {
-  static const std::span<const Gateway> table = Fallback();
+void InstallVendorTable() {
+  static const std::span<const Vendor> table = Fallback();
   Installed() = &table;
 }
 
-std::span<const Gateway> Gateways() {
-  const std::span<const Gateway>* table = Installed();
+std::span<const Vendor> Vendors() {
+  const std::span<const Vendor>* table = Installed();
   if (table == nullptr) return Fallback();
   return *table;
 }
 
-const Gateway* FindGateway(std::string_view name) {
-  for (const Gateway& gateway : Gateways()) {
-    if (gateway.name == name) return &gateway;
+const Vendor* FindVendor(std::string_view name) {
+  for (const Vendor& vendor : Vendors()) {
+    if (vendor.name == name) return &vendor;
   }
   return nullptr;
 }
 
-const Gateway& GatewayForId(GatewayId id) {
-  for (const Gateway& gateway : Gateways()) {
-    if (gateway.id == id) return gateway;
+const Vendor& VendorForId(VendorId id) {
+  for (const Vendor& vendor : Vendors()) {
+    if (vendor.id == id) return vendor;
   }
-  throw GenericError("No gateway answers for " + std::to_string(static_cast<int>(id)));
+  throw GenericError("No vendor answers for " + std::to_string(static_cast<int>(id)));
 }
 
-const RouteSpec& RouteSpecFor(GatewayId id, std::optional<Protocol> protocol) {
-  const std::span<const RouteSpec> protocols = GatewayForId(id).routes;
+const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol) {
+  const std::span<const RouteSpec> protocols = VendorForId(id).routes;
   if (protocol.has_value()) {
     for (const RouteSpec& route : protocols) {
       if (route.protocol == *protocol) return route;
@@ -317,7 +317,7 @@ const RouteSpec& RouteSpecFor(GatewayId id, std::optional<Protocol> protocol) {
   return protocols.front();
 }
 
-const RouteSpec& EffectiveRoute(GatewayId id, Protocol protocol) {
+const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
   const RouteSpec& listed = RouteSpecFor(id, protocol);
   // A listed route is the product's own answer and outranks anything derived here.
   if (listed.protocol == protocol) return listed;
@@ -329,12 +329,12 @@ const RouteSpec& EffectiveRoute(GatewayId id, Protocol protocol) {
       derived;
   std::optional<RouteSpec>& slot = derived[static_cast<std::size_t>(protocol)];
   if (!slot.has_value()) {
-    const Gateway& gateway = GatewayForId(id);
-    const RouteSpec& first = gateway.routes.front();
+    const Vendor& vendor = VendorForId(id);
+    const RouteSpec& first = vendor.routes.front();
     const llm::ProtocolSpec& shape = llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)];
     slot = RouteSpec{
         .protocol = protocol,
-        .default_host = first.default_host,
+        .default_address = first.default_address,
         .endpoint_path = shape.endpoint_path,
         .make_probe_body = shape.probe_body,
         .make_provider = shape.make_provider,
@@ -351,29 +351,29 @@ const RouteSpec& EffectiveRoute(GatewayId id, Protocol protocol) {
 }
 
 
-bool CarriesProtocol(GatewayId id, Protocol protocol) {
-  for (const RouteSpec& route : GatewayForId(id).routes) {
+bool CarriesProtocol(VendorId id, Protocol protocol) {
+  for (const RouteSpec& route : VendorForId(id).routes) {
     if (route.protocol == protocol) return true;
   }
   return false;
 }
 
-AttachmentFormat RouteAttachments(GatewayId id, Protocol protocol) {
+AttachmentFormat RouteAttachments(VendorId id, Protocol protocol) {
   return EffectiveRoute(id, protocol).attachments;
 }
 
-std::string GatewaysTakingFiles() {
+std::string VendorsTakingFiles() {
   // Each product with a route that carries the block-list shape, named once however many routes
   // it has.
   std::string names;
-  for (const Gateway& gateway : Gateways()) {
+  for (const Vendor& vendor : Vendors()) {
     bool takes_files = false;
-    for (const RouteSpec& protocol : gateway.routes) {
+    for (const RouteSpec& protocol : vendor.routes) {
       if (protocol.attachments == AttachmentFormat::kMessagesBlocks) takes_files = true;
     }
     if (!takes_files) continue;
     if (!names.empty()) names += " or ";
-    names += gateway.name;
+    names += vendor.name;
   }
   return names;
 }

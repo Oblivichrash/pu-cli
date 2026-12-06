@@ -163,11 +163,11 @@ async function loadSession() {
     // actually reached rather than from the entry it asked for.
     if (data.server) setSelf({ name: data.server.name });
     renderServers();
-    setBackendLabel(data.gateway, data.backend_model, data.backend_host);
-    // The window belongs to the model rather than to the gateway, so it is filed under both and
+    setEndpointLabel(data.vendor, data.endpoint_model, data.endpoint_host);
+    // The window belongs to the model rather than to the vendor, so it is filed under both and
     // drawn here: a trial of a turn may already have been drawn against no window, and a switch
     // to a model that states one has to fill the bar without waiting for the next turn.
-    setContextWindow(data.gateway, data.backend_model, data.context_window);
+    setContextWindow(data.vendor, data.endpoint_model, data.context_window);
     renderContextBar();
     renderSettings(data.settings);
     renderUsageTotal(data.usage_total);
@@ -176,146 +176,175 @@ async function loadSession() {
   } catch (_) {}
 }
 
-// Which backend answers is the part of this page a reader can still change: the agent is fixed
-// by its file, but the gateway and the model under it are a choice. What one gateway serves is
-// asked when its menu is opened, because the catalogue belongs to the gateway; one that cannot
+// Which endpoint answers is the part of this page a reader can still change: the agent is fixed
+// by its file, but the vendor and the model under it are a choice. What one vendor serves is
+// asked when its menu is opened, because the catalogue belongs to the vendor; one that cannot
 // be asked answers with nothing and a reason, and the model in force is left as typed text.
 //
 // The answer is the whole entry rather than the list, because the two ways of having no list are
-// not the same fact: a gateway that says it has no models is answering, and a gateway that could
+// not the same fact: a vendor that says it has no models is answering, and a vendor that could
 // not be reached is not. A caller choosing a model has to tell them apart -- one means there is
 // nothing to pick, the other means nobody knows what there is -- and a bare `[]` would say both.
-async function loadModelsFor(gateway, protocol) {
-  if (!gateway) return null;
-  const sent = gateway;
-  const route = protocol || "";
-  const cacheKey = route ? sent + "\u0000" + route : sent;
-  if (PU.modelCache && PU.modelCache.get(cacheKey)) return PU.modelCache.get(cacheKey);
-  let reply;
-  try {
-    const query = "/api/models?gateway=" + encodeURIComponent(sent) +
-        (route ? "&protocol=" + encodeURIComponent(route) : "");
-    reply = await fetchJson(query);
-  } catch (e) {
-    console.error("loadModels error:", e);
-    return { models: [], error: String(e && e.message ? e.message : e) };
+async function loadModelsFor(vendor, protocol) {
+  if (!vendor) return null;
+  const sent = vendor;
+  const route = protocol || vendorDefaultProtocol(sent);
+  const cacheKey = sent + "\u0000" + route;
+  let entry = PU.modelCache && PU.modelCache.get(cacheKey);
+  if (!entry) {
+    let reply;
+    try {
+      const query = "/api/catalogue?vendor=" + encodeURIComponent(sent) +
+          "&protocol=" + encodeURIComponent(route);
+      reply = await fetchJson(query);
+    } catch (e) {
+      console.error("loadModels error:", e);
+      return { models: [], error: String(e && e.message ? e.message : e) };
+    }
+    const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
+    entry = { models, error: reply.error || "" };
+    if (!PU.modelCache) PU.modelCache = new Map();
+    if (!entry.error) PU.modelCache.set(cacheKey, entry);
   }
-  const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
-  const entry = { models, error: reply.error || "" };
-  if (!PU.modelCache) PU.modelCache = new Map();
-  if (!entry.error) PU.modelCache.set(cacheKey, entry);
-  const { gatewaySelect, protocolSelect } = PU.composer;
-  const lookingAt = gatewaySelect && sent === gatewaySelect.value &&
-      (!protocolSelect || route === protocolSelect.value || (!route && !protocolSelect.value));
-  if (lookingAt) renderModels(entry.models, PU.backendModelShown, entry.error);
+  const { vendorSelect, protocolSelect } = PU.composer;
+  const protocolField = document.getElementById("protocol-field");
+  const effective = protocolSelect && protocolField && !protocolField.hidden
+    ? protocolSelect.value : vendorDefaultProtocol(sent);
+  const lookingAt = vendorSelect && sent === vendorSelect.value && route === effective;
+  if (lookingAt) {
+    renderModels(entry.models, PU.endpointModelShown, entry.error);
+    const menu = document.getElementById("md-name");
+    const typed = document.getElementById("md-typed");
+    const held = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value : "");
+    const listed = (name) => entry.models.some((m) => m.id === name);
+    let current = held && listed(held) ? held : PU.endpointModelShown;
+    if (!current || (vendorSelect.value !== PU.vendorShown && !listed(current))) {
+      current = entry.models.length > 0 ? entry.models[0].id : "";
+    }
+    if (!current && vendorSelect.value === PU.vendorShown && PU.modelTyped) {
+      current = held || PU.endpointModelShown;
+    }
+    fillModelChoices(entry.models, current, entry.error);
+  }
   return entry;
 }
 
-// What the agent speaks through now, and -- from its own address -- every gateway this build
+// What the agent speaks through now, and -- from its own address -- every vendor this build
 // carries. The two are read together because the menu is drawn from both at once, and neither
 // answer depends on the other.
-async function loadBackends() {
+async function loadEndpoints() {
   try {
     const [answer, catalogue] = await Promise.all([
-      fetchJson("/api/backend"),
-      fetchJson("/api/gateways"),
+      fetchJson("/api/endpoint"),
+      fetchJson("/api/vendors"),
     ]);
-    // Asked beside the backend because it is a fact about the backend in force: a switch to a
-    // gateway that carries no document takes `file` off the picker, and leaving it there would
+    // Asked beside the endpoint because it is a fact about the endpoint in force: a switch to a
+    // vendor that carries no document takes `file` off the picker, and leaving it there would
     // offer a file the next turn refuses.
     refreshAttachCapabilities();
     if (!answer.success) {
-      setBackendError(answer.error || "The backend in force could not be read.");
+      setEndpointError(answer.error || "The endpoint in force could not be read.");
       return;
     }
-    // The answer carries the backend under its own key, beside `success`.
-    const backend = answer.backend || {};
-    const gateways = catalogue.success ? catalogue.gateways || [] : [];
-    if (!catalogue.success) setBackendError(catalogue.error || "The gateway list could not be read.");
+    // The answer carries the endpoint under its own key, beside `success`.
+    const endpoint = answer.endpoint || {};
+    const vendors = catalogue.success ? catalogue.vendors || [] : [];
+    if (!catalogue.success) setEndpointError(catalogue.error || "The vendor list could not be read.");
     // The routes carry both the protocol menu and the address that belongs to each choice.
-    if (catalogue.success && catalogue.routes) PU.gatewayRoutes = catalogue.routes;
+    if (catalogue.success && catalogue.default_protocols) {
+      PU.vendorDefaultProtocols = catalogue.default_protocols;
+    }
+    if (catalogue.success && catalogue.routes) PU.vendorRoutes = catalogue.routes;
     // The settings that belong to the model are kept where its form reads them. They travel with
-    // the backend because that is what they are properties of, and a `null` here is a setting
+    // the endpoint because that is what they are properties of, and a `null` here is a setting
     // nobody stated rather than a zero.
-    PU.backendParamsShown = {
-      temperature: backend.temperature === undefined ? null : backend.temperature,
-      max_tokens: backend.max_tokens === undefined ? null : backend.max_tokens,
-      top_p: backend.top_p === undefined ? null : backend.top_p,
-      seed: backend.seed === undefined ? null : backend.seed,
-      context_window: backend.context_window === undefined ? null : backend.context_window,
-      // A string rather than a number, but it travels with the backend for the same reason: the
+    PU.endpointParamsShown = {
+      temperature: endpoint.temperature === undefined ? null : endpoint.temperature,
+      max_tokens: endpoint.max_tokens === undefined ? null : endpoint.max_tokens,
+      top_p: endpoint.top_p === undefined ? null : endpoint.top_p,
+      seed: endpoint.seed === undefined ? null : endpoint.seed,
+      context_window: endpoint.context_window === undefined ? null : endpoint.context_window,
+      // A string rather than a number, but it travels with the endpoint for the same reason: the
       // level is a property of the model, and its form is the only place that writes it.
-      thinking: backend.thinking === undefined ? "auto" : backend.thinking,
+      thinking: endpoint.thinking === undefined ? "auto" : endpoint.thinking,
     };
     // No catalogue is asked for here: the model in force is drawn as the one option, and the
-    // gateway's own list arrives when the menu is opened.
-    renderBackendChoices(backend.gateway, gateways, backend.model, null, "", backend.host,
-                         backend.protocol || "");
+    // vendor's own list arrives when the menu is opened.
+    renderEndpointChoices(endpoint.vendor, vendors, endpoint.model, null, "", endpoint.host,
+                         endpoint.protocol || "");
   } catch (e) {
-    console.error("loadBackends error:", e);
-    setBackendError(String(e && e.message ? e.message : e));
+    console.error("loadEndpoints error:", e);
+    setEndpointError(String(e && e.message ? e.message : e));
   }
 }
 
-// Every gateway this build carries is on offer, not just the one in force: a menu holding the
+// Every vendor this build carries is on offer, not just the one in force: a menu holding the
 // current name alone could not be used to leave it. Redrawn only when the list differs, so a
 // reader choosing in an open dropdown keeps it.
-function renderGateways(gateways, gateway) {
-  const { gatewaySelect } = PU.composer;
-  if (!gatewaySelect) return;
-  const known = gateways || [];
-  // A page whose gateway list could not be read still names the one in force, rather than
-  // showing an empty menu that looks like a build with no gateways.
-  if (known.length === 0 && PU.gatewayShown && gatewaySelect.options.length <= 1) return;
-  const drawn = Array.from(gatewaySelect.options, (o) => o.value);
+function renderVendors(vendors, vendor) {
+  const { vendorSelect } = PU.composer;
+  if (!vendorSelect) return;
+  const known = vendors || [];
+  // A page whose vendor list could not be read still names the one in force, rather than
+  // showing an empty menu that looks like a build with no vendors.
+  if (known.length === 0 && PU.vendorShown && vendorSelect.options.length <= 1) return;
+  const drawn = Array.from(vendorSelect.options, (o) => o.value);
   if (known.length > 0 && (drawn.length !== known.length ||
       drawn.some((v, i) => v !== known[i]))) {
-    gatewaySelect.textContent = "";
-    for (const name of known) gatewaySelect.append(new Option(name, name));
+    vendorSelect.textContent = "";
+    for (const name of known) vendorSelect.append(new Option(name, name));
   }
-  if (gateway) PU.gatewayShown = gateway;
-  if (PU.gatewayShown) gatewaySelect.value = PU.gatewayShown;
+  if (vendor) PU.vendorShown = vendor;
+  if (PU.vendorShown) vendorSelect.value = PU.vendorShown;
 }
 
-// What the gateway serves, kept where the menu in the bar can read it. There is no control in this
+// What the vendor serves, kept where the menu in the bar can read it. There is no control in this
 // file to fill any more: the model is chosen from the bar, so a catalogue arriving here is a fact
-// about the gateway rather than something to write into a form. The one thing that does belong
-// here is the refusal -- a gateway that cannot say what it serves is a reason the reader should
-// see, and it is reported where the gateway form reports its own.
+// about the vendor rather than something to write into a form. The one thing that does belong
+// here is the refusal -- a vendor that cannot say what it serves is a reason the reader should
+// see, and it is reported where the vendor form reports its own.
 function renderModels(models, current, error) {
-  if (current) PU.backendModelShown = current;
+  if (current) PU.endpointModelShown = current;
   if (Array.isArray(models)) PU.modelsShown = models.slice();
-  setBackendError(error || "");
+  setEndpointError(error || "");
 }
 
-// The gateway menu and the model menu are drawn from one answer: what this build carries, and the
-// backend in force. The model is written here and not again by the label, so the dialog holds one
+// The vendor menu and the model menu are drawn from one answer: what this build carries, and the
+// endpoint in force. The model is written here and not again by the label, so the dialog holds one
 // story about which model runs.
-function renderBackendChoices(gateway, gateways, model, models, modelError, host, protocol) {
-  renderGateways(gateways, gateway);
+function renderEndpointChoices(vendor, vendors, model, models, modelError, host, protocol) {
+  renderVendors(vendors, vendor);
   PU.protocolShown = protocol || "";
-  renderProtocolChoices(gateway, PU.protocolShown);
-  if (model) PU.backendModelShown = model;
+  PU.endpointProtocolShown = protocol || "";
+  renderProtocolChoices(vendor, PU.protocolShown);
+  if (model) PU.endpointModelShown = model;
   renderModels(models, model, modelError);
   // `host` is forwarded even when the answer carried none: an empty address is the server saying
-  // the gateway's default applies, which is a value the field has to show rather than keep.
-  setBackendLabel(gateway, null, host === undefined ? "" : host);
+  // the vendor's default applies, which is a value the field has to show rather than keep.
+  setEndpointLabel(vendor, null, host === undefined ? "" : host);
 }
 
 // The routes a product answers, drawn beside its name. A product with one route hides the field:
 // a menu of one is a question with nothing to answer, and the product's first route is what a
 // file naming no protocol already means. The first option is left empty for the same reason -- it is
 // the product's default, and the server writes no `protocol` key for it.
-function gatewayRoutes(gateway) {
-  return (PU.gatewayRoutes && PU.gatewayRoutes[gateway]) || [];
+function vendorRoutes(vendor) {
+  return (PU.vendorRoutes && PU.vendorRoutes[vendor]) || [];
 }
 
-function protocolNames(gateway) {
-  return gatewayRoutes(gateway).map((route) => route.protocol);
+function vendorDefaultProtocol(vendor) {
+  if (PU.vendorDefaultProtocols && PU.vendorDefaultProtocols[vendor]) {
+    return PU.vendorDefaultProtocols[vendor];
+  }
+  return vendorDefaultProtocol(vendor);
 }
 
-function routeHost(gateway, protocol) {
-  const routes = gatewayRoutes(gateway);
+function protocolNames(vendor) {
+  return vendorRoutes(vendor).map((route) => route.protocol);
+}
+
+function routeAddress(vendor, protocol) {
+  const routes = vendorRoutes(vendor);
   const route = routes.find((item) => item.protocol === protocol);
   if (route) return route.host || "";
   if (!protocol && routes.length > 0) return routes[0].host || "";
@@ -334,11 +363,11 @@ function protocolSummary(route) {
   return parts.join(", ");
 }
 
-function renderProtocolChoices(gateway, protocol) {
-  const field = document.getElementById("gw-protocol-field");
+function renderProtocolChoices(vendor, protocol) {
+  const field = document.getElementById("protocol-field");
   const { protocolSelect } = PU.composer;
-  const routes = gatewayRoutes(gateway);
-  const protocols = protocolNames(gateway);
+  const routes = vendorRoutes(vendor);
+  const protocols = protocolNames(vendor);
   if (!field || !protocolSelect) return;
   field.hidden = protocols.length <= 1;
   const drawn = Array.from(protocolSelect.options, (o) => o.value).join("\n");
@@ -349,7 +378,7 @@ function renderProtocolChoices(gateway, protocol) {
   if (protocols.includes(protocol)) protocolSelect.value = protocol;
   else protocolSelect.value = protocols.length > 0 ? protocols[0] : "";
 
-  const note = document.getElementById("gw-protocol-note");
+  const note = document.getElementById("protocol-note");
   if (note) {
     const route = routes.find((item) => item.protocol === protocolSelect.value);
     note.textContent = route ? protocolSummary(route) : "";
@@ -357,57 +386,57 @@ function renderProtocolChoices(gateway, protocol) {
 }
 
 // The route a product answers when a file names none.
-function protocolDefaultFor(gateway) {
-  const protocols = protocolNames(gateway);
+function vendorDefaultProtocol(vendor) {
+  const protocols = protocolNames(vendor);
   return protocols.length > 0 ? protocols[0] : "";
 }
 
-function setBackendError(message) {
+function setEndpointError(message) {
   const el = document.getElementById("gw-error");
   if (!el) return;
   el.textContent = message || "";
   el.hidden = !message;
 }
 
-// POST to `/api/backend` and answer with what went wrong, or `""` if nothing did. A refusal is
+// POST to `/api/endpoint` and answer with what went wrong, or `""` if nothing did. A refusal is
 // the server's answer, and the message is the whole of what the reader needs: the status and the
 // body carry no more than the error string already says. Both forms write this route, so the
 // reading of a failed write is written once.
-async function postBackend(payload, what) {
+async function postEndpoint(payload, what) {
   try {
-    const data = await postJson("/api/backend", payload);
+    const data = await postJson("/api/endpoint", payload);
     return data.success ? "" : data.error || what;
   } catch (e) {
     return (e && e.body && e.body.error) || `${what}: ${e.message}`;
   }
 }
 
-// A chosen backend is written back by the server, so the next start uses it too. The reply is
+// A chosen endpoint is written back by the server, so the next start uses it too. The reply is
 // the same shape the GET answers in, and is drawn the same way rather than assuming the choice
-// took: a gateway may refuse a model, and the page should show what is now in force.
+// took: a vendor may refuse a model, and the page should show what is now in force.
 //
-// The model is settled before the request: what one gateway serves is not what the next one
-// serves, so a name carried over from the old gateway is replaced by one the new gateway lists.
+// The model is settled before the request: what one vendor serves is not what the next one
+// serves, so a name carried over from the old vendor is replaced by one the new vendor lists.
 // A catalogue that says nothing -- unreadable, or answered empty -- settles nothing, and a switch
-// to another gateway with nothing settled is refused rather than written with the name the
-// gateway being left owns.
+// to another vendor with nothing settled is refused rather than written with the name the
+// vendor being left owns.
 //
-// `host` is only sent when the caller names one. An address belongs to the gateway it was typed
-// for, so a switch to a different gateway posts none and takes whatever that gateway's table
-// says; the address on screen is the old gateway's and means nothing to the new one.
-async function chooseBackend(gateway, model, host, protocol) {
-  if (!gateway) return;
-  const sent = gateway;
-  const route = protocol || "";
+// `host` is only sent when the caller names one. An address belongs to the vendor it was typed
+// for, so a switch to a different vendor posts none and takes whatever that vendor's table
+// says; the address on screen is the old vendor's and means nothing to the new one.
+async function chooseEndpoint(vendor, model, host, protocol) {
+  if (!vendor) return;
+  const sent = vendor;
+  const route = protocol || vendorDefaultProtocol(sent);
   const entry = await loadModelsFor(sent, route);
-  // A model name is a fact about the gateway it is in force for, and the name this form carries
-  // is the one in force: it belongs to the gateway being left. A catalogue with entries is the
-  // only thing that may settle the model for a gateway being switched to -- it keeps a name it
+  // A model name is a fact about the vendor it is in force for, and the name this form carries
+  // is the one in force: it belongs to the vendor being left. A catalogue with entries is the
+  // only thing that may settle the model for a vendor being switched to -- it keeps a name it
   // genuinely lists and otherwise takes its first. A catalogue that says nothing -- unreadable,
   // or answered empty -- settles nothing, so the switch is refused with the reason rather than
-  // written with a borrowed name. Re-saving the gateway in force is the one case where the name
-  // in force may stand: it is that gateway's own.
-  const leaving = Boolean(PU.gatewayShown) && sent !== PU.gatewayShown;
+  // written with a borrowed name. Re-saving the vendor in force is the one case where the name
+  // in force may stand: it is that vendor's own.
+  const leaving = Boolean(PU.vendorShown) && sent !== PU.vendorShown;
   let chosen = (model || "").trim();
   if (entry && !entry.error && entry.models.length > 0) {
     const ids = entry.models.map((m) => m.id);
@@ -415,57 +444,57 @@ async function chooseBackend(gateway, model, host, protocol) {
   } else if (leaving) {
     chosen = "";
   } else {
-    chosen = chosen || PU.backendModelShown || "";
+    chosen = chosen || PU.endpointModelShown || "";
   }
   if (!chosen) {
     if (!leaving) {
-      setBackendError("Pick a model for this gateway.");
+      setEndpointError("Pick a model for this vendor.");
     } else if (entry && entry.error) {
-      setBackendError(`The catalogue for '${sent}' could not be read (${entry.error}), and the` +
-          ` model in force, '${PU.backendModelShown || ""}', belongs to ${PU.gatewayShown}.` +
-          ` Nothing was switched; correct the address or pick a gateway this machine can reach.`);
+      setEndpointError(`The catalogue for '${sent}' could not be read (${entry.error}), and the` +
+          ` model in force, '${PU.endpointModelShown || ""}', belongs to ${PU.vendorShown}.` +
+          ` Nothing was switched; correct the address or pick a vendor this machine can reach.`);
     } else {
-      setBackendError(`The catalogue for '${sent}' answered with no models, and the model in` +
-          ` force, '${PU.backendModelShown || ""}', belongs to ${PU.gatewayShown}. Nothing was switched.`);
+      setEndpointError(`The catalogue for '${sent}' answered with no models, and the model in` +
+          ` force, '${PU.endpointModelShown || ""}', belongs to ${PU.vendorShown}. Nothing was switched.`);
     }
     return false;
   }
-  const payload = { gateway: sent, model: chosen };
-  if (route) payload.protocol = route;
-  // Present and empty is the reader asking for the gateway's default back, which is not the same
+  const payload = { vendor: sent, protocol: route, model: chosen };
+  // Present and empty is the reader asking for the vendor's default back, which is not the same
   // request as not mentioning the address at all.
   if (host !== undefined) payload.host = host;
-  let failure = await postBackend(payload, "The backend could not be changed");
+  let failure = await postEndpoint(payload, "The endpoint could not be changed");
   // Redrawn first and reported second: the redraw is what puts the fields back in agreement with
   // the server, and a message written before it would be a message the redraw then erased. On
   // success the fields are the server's answer, so nothing is left to say. A refusal skips the
   // redraw -- nothing changed -- so its message is written at once rather than after a round trip
   // that has nothing to report.
   if (failure) {
-    setBackendError(failure);
+    setEndpointError(failure);
     return false;
   }
-  await loadBackends();
-  setBackendError("");
+  await loadEndpoints();
+  setEndpointError("");
   return true;
 }
 
 // The sheet's one Save: where the conversation goes, which model answers, and how it answers,
 // written as one request. The route is named whenever the sheet shows the choice, the address
-// goes as typed including empty -- an emptied field is the reader asking for the gateway's own
+// goes as typed including empty -- an emptied field is the reader asking for the vendor's own
 // address back -- and a number box that was emptied is a setting the reader cleared, sent as
 // null: the file then holds no key for it rather than a number nobody chose. A box that cannot
 // be read as a number is a typo and is refused here, before a request that would only carry the
 // same problem.
 async function saveSettings() {
-  const { gatewaySelect, hostInput, protocolSelect } = PU.composer;
-  const gateway = gatewaySelect ? gatewaySelect.value : "";
-  if (!gateway) {
-    setBackendError("Pick a gateway.");
+  const { vendorSelect, addressInput, protocolSelect } = PU.composer;
+  const vendor = vendorSelect ? vendorSelect.value : "";
+  if (!vendor) {
+    setEndpointError("Pick a vendor.");
     return false;
   }
-  const protocol = protocolSelect && !document.getElementById("gw-protocol-field").hidden ? protocolSelect.value : "";
-  const host = hostInput ? hostInput.value.trim() : "";
+  const protocol = protocolSelect && !document.getElementById("protocol-field").hidden
+    ? protocolSelect.value : vendorDefaultProtocol(vendor);
+  const host = addressInput ? addressInput.value.trim() : "";
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const model = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value.trim() : "");
@@ -475,8 +504,7 @@ async function saveSettings() {
       : "Pick a model from the list.");
     return false;
   }
-  const payload = { gateway, model, host };
-  if (protocol) payload.protocol = protocol;
+  const payload = { vendor, protocol, model, host };
   const numeric = {
     temperature: fieldValue("md-temperature").trim(),
     max_tokens: fieldValue("md-max-tokens").trim(),
@@ -497,7 +525,7 @@ async function saveSettings() {
     payload[key] = value;
   }
   payload.thinking = fieldValue("md-thinking") || "auto";
-  let failure = await postBackend(payload, "The backend could not be changed");
+  let failure = await postEndpoint(payload, "The endpoint could not be changed");
   // Three of the settings this sheet writes are also session overrides, and an override outranks
   // the file: writing the file while a stale override stands would leave the reader looking at
   // the number the override still holds, not the one they just saved. Clearing them is what
@@ -509,17 +537,17 @@ async function saveSettings() {
         if (cleared.success) renderSettings(cleared.settings);
       } catch (_) {
         // A setting that could not be cleared leaves its override in force; the file is still
-        // written, and the next read of `/api/backend` shows which number won.
+        // written, and the next read of `/api/endpoint` shows which number won.
       }
     }
   }
   if (failure) {
-    setBackendError(failure);
+    setEndpointError(failure);
     return false;
   }
   modelError("");
-  await loadBackends();
-  setBackendError("");
+  await loadEndpoints();
+  setEndpointError("");
   return true;
 }
 

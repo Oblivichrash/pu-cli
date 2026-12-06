@@ -9,19 +9,20 @@
 // saved. The route is drawn before the address, because the address is the route's default and
 // drawing them the other way round would leave the box holding the route about to be left.
 function settingsFill() {
-  const { gatewaySelect, hostInput, protocolSelect } = PU.composer;
-  if (gatewaySelect) gatewaySelect.value = PU.gatewayShown || "";
-  renderProtocolChoices(PU.gatewayShown || "", PU.protocolShown || "");
+  const { vendorSelect, addressInput, protocolSelect } = PU.composer;
+  if (vendorSelect) vendorSelect.value = PU.vendorShown || "";
+  renderProtocolChoices(PU.vendorShown || "",
+                        PU.protocolShown || vendorDefaultProtocol(PU.vendorShown || ""));
   if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
-  if (hostInput) hostInput.value = PU.backendHostShown || "";
-  setBackendError("");
-  fillModelChoices(PU.modelsShown || [], PU.backendModelShown || "");
+  if (addressInput) addressInput.value = PU.endpointAddressShown || "";
+  setEndpointError("");
+  fillModelChoices(PU.modelsShown || [], PU.endpointModelShown || "");
   const numbers = {
-    "md-temperature": PU.backendParamsShown.temperature,
-    "md-max-tokens": PU.backendParamsShown.max_tokens,
-    "md-top-p": PU.backendParamsShown.top_p,
-    "md-seed": PU.backendParamsShown.seed,
-    "md-context-window": PU.backendParamsShown.context_window,
+    "md-temperature": PU.endpointParamsShown.temperature,
+    "md-max-tokens": PU.endpointParamsShown.max_tokens,
+    "md-top-p": PU.endpointParamsShown.top_p,
+    "md-seed": PU.endpointParamsShown.seed,
+    "md-context-window": PU.endpointParamsShown.context_window,
   };
   for (const [id, value] of Object.entries(numbers)) {
     const input = document.getElementById(id);
@@ -32,16 +33,16 @@ function settingsFill() {
   // its first option, and falling back on purpose is not the same thing.
   const thinking = document.getElementById("md-thinking");
   if (thinking) {
-    const level = PU.backendParamsShown.thinking;
+    const level = PU.endpointParamsShown.thinking;
     const named = level === undefined || level === null || level === "" ? "auto" : String(level);
     const known = Array.from(thinking.options, (option) => option.value);
     thinking.value = known.includes(named) ? named : "auto";
   }
   modelError("");
-  // The catalogue for the gateway on show, asked once more so the menu is ready without
+  // The catalogue for the vendor on show, asked once more so the menu is ready without
   // waiting: the answer is cached, so an open within the minute costs nothing.
-  loadModelsFor(PU.gatewayShown || (gatewaySelect ? gatewaySelect.value : ""),
-                PU.protocolShown || "");
+  const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
+  loadModelsFor(shownVendor, PU.protocolShown || vendorDefaultProtocol(shownVendor));
 }
 
 // A field a form may or may not be drawing: empty rather than a missing element, so a reader
@@ -65,14 +66,14 @@ function showNumber(value) {
 }
 
 // The catalogue is the menu's option list, rebuilt in place. The name in force is always one of
-// the entries: a catalogue is what a gateway says it serves, which is not always everything it
+// the entries: a catalogue is what a vendor says it serves, which is not always everything it
 // answers, and a name that is running must be selectable back out of the menu it sits in. It
 // goes first when the catalogue does not list it, so the menu opens on the name in force either
 // way -- and a catalogue that could not be read leaves a menu of one, which is the honest
-// drawing of a gateway that could not be asked rather than an empty field the reader has to
+// drawing of a vendor that could not be asked rather than an empty field the reader has to
 // guess into.
 //
-// The one case a menu cannot answer is no entries at all, and that is a state a gateway really
+// The one case a menu cannot answer is no entries at all, and that is a state a vendor really
 // states: tencent answers `"agents":null,"models":null` for an account with no models
 // configured. A menu of nothing is a dead end -- there is nothing to pick and no way to type
 // out of it -- so the box takes over in that case and the menu hides. They are never both
@@ -84,7 +85,7 @@ function fillModelChoices(models, current, error) {
   const typedField = document.getElementById("md-typed-field");
   if (!menu) return;
   const known = (models || []).slice();
-  const shown = current === undefined ? PU.backendModelShown || "" : current;
+  const shown = current === undefined ? PU.endpointModelShown || "" : current;
   const empty = known.length === 0;
   if (shown && !known.some((m) => m.id === shown)) known.unshift({id: shown});
 
@@ -99,12 +100,12 @@ function fillModelChoices(models, current, error) {
   if (empty) {
     if (typed) typed.value = shown;
     // Two ways to arrive at an empty list, and they are not the same fact. A catalogue that
-    // could not be read says nothing about what the gateway serves, so the reader is told why
+    // could not be read says nothing about what the vendor serves, so the reader is told why
     // and left to name what they know works. A catalogue that answered and listed nothing is
-    // the gateway saying its account has no models, which is worth saying in its own words
+    // the vendor saying its account has no models, which is worth saying in its own words
     // rather than inviting a name that will be refused.
     if (error) {
-      modelError("The catalogue could not be read (" + error + "). Name a model this gateway serves.");
+      modelError("The catalogue could not be read (" + error + "). Name a model this vendor serves.");
     } else if (shown) {
       modelError("This account's catalogue is empty; the name in force is offered until you name another.");
     }
@@ -130,7 +131,7 @@ function modelError(message) {
 }
 
 // The button is held while the request runs, because the request can take as long as a connect
-// timeout -- a gateway whose host does not answer is asked what it serves before the backend is
+// timeout -- a vendor whose host does not answer is asked what it serves before the endpoint is
 // written -- and a button that looked untouched through those seconds reads as one that did not
 // take the press. `aria-busy` says the same thing to a reader who is not watching the label.
 async function withBusy(button, work) {

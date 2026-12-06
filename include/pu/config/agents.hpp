@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/config/mcp_server.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/config/security_policy.hpp"
@@ -18,7 +18,7 @@ namespace pu::config {
 struct AgentEntry {
   std::string name;
   std::string description;
-  model::Backend backend;
+  model::Endpoint endpoint;
   SecurityPolicy security;
   paging::Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -35,7 +35,7 @@ struct AgentEntry {
 };
 
 // Where the page and the API listen. `bind` is the interface the listener sits on, not an address
-// to dial: a backend has a `host` because it is reached, while this is the one place this program
+// to dial: an endpoint has a `address` because it is reached, while this is the one place this program
 // answers. `0.0.0.0` is a legal bind and never a legal destination, so the two are not the same
 // word, and a page that reads one as the other is how a working server looks broken.
 struct ServeOptions {
@@ -61,27 +61,27 @@ ListenOptions ResolveListenOptions(const std::optional<std::string>& flag_bind,
 // catalogue's effort; a request carrying none is answered 400 `11150`.
 std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source);
 
-// The entry as the file spells it, before `${ENV}` expansion and before `host` is filled in.
+// The entry as the file spells it, before `${ENV}` expansion and before `address` is filled in.
 std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_path,
                                                     const std::string& agent_name);
 
 std::string FindConfigPath();
 
-// Points the one agent this file describes at another gateway, model and host, in place, and
+// Points the one agent this file describes at another vendor, model and address, in place, and
 // leaves every other key byte-for-byte as written. It edits the file's own text rather than
-// re-rendering a parsed entry: a parsed backend holds the expanded `api_key`, so writing that
+// re-rendering a parsed entry: a parsed endpoint holds the expanded `api_key`, so writing that
 // back would move a secret out of the environment and into the file, and an unset optional field
-// would be written back as its default. Only `gateway`, `model`, `host` and the sampling
+// would be written back as its default. Only `vendor`, `model`, `address` and the sampling
 // settings below change.
 //
-// `host` is written as given and is never expanded, so a value spelled `${VAR}` stays four
+// `address` is written as given and is never expanded, so a value spelled `${VAR}` stays four
 // characters and a variable sign rather than becoming this run's address; the next load is where
-// it is read. An empty `host` removes the key, which is what makes the gateway's own default
+// it is read. An empty `address` removes the key, which is what makes the vendor's own default
 // apply again -- writing "" would pin an address that resolves to nothing.
 //
 // The sampling settings are written as given and removed when absent: a cleared `max_tokens` is
 // the key gone, which is what "send no cap" looks like in the file, rather than a key holding a
-// number nobody chose. `temperature` is always written, because it is not optional: a backend
+// number nobody chose. `temperature` is always written, because it is not optional: an endpoint
 // that never stated one still answers at some temperature, and the file is where that value is
 // kept.
 //
@@ -93,30 +93,29 @@ std::string FindConfigPath();
 // four different types, several of them adjacent and two of them optional, so a call site that
 // transposed `temperature` and `top_p` would compile and quietly write the wrong number. A
 // designated initialiser names each field at the call, where the mistake is visible.
-struct BackendUpdate {
-  std::string gateway;
-  // Empty means the product's first route, written as no `protocol` key at all.
+struct EndpointUpdate {
+  std::string vendor;
   std::string protocol;
   std::string model;
   // An address spelled `${VAR}` is written back as spelled, and an empty one erases the key.
-  std::string host;
+  std::string address;
   float temperature = 0.7f;
   std::optional<int> max_tokens;
   std::optional<float> top_p;
   std::optional<int> seed;
   std::optional<int> context_window;
-  // Dictation's own server, written with `host`'s rule: an empty value erases the key, so
-  // clearing the field in the page restores "the host this backend's turns go to" instead of
-  // pinning an address that goes nowhere. The path rides with it because a dedicated host
-  // without its route is a host this program would refuse to use.
-  std::string transcription_host;
+  // Dictation's own server, written with `address`'s rule: an empty value erases the key, so
+  // clearing the field in the page restores "the address this endpoint's turns go to" instead of
+  // pinning an address that goes nowhere. The path rides with it because a dedicated address
+  // without its route is an address this program would refuse to use.
+  std::string transcription_address;
   std::string transcription_path;
   // `auto` is the absence of a level, which the file spells `default`; it is written rather than
   // erased because the type is not optional and the file always names the level it answers at.
   std::string thinking = "default";
 };
 
-void UpdateAgentBackend(const std::string& config_path, const BackendUpdate& update);
+void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update);
 
 // Every builtin tool a `tools` list may name. One list, so a name that `pu check` accepts is
 // one the runtime can register.
@@ -131,7 +130,7 @@ const std::vector<std::string>& BuiltinToolNames();
 // A key here is one the parser looks at, not one this build acts on: `max_tokens` is read and
 // carried even though no limit is enforced, so it is not reported as unknown.
 const std::set<std::string>& ReadAgentKeys();
-const std::set<std::string>& ReadBackendKeys();
+const std::set<std::string>& ReadEndpointKeys();
 const std::set<std::string>& ReadSecurityKeys();
 const std::set<std::string>& ReadPagingKeys();
 const std::set<std::string>& ReadMcpServerKeys();

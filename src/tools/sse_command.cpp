@@ -5,7 +5,7 @@
 //
 // It is a general client: the URL, the method and the headers are the caller's, and nothing is
 // read from agents.json. A feed is not a chat turn, and a client that quietly borrowed a
-// gateway's key would be one whose requests a reader could not predict.
+// vendor's key would be one whose requests a reader could not predict.
 //
 // The implementation lives here rather than beside a `main` because two entry points reach it:
 // `pu sse` and the standalone `pu-sse`. A second copy would be a second one to fix.

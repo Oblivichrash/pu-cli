@@ -11,11 +11,11 @@
 
 namespace pu {
 
-StreamingProvider::StreamingProvider(std::string host, std::string endpoint_path,
+StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
                                      llm::RequestStyle request_style)
-    : host_(std::move(host)),
+    : host_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
       http_(std::move(http)),

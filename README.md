@@ -3,7 +3,7 @@
 > "朴散则为器"——《老子》
 
 A minimalist CLI orchestrator for LLMs with single-session auto-persistence and dynamic
-backend switching.
+endpoint switching.
 
 The command reference is [docs/commands.md](docs/commands.md); internals and layering live in
 [docs/layout.md](docs/layout.md). The [document index](#docs) lists the rest.
@@ -33,14 +33,14 @@ mkdir -p .pu
 cat > .pu/agents.json <<'JSON'
 {
   "name": "local-assistant",
-  "backend": { "gateway": "ollama", "host": "http://localhost:11434", "model": "qwen3.5:2b" }
+  "endpoint": { "vendor": "ollama", "address": "http://localhost:11434", "model": "qwen3.5:2b" }
 }
 JSON
 ./build/pu check
 ./build/pu ask --show-usage "why is the sky blue?"
 ```
 
-Hosted gateways use the same shape with a key in the environment; see
+Hosted vendors use the same shape with a key in the environment; see
 [docs/configuration.md](docs/configuration.md).
 
 ## Docs
@@ -50,7 +50,7 @@ Hosted gateways use the same shape with a key in the environment; see
 | [docs/commands.md](docs/commands.md) | Every command, flag, and the tools installed beside `pu` |
 | [docs/configuration.md](docs/configuration.md) | `agents.json`, environment variables, logging |
 | [docs/runtime.md](docs/runtime.md) | One `Runtime`: lifecycle, request path, MCP, cancellation |
-| [docs/providers.md](docs/providers.md) | What each gateway puts on the protocol |
+| [docs/providers.md](docs/providers.md) | What each vendor puts on the protocol |
 | [docs/paging.md](docs/paging.md) | Paged tool output and attachment storage |
 | [docs/web/api.md](docs/web/api.md) | `pu serve`: WebSocket protocol and REST endpoints |
 | [docs/web/ui.md](docs/web/ui.md) | The browser modules and how the page is served |

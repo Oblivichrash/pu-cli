@@ -6,7 +6,7 @@
 #include "pu/app/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/llm/model_listing.hpp"
 
 #include <sstream>
@@ -15,9 +15,9 @@ namespace pu {
 
 namespace {
 
-constexpr const char* kBackendHelp =
-    "  /backend              Report the current agent's backend\n"
-    "  /backend <type> <model> [host]  Rebuild this agent's backend\n";
+constexpr const char* kEndpointHelp =
+    "  /endpoint              Report the current agent's endpoint\n"
+    "  /endpoint <type> <model> [address]  Rebuild this agent's endpoint\n";
 
 // What a failed command says in the transcript. Written once so the prefix is one fact: a
 // prefix that changed in three of four places would read as two different failures.
@@ -50,7 +50,7 @@ std::string CommandRouter::FormatUsage(const std::string& cmd, const std::string
 }
 
 const std::vector<std::string>& CommandRouter::CommandOrder() {
-  static const std::vector<std::string> order = {"/help",     "/backend", "/agents",
+  static const std::vector<std::string> order = {"/help",     "/endpoint", "/agents",
                                                  "/models",   "/clear",   "/rewind",
                                                  "/thinking"};
   return order;
@@ -61,14 +61,14 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
       {"/help",
        {"  /help                  Show this help message\n",
         [this](Args, Session&) { return Replied(Help()); }}},
-      {"/backend",
-       {kBackendHelp, [this](Args args, Session&) { return HandleBackend(args); }}},
+      {"/endpoint",
+       {kEndpointHelp, [this](Args args, Session&) { return HandleEndpoint(args); }}},
       {"/agents",
        {"  /agents                Show the configured agent\n",
         [this](Args args, Session& session) { return HandleAgents(args, session); }}},
       {"/models",
-       {"  /models                List the models the active agent's backend reports\n"
-        "  /models <agent>        List the models a named agent's backend reports\n",
+       {"  /models                List the models the active agent's endpoint reports\n"
+        "  /models <agent>        List the models a named agent's endpoint reports\n",
         [this](Args args, Session&) { return HandleModels(args); }}},
       {"/clear",
        {"  /clear                 Clear conversation history\n",
@@ -81,7 +81,7 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
         [this](Args args, Session& session) { return HandleRewind(args, session); }}},
       {"/thinking",
        {"  /thinking              Show the thinking level this session asks for\n"
-        "  /thinking <level>      none, low, medium, high, or default (the backend decides)\n"
+        "  /thinking <level>      none, low, medium, high, or default (the endpoint decides)\n"
         "  /thinking auto         Follow the agent's configuration again\n",
         [this](Args args, Session&) { return HandleThinking(args); }}},
   };
@@ -128,11 +128,11 @@ std::string CommandRouter::Help() {
   return oss.str();
 }
 
-CommandReply CommandRouter::HandleBackend(Args args) {
+CommandReply CommandRouter::HandleEndpoint(Args args) {
   if (args.empty()) {
-    const model::Backend cfg = runtime_.CurrentBackend();
-    return Replied("Current backend: " + std::string(model::GatewayName(cfg.gateway)) +
-                   " (model: " + cfg.model + ", host: " + cfg.host + ")");
+    const model::Endpoint cfg = runtime_.CurrentEndpoint();
+    return Replied("Current endpoint: " + std::string(model::VendorName(cfg.vendor)) +
+                   " (model: " + cfg.model + ", address: " + cfg.address + ")");
   }
 
   const config::AgentEntry* agent_config = runtime_.Agents().AgentConfig(args[0]);
@@ -143,54 +143,54 @@ CommandReply CommandRouter::HandleBackend(Args args) {
       return Failed(DescribeError(e));
     }
     return Replied("Switched to agent: " + args[0] + " (" +
-                   std::string(model::GatewayName(agent_config->backend.gateway)) + "/" +
-                   agent_config->backend.model + ")");
+                   std::string(model::VendorName(agent_config->endpoint.vendor)) + "/" +
+                   agent_config->endpoint.model + ")");
   }
 
   const CommandReply enough =
-      RequireMinArgs(args, 2, FormatUsage("/backend", "<type> <model> [host]"));
+      RequireMinArgs(args, 2, FormatUsage("/endpoint", "<type> <model> [address]"));
   if (!enough.text.empty()) return enough;
 
   // A key typed at a slash prompt is written into the scrollback and into whatever records
   // that terminal, so the command does not take one. An endpoint that needs a key is named
   // in agents.json, where it can come from the environment and stay out of the transcript.
   if (args.size() > 3) {
-    return Failed("Usage: /backend <type> <model> [host]. A key is set in agents.json, not here.");
+    return Failed("Usage: /endpoint <type> <model> [address]. A key is set in agents.json, not here.");
   }
 
-  const auto type = model::ParseGatewayId(args[0]);
+  const auto type = model::ParseVendorId(args[0]);
   if (!type) {
-    return Failed("Unknown type: " + args[0] + ". Use " + model::GatewayNames() + ".");
+    return Failed("Unknown type: " + args[0] + ". Use " + model::VendorNames() + ".");
   }
 
-  model::Backend new_cfg;
-  new_cfg.gateway = *type;
+  model::Endpoint new_cfg;
+  new_cfg.vendor = *type;
   new_cfg.model = args[1];
-  if (args.size() > 2) new_cfg.host = args[2];
-  if (new_cfg.host.empty()) new_cfg.host = model::DefaultHostFor(*type);
+  if (args.size() > 2) new_cfg.address = args[2];
+  if (new_cfg.address.empty()) new_cfg.address = model::DefaultHostFor(*type);
 
   try {
-    runtime_.SwitchBackend(new_cfg);
+    runtime_.SwitchEndpoint(new_cfg);
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }
-  return Replied("Switched backend to: " + args[0] + " (model: " + new_cfg.model +
-                 ", host: " + new_cfg.host + ")");
+  return Replied("Switched endpoint to: " + args[0] + " (model: " + new_cfg.model +
+                 ", address: " + new_cfg.address + ")");
 }
 
 CommandReply CommandRouter::HandleModels(Args args) {
-  if (args.empty()) return ReportModels(runtime_.CurrentBackend());
+  if (args.empty()) return ReportModels(runtime_.CurrentEndpoint());
 
   const config::AgentEntry* agent_config = runtime_.Agents().AgentConfig(args[0]);
   if (!agent_config) return Failed("Unknown agent: " + args[0]);
-  return ReportModels(agent_config->backend);
+  return ReportModels(agent_config->endpoint);
 }
 
-CommandReply CommandRouter::ReportModels(const model::Backend& cfg) {
+CommandReply CommandRouter::ReportModels(const model::Endpoint& cfg) {
   try {
     const std::vector<model::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
     return Replied(
-        llm::FormatModelList(models, model::GatewayName(cfg.gateway), cfg.host, cfg.model));
+        llm::FormatModelList(models, model::VendorName(cfg.vendor), cfg.address, cfg.model));
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }

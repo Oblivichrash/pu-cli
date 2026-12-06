@@ -171,7 +171,7 @@ class MockLLM : public LLMProvider {
       usage.prompt_tokens = per_round_prompt_;
       usage.total_tokens = per_round_prompt_;
       // A round the fake prices reports a cost in the product's own unit; one it does not
-      // leaves the cost absent, which is what a gateway that says nothing sends.
+      // leaves the cost absent, which is what a vendor that says nothing sends.
       if (per_round_credit_ > 0.0) usage.cost = Cost{per_round_credit_, "credits"};
       r.usage = usage;
     }
@@ -784,7 +784,7 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
 
   // The second round's request view: the note must sit after both receipts, never
   // between them - a user message splitting the assistant's tool_calls from their
-  // receipts is what the gateway answers with a 400. The view leads with the
+  // receipts is what the vendor answers with a 400. The view leads with the
   // environment context, so the turn's own messages start at index 1.
   const std::vector<ChatMessage>& messages = provider.second_round();
   REQUIRE(messages.size() == 6);

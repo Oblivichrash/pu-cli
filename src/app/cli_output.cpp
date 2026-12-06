@@ -6,7 +6,7 @@
 #include <string>
 
 #include "pu/core/platform.hpp"
-#include "pu/model/backend.hpp"
+#include "pu/model/endpoint.hpp"
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
@@ -73,12 +73,12 @@ ExitCode ExitCodeForAsk(const ExecutionResult& result) {
 
 namespace pu::cli {
 
-model::Backend ReadOnlyBackend(const std::string& gateway, const std::string& model,
+model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
                                Runtime& runtime) {
-  model::Backend backend =
-      gateway.empty() ? runtime.CurrentBackend() : model::BackendForGateway(gateway);
-  if (!model.empty()) backend.model = model;
-  return backend;
+  model::Endpoint endpoint =
+      vendor.empty() ? runtime.CurrentEndpoint() : model::EndpointForVendor(vendor);
+  if (!model.empty()) endpoint.model = model;
+  return endpoint;
 }
 
 }  // namespace pu::cli
