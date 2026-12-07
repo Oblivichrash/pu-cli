@@ -17,7 +17,7 @@ namespace po = boost::program_options;
 
 namespace {
 
-using pu::tools::ExitCode;
+using pu::ExitCode;
 using pu::tools::SseFormat;
 using pu::tools::SseOptions;
 

@@ -7,7 +7,7 @@ of for a while, where nobody reading for an exit status would find it.
 
 ## What a command exits with, and what it prints
 
-Every subcommand answers with the same five statuses (`include/pu/app/cli.hpp`), separated
+Every subcommand answers with the same five statuses (`include/pu/core/exit_code.hpp`), separated
 by what a caller should do next rather than by which layer failed:
 
 | Code | Meaning | The caller's next move |

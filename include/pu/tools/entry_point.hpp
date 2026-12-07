@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "pu/core/text.hpp"
-#include "pu/tools/exit_code.hpp"
+#include "pu/core/exit_code.hpp"
 
 namespace pu::tools {
 

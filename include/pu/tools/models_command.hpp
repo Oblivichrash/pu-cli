@@ -10,7 +10,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/model/endpoint.hpp"
-#include "pu/tools/exit_code.hpp"
+#include "pu/core/exit_code.hpp"
 
 namespace pu::tools {
 
@@ -24,16 +24,8 @@ struct ModelsOptions {
   bool verify = false;
 };
 
-struct AgentsSource {
-  std::string config_path;
-  std::string agent_name;
-  std::optional<boost::json::value> entry;
-};
-
-AgentsSource ReadAgentsSource(const std::string& config_path, const std::string& agent_name);
-
 ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
                    http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
-                   const std::optional<AgentsSource>& agents);
+                   const std::string& config_path, const std::string& agent_name);
 
 }  // namespace pu::tools

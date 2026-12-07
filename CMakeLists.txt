@@ -104,7 +104,6 @@ pu_configure_target(pu_probe)
 
 # `pu models` and the standalone `pu-models` share this one implementation.
 add_library(pu_models STATIC
-    src/tools/agents_source.cpp
     src/tools/models_command.cpp
 )
 target_link_libraries(pu_models PUBLIC pu_config)
@@ -172,7 +171,6 @@ add_library(pu_cli STATIC
     src/app/cli_dispatch.cpp
     src/app/cli_output.cpp
     src/app/cli_serve.cpp
-    src/app/cli_sse.cpp
     src/app/cli_models.cpp
     src/app/cli_probe.cpp
     src/app/cli_setup.cpp

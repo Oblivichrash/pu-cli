@@ -25,6 +25,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Removed
 
+- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; there is one now, in `include/pu/core/exit_code.hpp`, which every command stands on.
+- The forwarding layer under the `pu` command is gone: `pu::cli::RunSse` and `pu::cli::FormatSseEvent` only called the ones in `pu::tools`, and the entry to copy for `pu models` was read in a file of its own rather than where it is used.
+
 - `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
 - `api_key` is no longer a field of the endpoint. A file that names one is refused, and the refusal names the variable to set.
 - The `pu::` CMake aliases are gone. None of them was named by a target in this build.

@@ -6,6 +6,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/tools/models_command.hpp"
+#include "pu/core/exit_code.hpp"
 #include "pu/tools/probe_command.hpp"
 #include "pu/tools/sse_command.hpp"
 
@@ -23,13 +24,7 @@ class Runtime;
 
 namespace cli {
 
-enum class ExitCode : int {
-  kOk = 0,
-  kUsage = 1,
-  kProvider = 2,
-  kSandbox = 3,
-  kInterrupted = 4,
-};
+using ExitCode = pu::ExitCode;
 
 struct CommandLine {
   boost::program_options::options_description all{"pu options"};
@@ -77,10 +72,6 @@ int RunAgents(Runtime& runtime, bool as_json);
 
 using SseFormat = pu::tools::SseFormat;
 using SseOptions = pu::tools::SseOptions;
-
-int RunSse(const SseOptions& options, http::HttpClient& http);
-
-std::string FormatSseEvent(const core::SseEvent& event, const SseOptions& options);
 
 int RunCommandLine(int argc, char* argv[]);
 

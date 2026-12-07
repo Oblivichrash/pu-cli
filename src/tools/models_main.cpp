@@ -20,8 +20,7 @@ namespace po = boost::program_options;
 
 namespace {
 
-using pu::tools::AgentsSource;
-using pu::tools::ExitCode;
+using pu::ExitCode;
 using pu::tools::ModelsOptions;
 using pu::tools::ModelShape;
 
@@ -84,11 +83,7 @@ int main(int argc, char** argv) {
         const pu::model::Endpoint endpoint = EndpointFor(models, config_path, agent_name);
         auto http = std::make_shared<pu::http::BeastHttpClient>();
 
-        std::optional<AgentsSource> agents;
-        if (models.shape == ModelShape::kEntry) {
-          agents = pu::tools::ReadAgentsSource(config_path, agent_name);
-        }
-
-        return static_cast<int>(pu::tools::RunModels(models, endpoint, *http, http, agents));
+        return static_cast<int>(
+            pu::tools::RunModels(models, endpoint, *http, http, config_path, agent_name));
       });
 }

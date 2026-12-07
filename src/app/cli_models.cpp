@@ -20,21 +20,13 @@ int RunModels(const std::string& vendor, const std::string& model, ModelShape sh
     tools::ModelsOptions options;
     options.vendor = vendor;
     options.model = model;
-    options.shape = static_cast<tools::ModelShape>(shape);
+    options.shape = shape;
     options.entry_id = entry_id;
     options.verify = verify;
 
-    std::optional<tools::AgentsSource> agents;
-    if (shape == ModelShape::kEntry) {
-      agents.emplace();
-      agents->config_path = runtime.ConfigPath();
-      agents->agent_name = runtime.ActiveAgent().name;
-      agents->entry = config::FindRawAgentEntry(agents->config_path, agents->agent_name);
-    }
-
     return static_cast<int>(tools::RunModels(
-        options, ReadOnlyEndpoint(vendor, model, runtime),
-                                                 runtime.Http(), runtime.SharedHttp(), agents));
+        options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(), runtime.SharedHttp(),
+        runtime.ConfigPath(), runtime.ActiveAgent().name));
   });
 }
 
