@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "pu/core/cancel.hpp"
+#include "pu/core/errors.hpp"
 #include "pu/core/http_client.hpp"
 #include <functional>
 #include <memory>

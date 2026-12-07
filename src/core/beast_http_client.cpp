@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/cancel.hpp"
+#include "pu/core/errors.hpp"
 #include "pu/core/beast_http_client.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"

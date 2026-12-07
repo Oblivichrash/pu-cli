@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/session/session.hpp"
 #include "pu/agent_tools/bash.hpp"
 #include "pu/paging/paging.hpp"

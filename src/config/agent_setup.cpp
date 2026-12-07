@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "pu/config/agent_setup.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/model/vendor.hpp"
 
 #include <boost/json.hpp>

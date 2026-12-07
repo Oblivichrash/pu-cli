@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "pu/core/errors.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/exit_code.hpp"
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/uuid.hpp"
 #include <optional>
 #include <string>
 #include <utility>
@@ -10,7 +11,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/json.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/llm/llm_types.hpp"
 #include "pu/paging/origin.hpp"
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/openai_provider.hpp"
 

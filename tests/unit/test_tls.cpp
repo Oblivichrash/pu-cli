@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 
+#include "pu/core/errors.hpp"
 #include "pu/core/beast_http_client.hpp"
 
 namespace beast = boost::beast;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <initializer_list>
@@ -8,7 +9,7 @@
 #include "pu/llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/model/endpoint.hpp"
-#include "pu/core/base.hpp"
+
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 

@@ -217,6 +217,7 @@ pu_configure_target(pu-models)
 # their own, so touching one makes the copy run whether or not anything was compiled.
 file(GLOB PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
 add_custom_target(pu-web-assets ALL
+    COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:pu>/web
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/web
             $<TARGET_FILE_DIR:pu>/web

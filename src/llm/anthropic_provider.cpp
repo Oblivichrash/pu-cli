@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "pu/llm/anthropic_provider.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/platform.hpp"

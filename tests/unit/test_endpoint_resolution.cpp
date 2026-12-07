@@ -9,6 +9,7 @@
 #include <iterator>
 #include <string>
 
+#include "pu/core/errors.hpp"
 #include "pu/app/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/logging.hpp"

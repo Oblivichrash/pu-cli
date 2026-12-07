@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/uuid.hpp"
+#include "pu/core/errors.hpp"
 #include "pu/model/vendor.hpp"
 
 #include "pu/model/endpoint.hpp"
-#include "pu/core/base.hpp"
+
 
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/openai_provider.hpp"

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "pu/session/session.hpp"
 
 #include <algorithm>
 
 #include <memory>
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/http_client.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"

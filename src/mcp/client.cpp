@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "pu/mcp/client.hpp"
 
 #include "pu/mcp/http_transport.hpp"
 #include "pu/build_config.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/mcp/stdio_transport.hpp"
 

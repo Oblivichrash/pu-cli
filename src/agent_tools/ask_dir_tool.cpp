@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/cancel.hpp"
 #include "pu/agent_tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"

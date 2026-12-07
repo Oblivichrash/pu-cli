@@ -4,7 +4,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"

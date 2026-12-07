@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -14,7 +15,7 @@
 
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"

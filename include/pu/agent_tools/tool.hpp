@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <memory>
 #include <filesystem>
 #include <functional>
@@ -11,7 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/config/security_policy.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"

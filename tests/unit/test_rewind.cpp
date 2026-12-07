@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "pu/core/errors.hpp"
 #include "pu/session/session.hpp"
 
 using namespace pu;

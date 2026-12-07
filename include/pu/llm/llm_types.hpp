@@ -2,6 +2,7 @@
 #pragma once
 
 
+#include "pu/core/cancel.hpp"
 #include <functional>
 #include <optional>
 #include <span>
@@ -11,7 +12,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/content.hpp"

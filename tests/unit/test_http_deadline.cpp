@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "pu/core/errors.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/http_client.hpp"
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
+#include "pu/core/cancel.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/json.hpp>

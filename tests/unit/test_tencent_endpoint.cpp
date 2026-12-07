@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "pu/core/errors.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/openai_provider.hpp"
 #include "pu/llm/projection.hpp"

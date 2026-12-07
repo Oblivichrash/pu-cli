@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <filesystem>
 #include <string>
 
 #include <boost/json.hpp>
 
-#include "pu/core/base.hpp"
+
 #include "pu/paging/paging.hpp"
 #include "pu/agent_tools/delegation.hpp"
 #include "pu/agent_tools/tool.hpp"

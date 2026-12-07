@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/errors.hpp"
 #include <algorithm>
 #include <cctype>
 #include <string>
 #include <string_view>
 
-#include "pu/core/base.hpp"
+
 
 namespace pu::http {
 

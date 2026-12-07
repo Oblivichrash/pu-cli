@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/errors.hpp"
 #include <map>
 #include <memory>
 #include <optional>
@@ -12,7 +13,7 @@
 #include <boost/json.hpp>
 
 #include "pu/model/vendor.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/model/listing.hpp"
 

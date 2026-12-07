@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "pu/core/errors.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/beast.hpp>
@@ -27,7 +28,7 @@
 #include "pu/config/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
@@ -165,16 +166,14 @@ const std::string& GetWebDir() {
       dir = env;
       return dir;
     }
+    // The build copies the page beside the executable and the install puts it
+    // under the prefix, so those two are where it is. A workspace somewhere
+    // else must not hide it.
     std::vector<std::filesystem::path> candidates;
     if (const std::filesystem::path exe_dir = ExecutableDir(); !exe_dir.empty()) {
       candidates.push_back(exe_dir / "web");
-      candidates.push_back(exe_dir / ".." / "web");
       candidates.push_back(exe_dir / ".." / "share" / "pu" / "web");
     }
-    candidates.push_back("./web");
-    candidates.push_back("../share/pu/web");
-    candidates.push_back("/usr/share/pu/web");
-    candidates.push_back("/usr/local/share/pu/web");
     for (const auto& d : candidates) {
       if (std::filesystem::exists(d) && std::filesystem::is_directory(d)) {
         dir = d.string();

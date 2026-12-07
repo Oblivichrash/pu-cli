@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/errors.hpp"
 #include "pu/llm/model_factory.hpp"
 
 #include "pu/core/http_client.hpp"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/command_router.hpp"
 #include "pu/session/session.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/text.hpp"
 #include "pu/app/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"

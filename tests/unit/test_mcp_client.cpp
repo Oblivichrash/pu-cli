@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
+#include "pu/core/errors.hpp"
 #include "pu/core/json.hpp"
 #include "pu/mcp/client.hpp"
 #include "tests/mocks/serve_harness.hpp"

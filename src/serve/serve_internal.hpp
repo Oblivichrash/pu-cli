@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <boost/beast/websocket.hpp>
@@ -19,7 +20,7 @@
 #include <string_view>
 #include <thread>
 
-#include "pu/core/base.hpp"
+
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::serve::detail {

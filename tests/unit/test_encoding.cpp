@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
+#include "pu/core/cancel.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"

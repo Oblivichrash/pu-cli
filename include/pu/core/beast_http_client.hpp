@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include "pu/core/http_client.hpp"
 
 #include <boost/asio.hpp>
