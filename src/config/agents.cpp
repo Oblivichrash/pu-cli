@@ -100,11 +100,7 @@ model::Endpoint ParseEndpoint(const json::value& j) {
   model::ReadEndpointFields(cfg, j);
   cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
-  if (cfg.api_key) {
-    cfg.api_key = ExpandEnvVars(*cfg.api_key);
-  } else {
-    cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
-  }
+  cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
   if (json::HasKey(j, "system_prompt"))
     cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
   if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
@@ -233,6 +229,7 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
   entry["description"] = std::move(description);
 
   boost::json::object copied = *endpoint;
+  copied.erase("api_key");
   copied["model"] = model.id;
   if (model.caps.only_reasoning && !model.caps.efforts.empty()) {
     const std::string named = StringMember(copied, "thinking");
@@ -614,7 +611,6 @@ const std::set<std::string>& ReadEndpointKeys() {
                                           "protocol",
                                           "address",
                                           "model",
-                                          "api_key",
                                           "temperature",
                                           "system_prompt",
                                           "max_tokens",

@@ -58,13 +58,17 @@ wizard are the same shape.
 | `protocol` | — | Required. Which route this endpoint takes. The wizard fills it from the vendor's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. See [protocol-contract.md](protocol-contract.md) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
-| `api_key` | unset | Sent as `Authorization: Bearer` when set |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
 | `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the endpoint is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 | `system_prompt` | unset | Merged with the injected context |
+
+The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`,
+`NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is
+refused, and the refusal names the variable to set. A vendor that reads a key and has none is
+refused before the request leaves, by the same name.
 
 ### Asking a directory that is not an agent of yours
 
@@ -113,14 +117,12 @@ account's, so a request naming one the account may not use is answered by the ve
   "vendor": "tencent",
   "protocol": "messages",
   "address": "https://copilot.tencent.com/v1",
-  "model": "deepseek-v4-flash",
-  "api_key": "${TENCENT_API_KEY}"
+  "model": "deepseek-v4-flash"
 }
 ```
 
-`address`, `model`, `api_key`, `system_prompt`, and the MCP `url`/`headers` values
-support `${ENV_VAR}` expansion; an unset variable expands to an empty string and
-logs a warning.
+`address`, `model`, `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}`
+expansion; an unset variable expands to an empty string and logs a warning.
 
 **Dictation on a server of its own**
 
@@ -147,7 +149,7 @@ it chats with — the model that hears need not be the one that reads the turns:
 | `transcription_address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
 | `transcription_path` | The route on that server. Absent is the vendor row's route when no address is named (so a bare `llamacpp` endpoint needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
-| `transcription_api_key` | The key the audio server is asked with. Absent means `api_key` |
+| `transcription_api_key` | The key the audio server is asked with. Absent means the vendor's own key |
 
 The recording is posted, turned into text, and dropped: nothing is stored and no audio joins
 the conversation. `transcription_address`, `transcription_path` and `transcription_api_key`
@@ -228,7 +230,7 @@ fast
   vendor      tencent
   address         https://copilot.tencent.com/v2   (default for this vendor)
   model        deepseek-v4.1-flash
-  api_key      (set, 59 characters)
+  api_key      (from TENCENT_API_KEY: set, 59 characters)
   thinking     auto
   context      250000
   sandbox      /home/me/work
@@ -236,8 +238,8 @@ fast
 ```
 
 An address marked `(default for this vendor)` is one the file never named. A key printed as
-`(empty)` is a reference that expanded to nothing, and the warning beside it names the
-variable. A field this build never reads is listed under `warnings`, named with the path it
+`(from TENCENT_API_KEY: not set)` is a variable this build could not read, and the warning
+beside it names that variable. A field this build never reads is listed under `warnings`, named with the path it
 sits at — the agent itself, `endpoint`, `security` or `paging` — because a build may be older
 than the file, and that is a warning and not a failure.
 

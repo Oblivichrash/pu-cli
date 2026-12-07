@@ -12,20 +12,35 @@
 #include <utility>
 
 namespace pu::llm {
+namespace {
+
+// A vendor that reads a key and has none is refused here, by name, rather
+// than answered by the vendor with a status the page cannot explain.
+void RequireVendorKey(const model::Endpoint& cfg) {
+  if (!model::VendorKeyRequired(cfg.vendor)) return;
+  if (cfg.api_key && !cfg.api_key->empty()) return;
+  throw pu::GenericError(std::string(model::VendorName(cfg.vendor)) + " reads its key from " +
+                         std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set");
+}
+
+}  // namespace
 
 std::unique_ptr<pu::LLMProvider> CreateEndpoint(const model::Endpoint& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
   model::VendorForConfig(cfg);
+  RequireVendorKey(cfg);
   return cfg.Route().make_provider(cfg, std::move(http));
 }
 
 std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http) {
+  RequireVendorKey(cfg);
   const std::unique_ptr<pu::ModelLister> listing = cfg.Route().make_listing();
   return listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
 }
 
 std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http,
                                           const model::CatalogShape& shape) {
+  RequireVendorKey(cfg);
   const std::string url = cfg.address + (shape.path.empty() ? "/models" : shape.path);
   return ReadCatalogue(url, cfg.api_key.value_or(""), {}, http, shape);
 }

@@ -56,7 +56,6 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
       {"temperature", entry.endpoint.temperature},
       {"thinking", entry.endpoint.Thinking()},
   };
-  if (entry.endpoint.api_key) endpoint.as_object()["api_key"] = *entry.endpoint.api_key;
   if (entry.endpoint.context_window) {
     endpoint.as_object()["context_window"] = *entry.endpoint.context_window;
   }
@@ -229,7 +228,7 @@ TEST_CASE("A single-agent file that does not name itself is refused", "[agent_co
                       Catch::Matchers::ContainsSubstring("must name itself"));
 }
 
-TEST_CASE("An endpoint that names no key takes the vendor's own variable", "[agent_config][single]") {
+TEST_CASE("An endpoint takes the vendor's own variable for its key", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
@@ -250,7 +249,8 @@ TEST_CASE("An endpoint that names no key takes the vendor's own variable", "[age
   }
 }
 
-TEST_CASE("A key the file names is not replaced by the environment", "[agent_config][single]") {
+TEST_CASE("A file that names a key is refused, and the refusal names the vendor's variable",
+          "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
@@ -260,25 +260,11 @@ TEST_CASE("A key the file names is not replaced by the environment", "[agent_con
   ScopedEnvVar own("MY_OWN_KEY", "from-the-file");
   ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
 
-  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.endpoint.api_key.has_value());
-  REQUIRE(*cfg.endpoint.api_key == "from-the-file");
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
+                      Catch::Matchers::ContainsSubstring("TENCENT_API_KEY"));
 }
 
-TEST_CASE("An explicit empty key stays empty rather than falling back", "[agent_config][single]") {
-  TempConfigFile tmp;
-  tmp.write(R"({
-    "name": "solo",
-    "endpoint": { "vendor": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${NOT_SET_ANYWHERE}" }
-  })");
-
-  ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
-  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.endpoint.api_key.has_value());
-  REQUIRE(cfg.endpoint.api_key->empty());
-}
-
-TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
+TEST_CASE("The setup writes no key; the vendor's variable is the key", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
@@ -289,12 +275,13 @@ TEST_CASE("A blank key is accepted when its variable holds one", "[setup]") {
   REQUIRE(!parsed.at("endpoint").as_object().contains("api_key"));
 }
 
-TEST_CASE("A blank key is refused when its variable is unset", "[setup]") {
+TEST_CASE("A vendor that reads a key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "");
-  REQUIRE_THROWS_AS(config::ValidateSetupChoice(choice), GenericError);
+  REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
+                      Catch::Matchers::ContainsSubstring("TENCENT_API_KEY"));
 }
 
 TEST_CASE("Every vendor names a key variable, and the two optional ones take none",
@@ -346,16 +333,14 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 
-TEST_CASE("A vendor that reads a key is refused when the choice has none", "[setup]") {
+TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kOpenAI;
   choice.model = "gpt-4o-mini";
 
+  ScopedEnvVar env("OPENAI_API_KEY", "");
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
-                      Catch::Matchers::ContainsSubstring("enter one here"));
-
-  choice.api_key = "sk-test";
-  REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
+                      Catch::Matchers::ContainsSubstring("OPENAI_API_KEY"));
 }
 
 TEST_CASE("A choice with no model is refused", "[setup]") {
@@ -478,7 +463,8 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   entry.endpoint.vendor = model::VendorId::kOpenAI;
   entry.endpoint.address = "https://api.test.com";
   entry.endpoint.model = "test-model";
-  entry.endpoint.api_key = "secret";
+
+  ScopedEnvVar env("OPENAI_API_KEY", "secret");
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
@@ -603,7 +589,6 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
     "endpoint": {
       "vendor": "tencent", "protocol": "chat-completions",
       "model": "some-model",
-      "api_key": "${SOME_KEY}",
       "temperature": 0.3,
       "max_tokens": 4096,
       "thinking": "high"
@@ -618,7 +603,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
 
   REQUIRE(rendered.find("\"name\": \"tencent-glm-5.3-flash\"") != std::string::npos);
   REQUIRE(rendered.find("\"model\": \"glm-5.3-flash\"") != std::string::npos);
-  REQUIRE(rendered.find("${SOME_KEY}") != std::string::npos);
+  REQUIRE(rendered.find("api_key") == std::string::npos);
   REQUIRE(rendered.find("\"max_tokens\": 4096") != std::string::npos);
   REQUIRE(rendered.find("x0.06 credits") != std::string::npos);
   REQUIRE(rendered.find("\"temperature\": 0.3") != std::string::npos);
@@ -629,7 +614,7 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "some-model", "api_key": "${K}"}
+    "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "some-model"}
   })");
 
   model::ModelEntry model{"glm-5.1", {}};
@@ -654,12 +639,12 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
 
 TEST_CASE("FindRawAgentEntry reads the file as written, not as resolved", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "m1", "api_key": "${KEY_A}"} })");
+  tmp.write(R"({"name": "a", "endpoint": {"vendor": "tencent", "protocol": "chat-completions", "model": "m1", "address": "${HOST}"} })");
 
   const std::optional<boost::json::value> found =
       config::FindRawAgentEntry(tmp.path.string(), "a");
   REQUIRE(found.has_value());
-  REQUIRE(boost::json::serialize(*found).find("${KEY_A}") != std::string::npos);
+  REQUIRE(boost::json::serialize(*found).find("${HOST}") != std::string::npos);
 
   REQUIRE_FALSE(config::FindRawAgentEntry(tmp.path.string(), "absent").has_value());
 }
@@ -738,7 +723,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
     "endpoint": {
       "vendor": "tencent", "protocol": "chat-completions",
       "model": "m",
-      "api_key": "$TENCENT_API_KEY",
+      "system_prompt": "kept as written",
       "temperature": 0.3
     },
     "delegates": ["b"]
@@ -752,7 +737,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
 
   std::ifstream in(tmp.path);
   const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  CHECK(text.find("$TENCENT_API_KEY") != std::string::npos);
+  CHECK(text.find("kept as written") != std::string::npos);
   CHECK(text.find("\"description\"") != std::string::npos);
   CHECK(text.find("\"delegates\"") != std::string::npos);
 

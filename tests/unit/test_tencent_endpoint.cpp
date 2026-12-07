@@ -168,6 +168,7 @@ TEST_CASE("A configured address is not overridden", "[tencent]") {
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
+  cfg.api_key = "key";
 
   auto [mock_http, mock_ptr] = MakeMockHttpClient();
   auto provider = llm::CreateEndpoint(cfg, std::move(mock_http));

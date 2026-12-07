@@ -18,11 +18,14 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
 - A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
 - A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
+- The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A vendor that reads a key and has none is refused before the request leaves, naming the variable.
+- Switching the endpoint takes the key of the vendor it names. A turn that reached a vendor with the key of another was answered `401`.
 - The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
 
 ### Removed
 
 - `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
+- `api_key` is no longer a field of the endpoint. A file that names one is refused, and the refusal names the variable to set.
 - The `pu::` CMake aliases are gone. None of them was named by a target in this build.
 
 ### Fixed

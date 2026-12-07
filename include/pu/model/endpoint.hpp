@@ -24,6 +24,8 @@ struct Endpoint {
   Protocol protocol = Protocol::kChatCompletions;
   std::string address;
   std::string model;
+  // The vendor's key, resolved from the vendor's own variable when the
+  // endpoint is built. A vendor change resolves it again.
   std::optional<std::string> api_key;
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
@@ -112,7 +114,7 @@ inline void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
   }
   for (const auto& [key, value] : j.as_object()) {
     if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
-        key == "api_key" || key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "system_prompt" ||
         key.rfind("transcription_", 0) == 0) {
@@ -131,9 +133,9 @@ inline void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.protocol = ReadProtocol(j);
   cfg.address = json::ValueOrDefault<std::string>(j, "address", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
-  if (json::HasKey(j, "api_key") && j.at("api_key").is_string()) {
-    std::string key = boost::json::value_to<std::string>(j.at("api_key"));
-    cfg.api_key = key.empty() ? std::optional<std::string>{} : std::move(key);
+  if (json::HasKey(j, "api_key")) {
+    throw GenericError("'endpoint.api_key' is not read: the key is the vendor's own variable, " +
+                       std::string(ApiKeyEnvFor(cfg.vendor)));
   }
   cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
   cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
@@ -161,7 +163,6 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"vendor", VendorName(cfg.vendor)},
       {"address", cfg.address},
       {"model", cfg.model},
-      {"api_key", cfg.api_key.value_or("")},
       {"temperature", cfg.temperature},
   };
   j.as_object()["protocol"] = ProtocolName(cfg.protocol);

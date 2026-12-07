@@ -37,10 +37,9 @@ void ValidateSetupChoice(const SetupChoice& choice) {
   }
 
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  if (Trimmed(choice.api_key).empty() && model::VendorKeyRequired(choice.vendor) &&
-      !model::ApiKeyFromEnvironment(choice.vendor)) {
-    throw GenericError(std::string("this vendor reads a key from ") + std::string(env_name) +
-                       "; enter one here or set that variable");
+  if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
+    throw GenericError(std::string("this vendor reads its key from ") + std::string(env_name) +
+                       "; set that variable and run setup again");
   }
 }
 
@@ -50,7 +49,6 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   endpoint["protocol"] = std::string(model::ProtocolName(choice.protocol));
   if (!Trimmed(choice.address).empty()) endpoint["address"] = Trimmed(choice.address);
   endpoint["model"] = Trimmed(choice.model);
-  if (!Trimmed(choice.api_key).empty()) endpoint["api_key"] = Trimmed(choice.api_key);
 
   json::object root;
   root["name"] = Trimmed(choice.agent_name);

@@ -583,6 +583,9 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.endpoint = endpoint;
+  // The key belongs to the vendor: the endpoint in force takes the key of the
+  // vendor it names, never the one the vendor it replaces was using.
+  switched.endpoint.api_key = model::ApiKeyFromEnvironment(switched.endpoint.vendor);
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);

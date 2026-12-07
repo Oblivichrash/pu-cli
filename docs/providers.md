@@ -36,8 +36,8 @@ A key is optional where a reader runs the server, not absent. Every row names a 
 the key a turn sends comes from the same place whatever the product; what differs is
 `key_required`, which is what `setup` and `check` read. It is false for `llamacpp`, whose
 `--api-key` flag most copies are started without (`LLAMA_API_KEY`), and for `ollama`, which a
-proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable when
-the file names no key, and neither demands one: an unset variable leaves the turn keyless,
+proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable and
+neither demands one: an unset variable leaves the turn keyless,
 which is what such a server wants, and a server started with a key answers `401` without it.
 
 It is also the one row that transcribes. `POST {address}/audio/transcriptions` takes a multipart

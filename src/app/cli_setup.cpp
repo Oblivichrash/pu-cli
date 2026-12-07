@@ -145,25 +145,20 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   const std::optional<std::string> address = Ask("URL", model::DefaultAddressFor(choice.vendor, choice.protocol));
   if (!address) return std::nullopt;
   choice.address = *address;
+  // The key belongs to the vendor and is read from the vendor's own variable,
+  // so the wizard asks for no key and writes none.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  const std::string hint = model::VendorKeyRequired(choice.vendor)
-                               ? "API key (or leave blank to read " + std::string(env_name) + ")"
-                               : "API key (optional; blank if the server has none, or leave "
-                                 "blank to read " +
-                                     std::string(env_name) + ")";
-  const std::optional<std::string> key = Ask(hint, std::string());
-  if (!key) return std::nullopt;
-  choice.api_key = *key;
+  if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
+    std::cerr << "\n" << model::VendorName(choice.vendor) << " reads its key from " << env_name
+              << ", which is not set.\nSet it and run setup again.\n\n";
+    return std::nullopt;
+  }
 
   model::Endpoint probe;
   probe.vendor = choice.vendor;
   probe.protocol = choice.protocol;
   probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.vendor, choice.protocol) : choice.address;
-  if (!choice.api_key.empty()) {
-    probe.api_key = choice.api_key;
-  } else {
-    probe.api_key = model::ApiKeyFromEnvironment(choice.vendor);
-  }
+  probe.api_key = model::ApiKeyFromEnvironment(choice.vendor);
 
   std::vector<model::ModelEntry> listed;
   try {

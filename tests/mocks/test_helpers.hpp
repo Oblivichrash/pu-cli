@@ -168,7 +168,13 @@ inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& a
   cfg.protocol = model::DefaultRoute(type).protocol;
   cfg.address = address;
   cfg.model = "the-active-model";
-  if (!key.empty()) cfg.api_key = key;
+  if (!key.empty()) {
+    cfg.api_key = key;
+  } else if (model::VendorKeyRequired(type)) {
+    // A vendor that reads a key is given one, so a test about the wire is not
+    // also a test about the key.
+    cfg.api_key = "test-key";
+  }
   return cfg;
 }
 

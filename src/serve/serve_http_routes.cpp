@@ -719,9 +719,13 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     if (raw.is_null()) continue;
     next.route_values[std::string(key)] = raw;
   }
+  if (json::HasKey(body, "api_key")) {
+    throw RequestRefused("'api_key' is not read: the key is the vendor's own variable, " +
+                          std::string(model::ApiKeyEnvFor(next.vendor)));
+  }
   for (const auto& [key, value] : body.as_object()) {
     if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
-        key == "api_key" || key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key.rfind("transcription_", 0) == 0) {
       continue;

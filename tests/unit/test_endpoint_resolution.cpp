@@ -233,6 +233,24 @@ TEST_CASE("Switching the endpoint keeps the agent and the tooling", "[endpoint]"
   REQUIRE(runtime.Agents().AgentNames() == names_before);
 }
 
+TEST_CASE("Switching the endpoint takes the key of the vendor it names", "[endpoint]") {
+  EndpointSourceFixture fixture;
+  ScopedWorkingDir in_workspace(fixture.root());
+  ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
+  ScopedEnvVar tencent("TENCENT_API_KEY", "the-tencent-key");
+
+  Runtime runtime;
+  runtime.Initialize();
+  REQUIRE(runtime.CurrentEndpoint().api_key == "the-openai-key");
+
+  model::Endpoint replacement = runtime.CurrentEndpoint();
+  replacement.vendor = model::VendorId::kTencent;
+  replacement.protocol = model::Protocol::kChatCompletions;
+  runtime.SwitchEndpoint(replacement);
+
+  REQUIRE(runtime.CurrentEndpoint().api_key == "the-tencent-key");
+}
+
 TEST_CASE("A session this build cannot read is kept, not overwritten", "[endpoint]") {
   EndpointSourceFixture fixture;
   const fs::path session_path = fixture.root() / ".pu" / "session.json";
