@@ -117,8 +117,8 @@ persists neither, because it does not.
 should not have to: it finds the row for the request, asks `Admit` whether this caller may
 read it, parses the body once for routes that take one, takes the `io_mutex` for the
 duration of the call, wraps whatever the handler returned in the envelope that row names,
-and turns a thrown exception into the status that names whose fault it is
-(`RequestRefused` → `400`, `NotFound` → `404`, `Error` → `500`).
+and turns a thrown `std::system_error` into the status that names whose fault it is, by
+asking `http_status_for(e.code())`.
 
 A handler therefore only computes and returns, against a `Call` rather than a `Runtime`:
 
@@ -141,12 +141,12 @@ invent a fourth shape.
 means answering who may read it. That is what makes a route answering this machine's
 directories impossible to add as one that answers the network by omission.
 
-The status the exception maps to is the one that names whose fault it is: `RequestRefused`
-for a request the caller can fix, `NotFound` for a name or route that does not exist, and
-`Error` for an operation that failed on our side. The audience refusals are separate and are
-answered before the handler runs: `403` for an address the route does not answer. Every route
-this server answers is answered under `io_mutex`, since every one of them reads or changes
-the session.
+The status the exception maps to is the one that names whose fault it is, and it comes from
+the code the failure carries rather than from a type: a request the caller can fix is `400`,
+a provider that refused or could not be reached is `502`, a route this build has no support
+for is `501`. The audience refusals are separate and are answered before the handler runs:
+`403` for an address the route does not answer. Every route this server answers is answered
+under `io_mutex`, since every one of them reads or changes the session.
 
 ### Static page serving
 

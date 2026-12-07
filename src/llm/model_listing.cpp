@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/model_listing.hpp"
 
 
@@ -75,7 +78,7 @@ boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
   if (body.empty()) return nullptr;
   std::optional<boost::json::value> parsed = json::TryParse(body);
   if (!parsed) {
-    throw GenericError("Model listing from " + url + " does not parse as JSON");
+    throw std::system_error{llm::errc::bad_response, "Model listing from " + url + " does not parse as JSON"};
   }
   return std::move(*parsed);
 }
@@ -107,8 +110,8 @@ std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
       if (it->value().is_null()) return boost::json::array{};
     }
   }
-  throw GenericError("Model listing from " + std::string(url) + " carries no \"" + key +
-                     "\" array; its top-level keys were: " + TopLevelKeys(parsed));
+  throw std::system_error{llm::errc::bad_response, "Model listing from " + std::string(url) + " carries no \"" + key +
+                     "\" array; its top-level keys were: " + TopLevelKeys(parsed)};
 }
 
 void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
@@ -209,8 +212,8 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
     }
   }
   if (payload == nullptr) {
-    throw GenericError("Model listing from " + url + " carries no \"data\" object; its top-level "
-                       "keys were: " + TopLevelKeys(parsed));
+    throw std::system_error{llm::errc::bad_response, "Model listing from " + url + " carries no \"data\" object; its top-level "
+                       "keys were: " + TopLevelKeys(parsed)};
   }
 
   std::vector<model::ModelEntry> models;

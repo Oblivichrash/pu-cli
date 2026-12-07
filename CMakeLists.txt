@@ -30,6 +30,16 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
+# The error module. It depends on the standard library and nothing else, so it sits below
+# every other target rather than inside one of them.
+add_library(pu_error STATIC
+    src/error/errc.cpp
+    src/error/condition.cpp
+    src/error/classify.cpp
+    src/error/map.cpp
+)
+pu_configure_target(pu_error)
+
 add_library(pu_base STATIC
     src/core/beast_http_client.cpp
     src/core/logging.cpp
@@ -40,6 +50,7 @@ add_library(pu_base STATIC
     src/core/workspace_path.cpp
 )
 target_link_libraries(pu_base PUBLIC
+    pu_error
     spdlog::spdlog
     Boost::json
     Boost::headers

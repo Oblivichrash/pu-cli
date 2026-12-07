@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/error/classify.hpp"
+#include "pu/error/condition.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/cancel.hpp"
@@ -232,16 +238,18 @@ TEST_CASE("MCP stdio transport delivers code-page bytes as UTF-8", "[mcp][text]"
 }
 
 TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
-  const std::string raised =
-      "connect: Connection refused [system:111 at /usr/include/boost/asio/detail/"
-      "reactive_socket_service.hpp:590:5 in function 'boost::system::error_code "
-      "boost::asio::detail::reactive_socket_service<Protocol>::connect(implementation_type&, "
-      "const endpoint_type&, boost::system::error_code&)']";
-  REQUIRE(pu::text::ReadableError(raised) == "connect: Connection refused");
+  // A code from another category keeps its own words, and classify() is what makes a failure
+  // of it answerable by a pu::condition; the text a reader sees is still the library's.
+  const std::error_code refused = std::make_error_code(std::errc::connection_refused);
+  REQUIRE(pu::classify(refused) == pu::net::errc::unreachable);
+  REQUIRE(pu::classify(refused) == pu::condition::transient);
 
-  REQUIRE(pu::text::ReadableError("Request cancelled") == "Request cancelled");
-  REQUIRE(pu::text::ReadableError("HTTP error 401: bad key [oops") ==
-          "HTTP error 401: bad key [oops");
+  // A std::system_error reads as what was said, then what the code means.
+  try {
+    throw std::system_error{pu::net::errc::unreachable, "connect"};
+  } catch (const std::system_error& e) {
+    REQUIRE(std::string(e.what()) == "connect: the provider could not be reached");
+  }
 }
 
 TEST_CASE("A prompted default is taken by a blank line", "[platform][prompt]") {

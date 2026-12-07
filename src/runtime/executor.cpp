@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancel.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
@@ -387,9 +388,9 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       return {.reply = {}, .outcome = ProviderOutcome::kAbandoned};
     }
     result.has_error = true;
-    const std::string said = text::ReadableError(e.what());
-    result.error_message = RefusedForSize(said) ? TooLargeMessage(said, context_window_)
-                                                : "Request failed: " + said;
+    result.error_code = FailsWith(e);
+    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
+                                                    : "Request failed: " + std::string(e.what());
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }

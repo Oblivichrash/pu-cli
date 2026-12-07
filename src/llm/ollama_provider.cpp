@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/ollama_provider.hpp"
 
 #include "pu/llm/projection.hpp"
@@ -81,7 +84,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
 
   if (json::HasKey(j, "error")) {
     const std::string detail = json::ErrorMessage(j);
-    if (!detail.empty()) throw GenericError("provider error: " + detail);
+    if (!detail.empty()) throw std::system_error{llm::errc::provider_refused, "provider error: " + detail};
   }
 
   if (json::HasKey(j, "message")) {

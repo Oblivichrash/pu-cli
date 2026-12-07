@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/openai_provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "tests/mocks/mock_http_client.hpp"
+
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>
@@ -193,5 +195,5 @@ TEST_CASE("CreateEndpoint refuses an endpoint that names no address", "[tencent]
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();
-  REQUIRE_THROWS_AS(llm::CreateEndpoint(cfg, std::move(mock_http)), pu::GenericError);
+  REQUIRE_THROWS_AS(llm::CreateEndpoint(cfg, std::move(mock_http)), std::system_error);
 }

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -7,11 +11,11 @@
 #include <string>
 #include <vector>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/core/exit_code.hpp"
+#include "pu/error/exit_code.hpp"
 #include "pu/tools/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -62,7 +66,7 @@ pu::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
                                               const std::vector<std::string>&,
                                               pu::http::WriteCallback write_cb) {
     ++calls;
-    if (fail_at != 0 && calls == fail_at) throw pu::HttpError("HTTP error 400: unavailable");
+    if (fail_at != 0 && calls == fail_at) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
@@ -201,7 +205,7 @@ TEST_CASE("[list_models] a body that does not parse is an Error, not a crash",
   REQUIRE_THROWS_AS(llm::ListModels(
                         EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                         *mock),
-                    pu::GenericError);
+                    std::system_error);
 }
 
 TEST_CASE("[list_models] tencent offers the account's catalogue, then what only an agent lists",
@@ -283,12 +287,12 @@ TEST_CASE("[list_models] a container the answer does not carry is a refusal nami
 
   REQUIRE_THROWS_AS(
       llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock),
-      pu::GenericError);
+      std::system_error);
 
   try {
     (void)llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                              *mock);
-  } catch (const pu::GenericError& e) {
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("\"data\"") != std::string::npos);
     REQUIRE(message.find("models_here") != std::string::npos);
@@ -316,7 +320,7 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
-      -> pu::http::Response { throw pu::HttpError("HTTP connect timed out after 10s"); };
+      -> pu::http::Response { throw std::system_error{pu::net::errc::timed_out, "HTTP connect timed out after 10s"}; };
 
   tools::ModelsOptions options;
   options.verify = true;
@@ -324,12 +328,12 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
   REQUIRE_THROWS_AS(llm::ListModels(EndpointOfType(model::VendorId::kOpenAI,
                                                   "https://x.example/v1"),
                                     *mock),
-                    pu::HttpError);
+                    std::system_error);
   REQUIRE_THROWS_AS(tools::RunModels(options,
                                          EndpointOfType(model::VendorId::kOpenAI,
                                                        "https://x.example/v1"),
                                          *http, http, "", ""),
-                    pu::HttpError);
+                    std::system_error);
 }
 
 TEST_CASE("[list_models] --verify asks every model, so one refusal does not end the run",
@@ -343,7 +347,7 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
                                      const std::vector<std::string>&,
                                      pu::http::WriteCallback write_cb) {
     ++posts;
-    if (posts == 1) throw pu::HttpError("HTTP error 400: Model unavailable");
+    if (posts == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };

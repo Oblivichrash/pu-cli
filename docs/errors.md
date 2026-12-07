@@ -7,7 +7,7 @@ of for a while, where nobody reading for an exit status would find it.
 
 ## What a command exits with, and what it prints
 
-Every subcommand answers with the same five statuses (`include/pu/core/exit_code.hpp`), separated
+Every subcommand answers with the same five statuses (`include/pu/error/exit_code.hpp`), separated
 by what a caller should do next rather than by which layer failed:
 
 | Code | Meaning | The caller's next move |
@@ -54,19 +54,58 @@ fail visibly returns `std::optional` or `nullptr`. Exceptions are for what canno
 in advance — a body that does not parse, a peer that closes the socket, a provider that
 answers with an error frame.
 
-All non-recoverable runtime errors derive from one base class:
+Every failure this project raises is a `std::system_error`. There is no exception class of
+its own to catch, and the identity of a failure is a `std::error_code` in one category:
+
+```cpp
+throw std::system_error{llm::errc::rate_limited, "HTTP 429: rate limit reached"};
+throw std::system_error{errc::invalid_config, "agents.json is not JSON"};
+```
+
+`what()` reads as what was said, then what the code means: `"HTTP 429: rate limit reached: the
+provider is rate limiting"`. A number that belongs in the message goes in the first half; the
+code's own `message()` only ever says what the failure is.
+
+### One category, several namespaces
+
+The category is one, so a condition is answered in one place; the enums are several, so a
+throw says which namespace named the failure. `pu::errc` holds what any layer may raise; a
+module that has a failure only it can name has its own:
 
 ```
-pu::RuntimeError : std::runtime_error
-  ├── pu::RequestRefused        (the state cannot serve a well-formed request)
-  └── pu::Error                 (the request or the configuration is wrong)
-        └── pu::HttpError       (HttpClient failures)
+pu::errc          fix it, change it, or nothing applies    (the common ones)
+pu::net::errc     unreachable, timed_out, tls_failed
+pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response
+pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn
+pu::mcp::errc     not_connected, request_timeout, malformed_reply
 ```
 
-`pu::RequestRefused` sits beside `Error` rather than under it: `pu serve` answers a refusal
-with `400` and an `Error` with `500`, so deriving one from the other would report a
-caller's mistake as a fault of this process. The status a route chooses, and the body that
-carries it, are in [web/api.md](web/api.md).
+An `error_code` inside a category is compared as an integer, so the ranges must not overlap —
+`pu/error/ranges.hpp` states them and each enum asserts it fits. A code is never taken apart
+into a bare `int` and rebuilt: the identity is the pair, and nothing else recovers it.
+
+### What a caller does about it
+
+`condition` is what `std::error_condition` is for: a predicate that holds across namespaces,
+so no call site repeats a list of errors. Four of them are the exit statuses, so
+`exit_code_for` is a lookup rather than a second opinion.
+
+```cpp
+if (!(e.code() == condition::transient)) throw;   // retry.cpp
+return exit_code_for(FailsWith(e));               // the process boundary
+SendError(res, http_status_for(e.code()), e.what());
+```
+
+`message()` on a condition says what to do — "fix it, a retry cannot help" — so a caller
+reading the status and a caller reading the words are told the same thing.
+
+### Codes from other categories
+
+`error_code == error_condition` asks the category of the *code*, so an asio or filesystem code
+can never answer a `pu::condition`: the comparison is answered by a category that does not know
+it, and returns false without a word. `classify()` is what reduces such a code to ours, and it
+reads `default_error_condition()` rather than naming any library, so a dependency added later
+needs no line in it. A foreign code is never passed to a throw as it is.
 
 ## Where a catch is allowed
 

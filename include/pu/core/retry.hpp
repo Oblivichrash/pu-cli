@@ -22,6 +22,5 @@ using RetryNotice = std::function<void(int attempt, const std::string& why,
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt);
 
-bool IsTransientStatus(unsigned status);
 
 }  // namespace pu::core

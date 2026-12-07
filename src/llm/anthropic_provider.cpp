@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/anthropic_provider.hpp"
 
 
@@ -46,9 +49,9 @@ std::string PayloadOf(const ContentBlock& block, const llm::PayloadLookup& looku
     std::string payload = lookup(block);
     if (!payload.empty()) return payload;
   }
-  throw RequestRefused("the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+  throw std::system_error{errc::invalid_request, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
                        "' is no longer in the store, so this turn cannot send it. Run the "
-                       "command that read it again, or start a new conversation");
+                       "command that read it again, or start a new conversation"};
 }
 
 boost::json::value ProjectMessage(const ChatMessage& message, const llm::PayloadLookup& lookup) {
@@ -191,7 +194,7 @@ void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::v
                            json::ValueOrDefault<std::string>(j, "type", "") == "error")) {
     const std::string detail = json::HasKey(j, "error") ? json::ErrorMessage(j.at("error"))
                                                         : json::ErrorMessage(j);
-    throw GenericError("provider error: " + (detail.empty() ? boost::json::serialize(j) : detail));
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
   if (event == "content_block_start") {
@@ -297,7 +300,7 @@ void AnthropicProvider::CloseOpenBlock(const ChatRequest& request) {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "max_tokens") {
-          throw GenericError("tool call '" + call.name + "' was cut off by the output token cap");
+          throw std::system_error{llm::errc::provider_refused, "tool call '" + call.name + "' was cut off by the output token cap"};
         }
         call.arguments = open_tool_.arguments;
       }

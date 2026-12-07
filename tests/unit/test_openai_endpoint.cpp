@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/llm/openai_provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "tests/mocks/provider_harness.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>
@@ -224,7 +227,7 @@ TEST_CASE("OpenAIProvider handles HTTP errors", "[openai][error]") {
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback) {
-    throw pu::HttpError("HTTP error 401: Unauthorized");
+    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 401: Unauthorized"};
   };
 
   ChatMessage message;
@@ -233,7 +236,7 @@ TEST_CASE("OpenAIProvider handles HTTP errors", "[openai][error]") {
   message.role = "user";
   message.SetText("Hi");
   std::vector<ChatMessage> history = {message};
-  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), pu::HttpError);
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
 }
 
 TEST_CASE("OpenAIProvider tool calling stream", "[openai][tools]") {
@@ -514,7 +517,7 @@ TEST_CASE("OpenAIProvider rejects a tool call the token cap cut short", "[openai
   message.role = "user";
   message.SetText("write");
   std::vector<ChatMessage> history = {message};
-  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), pu::GenericError);
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
 }
 
 TEST_CASE("OpenAIProvider keeps a tool call whose arguments are not JSON", "[openai][tools]") {

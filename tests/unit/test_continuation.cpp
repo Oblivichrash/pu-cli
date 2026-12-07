@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/runtime/executor.hpp"
 #include "pu/agent_tools/toolbox.hpp"
 
 #include "pu/session/message.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -103,7 +106,7 @@ TEST_CASE("A round that never answered leaves no handle behind", "[executor][con
    public:
     ChatResult Chat(const ChatRequest& request) override {
       seen.push_back(request.previous_response_id);
-      throw GenericError("refused");
+      throw std::system_error{pu::llm::errc::provider_refused, "refused"};
     }
 
     std::vector<std::optional<std::string>> seen;

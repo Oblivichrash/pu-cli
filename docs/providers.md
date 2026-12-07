@@ -153,7 +153,7 @@ bytes, and encoding happens per protocol. Base64 appears on all three, but never
 | Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
 
 A file is carried only by the two block-list protocols. Neither the OpenAI nor the Ollama protocol has
-a document block, so a `file` block is refused there with a `RequestRefused` naming the vendor
+a document block, so a `file` block is refused there with an `errc::not_supported` naming the vendor
 that would take it, rather than folded into the text as if it were words. A message carrying
 only words is still sent as one string on every protocol, because a block list for plain text is one
 more shape for a vendor to be wrong about. A picture whose buffer the store has since dropped

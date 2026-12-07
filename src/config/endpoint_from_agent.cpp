@@ -2,6 +2,9 @@
 
 #include "pu/config/endpoint_from_agent.hpp"
 
+#include "pu/error/errc.hpp"
+#include <system_error>
+
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -12,7 +15,8 @@ namespace {
 
 const AgentEntry& FindAgent(const AgentEntry& entry, const std::string& wanted) {
   if (entry.name != wanted) {
-    throw std::runtime_error("agent is not configured: " + wanted + "; configured: " + entry.name);
+    throw std::system_error{errc::invalid_config,
+                          "agent is not configured: " + wanted + "; configured: " + entry.name};
   }
   return entry;
 }

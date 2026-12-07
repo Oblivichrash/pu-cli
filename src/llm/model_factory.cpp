@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/model_factory.hpp"
 
 #include "pu/core/http_client.hpp"
@@ -21,8 +23,8 @@ namespace {
 void RequireVendorKey(const model::Endpoint& cfg) {
   if (!model::VendorKeyRequired(cfg.vendor)) return;
   if (cfg.api_key && !cfg.api_key->empty()) return;
-  throw pu::GenericError(std::string(model::VendorName(cfg.vendor)) + " reads its key from " +
-                         std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set");
+  throw std::system_error{errc::invalid_config, std::string(model::VendorName(cfg.vendor)) + " reads its key from " +
+                         std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set"};
 }
 
 }  // namespace

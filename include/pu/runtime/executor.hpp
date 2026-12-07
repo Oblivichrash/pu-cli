@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <system_error>
+
 #include "pu/core/cancel.hpp"
 #include <condition_variable>
 #include <filesystem>
@@ -60,6 +62,8 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
+  // What the failure was, so a boundary can answer with a status without reading the message.
+  std::error_code error_code;
   int blocked_tool_calls = 0;
   int unaskable_tool_calls = 0;
   bool only_blocked_calls = false;

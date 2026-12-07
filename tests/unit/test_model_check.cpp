@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
+#include "pu/llm/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <initializer_list>
@@ -74,7 +77,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
                                      const std::vector<std::string>&,
                                      pu::http::WriteCallback write_cb) {
     ++calls;
-    if (calls == 1) throw pu::HttpError("HTTP error 400: Model unavailable");
+    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };

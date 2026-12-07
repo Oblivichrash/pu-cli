@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/asio.hpp>
@@ -11,7 +13,7 @@
 #include <string>
 #include <thread>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/core/beast_http_client.hpp"
 
 namespace beast = boost::beast;
@@ -108,5 +110,5 @@ TEST_CASE("An https request refuses a certificate for another address", "[tls]")
   client.AddTrustedCertificate(ReadTlsFixture("localhost.crt"));
 
   const std::string url = "https://127.0.0.1:" + std::to_string(server.Port()) + "/";
-  REQUIRE_THROWS_AS(client.Get(url, {}), pu::HttpError);
+  REQUIRE_THROWS_AS(client.Get(url, {}), std::system_error);
 }

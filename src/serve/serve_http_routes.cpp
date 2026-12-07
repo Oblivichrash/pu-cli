@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/serve/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
+#include "pu/error/map.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/beast.hpp>
@@ -15,6 +19,7 @@
 #include <condition_variable>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #ifdef _WIN32
@@ -73,9 +78,11 @@ void SendError(http::response<http::string_body>& res, unsigned status, std::str
 }
 
 unsigned ErrorStatus(const std::exception& e) {
-  if (dynamic_cast<const NotFound*>(&e) != nullptr) return 404;
-  if (dynamic_cast<const GenericError*>(&e) != nullptr) return 500;
-  if (dynamic_cast<const RuntimeError*>(&e) != nullptr) return 400;
+  // A route does not decide a status by naming a type: the code a failure carries says what a
+  // caller should do, and http_status_for reads it.
+  if (const auto* system = dynamic_cast<const std::system_error*>(&e)) {
+    return http_status_for(system->code());
+  }
   return 500;
 }
 
@@ -107,13 +114,13 @@ boost::json::value ParseBody(const http::request<http::string_body>& req) {
   try {
     return boost::json::parse(req.body());
   } catch (const boost::system::system_error&) {
-    throw RequestRefused("Invalid JSON");
+    throw std::system_error{errc::invalid_body, "Invalid JSON"};
   }
 }
 
 void RequireString(const boost::json::value& body, std::string_view key) {
   if (!json::HasKey(body, key) || !body.at(key).is_string()) {
-    throw RequestRefused("Missing or invalid '" + std::string(key) + "'");
+    throw std::system_error{errc::invalid_body, "Missing or invalid '" + std::string(key) + "'"};
   }
 }
 
@@ -278,7 +285,7 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
     res.prepare_payload();
     return;
   }
-  if (req.body().empty()) throw RequestRefused("No audio arrived");
+  if (req.body().empty()) throw std::system_error{errc::invalid_body, "No audio arrived"};
 
   if (req.body().size() > runtime.Pager().PayloadBound(type)) {
     res.result(http::status::payload_too_large);
@@ -302,11 +309,8 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
   try {
     transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
                                  type, language);
-  } catch (const llm::TranscriptionUnavailable& e) {
-    SendError(res, 501, e.what());
-    return;
-  } catch (const llm::TranscriptionRefused& e) {
-    SendError(res, 502, e.what());
+  } catch (const std::system_error& e) {
+    SendError(res, http_status_for(e.code()), e.what());
     return;
   }
 
@@ -345,7 +349,7 @@ boost::json::array SettingsArray(Runtime& runtime);
 boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   Runtime& runtime = call.runtime;
   auto session = runtime.DefaultSession();
-  if (!session) throw GenericError("No active session");
+  if (!session) throw std::system_error{::pu::errc::invalid_request, "No active session"};
 
   const model::Endpoint endpoint = runtime.CurrentEndpoint();
   boost::json::object body;
@@ -551,13 +555,13 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
-      throw RequestRefused("Missing 'protocol'; name one of " +
-                           std::string(model::ProtocolNamesList()));
+      throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+                           std::string(model::ProtocolNamesList())};
     }
     const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
     if (!parsed) {
-      throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
-                           std::string(model::ProtocolNamesList()));
+      throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+                           std::string(model::ProtocolNamesList())};
     }
     const model::Protocol protocol = *parsed;
     protocol_answered = std::string(model::ProtocolName(protocol));
@@ -602,15 +606,15 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
   if (!json::HasKey(body, field)) return {};
   const boost::json::value& raw = body.at(field);
   if (raw.is_null()) return {};
-  if (!raw.is_string()) throw RequestRefused(std::string("'") + field + "' must be a string");
+  if (!raw.is_string()) throw std::system_error{errc::invalid_body, std::string("'") + field + "' must be a string"};
   const std::string address = boost::json::value_to<std::string>(raw);
   if (address.empty()) return {};
   if (address.find("${") != std::string::npos) return address;
   if (address.find_first_of(" \t\r\n") != std::string::npos) {
-    throw RequestRefused(std::string("'") + field + "' must not contain spaces");
+    throw std::system_error{errc::invalid_body, std::string("'") + field + "' must not contain spaces"};
   }
   if (address.rfind("http://", 0) != 0 && address.rfind("https://", 0) != 0) {
-    throw RequestRefused(std::string("'") + field + "' must start with http:// or https://");
+    throw std::system_error{errc::invalid_body, std::string("'") + field + "' must start with http:// or https://"};
   }
   return address;
 }
@@ -618,23 +622,23 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
 boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& body) {
   const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
-  if (vendor.empty()) throw RequestRefused("Missing 'vendor'");
-  if (model.empty()) throw RequestRefused("Missing 'model'");
+  if (vendor.empty()) throw std::system_error{errc::invalid_body, "Missing 'vendor'"};
+  if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
   const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
   if (!id) {
-    throw RequestRefused("Unknown vendor: " + vendor + "; name one of " + model::VendorNames());
+    throw std::system_error{errc::unknown_vendor, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
   }
   const std::string address = AddressFromBody(body);
   model::Endpoint next = call.runtime.CurrentEndpoint();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
-    throw RequestRefused("Missing 'protocol'; name one of " +
-                         std::string(model::ProtocolNamesList()));
+    throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+                         std::string(model::ProtocolNamesList())};
   }
   const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
   if (!parsed) {
-    throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
-                         std::string(model::ProtocolNamesList()));
+    throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+                         std::string(model::ProtocolNamesList())};
   }
   const model::Protocol protocol = *parsed;
   const bool route_changed = next.vendor != *id || next.protocol != protocol;
@@ -657,11 +661,11 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       return;
     }
     if (const std::optional<std::int64_t> want = json::OptionalOrDefault<std::int64_t>(body, name)) {
-      if (!acceptable(*want)) throw RequestRefused((std::string("'") + name + "' ") + std::string(message));
+      if (!acceptable(*want)) throw std::system_error{errc::invalid_body, (std::string("'") + name + "' ") + std::string(message)};
       set(static_cast<int>(*want));
       return;
     }
-    throw RequestRefused((std::string("'") + name + "' must be a number"));
+    throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   const auto read_float = [&body](std::string_view key, std::string_view message,
                                   auto acceptable, auto set) {
@@ -672,11 +676,11 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       return;
     }
     if (const std::optional<double> want = json::OptionalOrDefault<double>(body, name)) {
-      if (!acceptable(*want)) throw RequestRefused((std::string("'") + name + "' ") + std::string(message));
+      if (!acceptable(*want)) throw std::system_error{errc::invalid_body, (std::string("'") + name + "' ") + std::string(message)};
       set(static_cast<float>(*want));
       return;
     }
-    throw RequestRefused((std::string("'") + name + "' must be a number"));
+    throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
       "temperature", "must be between 0 and 2",
@@ -719,8 +723,8 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     next.route_values[std::string(key)] = raw;
   }
   if (json::HasKey(body, "api_key")) {
-    throw RequestRefused("'api_key' is not read: the key is the vendor's own variable, " +
-                          std::string(model::ApiKeyEnvFor(next.vendor)));
+    throw std::system_error{::pu::errc::invalid_request, "'api_key' is not read: the key is the vendor's own variable, " +
+                          std::string(model::ApiKeyEnvFor(next.vendor))};
   }
   for (const auto& [key, value] : body.as_object()) {
     if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
@@ -730,10 +734,10 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       continue;
     }
     if (!model::RouteNamesKey(next, key)) {
-      throw RequestRefused("'" + std::string(key) + "' does not belong to " +
+      throw std::system_error{::pu::errc::invalid_request, "'" + std::string(key) + "' does not belong to " +
                            std::string(model::VendorName(next.vendor)) + " " +
                            std::string(model::ProtocolName(next.protocol)) + "; it carries " +
-                           model::RouteKeyList(next));
+                           model::RouteKeyList(next)};
     }
   }
   call.runtime.SwitchEndpoint(next);
@@ -754,8 +758,8 @@ boost::json::value HandleApiServers(Call&, const boost::json::value&) {
 
 boost::json::value HandleApiRewind(Call& call, const boost::json::value& body) {
   const int turn = json::ValueOrDefault<int>(body, "turn", 0);
-  if (turn < 1) throw RequestRefused("Missing or invalid 'turn'");
-  if (!call.runtime.RewindBefore(static_cast<size_t>(turn))) throw RequestRefused("No such turn");
+  if (turn < 1) throw std::system_error{errc::invalid_body, "Missing or invalid 'turn'"};
+  if (!call.runtime.RewindBefore(static_cast<size_t>(turn))) throw std::system_error{errc::no_such_turn, "No such turn"};
   return boost::json::object{};
 }
 

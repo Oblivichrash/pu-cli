@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/config/agent_setup.hpp"
 
 
@@ -29,18 +31,18 @@ std::string Trimmed(const std::string& text) {
 void ValidateSetupChoice(const SetupChoice& choice) {
   const std::string agent = Trimmed(choice.agent_name);
   if (agent.empty()) {
-    throw GenericError("an agent needs a name: it is what the session records as the one in use");
+    throw std::system_error{errc::invalid_config, "an agent needs a name: it is what the session records as the one in use"};
   }
 
   const std::string model = Trimmed(choice.model);
   if (model.empty()) {
-    throw GenericError("an endpoint needs a model: run the listing and pick one, or type its id");
+    throw std::system_error{errc::invalid_config, "an endpoint needs a model: run the listing and pick one, or type its id"};
   }
 
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
   if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
-    throw GenericError(std::string("this vendor reads its key from ") + std::string(env_name) +
-                       "; set that variable and run setup again");
+    throw std::system_error{errc::invalid_config, std::string("this vendor reads its key from ") + std::string(env_name) +
+                       "; set that variable and run setup again"};
   }
 }
 
@@ -68,22 +70,22 @@ std::string WriteSetupConfig(const SetupChoice& choice, const std::string& works
 
   std::error_code ec;
   if (std::filesystem::exists(path, ec)) {
-    throw GenericError("a configuration is already there: " + path.string());
+    throw std::system_error{errc::invalid_config, "a configuration is already there: " + path.string()};
   }
   std::filesystem::create_directories(dir, ec);
   if (ec) {
-    throw GenericError("could not create " + dir.string() + ": " + ec.message());
+    throw std::system_error{errc::invalid_config, "could not create " + dir.string() + ": " + ec.message()};
   }
 
   const std::string text = RenderSetupConfig(choice);
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out.is_open()) {
-    throw GenericError("could not write " + path.string());
+    throw std::system_error{errc::invalid_config, "could not write " + path.string()};
   }
   out << text;
   out.close();
   if (!out) {
-    throw GenericError("could not write " + path.string());
+    throw std::system_error{errc::invalid_config, "could not write " + path.string()};
   }
   return path.string();
 }

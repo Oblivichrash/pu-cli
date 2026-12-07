@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
+#include "pu/error/condition.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 
@@ -40,6 +45,21 @@ std::string RefusedSamplingKey(std::string_view message, const std::string& body
     named = std::string(key);
   }
   return named;
+}
+
+// The status a provider named in its own message. Only the hint below reads it, and only to
+// tell a 404 from anything else.
+unsigned StatusIn(std::string_view message) {
+  const std::size_t at = message.find("HTTP error ");
+  if (at == std::string_view::npos) return 0;
+  const std::string_view digits = message.substr(at + 11, 3);
+  if (digits.size() < 3) return 0;
+  unsigned status = 0;
+  for (const char c : digits) {
+    if (c < '0' || c > '9') return 0;
+    status = status * 10 + static_cast<unsigned>(c - '0');
+  }
+  return status;
 }
 
 std::string WithoutKeys(const std::string& body, const std::vector<std::string>& keys) {
@@ -139,7 +159,7 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   try {
     core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
-  } catch (const HttpError& e) {
+  } catch (const std::system_error& e) {
     if (!request.previous_response_id) throw;
     spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
                   e.what());
@@ -182,15 +202,17 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
   try {
     send(body);
-  } catch (const HttpError& e) {
-    if (request.previous_response_id) throw HttpError(std::string(e.what()));
+  } catch (const std::system_error& e) {
+    // A continuation the provider will not take is the caller's to replay, and `throw` keeps the
+    // code the caller reads: rebuilding the failure from its own message used to drop it.
+    if (request.previous_response_id) throw;
     // A turn that already began is not replayed: the model has said something.
     if (wrote) throw;
 
     const std::string key = RefusedSamplingKey(e.what(), body);
     if (key.empty()) {
-      if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
-        throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+      if (const std::string_view hint = StatusHint(StatusIn(e.what())); !hint.empty()) {
+        throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
       }
       throw;
     }

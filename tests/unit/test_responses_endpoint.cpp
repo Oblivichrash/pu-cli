@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/llm/responses_provider.hpp"
 
 
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -147,7 +150,7 @@ TEST_CASE("ResponsesProvider reports a failure stated as its own event", "[respo
                             R"({"type":"response.failed","response":{"status":"failed","error":{"message":"bad model"}}})",
                         });
 
-  REQUIRE_THROWS_AS(harness.Send(), GenericError);
+  REQUIRE_THROWS_AS(harness.Send(), std::system_error);
 }
 
 TEST_CASE("ResponsesProvider sends a response schema as text.format", "[responses]") {
@@ -252,7 +255,7 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
                 pu::http::WriteCallback cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::HttpError("HTTP error 404: page not found", 404);
+          throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 404: page not found"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -282,7 +285,7 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&, pu::http::WriteCallback) {
-    throw pu::HttpError("HTTP error 404: page not found", 404);
+    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 404: page not found"};
   };
 
   ChatMessage hello;
@@ -294,7 +297,7 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
   try {
     (void)harness->Chat(ChatRequest(history, {}));
     FAIL("a 404 was accepted");
-  } catch (const pu::HttpError& e) {
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("may not route this model") != std::string::npos);
   }
 }
@@ -307,8 +310,9 @@ TEST_CASE("A product that refuses continuations stops being offered one", "[resp
                 pu::http::WriteCallback cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::HttpError("HTTP error 501: Validation: `previous_response_id` is not supported.",
-                              501);
+          throw std::system_error{
+              pu::llm::errc::provider_refused,
+              "HTTP error 501: Validation: `previous_response_id` is not supported."};
         }
         const std::string chunk =
             "data: " + std::string(

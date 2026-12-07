@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
-#include <catch2/catch_test_macros.hpp>
+#include "pu/error/classify.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/map.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/serve/error.hpp"
 
+#include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/beast_http_client.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
 #include <string>
+#include <system_error>
+#include <stdexcept>
 #include <type_traits>
 
 namespace {
 
 unsigned StatusFor(const std::exception& e) {
-  if (dynamic_cast<const pu::GenericError*>(&e) != nullptr) return 500;
-  if (dynamic_cast<const pu::RuntimeError*>(&e) != nullptr) return 400;
-  return 500;
+  return pu::http_status_for(pu::FailsWith(e));
 }
 
 std::string Post(pu::http::BeastHttpClient& client, int port, std::string& received) {
@@ -39,8 +44,8 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
@@ -56,8 +61,8 @@ TEST_CASE("A flat error string is reported too", "[http][errors]") {
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("rate limit reached") != std::string::npos);
   }
 }
@@ -69,8 +74,8 @@ TEST_CASE("A non-JSON failure body is reported verbatim", "[http][errors]") {
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("upstream is down") != std::string::npos);
   }
 }
@@ -83,8 +88,8 @@ TEST_CASE("Failure detail is one line and bounded", "[http][errors]") {
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find('\n') == std::string::npos);
     REQUIRE(message.find("line one line two line three") != std::string::npos);
@@ -105,8 +110,8 @@ TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][err
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("Model unavailable. Please switch models") != std::string::npos);
@@ -124,8 +129,8 @@ TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("service info not found") == std::string::npos);
   }
 }
@@ -139,8 +144,8 @@ TEST_CASE("A vendor body naming no user message falls back to the cause", "[http
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("service info not found") != std::string::npos);
   }
 }
@@ -180,8 +185,8 @@ TEST_CASE("A status a stream was refused with reaches the caller as an exception
   std::string received;
   try {
     Post(client, server.Port(), received);
-    FAIL("expected HttpError");
-  } catch (const pu::HttpError& e) {
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()).find("HTTP error 401") != std::string::npos);
   }
 }
@@ -203,15 +208,18 @@ TEST_CASE("A GET that fails reports what the server said", "[http][errors]") {
 
   REQUIRE_THROWS_AS(
       client.Get("http://127.0.0.1:" + std::to_string(server.Port()) + "/models", {}),
-      pu::HttpError);
+      std::system_error);
 }
 
 TEST_CASE("The error a request is refused with decides its status", "[http][errors]") {
-  const pu::RequestRefused refused("tool calls are pending");
-  REQUIRE(StatusFor(refused) == 400);
-  static_assert(!std::is_base_of_v<pu::GenericError, pu::RequestRefused>);
+  REQUIRE(StatusFor(std::system_error{pu::errc::invalid_request, "tool calls are pending"}) == 400);
+  REQUIRE(StatusFor(std::system_error{pu::serve::errc::no_such_turn, "no such turn"}) == 400);
+  REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
+  REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
+  REQUIRE(StatusFor(std::system_error{pu::errc::not_supported, "no route"}) == 501);
+  REQUIRE(StatusFor(std::system_error{pu::errc::sandbox_refused, "refused"}) == 403);
 
-  REQUIRE(StatusFor(pu::GenericError("unknown endpoint type")) == 500);
-  REQUIRE(StatusFor(pu::HttpError("HTTP read error")) == 500);
-  REQUIRE(StatusFor(pu::RuntimeError("no more specific answer")) == 400);
+  // A failure that is not a system_error carries no code, and the status says so rather than
+  // guessing one from the type it happened to be thrown as.
+  REQUIRE(StatusFor(std::runtime_error("no code at all")) == 400);
 }

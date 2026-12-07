@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
 #include <string>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/session/session.hpp"
 
 using namespace pu;
@@ -64,7 +66,7 @@ TEST_CASE("Rewinding is refused while a tool call is pending", "[session][rewind
   session.Messages().Append(assistant);
 
   REQUIRE(session.Messages().HasPendingToolCalls());
-  REQUIRE_THROWS_AS(session.Messages().RewindBefore(1), RequestRefused);
+  REQUIRE_THROWS_AS(session.Messages().RewindBefore(1), std::system_error);
   REQUIRE_THROWS_AS(session.Messages().RewindBefore(1), std::exception);
 }
 

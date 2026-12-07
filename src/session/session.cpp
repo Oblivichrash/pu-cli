@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/session/session.hpp"
 
 #include <algorithm>
@@ -127,9 +129,9 @@ std::vector<ChatMessage> Conversation::History() const {
 
 bool Conversation::RewindBefore(size_t turn) {
   if (HasPendingToolCalls()) {
-    throw RequestRefused(
+    throw std::system_error{errc::invalid_request, 
         "Cannot rewind while tool calls are pending. "
-        "Please let the current tool finish or /clear.");
+        "Please let the current tool finish or /clear."};
   }
   const std::vector<const session::MessageNode*> chain = graph_.Chain();
   if (turn < 1 || turn > chain.size()) return false;
@@ -166,9 +168,9 @@ Session::Session(std::shared_ptr<Conversation> conversation, const SessionSpec& 
 
 void Session::SetAgent(const std::string& agent_name) {
   if (HasPendingToolCalls()) {
-    throw RequestRefused(
+    throw std::system_error{errc::invalid_request, 
         "Cannot switch agent while tool calls are pending. "
-        "Please let the current tool finish or /clear.");
+        "Please let the current tool finish or /clear."};
   }
   spec_.agent_name = agent_name;
 }

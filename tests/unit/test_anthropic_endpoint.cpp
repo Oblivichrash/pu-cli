@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/llm/anthropic_provider.hpp"
 
 
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
+
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -183,7 +185,7 @@ TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anth
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
-  REQUIRE_THROWS_AS(harness.Send(), GenericError);
+  REQUIRE_THROWS_AS(harness.Send(), std::system_error);
 }
 
 TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic]") {

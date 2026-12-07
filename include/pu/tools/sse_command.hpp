@@ -8,7 +8,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
-#include "pu/core/exit_code.hpp"
+#include "pu/error/exit_code.hpp"
 #include "pu/tools/options.hpp"
 
 #include <span>

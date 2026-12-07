@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/cancel.hpp"
-#include "pu/core/errors.hpp"
 #include "pu/core/beast_http_client.hpp"
-
-
+#include "pu/core/cancel.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/url.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
+
 
 #include <boost/asio/ssl/host_name_verification.hpp>
 #include <boost/beast/version.hpp>
@@ -77,7 +80,7 @@ void ConfigureSslStream(SslStream& stream, std::string_view address) {
   net::ip::make_address(name, address_error);
   if (address_error) {
     if (::SSL_set_tlsext_host_name(stream.native_handle(), name.c_str()) != 1) {
-      throw HttpError("Cannot set TLS server name");
+      throw std::system_error{::pu::net::errc::tls_failed, "cannot set the TLS server name"};
     }
   }
   stream.set_verify_callback(net::ssl::host_name_verification(name));
@@ -98,21 +101,21 @@ void BeastHttpClient::SetInterruptChecker(std::function<bool()> checker) {
 
 void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
   BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
-  if (bio == nullptr) throw HttpError("Cannot read TLS certificate");
+  if (bio == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot read the TLS certificate"};
   X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
   BIO_free(bio);
-  if (cert == nullptr) throw HttpError("Cannot parse TLS certificate");
+  if (cert == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot parse the TLS certificate"};
   const int added = X509_STORE_add_cert(SSL_CTX_get_cert_store(ssl_ctx_.native_handle()), cert);
   X509_free(cert);
-  if (added != 1) throw HttpError("Cannot trust TLS certificate");
+  if (added != 1) throw std::system_error{::pu::net::errc::tls_failed, "cannot trust the TLS certificate"};
 }
 
 void BeastHttpClient::CheckCancel(CancelToken token) const {
   if (token && token->load(std::memory_order_acquire)) {
-    throw HttpError("Request cancelled");
+    throw std::system_error{errc::cancelled, "the request was cancelled"};
   }
   if (interrupt_checker_ && interrupt_checker_()) {
-    throw HttpError("Interrupted by signal");
+    throw std::system_error{errc::interrupted, "a signal interrupted the request"};
   }
 }
 
@@ -145,22 +148,37 @@ std::string BudgetText(std::chrono::milliseconds budget) {
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
 }
 
+// A budget ran out, or the socket failed. Boost.Beast's timeout answers default_error_condition()
+// with its own condition rather than a std::errc, so classify() cannot read it; the budget is
+// what makes this a timeout, and the code says so here.
 [[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
                                        std::chrono::milliseconds budget) {
-  HttpError error(ec == beast::error::timeout
-                      ? std::string("HTTP ") + what + " timed out after " + BudgetText(budget)
-                      : std::string("HTTP ") + what + " error: " + ec.message());
-  error.MarkTransient();
-  throw error;
+  const bool timed_out = ec == beast::error::timeout;
+  throw std::system_error(timed_out ? std::error_code(::pu::net::errc::timed_out)
+                                    : classify(ec),
+                          std::string("HTTP ") + what +
+                              (timed_out ? " timed out after " + BudgetText(budget)
+                                         : " failed: " + ec.message()));
+}
+
+// A status a provider answered with. The status itself is not the identity of the failure --
+// what a caller does about it is -- so it is read into an error once, here, and the number
+// stays in the message for whoever reads it.
+[[noreturn]] inline void ThrowStatus(unsigned status, const std::string& detail) {
+  const std::error_code kind =
+      status == 408 || status == 429 ? std::error_code(::pu::llm::errc::rate_limited)
+      : status >= 500                ? std::error_code(::pu::llm::errc::provider_unavailable)
+                                     : std::error_code(::pu::llm::errc::provider_refused);
+  throw std::system_error(kind, detail);
 }
 
 template <typename Start>
 beast::error_code Drive(net::io_context& ioc, Start start) {
-  beast::error_code failure;
+  beast::error_code reported;
   ioc.restart();
-  start([&failure](beast::error_code ec, auto&&...) { failure = ec; });
+  start([&reported](beast::error_code ec, auto&&...) { reported = ec; });
   ioc.run();
-  return failure;
+  return reported;
 }
 
 template <typename Stream>
@@ -222,7 +240,7 @@ class BodyStream {
     ioc_.restart();
     ReadHeader();
     ioc_.run();
-    if (failure_) ThrowDeadline(failure_, "read", budgets_.stream_idle);
+    if (reported_) ThrowDeadline(reported_, "read", budgets_.stream_idle);
     if (is_error_) error_body_ = std::move(collected_);
     return status_;
   }
@@ -235,7 +253,7 @@ class BodyStream {
     beast::http::async_read_header(
         stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
           if (ec) {
-            failure_ = ec;
+            reported_ = ec;
             return;
           }
           status_ = parser_.get().result_int();
@@ -254,7 +272,7 @@ class BodyStream {
         stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
           if (ec == beast::http::error::need_buffer) ec = {};
           if (ec) {
-            failure_ = ec;
+            reported_ = ec;
             return;
           }
           if (!OnPiece()) return;
@@ -295,7 +313,7 @@ class BodyStream {
   beast::http::response_parser<beast::http::buffer_body> parser_;
   char piece_[16 * 1024];
   std::string collected_;
-  beast::error_code failure_;
+  beast::error_code reported_;
   unsigned status_ = 0;
   bool is_error_ = false;
   bool refused_ = false;
@@ -348,7 +366,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw HttpError("refusing plaintext http request to " + std::string(parts.address()));
+    throw std::system_error{errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
 
   net::io_context ioc;
@@ -384,7 +402,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
     std::string detail = "HTTP error " + std::to_string(status);
     const std::string summary = SummarizeErrorBody(res.body());
     if (!summary.empty()) detail += ": " + summary;
-    throw HttpError(detail, status);
+    ThrowStatus(status, detail);
   }
 
   return Response{status, std::move(res.body())};
@@ -403,7 +421,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw HttpError("refusing plaintext http request to " + std::string(parts.address()));
+    throw std::system_error{errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
     const bool use_ssl = parts.is_https();
 
@@ -434,7 +452,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
                                          cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw HttpError("Streaming aborted by consumer");
+      if (reader.Refused()) throw std::system_error{errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -454,7 +472,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
                                            cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw HttpError("Streaming aborted by consumer");
+      if (reader.Refused()) throw std::system_error{errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -470,7 +488,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       std::string detail = "HTTP error " + std::to_string(status);
       const std::string summary = SummarizeErrorBody(error_body);
       if (!summary.empty()) detail += ": " + summary;
-      throw HttpError(detail, status);
+      ThrowStatus(status, detail);
     }
     return status;
 

@@ -10,9 +10,10 @@
 #include <string>
 #include <utility>
 
-#include "pu/core/errors.hpp"
-#include "pu/core/text.hpp"
-#include "pu/core/exit_code.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
+#include "pu/error/exit_code.hpp"
 
 namespace pu::tools {
 
@@ -27,12 +28,11 @@ template <typename Body>
 int RunAndClassify(Body&& body) {
   try {
     return body();
-  } catch (const pu::HttpError& e) {
-    std::cerr << pu::text::ReadableError(e.what()) << "\n";
-    return static_cast<int>(ExitCode::kProvider);
   } catch (const std::exception& e) {
-    std::cerr << pu::text::ReadableError(e.what()) << "\n";
-    return static_cast<int>(ExitCode::kUsage);
+    std::cerr << e.what() << "\n";
+    // The status a command exits with comes from the failure, not from which boundary it
+    // reached. A provider that could not be reached is 2 wherever it was raised.
+    return static_cast<int>(exit_code_for(FailsWith(e)));
   }
 }
 }  // namespace detail
@@ -51,7 +51,7 @@ int RunEntryPoint(int argc, char** argv, const boost::program_options::options_d
     po::store(parser.run(), vm);
     po::notify(vm);
   } catch (const std::exception& e) {
-    std::cerr << pu::text::ReadableError(e.what()) << "\n";
+    std::cerr << e.what() << "\n";
     return static_cast<int>(ExitCode::kUsage);
   }
 

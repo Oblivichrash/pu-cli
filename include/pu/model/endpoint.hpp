@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/errc.hpp"
+#include <system_error>
 #include <map>
 #include <memory>
 #include <optional>
@@ -72,22 +74,22 @@ struct Endpoint {
 
 inline VendorId ReadVendor(const boost::json::value& j) {
   const std::string name = json::ValueOrDefault<std::string>(j, "vendor", "");
-  if (name.empty()) throw GenericError("Missing vendor in endpoint: name one of " + VendorNames());
+  if (name.empty()) throw std::system_error{errc::invalid_config, "Missing vendor in endpoint: name one of " + VendorNames()};
   const std::optional<VendorId> parsed = ParseVendorId(name);
-  if (!parsed) throw GenericError("Unknown vendor: " + name);
+  if (!parsed) throw std::system_error{errc::invalid_config, "Unknown vendor: " + name};
   return *parsed;
 }
 
 inline Protocol ReadProtocol(const boost::json::value& j) {
   const std::string name = json::ValueOrDefault<std::string>(j, "protocol", "");
   if (name.empty()) {
-    throw GenericError("Missing protocol in endpoint; name one of " +
-                       std::string(ProtocolNamesList()));
+    throw std::system_error{errc::invalid_config, "Missing protocol in endpoint; name one of " +
+                       std::string(ProtocolNamesList())};
   }
   const std::optional<Protocol> parsed = ParseProtocol(name);
   if (!parsed) {
-    throw GenericError("Unknown protocol: " + name + "; name one of " +
-                       std::string(ProtocolNamesList()));
+    throw std::system_error{errc::invalid_config, "Unknown protocol: " + name + "; name one of " +
+                       std::string(ProtocolNamesList())};
   }
   return *parsed;
 }
@@ -122,10 +124,10 @@ inline void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
       continue;
     }
     if (RouteNamesKey(cfg, key)) continue;
-    throw GenericError("'endpoint." + std::string(key) + "' does not belong to " +
+    throw std::system_error{errc::invalid_config, "'endpoint." + std::string(key) + "' does not belong to " +
                        std::string(VendorName(cfg.vendor)) + " " +
                        std::string(ProtocolName(cfg.protocol)) + "; it carries " +
-                       RouteKeyList(cfg));
+                       RouteKeyList(cfg)};
   }
 }
 
@@ -135,8 +137,8 @@ inline void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.address = json::ValueOrDefault<std::string>(j, "address", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key")) {
-    throw GenericError("'endpoint.api_key' is not read: the key is the vendor's own variable, " +
-                       std::string(ApiKeyEnvFor(cfg.vendor)));
+    throw std::system_error{errc::invalid_config, "'endpoint.api_key' is not read: the key is the vendor's own variable, " +
+                       std::string(ApiKeyEnvFor(cfg.vendor))};
   }
   cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
   cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
@@ -187,7 +189,7 @@ inline Endpoint tag_invoke(boost::json::value_to_tag<Endpoint>,
 
 inline const Vendor& VendorForConfig(const Endpoint& cfg) {
   if (cfg.address.empty()) {
-    throw GenericError("Missing address for vendor: " + std::string(VendorName(cfg.vendor)));
+    throw std::system_error{errc::invalid_config, "Missing address for vendor: " + std::string(VendorName(cfg.vendor))};
   }
   return VendorForId(cfg.vendor);
 }

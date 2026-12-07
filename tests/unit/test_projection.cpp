@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
@@ -300,13 +302,13 @@ TEST_CASE("A file is refused by a protocol that cannot carry one", "[projection]
   message.content.push_back(std::move(file));
 
   REQUIRE_THROWS_AS(llm::ProjectMessage(message, OpenAiLike(), StoreOf("a1-p1", "aGk=")),
-                    RequestRefused);
+                    std::system_error);
   REQUIRE_THROWS_AS(llm::ProjectMessage(message, OllamaLike(), StoreOf("a1-p1", "aGk=")),
-                    RequestRefused);
+                    std::system_error);
 }
 
 TEST_CASE("A picture whose buffer is gone is refused, not sent empty", "[projection]") {
   const ChatMessage message = WithPicture("a1-p1");
   REQUIRE_THROWS_AS(llm::ProjectMessage(message, OpenAiLike(), StoreOf("other", "ABC")),
-                    RequestRefused);
+                    std::system_error);
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/session/settings.hpp"
 
 #include <algorithm>
@@ -44,17 +46,17 @@ boost::json::value ReadTemperature(const boost::json::value& raw) {
   } else if (raw.is_int64()) {
     value = static_cast<double>(raw.as_int64());
   } else {
-    throw RequestRefused("temperature must be a number");
+    throw std::system_error{errc::invalid_request, "temperature must be a number"};
   }
-  if (value < 0.0 || value > 2.0) throw RequestRefused("temperature must be between 0 and 2");
+  if (value < 0.0 || value > 2.0) throw std::system_error{errc::invalid_request, "temperature must be between 0 and 2"};
   return value;
 }
 
 boost::json::value ReadMaxTokens(const boost::json::value& raw) {
-  if (!raw.is_int64()) throw RequestRefused("max_tokens must be a whole number");
+  if (!raw.is_int64()) throw std::system_error{errc::invalid_request, "max_tokens must be a whole number"};
   const auto value = raw.as_int64();
   if (value < 1 || value > 1000000) {
-    throw RequestRefused("max_tokens must be between 1 and 1000000");
+    throw std::system_error{errc::invalid_request, "max_tokens must be between 1 and 1000000"};
   }
   return value;
 }
@@ -107,7 +109,7 @@ std::string KnownNames() {
 boost::json::value ParseSetting(const std::string& name, const boost::json::value& raw) {
   const Setting* setting = FindSetting(name);
   if (setting == nullptr) {
-    throw RequestRefused("Unknown setting '" + name + "': " + KnownNames());
+    throw std::system_error{errc::invalid_request, "Unknown setting '" + name + "': " + KnownNames()};
   }
   if (raw.is_null()) return boost::json::value{};
   return setting->read(raw);

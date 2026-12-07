@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_approx.hpp>
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/json.hpp>
@@ -9,7 +11,7 @@
 #include <iterator>
 #include <string>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/app/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/logging.hpp"
@@ -93,15 +95,14 @@ TEST_CASE("A key the route does not name is refused when the endpoint is read",
   const auto refusal = [](const boost::json::value& endpoint) {
     try {
       boost::json::value_to<model::Endpoint>(endpoint);
-    } catch (const GenericError& e) {
+    } catch (const std::system_error& e) {
       return std::string(e.what());
     }
     return std::string();
   };
 
-  REQUIRE(refusal(raw) ==
-          "'endpoint.thinking' does not belong to anthropic messages; it carries "
-          "thinking_budget");
+  REQUIRE(refusal(raw).starts_with(
+      "'endpoint.thinking' does not belong to anthropic messages; it carries thinking_budget"));
 
   raw = {
       {"vendor", "deepseek"},
@@ -111,9 +112,9 @@ TEST_CASE("A key the route does not name is refused when the endpoint is read",
       {"thinking_budget", 4096},
   };
 
-  REQUIRE(refusal(raw) ==
-          "'endpoint.thinking_budget' does not belong to deepseek chat-completions; "
-          "it carries thinking");
+  REQUIRE(refusal(raw).starts_with(
+      "'endpoint.thinking_budget' does not belong to deepseek chat-completions; "
+      "it carries thinking"));
 }
 
 TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") {
@@ -154,7 +155,7 @@ TEST_CASE("A stored endpoint naming a vendor this build has not got is refused",
   const boost::json::value stored = {
       {"vendor", "some-vendor"}, {"address", "https://example.invalid/v1"}, {"model", "test-model"}};
 
-  REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), pu::GenericError);
+  REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
 }
 
 TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted", "[endpoint]") {
@@ -163,7 +164,7 @@ TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted",
         boost::json::value{{"type", "openai"}, {"address", "https://example.invalid/v1"},
                            {"model", "test-model"}},
         boost::json::value{{"vendor", ""}, {"model", "test-model"}}}) {
-    REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), pu::GenericError);
+    REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
   }
 }
 
@@ -351,7 +352,7 @@ TEST_CASE("Naming a vendor this build has not got says which it has", "[endpoint
   try {
     (void)model::EndpointForVendor("frobnicate");
     FAIL("a vendor this build has not got was accepted");
-  } catch (const pu::GenericError& e) {
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("Unknown vendor") != std::string::npos);
     REQUIRE(message.find("nvidia") != std::string::npos);

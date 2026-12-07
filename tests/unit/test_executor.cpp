@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancel.hpp"
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
@@ -212,7 +215,7 @@ class OfferingLLM : public LLMProvider {
 class FailingLLM : public LLMProvider {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
-    throw pu::HttpError("HTTP error 400: maximum context length is 4096 tokens");
+    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   }
 };
 

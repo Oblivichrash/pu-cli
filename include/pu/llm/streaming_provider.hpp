@@ -39,6 +39,9 @@ class StreamingProvider : public LLMProvider {
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
 
+  // What a provider's own status means for this route. The status itself is not kept on the
+  // failure -- an error is what a caller does next, not a number -- so the route that has a
+  // hint to offer asks for the one status it speaks about.
   virtual std::string_view StatusHint(unsigned status) const {
     (void)status;
     return {};

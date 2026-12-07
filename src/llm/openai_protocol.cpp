@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/openai_protocol.hpp"
 
 #include "pu/llm/projection.hpp"
@@ -96,7 +99,7 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
   NoteUnreadFields(j, kReadKeys);
 
   if (json::HasKey(j, "error")) {
-    throw GenericError("provider error: " + StreamErrorDetail(j.at("error")));
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
 
   bool is_final = false;
@@ -213,7 +216,7 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "length") {
-          throw GenericError("tool call '" + acc.name + "' was cut off by the output token cap");
+          throw std::system_error{llm::errc::provider_refused, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
         call.arguments = acc.arguments;
       }

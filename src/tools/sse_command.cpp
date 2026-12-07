@@ -124,7 +124,7 @@ ExitCode RunSse(const SseOptions& options, http::HttpClient& http) {
       }
       return ExitCode::kInterrupted;
     }
-    std::cerr << text::ReadableError(e.what()) << "\n";
+    std::cerr << e.what() << "\n";
     return ExitCode::kProvider;
   }
   if (options.format != SseFormat::kRaw) {

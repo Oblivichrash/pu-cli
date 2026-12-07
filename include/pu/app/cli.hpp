@@ -6,7 +6,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/tools/models_command.hpp"
-#include "pu/core/exit_code.hpp"
+#include "pu/error/exit_code.hpp"
 #include "pu/tools/probe_command.hpp"
 #include "pu/tools/sse_command.hpp"
 

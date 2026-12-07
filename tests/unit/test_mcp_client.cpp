@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
-#include "pu/core/errors.hpp"
+#include "pu/error/classify.hpp"
 #include "pu/core/json.hpp"
 #include "pu/mcp/client.hpp"
 #include "tests/mocks/serve_harness.hpp"
@@ -274,7 +276,7 @@ TEST_CASE("A connected server that answers without tools is reported, not read a
   REQUIRE(client.Connect());
   REQUIRE(client.IsConnected());
 
-  REQUIRE_THROWS_AS(client.ListTools(), pu::GenericError);
+  REQUIRE_THROWS_AS(client.ListTools(), std::system_error);
 }
 
 TEST_CASE("A handshake answered in an SSE frame is read the same way", "[mcp][http]") {

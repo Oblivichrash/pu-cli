@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/responses_provider.hpp"
 
 
@@ -39,10 +42,10 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     std::string payload = block.HasPayload() ? block.data : std::string();
     if (payload.empty() && lookup) payload = lookup(block);
     if (payload.empty()) {
-      throw RequestRefused("the attachment '" +
+      throw std::system_error{errc::invalid_request, "the attachment '" +
                            (block.name.empty() ? block.media_type : block.name) +
                            "' is no longer in the store, so this turn cannot send it. Run the "
-                           "command that read it again, or start a new conversation");
+                           "command that read it again, or start a new conversation"};
     }
     items.push_back(boost::json::value{
         {"type", "message"},
@@ -183,7 +186,7 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
             ? json::ValueOrDefault<boost::json::value>(j.at("response"), "error", j)
             : j;
     const std::string detail = json::ErrorMessage(source);
-    throw GenericError("provider error: " + (detail.empty() ? boost::json::serialize(j) : detail));
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
   if (type == "response.output_item.added") {
@@ -235,7 +238,7 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
       call.arguments = std::move(*parsed);
     } else {
       if (acc_.finish_reason == "max_output_tokens") {
-        throw GenericError("tool call '" + call.name + "' was cut off by the output token cap");
+        throw std::system_error{llm::errc::provider_refused, "tool call '" + call.name + "' was cut off by the output token cap"};
       }
       call.arguments = arguments;
     }

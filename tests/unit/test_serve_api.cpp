@@ -19,6 +19,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -30,6 +31,13 @@ using pu::tests::TestHttpClient;
 namespace {
 
 boost::json::value ParseJson(const std::string& s) { return boost::json::parse(s); }
+
+// A failure reads as what was said, then what its code means, so a caller checking the words
+// looks at the front of the string.
+bool StartsWith(const boost::json::value& said, std::string_view opening) {
+  const std::string text = boost::json::value_to<std::string>(said);
+  return text.starts_with(opening);
+}
 
 boost::json::value HistoryOf(TestHttpClient& client) {
   return ParseJson(client.Get("/api/history")).at("messages");
@@ -371,7 +379,8 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
 
   CHECK(res.status != 501);
-  CHECK(res.status == 500);
+  // A dictation address nothing is listening on is the other end's fault, not this process's.
+  CHECK(res.status == 502);
   CHECK(res.body.find("connect") != std::string::npos);
   CHECK(harness.EndpointRequests() == 0);
 }
@@ -523,7 +532,7 @@ TEST_CASE("serve API /api/endpoint refuses an address that is not a destination"
                                                         {"model", "test-model"},
                                                         {"address", "127.0.0.1:11434"}});
   CHECK(bare.status == 400);
-  CHECK(ParseJson(bare.body).at("error") == "'address' must start with http:// or https://");
+  CHECK(StartsWith(ParseJson(bare.body).at("error"), "'address' must start with http:// or https://"));
 
   const auto spaced = client.PostFull("/api/endpoint",
                                       boost::json::object{{"vendor", "ollama"},
@@ -744,7 +753,7 @@ TEST_CASE("serve API invalid JSON returns 400", "[serve][api]") {
   REQUIRE(res.status == 400);
   auto j = ParseJson(res.body);
   REQUIRE(j.at("success") == false);
-  REQUIRE(j.at("error") == "Invalid JSON");
+  REQUIRE(StartsWith(j.at("error"), "Invalid JSON"));
 }
 
 TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
@@ -777,15 +786,15 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto missing = client.PostFull("/api/rewind", boost::json::object{});
   REQUIRE(missing.status == 400);
-  REQUIRE(ParseJson(missing.body).at("error") == "Missing or invalid 'turn'");
+  REQUIRE(StartsWith(ParseJson(missing.body).at("error"), "Missing or invalid 'turn'"));
 
   auto past_end = client.PostFull("/api/rewind", boost::json::object{{"turn", 9}});
   REQUIRE(past_end.status == 400);
-  REQUIRE(ParseJson(past_end.body).at("error") == "No such turn");
+  REQUIRE(StartsWith(ParseJson(past_end.body).at("error"), "No such turn"));
 
   auto malformed = client.PostRaw("/api/rewind", "not json");
   REQUIRE(malformed.status == 400);
-  REQUIRE(ParseJson(malformed.body).at("error") == "Invalid JSON");
+  REQUIRE(StartsWith(ParseJson(malformed.body).at("error"), "Invalid JSON"));
 
   REQUIRE(HistoryOf(client).as_array().size() == 1);
 }

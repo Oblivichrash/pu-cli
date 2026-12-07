@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/errors.hpp"
+#include "pu/error/errc.hpp"
+#include "pu/error/classify.hpp"
+#include <system_error>
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
@@ -106,9 +108,9 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
     std::string payload = lookup(block);
     if (!payload.empty()) return payload;
   }
-  throw RequestRefused("the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+  throw std::system_error{errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
                        "' is no longer in the store, so this turn cannot send it. Run the "
-                       "command that read it again, or start a new conversation");
+                       "command that read it again, or start a new conversation"};
 }
 
 std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
@@ -129,10 +131,10 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw RequestRefused("a file attachment cannot be sent to this vendor: it has no "
+        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it has no "
                              "document block, and the block list is where a file would go. "
                              "Remove the file from the message, or use a vendor that carries "
-                             "one");
+                             "one"};
     }
   }
   if (blocks.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", ""}});
@@ -168,17 +170,17 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw RequestRefused("a file attachment cannot be sent to this vendor: it carries "
+          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
-                               "the message, or use a vendor with a document block");
+                               "the message, or use a vendor with a document block"};
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
   } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    throw RequestRefused("this vendor's attachment protocol is not built here yet");
+    throw std::system_error{errc::not_supported, "this vendor's attachment protocol is not built here yet"};
   } else {
-    throw RequestRefused("this vendor takes no attachments. Remove the attachment, or switch "
-                         "to a vendor that carries one");
+    throw std::system_error{errc::not_supported, "this vendor takes no attachments. Remove the attachment, or switch "
+                         "to a vendor that carries one"};
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
