@@ -20,7 +20,6 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - `read_file` opens a text or image file inside the sandbox. Text is paged and images are attached to the next request.
 - Messages carry content block lists, so an image can sit beside a question. Attachments live in the pager; the session keeps only their ids.
 - The Web UI shows attachments returned by `/api/history` and `/api/attachment`.
-- `llamacpp` is a vendor for local `llama.cpp` servers at `http://localhost:8080/v1`.
 - The Web status bar tooltip carries the route, address, catalogue summary, capabilities, window and credits for the endpoint in force, and names where a session setting came from.
 
 ### Fixed
@@ -41,10 +40,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - `VendorId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`.
 - An attachment is accepted by the vendor that will carry it. `POST /api/attachment` stores any type and `/api/capabilities` answers what the vendor carries.
 - Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent. `delegate --agent` is unchanged.
-- The model now receives the whole stored transcript, in order, with no tool-pair retirement or large-argument substitution. Superseded tool pages keep a receipt or tombstone.
-- Retry backoff is exponential only. The unused `Retry-After` machinery and its documentation promise are gone.
 - The build accepts Boost 1.83 again, Linux CI uses the packaged Boost, and Boost.System is no longer a dependency.
-- SSE command bodies moved out of the base library, and `agent_tools/` and `tools/` now have unambiguous roles.
 - A protocol is one file. Each protocol exports a `ProtocolSpec` from `src/llm/protocols/`; adding or removing a protocol is one file and one row.
 - HTTP client deadlines are injectable through `pu::http::HttpBudgets`.
 - CTest runs four Catch2 shards by default with isolated temporary directories. Configure `-DPU_TEST_DISCOVER_CASES=ON` to register every case separately.
@@ -56,7 +52,21 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - Renamed ambiguous `sse`, `models`, `probe`, and `setup` files to name their roles.
 - Renamed CMake libraries: `pu_base`, `pu_sse_impl`, and `pu_cli` replace `pu_core_util`, `pu_tool_cli`, and `pu_core`. No compatibility aliases are kept.
 - Moved Web UI and API documents under `docs/web/`.
-- `docs/ARCHITECTURE.md`, the CLI defect archive, and `docs/design/next.md` are gone. Their current facts live in `docs/`, and the history remains in git.
+- The CLI defect archive and `docs/design/next.md` are gone. Their current facts live in `docs/`, and the history remains in git.
+
+## 0.7.3
+
+### Added
+
+- `llamacpp` is a gateway for a local `llama.cpp` server at `http://localhost:8080/v1`. It speaks the OpenAI wire at the paths the table already dials and reads no key, so it is one row rather than a provider class; an entry that says `"gateway": "openai"` pointed at a local port still works and now reads as what it says.
+
+### Changed
+
+- The model receives the whole stored transcript, in order, at the length it was stored. The tool-pair retirement and the large-argument substitution are gone; a superseded tool page keeps a receipt or a tombstone.
+- Retry backoff is exponential only. The `Retry-After` header was parsed, capped and reported by machinery no caller held, so the promise it made in `providers.md` is gone with it.
+- `pu sse`'s formatter moved out of the bottom library into `pu_tool_cli`, one layer above. `pu_llm` and `pu_paging` no longer link the way `pu sse` prints.
+- The two `tools` directories now say who calls them: the tools the model calls live in `agent_tools/`, the commands `pu` ships live in `tools/`. The same headers, the same namespaces and the same three executables are built.
+- `docs/ARCHITECTURE.md` is gone. The dependency stack went to `docs/layout.md`, the runtime facts to `docs/runtime.md`, the exit statuses to `docs/errors.md` and the known limits to `docs/limitations.md`; the CLI defect archive is kept for the commands that found each defect, and the defects still open are stated in `docs/design/next.md`.
 
 ## 0.7.2
 
