@@ -106,8 +106,9 @@ the headers a listing carries. A fifth protocol is five edits:
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
 5. A `RouteSpec` in the product's array in `src/llm/vendor_table.cpp`, naming its
-   `default_address`, `endpoint_path` and `attachments`; a row that takes everything the protocol
-   brings is one `ListedRoute` call. A product's array lists every route it answers, and its
+   `default_address` and the catalogue it answers with; a row that takes everything the
+   protocol brings is one `ListedRoute` call. The path, the provider and the probe body are
+   the protocol's and are read from it, so a row cannot answer with another protocol's. A product's array lists every route it answers, and its
    first element is the default the wizard writes into `protocol`; runtime endpoints always name one.
 
 A product is a row, a route is an array element: `openai` and `nvidia` are products whose two

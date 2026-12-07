@@ -302,7 +302,7 @@ TEST_CASE("A product names its routes, and only some have more than one", "[endp
     for (const model::RouteSpec& variant : vendor.routes) {
       REQUIRE(model::CarriesProtocol(vendor.id, variant.protocol));
       REQUIRE_FALSE(variant.default_address.empty());
-      REQUIRE_FALSE(variant.endpoint_path.empty());
+      REQUIRE_FALSE(llm::ShapeOf(variant).endpoint_path.empty());
       REQUIRE(std::string(model::ProtocolName(variant.protocol)) ==
               std::string(model::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
@@ -327,14 +327,14 @@ TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
   const model::RouteSpec& derived =
       model::EffectiveRoute(model::VendorId::kOllama, model::Protocol::kMessages);
   REQUIRE(derived.protocol == model::Protocol::kMessages);
-  REQUIRE(derived.endpoint_path == "/messages");
+  REQUIRE(llm::ShapeOf(derived).endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_address.empty());
 
   REQUIRE_FALSE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kResponses));
   const model::RouteSpec& derived_responses =
       model::EffectiveRoute(model::VendorId::kTencent, model::Protocol::kResponses);
   REQUIRE(derived_responses.protocol == model::Protocol::kResponses);
-  REQUIRE(derived_responses.endpoint_path == "/responses");
+  REQUIRE(llm::ShapeOf(derived_responses).endpoint_path == "/responses");
 }
 
 TEST_CASE("Naming a vendor reaches it without an agents.json entry", "[endpoint]") {

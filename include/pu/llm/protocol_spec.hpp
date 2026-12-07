@@ -64,6 +64,13 @@ const ProtocolSpec& ResponsesSpec();
 
 std::span<const ProtocolSpec> ProtocolSpecs();
 
+// The shape a route speaks: the path it is reached at, the provider it is
+// answered by, the probe body it takes and the attachments it carries are the
+// protocol's, and a route that copied them could disagree with it.
+inline const ProtocolSpec& ShapeOf(const model::RouteSpec& route) {
+  return ProtocolSpecs()[static_cast<std::size_t>(route.protocol)];
+}
+
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
@@ -79,7 +86,7 @@ inline llm::RequestStyle RequestStyleFor(const model::Endpoint& cfg) {
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const model::Endpoint& cfg) {
   protocol.address = cfg.address;
-  protocol.endpoint_path = cfg.Route().endpoint_path;
+  protocol.endpoint_path = ShapeOf(cfg.Route()).endpoint_path;
   protocol.request_style = RequestStyleFor(cfg);
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;

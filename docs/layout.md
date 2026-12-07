@@ -177,18 +177,21 @@ Three facts about a vendor that look alike are three different things: a **proto
 `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`,
 and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A
 fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so
-`protocols` is an array of `RouteSpec` — a protocol, its default address and endpoint path, the
-four makers that differ per protocol, and the product facts that ride a specific route:
-`billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
-it may have to send, `static_headers` and `per_turn_headers`. Every vendor lives in
+`protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it
+answers with, and the product facts that ride a specific route: `billing`,
+`transcription_path`, `attachments`, and the two halves of a client fingerprint it may
+have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the
+provider that answers it and the probe body it takes are the protocol's, and a route reads
+them from the protocol rather than copying them: a route that copied them could disagree
+with the protocol it names. Every vendor lives in
 `src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the
 mapping from the endpoint config to its protocol's config, and those mappings are only
 readable as a set — side by side, a field one vendor fills and another drops is visible,
 and in one file per vendor it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
 `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
-spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
-row rather than the ones a tired hand remembered. The three that differ — `openai` with
+spells the catalogue out once, so a maker added to `RouteSpec` reaches every such row
+rather than the ones a tired hand remembered. The three that differ — `openai` with
 its second route, `tencent` with three protocols and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
 

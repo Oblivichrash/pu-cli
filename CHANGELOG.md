@@ -7,6 +7,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- A route no longer copies the protocol it names. The path it is reached at, the provider that answers it and the probe body it takes are read from the protocol, so a route cannot answer with another protocol's shape.
 - CMake 3.30 is the floor. CMake 4 removed the `FindBoost` module, so `find_package(Boost)` needs the policy that 3.30 sets; on CMake 4 the old floor warned and, where Boost ships no config package, failed to configure at all.
 - The build asks for C++23 per target and compiles as strict ISO C++23: no GNU extensions, and the language level travels with the target that needs it.
 - The test targets carry the same warning flags as the rest of the build, and the whole build is warning-free: an aggregate that a case fills in part says what the rest of its members are, so a missing initializer is a warning rather than a silent default.

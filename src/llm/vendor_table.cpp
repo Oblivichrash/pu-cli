@@ -37,9 +37,6 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
   return model::RouteSpec{
       .protocol = protocol,
       .default_address = default_address,
-      .endpoint_path = shape.endpoint_path,
-      .make_probe_body = shape.probe_body,
-      .make_provider = shape.make_provider,
       .make_listing = shape.make_listing,
       .listing_headers = shape.listing_headers,
       .transcription_path = {},
@@ -114,25 +111,19 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "https://api.openai.com/v1",
-        .endpoint_path = Spec(model::Protocol::kChatCompletions).endpoint_path,
-        .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
-        .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
         .make_listing = Spec(model::Protocol::kChatCompletions).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
-        .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+        .attachments = Spec(model::Protocol::kChatCompletions).attachments,
         .keys = kLevelKey,
     },
     {
         .protocol = model::Protocol::kResponses,
         .default_address = "https://api.openai.com/v1",
-        .endpoint_path = "/responses",
-        .make_probe_body = Spec(model::Protocol::kResponses).probe_body,
-        .make_provider = Spec(model::Protocol::kResponses).make_provider,
         .make_listing = Spec(model::Protocol::kResponses).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = {},
-        .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
+        .attachments = Spec(model::Protocol::kResponses).attachments,
         .keys = kLevelKey,
     },
 }};
@@ -151,9 +142,6 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "https://copilot.tencent.com/v2",
-        .endpoint_path = "/chat/completions",
-        .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
-        .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
         .make_listing = &MakeTencentListing,
         .listing_headers = &TencentListingHeaders,
         .transcription_path = {},
@@ -169,9 +157,6 @@ const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "http://localhost:8080/v1",
-        .endpoint_path = Spec(model::Protocol::kChatCompletions).endpoint_path,
-        .make_probe_body = Spec(model::Protocol::kChatCompletions).probe_body,
-        .make_provider = Spec(model::Protocol::kChatCompletions).make_provider,
         .make_listing = Spec(model::Protocol::kChatCompletions).make_listing,
         .listing_headers = &NoListingHeaders,
         .transcription_path = "/audio/transcriptions",
@@ -286,17 +271,13 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
   if (!slot.has_value()) {
     const Vendor& vendor = VendorForId(id);
     const RouteSpec& first = vendor.routes.front();
-    const llm::ProtocolSpec& shape = llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)];
     slot = RouteSpec{
         .protocol = protocol,
         .default_address = first.default_address,
-        .endpoint_path = shape.endpoint_path,
-        .make_probe_body = shape.probe_body,
-        .make_provider = shape.make_provider,
         .make_listing = first.make_listing,
         .listing_headers = first.listing_headers,
         .transcription_path = {},
-        .attachments = shape.attachments,
+        .attachments = llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)].attachments,
         .static_headers = first.static_headers,
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,

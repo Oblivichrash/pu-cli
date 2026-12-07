@@ -6,6 +6,7 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_listing.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/transcribe.hpp"
 
 #include <memory>
@@ -29,7 +30,7 @@ std::unique_ptr<pu::LLMProvider> CreateEndpoint(const model::Endpoint& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
   model::VendorForConfig(cfg);
   RequireVendorKey(cfg);
-  return cfg.Route().make_provider(cfg, std::move(http));
+  return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http));
 }
 
 std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http) {

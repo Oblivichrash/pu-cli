@@ -73,10 +73,7 @@ std::string_view ProtocolNamesList();
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
-  std::string_view endpoint_path;
-  std::string (*make_probe_body)(const Endpoint&, std::string_view prompt);
-  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Endpoint&,
-                                                    std::shared_ptr<pu::http::HttpClient>);
+  // The catalogue is the product's, so a route may answer with another one.
   std::unique_ptr<pu::ModelLister> (*make_listing)();
   std::vector<std::string> (*listing_headers)();
   std::string_view transcription_path;
