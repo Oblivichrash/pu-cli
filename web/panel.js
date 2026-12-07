@@ -37,9 +37,6 @@ function renderStatusBar() {
   setText("status-vendor", PU.vendorShown || "");
   setText("status-model", PU.endpointModelShown || "");
 
-  const thinking = settingValue("thinking");
-  setText("status-thinking", thinking === null ? "—" : String(thinking));
-
   renderContextBar();
   renderStatusTitles();
 }
@@ -47,7 +44,6 @@ function renderStatusBar() {
 function renderStatusTitles() {
   const vendorEl = document.getElementById("status-vendor");
   const modelEl = document.getElementById("status-model");
-  const thinkingEl = document.getElementById("status-thinking");
   const vendor = PU.vendorShown || "";
   const protocol = PU.endpointProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
   const address = PU.endpointAddressShown || routeAddress(vendor, protocol);
@@ -91,19 +87,6 @@ function renderStatusTitles() {
       if (caps.credits) lines.push(`Catalogue credits: ${caps.credits}`);
     }
     modelEl.title = lines.join("\n");
-  }
-
-  if (thinkingEl) {
-    const level = settingValue("thinking");
-    const source = (PU.composer.settings || []).find((e) => e.name === "thinking");
-    const from = source && source.source === "session" ? "this session" : "the agent";
-    const offered = thinkingLevelsNow();
-    const levels = offered.length > 1
-      ? `This model answers ${offered.join(", ")}.`
-      : "This model has not said which levels it answers, so only auto is offered.";
-    thinkingEl.title = level === null
-      ? `No level in force; the vendor decides. ${levels}`
-      : `Reasoning level: ${level} (${from}). ${levels}`;
   }
 }
 

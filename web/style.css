@@ -569,10 +569,10 @@ main {
   width: 28px;
   height: 28px;
   padding: 0;
-  background: var(--accent);
+  background: var(--ink);
   border: none;
   border-radius: 50%;
-  color: #fff;
+  color: var(--paper);
   cursor: pointer;
   font-family: inherit;
   line-height: 0;
@@ -584,7 +584,13 @@ main {
 #send .icon-send { fill: none; }
 #send .icon-stop { fill: currentColor; stroke: none; }
 
-#send:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
+#send:hover { background: color-mix(in srgb, var(--ink) 82%, #000); }
+
+/* The stop button is the accent: the control that interrupts a reply is the
+   one that carries the warning hue, and the one that sends is the quiet one.
+   The glyph already says which is which; the colour says it again. */
+#send.stop { background: var(--accent); }
+#send.stop:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
 
 #send:disabled { cursor: not-allowed; opacity: 0.5; }
 

@@ -10,6 +10,7 @@ function renderSendButton() {
   const streaming = PU.isStreaming;
   for (const path of sendPaths) path.toggleAttribute("hidden", streaming);
   stopPath.toggleAttribute("hidden", !streaming);
+  sendBtn.classList.toggle("stop", streaming);
   sendBtn.disabled = stopping;
   sendBtn.setAttribute("aria-label", streaming ? (stopping ? "Stopping" : "Stop") : "Send");
   sendBtn.title = streaming ? (stopping ? "Stopping…" : "Stop the reply") : "Send (Enter)";

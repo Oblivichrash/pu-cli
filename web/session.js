@@ -38,11 +38,6 @@ async function loadHistory() {
 }
 
 
-function settingValue(name) {
-  const entry = (PU.composer.settings || []).find((e) => e.name === name);
-  return entry ? entry.value : null;
-}
-
 function describeSetting(entry) {
   const shown = entry.value === null || entry.value === undefined ? "—" : String(entry.value);
   return entry.source === "session" ? `${shown} (this session)` : `${shown} (from the agent)`;

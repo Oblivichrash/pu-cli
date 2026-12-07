@@ -18,6 +18,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
 - A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
 - A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
+- The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
 
 ### Removed
 
@@ -26,7 +27,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
-- The status bar's thinking reading is hidden. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
+- The status bar's thinking reading is gone. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
 - The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
 
 ## 0.7.4
