@@ -230,34 +230,9 @@ int RunCommandLine(int argc, char* argv[]) {
 
     if (cmd == "sse") {
       pu::cli::SseOptions options;
-      options.url = OptionOr(vm, "url", vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "");
-      if (options.url.empty()) {
-        return usage_error("no URL to read");
-      }
-      if (vm.count("header") > 0) {
-        options.headers = vm["header"].as<std::vector<std::string>>();
-      }
-      if (vm.count("body") > 0) {
-        const std::string given = vm["body"].as<std::string>();
-        if (given == "-") {
-          std::ostringstream body;
-          body << std::cin.rdbuf();
-          options.body = body.str();
-        } else {
-          options.body = given;
-        }
-      }
-      options.method = vm.count("post") > 0 ? pu::http::HttpMethod::kPost
-                                            : pu::http::HttpMethod::kGet;
-      const std::string format = OptionOr(vm, "format", "text");
-      if (format == "json") {
-        options.format = pu::cli::SseFormat::kJson;
-      } else if (format == "raw") {
-        options.format = pu::cli::SseFormat::kRaw;
-      } else if (format != "text") {
-        return usage_error("--format is text, json or raw, not '" + format + "'");
-      }
-      options.quiet = vm.count("quiet") > 0;
+      const std::optional<int> refused = pu::tools::ReadSseOptions(
+          vm, options, vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "", "pu sse");
+      if (refused.has_value()) return *refused;
 
       return pu::cli::WithInitializedRuntime(runtime,
                                              [&] { return static_cast<int>(pu::tools::RunSse(options, runtime.Http())); });

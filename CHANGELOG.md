@@ -34,6 +34,8 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
+- `pu-sse URL` reads the URL the way the page says it does. The command refused a positional URL and told the reader to pass one, and the flags it takes were written out twice: once for `pu sse` and once for the binary beside it, which is how the two came to disagree. The command owns its flags now, and both front-ends read them from there.
+
 - A model that refuses a sampling key no longer ends the turn. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value; the turn is now replayed without the key the refusal named, and the reader is told which key and why. A refusal that names no key, or two, is still a refusal.
 - The status bar's thinking reading is gone. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
 - The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.

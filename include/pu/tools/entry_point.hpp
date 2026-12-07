@@ -38,12 +38,16 @@ int RunAndClassify(Body&& body) {
 
 template <typename Extend, typename Body>
 int RunEntryPoint(int argc, char** argv, const boost::program_options::options_description& options,
-                  BareInvocation bare, Extend&& extend, Body&& body) {
+                  BareInvocation bare, Extend&& extend, Body&& body,
+                  const boost::program_options::positional_options_description& positional = {}) {
   namespace po = boost::program_options;
 
   po::variables_map vm;
   try {
-    po::store(po::command_line_parser(argc, argv).options(options).run(), vm);
+    po::command_line_parser parser(argc, argv);
+    parser.options(options);
+    parser.positional(positional);
+    po::store(parser.run(), vm);
     po::notify(vm);
   } catch (const std::exception& e) {
     std::cerr << pu::text::ReadableError(e.what()) << "\n";

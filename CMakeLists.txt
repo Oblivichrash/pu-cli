@@ -56,7 +56,7 @@ pu_configure_target(pu_base)
 add_library(pu_sse_impl STATIC
     src/tools/sse_command.cpp
 )
-target_link_libraries(pu_sse_impl PUBLIC pu_base)
+target_link_libraries(pu_sse_impl PUBLIC pu_base Boost::program_options)
 pu_configure_target(pu_sse_impl)
 
 add_library(pu_llm STATIC
