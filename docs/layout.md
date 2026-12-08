@@ -53,8 +53,8 @@ holds the tools the model invokes: classes built against `Tool` and registered i
 `tools/` holds the bodies of the commands a human or a shell invokes; `app/` owns their flags
 and their entry point.
 
-`serve/` keeps `serve_internal.hpp` in `src/serve/`: `src/app/cli_serve.cpp` is its only
-reader outside the module. There is one listener per process, so no public header is needed.
+`src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls
+`pu::serve::RunServer`. The whole server lives under `src/serve/`.
 
 `web/` is the page the server mounts, served straight from the directory the server
 resolved, so adding a module means adding the file and its `<script>` tag and nothing
@@ -163,8 +163,8 @@ with the protocol it names. Every vendor lives in
 `src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the
 mapping from the endpoint config to its protocol's config, and those mappings are only
 readable as a set — side by side, a field one vendor fills and another drops is visible,
-and in one file per vendor it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
-`FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
+and in one file per vendor it is not. The makers share `FillProtocolConfig`, which is why
+the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
 spells the catalogue out once, so a maker added to `RouteSpec` reaches every such row
 rather than the ones a tired hand remembered. The three that differ — `openai` with
@@ -196,11 +196,10 @@ rather than defaulted, so an endpoint never reaches an address its author did no
 field is what a stored config carries; `EndpointTypeName()` / `ParseEndpointType()` are
 gone, and one parser resolves the name.
 
-A protocol stays what it was — the implementation of how a vendor talks. `openai` is
-split into `llm/openai_protocol.{hpp,cpp}` (the protocol format) and `OpenAIProvider` (that
-protocol at one address with one set of headers), because a change to the SSE parse and a
-change to a vendor's headers are different changes; `ollama` keeps protocol and provider
-in one class. `anthropic` is a third protocol rather than a variant of `openai`: the text
+A protocol stays what it was — the implementation of how a vendor talks. `openai` and
+`ollama` each keep their protocol and provider in one class; a change to the SSE parse and a
+change to a vendor's headers are therefore separate facts, one in the protocol and one in
+the route table. `anthropic` is a third protocol rather than a variant of `openai`: the text
 arrives as a list of content blocks rather than one string, the frame type is named by the
 SSE `event:` field rather than a field inside the JSON, the system prompt is a request
 field rather than a message, and the key travels in `x-api-key` rather than a bearer.

@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-#include "pu/app/cli.hpp"
+#include "pu/serve/serve_runner.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -499,7 +499,7 @@ class ServeHarness {
 
     port_ = FindFreePort();
     server_thread_ =
-        std::thread([this] { cli::RunServe(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
+        std::thread([this] { serve::RunServer(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
     if (WaitForPort(kServeHost, port_, 15000)) return;
     Stop();
     FAIL("the server never took the port FindFreePort named");
@@ -548,7 +548,7 @@ class ServeHarness {
       REQUIRE(port_ > 0);
 
       server_thread_ =
-          std::thread([this] { cli::RunServe(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
+          std::thread([this] { serve::RunServer(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
 
       if (WaitForPort(kServeHost, port_, 15000)) return;
       Stop();

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <optional>
 #include <string>
 #include <thread>
@@ -91,13 +92,17 @@ class Page {
   websocket::stream<beast::tcp_stream> ws_;
 };
 
-std::string ChunkText(const std::vector<boost::json::value>& frames) {
-  std::string text;
+
+std::string BodyText(const std::vector<boost::json::value>& frames) {
+  std::map<std::string, std::string> text_by_id;
   for (const auto& frame : frames) {
-    if (FrameType(frame) == "chunk") {
-      text += boost::json::value_to<std::string>(frame.at("payload").at("text"));
-    }
+    if (FrameType(frame) != "block_delta") continue;
+    const boost::json::object& payload = frame.at("payload").as_object();
+    const std::string id = boost::json::value_to<std::string>(payload.at("id"));
+    text_by_id[id] += boost::json::value_to<std::string>(payload.at("text"));
   }
+  std::string text;
+  for (const auto& [id, part] : text_by_id) text += part;
   return text;
 }
 
@@ -160,7 +165,7 @@ TEST_CASE("A run streams the answer and ends with done", "[serve][ws]") {
   REQUIRE_FALSE(frames.empty());
   REQUIRE(FrameType(frames.back()) == "done");
 
-  REQUIRE(ChunkText(frames) == "OK");
+  REQUIRE(BodyText(frames) == "OK");
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
@@ -319,7 +324,7 @@ TEST_CASE("A page that reopens its socket mid-turn keeps reading the turn", "[se
   CHECK_FALSE(boost::json::value_to<std::string>(carried.at("turn_id")).empty());
   CHECK_FALSE(carried.at("finished").as_bool());
   CHECK_FALSE(carried.if_contains("text"));
-  CHECK(ChunkText(frames) == "OK");
+  CHECK(BodyText(frames) == "OK");
   REQUIRE(FrameType(frames.back()) == "done");
 }
 

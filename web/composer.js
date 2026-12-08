@@ -88,7 +88,7 @@ function sendMessage() {
 
 function beginEdit(el, event, fromButton) {
   if (!fromButton && event &&
-      event.target.closest("a, button, .block-tool, .block-subtask, .block-thinking")) {
+      event.target.closest("a, button, .block-tool, .block-thinking")) {
     return;
   }
   const selection = window.getSelection();

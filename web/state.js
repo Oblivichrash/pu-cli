@@ -14,8 +14,6 @@ const SELF = {
 const PU = {
   ws: null,
   self: SELF,
-  others: [],
-  othersRestricted: null,
   announce: () => {},
   isStreaming: false,
   stopRequested: false,
@@ -65,21 +63,6 @@ const PU = {
     settingsReset: null,
   },
 };
-
-function siblingOrigin(port) {
-  const scheme = window.location.protocol === "https:" ? "https" : "http";
-  return `${scheme}://${window.location.hostname}:${port}`;
-}
-
-function setOthers({ servers, restricted }) {
-  if (servers !== undefined) PU.others = Array.isArray(servers) ? servers : [];
-  if (restricted !== undefined) PU.othersRestricted = restricted || null;
-}
-
-function setSelf({ origin, name }) {
-  if (origin !== undefined) PU.self.origin = origin || window.location.origin;
-  if (name !== undefined) PU.self.name = name || "";
-}
 
 function setConnectionState(state) {
   if (state === PU.connState) return;

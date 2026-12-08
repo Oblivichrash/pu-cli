@@ -20,7 +20,7 @@ the header draws. Switching servers writes all three together through `setSelf`,
 cannot label one server's transcript with another's name.
 
 `PU.others` is the separate fact the switcher needs: the other servers on this machine, and
-`PU.othersRestricted` says why it is empty when it is. Keeping the two apart is what stops a
+The name comes from the server that answers. Keeping it local is what stops a
 page whose server list is unavailable — every page reached over the network — from losing its
 own name.
 
@@ -28,7 +28,7 @@ own name.
 | :--- | :--- |
 | `web/state.js` | The `PU` object, the page's own identity and the list of siblings, the writers for both (`setSelf`, `setOthers`, `siblingOrigin`), the connection dot's state |
 | `web/api.js` | The page's one way out: `fetchJson`/`postJson` over `PU.self.origin`, and `ApiError`, which keeps the status a refusal arrived with. A caller that cannot tell `403` from a dropped connection cannot say which happened |
-| `web/block-thinking.js`, `web/block-tool.js`, `web/block-subtask.js` | The block custom elements and their own drawing |
+| `web/block-thinking.js`, `web/block-tool.js` | The block custom elements and their own drawing |
 | `web/blocks.js` | The block kinds, and which kind a tool call is drawn as |
 | `web/block-node.js` | Picking the element a block type becomes, and the folding a block shares |
 | `web/message.js` | The frame around a message: role label, container, the press a reader makes on one — a user turn goes back into the composer to be edited, an assistant turn goes to the clipboard — and the guards that keep that press from firing on a link, a tool card, or a passage the reader has selected. A press that acted silently would look like nothing happened, so a copy with no text to copy says so in a system message |
@@ -38,7 +38,6 @@ own name.
 | `web/transcript.js` | The assistant message in flight, block patching, the chunk handlers |
 | `web/approval.js` | The card parked above the composer while a tool call waits for an answer |
 | `web/panel.js` | What the page draws from the server's answer: the vendor and the model as two separate readings in the status bar (two, because they are two choices side by side, and a press on one must not be read as a press on the other), the tool list, and the usage reading. Tooltips carry the protocol and address on the vendor, catalogue status, summary, capabilities, context source and credits on the model, and this turn's figures plus the conversation's total on usage. A tooltip reports and never instructs: nothing says where to change a value, because the sheet and `/thinking` are both ways in and a hover is not the place to name one. The thinking reading is drawn but hidden -- the level is a word the model answers, not a decision the status line helps with |
-| `web/servers.js` | The header's server strip: the workspace this page is attached to, the other servers over `/api/servers`, and the switch to one of them. The name comes from `/api/session`, never from the list, so a refused list leaves the name intact and the caret explains why it cannot be used |
 | `web/notice.js` | The strip above the composer |
 | `web/history.js` | Folding stored messages back into the bubbles a reader saw |
 | `web/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |

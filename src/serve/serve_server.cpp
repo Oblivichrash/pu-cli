@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/app/cli.hpp"
+#include "pu/serve/serve_runner.hpp"
 
 #include "serve/serve_internal.hpp"
 
@@ -18,11 +18,10 @@
 #include <thread>
 #include <utility>
 
-#include "pu/serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 
-namespace pu::cli {
+namespace pu::serve {
 namespace {
 
 namespace beast = boost::beast;
@@ -31,10 +30,10 @@ namespace websocket = beast::websocket;
 namespace net = boost::asio;
 using tcp = net::ip::tcp;
 
-using serve::detail::DispatchHttpRequest;
-using serve::detail::PeerAddress;
-using serve::detail::SessionRunner;
-using serve::detail::WebSocketConnection;
+using detail::DispatchHttpRequest;
+using detail::PeerAddress;
+using detail::SessionRunner;
+using detail::WebSocketConnection;
 
 bool NamesADestination(const std::string& bind_address) {
   return !bind_address.empty() && bind_address != "0.0.0.0" && bind_address != "::" &&
@@ -54,8 +53,9 @@ bool ExposeAllowed() {
 
 }  // namespace
 
-int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runtime) {
-  if (!IsLoopbackBind(bind_address) && !ExposeAllowed()) {
+int RunServer(std::string_view bind_address, std::uint16_t port, Runtime& runtime) {
+  const std::string address(bind_address);
+  if (!IsLoopbackBind(address) && !ExposeAllowed()) {
     spdlog::error("refusing to bind {} for unauthenticated pu serve; set PU_SERVE_ALLOW_EXPOSE=1 to expose it behind a TLS proxy or VPN", bind_address);
     return 1;
   }
@@ -69,50 +69,43 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
 
   net::io_context ioc;
   std::uint16_t bound_port = port;
-  const tcp::endpoint listen_endpoint(net::ip::make_address(bind_address), port);
+  const tcp::endpoint listen_endpoint(net::ip::make_address(address), port);
   tcp::acceptor acceptor(ioc);
   {
     beast::error_code open_ec;
     acceptor.open(listen_endpoint.protocol(), open_ec);
     if (open_ec) {
-      spdlog::error("Cannot open {}:{}: {}", bind_address, port, open_ec.message());
+      spdlog::error("Cannot open {}:{}: {}", address, port, open_ec.message());
       return 1;
     }
     acceptor.set_option(net::socket_base::reuse_address(true), open_ec);
     if (open_ec) spdlog::warn("Cannot set reuse_address: {}", open_ec.message());
     acceptor.bind(listen_endpoint, open_ec);
     if (open_ec) {
-      spdlog::error("Cannot bind {}:{}: {}", bind_address, port, open_ec.message());
+      spdlog::error("Cannot bind {}:{}: {}", address, port, open_ec.message());
       return 1;
     }
     acceptor.listen(net::socket_base::max_listen_connections, open_ec);
     if (open_ec) {
-      spdlog::error("Cannot listen on {}:{}: {}", bind_address, port, open_ec.message());
+      spdlog::error("Cannot listen on {}:{}: {}", address, port, open_ec.message());
       return 1;
     }
     bound_port = acceptor.local_endpoint(open_ec).port();
     if (open_ec) bound_port = port;
   }
 
-  if (NamesADestination(bind_address)) {
-    spdlog::info("pu serve listening on http://{}:{}", bind_address, bound_port);
-    spdlog::info("WebSocket endpoint: ws://{}:{}/ws", bind_address, bound_port);
+  if (NamesADestination(address)) {
+    spdlog::info("pu serve listening on http://{}:{}", address, bound_port);
+    spdlog::info("WebSocket endpoint: ws://{}:{}/ws", address, bound_port);
   } else {
     spdlog::info("pu serve listening on port {} on every interface", bound_port);
     spdlog::info("Open http://<this machine's address>:{}/ in a browser", bound_port);
     spdlog::info("The page names this server by the address you reached it on, not by {}",
-                 bind_address);
+                 address);
   }
   spdlog::info("Workspace: {}", runtime.WorkspaceRoot().string());
 
   std::mutex io_mutex;
-  serve::ServeRecord serve_record;
-  serve_record.directory = runtime.WorkspaceRoot().string();
-  serve_record.bind = bind_address;
-  serve_record.port = bound_port;
-  serve_record.pid = platform::CurrentProcessId();
-  serve_record.started = platform::ProcessStartToken(serve_record.pid);
-  serve::RegisterServeRecord(serve_record);
   auto runner = std::make_shared<SessionRunner>(runtime);
 
   std::function<void(beast::error_code, tcp::socket)> do_accept = [&](beast::error_code ec,
@@ -208,10 +201,9 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
   ioc.stop();
   if (ioc_thread.joinable()) ioc_thread.join();
   runner->Stop();
-  serve::UnregisterServeRecord(platform::CurrentProcessId());
 
   runtime.Shutdown();
   return 0;
 }
 
-}  // namespace pu::cli
+}  // namespace pu::serve

@@ -44,10 +44,15 @@ function handleBusy(payload) {
       : reason + " Trying again…");
 }
 
+function blocksHaveRunningTool(blocks) {
+  return (blocks || []).some((block) => {
+    if (block.kind === BLOCK_TYPES.TOOL && block.status === "running") return true;
+    return blocksHaveRunningTool(block.children);
+  });
+}
+
 function toolIsRunning() {
-  return PU.currentAssistantBlocks.some(
-      (block) => (block.type === BLOCK_TYPES.TOOL_CALL || block.type === BLOCK_TYPES.SUBTASK) &&
-          block.status === "running");
+  return blocksHaveRunningTool(PU.currentAssistantBlocks);
 }
 
 function clearWatchdog() {
@@ -145,10 +150,11 @@ function handleNotice(payload) {
 
 const FRAME_HANDLERS = {
   approval_ask: (payload) => showApprovalBar(payload.command),
+  block_start: handleBlockStart,
+  block_delta: handleBlockDelta,
+  block_end: handleBlockEnd,
   tool_start: handleToolStart,
   tool_end: handleToolEnd,
-  chunk: handleChunk,
-  thinking: handleThinking,
   turn_snapshot: handleTurnSnapshot,
   done: handleDone,
   error: handleError,
@@ -224,8 +230,8 @@ function connectWebSocket() {
     } else {
       PU.busyRefusals = 0;
     }
-    if (data.type === "chunk" || data.type === "tool_start" || data.type === "tool_end" ||
-        data.type === "thinking" || data.type === "turn_snapshot") {
+    if (data.type === "block_start" || data.type === "block_delta" || data.type === "block_end" ||
+        data.type === "tool_start" || data.type === "tool_end" || data.type === "turn_snapshot") {
       armWatchdog();
     }
     dispatchFrame(data);

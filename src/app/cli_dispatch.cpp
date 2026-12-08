@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/app/cli.hpp"
+#include "pu/serve/serve_runner.hpp"
 
 #include "pu/app/cli_setup.hpp"
 #include "pu/config/agents.hpp"
@@ -277,7 +278,7 @@ int RunCommandLine(int argc, char* argv[]) {
       const auto listen = pu::config::ResolveListenOptions(
           OptionalOption(vm, "bind"), OptionalOption(vm, "port"), EnvOr("PU_SERVE_BIND"),
           EnvOr("PU_SERVE_PORT"), pu::config::FindServeOptions());
-      return pu::cli::RunServe(listen.bind, listen.port, runtime);
+      return pu::serve::RunServer(listen.bind, listen.port, runtime);
     }
 
     std::cerr << "Unknown command: " << cmd << "\n\n" << all << "\n";

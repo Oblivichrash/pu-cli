@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "pu/error/classify.hpp"
-#include "pu/llm/openai_provider.hpp"
+#include "pu/llm/openai_protocol.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
 #include "pu/llm/error.hpp"
@@ -18,10 +18,10 @@ using namespace pu::tests;
 
 namespace {
 
-using Harness = ProviderHarness<OpenAIProvider, OpenAIProvider::Config>;
+using Harness = ProviderHarness<OpenAIProtocol, OpenAIProtocol::Config>;
 
-OpenAIProvider::Config ConfigWithTopP() {
-  OpenAIProvider::Config config;
+OpenAIProtocol::Config ConfigWithTopP() {
+  OpenAIProtocol::Config config;
   config.model = "moonshotai/kimi-k3.1-pro";
   config.address = "https://integrate.api.nvidia.com/v1";
   config.api_key = "test-key";

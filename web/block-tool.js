@@ -51,7 +51,6 @@ class ToolBlock extends HTMLElement {
     this.className = "block-tool";
 
     const header = document.createElement("div");
-
     this.nameEl = document.createElement("span");
     this.nameEl.className = "tool-name";
     this.summaryEl = document.createElement("span");
@@ -60,7 +59,6 @@ class ToolBlock extends HTMLElement {
     this.statusEl.className = "tool-status";
     this.pageEl = document.createElement("span");
     this.pageEl.className = "tool-page";
-
     header.append(this.nameEl, this.summaryEl, this.statusEl, this.pageEl);
     buildCollapsible(this, header);
     if (this._block) this.sync(this._block);
@@ -70,7 +68,7 @@ class ToolBlock extends HTMLElement {
     this._block = block;
     this.dataset.toolId = block.id || "";
     const summary = oneLine(summarizeArgs(block.args));
-    this.nameEl.textContent = block.name || "unknown";
+    this.nameEl.textContent = block.tool_name || block.name || "unknown";
     this.summaryEl.textContent = summary;
     this.summaryEl.hidden = !summary;
     this.statusEl.textContent = blockStatusText(block);
@@ -90,12 +88,17 @@ class ToolBlock extends HTMLElement {
     for (const [label, text] of argumentRows(block.args)) {
       this.body.appendChild(labelledPre("tool-args", label, text, ""));
     }
-    if (block.status === "running" || block.status === "pending") return;
-    this.body.appendChild(labelledPre(
-        "tool-result",
-        block.error ? "Error" : "Output",
-        block.error || block.output || "(no output)",
-        block.error ? "tool-error" : ""));
+    if (block.status !== "running" && block.status !== "pending") {
+      this.body.appendChild(labelledPre(
+          "tool-result",
+          block.error ? "Error" : "Output",
+          block.error || block.output || "(no output)",
+          block.error ? "tool-error" : ""));
+    }
+    const children = document.createElement("div");
+    children.className = "block-children";
+    syncBlockChildren(block, children);
+    this.body.appendChild(children);
   }
 }
 

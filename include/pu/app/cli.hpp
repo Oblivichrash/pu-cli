@@ -10,7 +10,6 @@
 #include "pu/tools/probe_command.hpp"
 #include "pu/tools/sse_command.hpp"
 
-#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -63,7 +62,6 @@ model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& m
 
 int RunModels(const std::string& vendor, const std::string& model, ModelShape shape,
               const std::string& entry_id, bool verify, Runtime& runtime);
-int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runtime);
 int RunCheck(const std::string& config_path, const std::filesystem::path& workspace);
 
 int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& runtime,

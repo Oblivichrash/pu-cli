@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+"use strict";
+
+let blockSequence = 0;
+
+function newBlockId(kind) {
+  blockSequence += 1;
+  return `${kind}-${Date.now().toString(36)}-${blockSequence}`;
+}
+
+function childrenOf(block) {
+  if (!Array.isArray(block.children)) block.children = [];
+  return block.children;
+}
+
+function findBlock(blocks, id) {
+  for (const block of blocks || []) {
+    if (block.id === id) return block;
+    const found = findBlock(block.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function containerFor(blocks, parentId) {
+  if (!parentId) return blocks;
+  const parent = findBlock(blocks, parentId);
+  return parent ? childrenOf(parent) : blocks;
+}
+
+function applyBlockFrame(blocks, type, payload) {
+  const body = payload || {};
+  if (type === "block_start") {
+    const kind = body.kind || BLOCK_TYPES.TEXT;
+    containerFor(blocks, body.parent_id).push({
+      id: body.id || newBlockId(kind),
+      kind,
+      text: "",
+      children: [],
+      status: "running",
+      streaming: true,
+      collapsed: kind === BLOCK_TYPES.REASONING,
+    });
+    return;
+  }
+
+  if (type === "block_delta") {
+    const block = findBlock(blocks, body.id);
+    if (block) block.text = String(block.text || "") + String(body.text || "");
+    return;
+  }
+
+  if (type === "block_end") {
+    const block = findBlock(blocks, body.id);
+    if (block) {
+      block.streaming = false;
+      block.status = "done";
+    }
+    return;
+  }
+
+  if (type === "tool_start") {
+    containerFor(blocks, body.parent_id).push({
+      id: body.id || newBlockId(BLOCK_TYPES.TOOL),
+      kind: BLOCK_TYPES.TOOL,
+      tool_name: body.name || "unknown",
+      args: body.args ?? null,
+      output: "",
+      error: "",
+      children: [],
+      status: "running",
+      streaming: false,
+      collapsed: false,
+    });
+    return;
+  }
+
+  if (type === "tool_end") {
+    let block = findBlock(blocks, body.id);
+    if (!block) {
+      containerFor(blocks, body.parent_id).push({
+        id: body.id || newBlockId(BLOCK_TYPES.TOOL),
+        kind: BLOCK_TYPES.TOOL,
+        tool_name: body.name || "unknown",
+        args: body.args ?? null,
+        children: [],
+      });
+      block = findBlock(blocks, body.id);
+    }
+    if (!block) return;
+    block.tool_name = block.tool_name || body.name || "unknown";
+    block.args = block.args ?? body.args ?? null;
+    block.output = String(body.output || "");
+    block.error = String(body.error || "");
+    if (body.page !== undefined) block.page = body.page;
+    block.status = "done";
+    block.collapsed = true;
+  }
+}
+
+function finishBlockTree(blocks) {
+  for (const block of blocks || []) {
+    block.streaming = false;
+    if (block.status === "running") block.status = "done";
+    if (COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = true;
+    finishBlockTree(block.children);
+  }
+}
+
+function blocksFromSnapshot(snapshot) {
+  const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
+  const copy = JSON.parse(JSON.stringify(blocks));
+  if (snapshot && snapshot.finished) finishBlockTree(copy);
+  return copy;
+}
+
+function coerceBlock(value) {
+  if (!value || typeof value !== "object") return null;
+  const kind = value.kind || BLOCK_TYPES.TEXT;
+  return {
+    id: value.id || newBlockId(kind),
+    kind,
+    text: String(value.text || value.content || ""),
+    children: (Array.isArray(value.children) ? value.children : []).map(coerceBlock).filter(Boolean),
+    status: value.status || "done",
+    streaming: false,
+    collapsed: Boolean(value.collapsed),
+    tool_name: value.tool_name || value.name,
+    args: value.args,
+    output: value.output,
+    error: value.error,
+    page: value.page,
+  };
+}
+
+function blockFromHistory(message) {
+  if (!message || typeof message !== "object") return null;
+  if (message.block && typeof message.block === "object") return coerceBlock(message.block);
+  if (message.kind || message.children) return coerceBlock(message);
+  return null;
+}

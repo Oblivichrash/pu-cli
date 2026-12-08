@@ -56,8 +56,9 @@ class OpenAIProtocol : public StreamingProvider {
     model::Billing billing;
   };
 
+  explicit OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
+
  protected:
-  OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
   std::string LogTag() const override { return "OpenAI"; }
 
   std::string BuildRequest(const ChatRequest& request) const override;

@@ -3,14 +3,12 @@
 "use strict";
 
 const BLOCK_TYPES = {
-  THINKING: "thinking",
-  TOOL_CALL: "tool_call",
-  SUBTASK: "subtask",
+  GROUP: "group",
+  REASONING: "reasoning",
+  TOOL: "tool",
   TEXT: "text",
+  THINKING: "reasoning",
+  TOOL_CALL: "tool",
 };
 
-const SUBTASK_TOOLS = new Set(["ask_dir"]);
-
-function blockKindForTool(name) {
-  return SUBTASK_TOOLS.has(name) ? BLOCK_TYPES.SUBTASK : BLOCK_TYPES.TOOL_CALL;
-}
+const COLLAPSIBLE_KINDS = new Set([BLOCK_TYPES.REASONING, BLOCK_TYPES.TOOL]);

@@ -54,5 +54,3 @@ connectWebSocket();
   await loadEndpoints();
   await loadSession();
 })();
-
-startServerPolling();

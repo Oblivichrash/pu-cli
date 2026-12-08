@@ -9,7 +9,7 @@
 
 
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/openai_provider.hpp"
+#include "pu/llm/openai_protocol.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
 #include <array>

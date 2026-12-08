@@ -19,42 +19,61 @@ function callStatus(statuses, index) {
   return "done";
 }
 
-function thinkingText(msg) {
-  if (!Array.isArray(msg.reasoning) || msg.reasoning.length === 0) return null;
-  return msg.reasoning.map((block) => block.text || "").join("");
-}
-
-function appendThinking(blocks, text) {
-  const thinking = blockAtEnd(
-      blocks,
-      BLOCK_TYPES.THINKING,
-      () => ({ type: BLOCK_TYPES.THINKING, content: "", collapsed: true }));
-  thinking.content += text;
+function reasoningText(msg) {
+  if (!Array.isArray(msg.reasoning) || msg.reasoning.length === 0) return [];
+  return msg.reasoning
+      .filter((block) => block && typeof block.text === "string" && block.text)
+      .map((block) => block.text);
 }
 
 function toolCallBlock(call, status) {
   const fn = call.function || {};
   return {
-    type: blockKindForTool(fn.name),
-    id: call.id || "unknown",
-    name: fn.name || "unknown",
+    id: call.id || newBlockId(BLOCK_TYPES.TOOL),
+    kind: BLOCK_TYPES.TOOL,
+    tool_name: fn.name || "unknown",
     args: parseToolArguments(fn.arguments),
     output: "",
     error: "",
+    children: [],
     status,
+    streaming: false,
+    collapsed: status === "done",
+  };
+}
+
+function reasoningBlock(text) {
+  return {
+    id: newBlockId(BLOCK_TYPES.REASONING),
+    kind: BLOCK_TYPES.REASONING,
+    text,
+    children: [],
+    status: "done",
+    streaming: false,
     collapsed: true,
   };
 }
 
+function textBlock(text) {
+  return {
+    id: newBlockId(BLOCK_TYPES.TEXT),
+    kind: BLOCK_TYPES.TEXT,
+    text,
+    children: [],
+    status: "done",
+    streaming: false,
+    collapsed: false,
+  };
+}
+
 function applyToolResult(blocks, msg) {
-  const block = blocks.find(
-      (b) => (b.type === BLOCK_TYPES.TOOL_CALL || b.type === BLOCK_TYPES.SUBTASK) &&
-          b.id === msg.tool_call_id);
-  if (!block) return;
+  const block = findBlock(blocks, msg.tool_call_id);
+  if (!block || block.kind !== BLOCK_TYPES.TOOL) return;
   block.output = typeof msg.output === "string" ? msg.output : (msg.content || "");
   block.error = msg.error || "";
   if (msg.page) block.page = msg.page;
   block.status = "done";
+  block.collapsed = true;
 }
 
 function groupHistory(history) {
@@ -83,20 +102,30 @@ function groupHistory(history) {
       applyToolResult(currentReply().blocks, msg);
     } else if (msg.role === "assistant") {
       const bubble = currentReply();
-      const text = thinkingText(msg);
-      if (text) appendThinking(bubble.blocks, text);
-
-      const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-      const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
-      calls.forEach((call, index) => {
-        bubble.blocks.push(toolCallBlock(call, callStatus(statuses, index)));
-      });
-
-      if (content) {
-        blockAtEnd(bubble.blocks, BLOCK_TYPES.TEXT, () => ({ type: BLOCK_TYPES.TEXT, content: "" }))
-            .content += content;
+      const fromStore = blockFromHistory(msg);
+      if (fromStore) {
+        bubble.blocks.push(fromStore);
+      } else {
+        const steps = [];
+        for (const text of reasoningText(msg)) steps.push(reasoningBlock(text));
+        const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+        const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
+        calls.forEach((call, index) => {
+          steps.push(toolCallBlock(call, callStatus(statuses, index)));
+        });
+        if (content) steps.push(textBlock(content));
+        if (steps.length === 1) {
+          bubble.blocks.push(steps[0]);
+        } else if (steps.length > 1) {
+          bubble.blocks.push({
+            id: newBlockId(BLOCK_TYPES.GROUP),
+            kind: BLOCK_TYPES.GROUP,
+            children: steps,
+            status: "done",
+            streaming: false,
+          });
+        }
       }
-
       if (msg.usage) bubble.usage = msg.usage;
     }
   }

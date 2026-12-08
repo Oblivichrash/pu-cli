@@ -14,8 +14,8 @@ reverse. `Vendors()` is the list a build carries, so it is the answer to "which 
 this build know" rather than any sentence here.
 
 The OpenAI protocol itself is a layer below the vendor: `src/llm/openai_protocol.cpp` holds
-the endpoint, the request body and the SSE parse, and `OpenAIProvider`
-(`openai_provider.{hpp,cpp}`) is the shell that puts one address and one set of headers on it.
+the endpoint, the request body, the SSE parse and the provider built on it; the address
+and headers are supplied by `FillProtocolConfig` and `RequestStyleFor`.
 So the `openai` and `tencent` vendors build the same protocol, and an agent of the `openai`
 vendor changes only the address, the headers and the response shape.
 

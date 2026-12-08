@@ -2,7 +2,7 @@
 
 #include "pu/error/classify.hpp"
 #include "pu/model/endpoint.hpp"
-#include "pu/llm/openai_provider.hpp"
+#include "pu/llm/openai_protocol.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"

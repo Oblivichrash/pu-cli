@@ -19,7 +19,6 @@ answers in the route table — a row without an audience does not compile:
 
 | Audience | Routes | Narrowed by |
 | --- | --- | --- |
-| `loopback` | `/api/servers` | The address the request arrived from. The answer is a fact about this machine — a list of what it serves — so a caller from anywhere else gets `403` |
 | `anyone` | The rest | Nothing beyond the bind address |
 
 The reason this is a column rather than a check inside the dispatcher is that a check in the

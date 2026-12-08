@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>pu-cli</title>
 <link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
 </head>
 <body>
 <div id="shell">
@@ -15,9 +15,7 @@
     <div class="brand">· 朴 ·</div>
 
     <div class="header-servers">
-      <button id="server-current" class="server-current" title="The workspace this page is talking to">—</button>
-      <button id="server-toggle" title="Servers on this machine" aria-label="Servers on this machine">▾</button>
-      <ul id="server-list" class="server-list" hidden></ul>
+      <span id="server-current" class="server-current" title="The workspace this page is talking to">—</span>
     </div>
     <div class="header-right">
 
@@ -204,11 +202,11 @@
 
 <script src="approval.js"></script>
 <script src="blocks.js"></script>
+<script src="block-store.js"></script>
 <script src="state.js"></script>
 <script src="api.js"></script>
 <script src="block-thinking.js"></script>
 <script src="block-tool.js"></script>
-<script src="block-subtask.js"></script>
 <script src="block-node.js"></script>
 <script src="attachment.js"></script>
 <script src="attach-input.js"></script>
@@ -216,7 +214,6 @@
 <script src="message.js"></script>
 <script src="transcript.js"></script>
 <script src="panel.js"></script>
-<script src="servers.js"></script>
 <script src="notice.js"></script>
 <script src="history.js"></script>
 <script src="ws.js"></script>

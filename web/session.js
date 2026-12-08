@@ -123,8 +123,8 @@ async function loadSession() {
   try {
     const data = await fetchJson("/api/session");
     if (!data.success) return;
-    if (data.server) setSelf({ name: data.server.name });
-    renderServers();
+    const label = document.getElementById("server-current");
+    if (label && data.server) label.textContent = data.server.name || "";
     setEndpointLabel(data.vendor, data.endpoint_model, data.endpoint_address);
     setContextWindow(data.vendor, data.endpoint_model, data.context_window);
     renderContextBar();
@@ -360,45 +360,6 @@ async function postEndpoint(payload, what) {
   } catch (e) {
     return (e && e.body && e.body.error) || `${what}: ${e.message}`;
   }
-}
-
-async function chooseEndpoint(vendor, model, address, protocol) {
-  if (!vendor) return;
-  const sent = vendor;
-  const route = protocol || vendorDefaultProtocol(sent);
-  const entry = await loadModelsFor(sent, route);
-  const leaving = Boolean(PU.vendorShown) && sent !== PU.vendorShown;
-  let chosen = (model || "").trim();
-  if (entry && !entry.error && entry.models.length > 0) {
-    const ids = entry.models.map((m) => m.id);
-    if (!ids.includes(chosen)) chosen = ids[0];
-  } else if (leaving) {
-    chosen = "";
-  } else {
-    chosen = chosen || PU.endpointModelShown || "";
-  }
-  if (!chosen) {
-    if (!leaving) {
-      setEndpointError("Pick a model for this vendor.");
-    } else if (entry && entry.error) {
-      setEndpointError(`The catalogue for '${sent}' could not be read (${entry.error}), and the` +
-          ` model in force, '${PU.endpointModelShown || ""}', belongs to ${PU.vendorShown}.` +
-          ` Nothing was switched; correct the address or pick a vendor this machine can reach.`);
-    } else {
-      setEndpointError(`The catalogue for '${sent}' answered with no models, and the model in` +
-          ` force, '${PU.endpointModelShown || ""}', belongs to ${PU.vendorShown}. Nothing was switched.`);
-    }
-    return false;
-  }
-  const payload = { vendor: sent, protocol: route, model: chosen, address: address ?? "" };
-  let failure = await postEndpoint(payload, "The endpoint could not be changed");
-  if (failure) {
-    setEndpointError(failure);
-    return false;
-  }
-  await loadEndpoints();
-  setEndpointError("");
-  return true;
 }
 
 async function saveSettings() {

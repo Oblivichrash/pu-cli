@@ -826,7 +826,7 @@ TEST_CASE("every route states the audience it answers, and none of them silently
   const auto routes = pu::serve::detail::HttpRoutes();
   REQUIRE_FALSE(routes.empty());
 
-  const std::set<std::string> kLoopbackOnly{"/api/servers"};
+  const std::set<std::string> kLoopbackOnly;
 
   for (const pu::serve::detail::Route& route : routes) {
     const std::string target{route.target};
@@ -853,21 +853,6 @@ TEST_CASE("an audience admits a caller by the two questions it can fail", "[serv
   CHECK(Admit(Audience::kLoopback, "") == Admission::kNotFromHere);
 }
 
-TEST_CASE("serve API /api/servers lists the others and not this one", "[serve][api]") {
-  ServeHarness harness;
-  auto client = harness.Client();
-
-  const auto body = ParseJson(client.Get("/api/servers"));
-  REQUIRE(body.at("success") == true);
-  const auto& servers = body.at("servers").as_array();
-
-  for (const boost::json::value& entry : servers) {
-    const boost::json::object& row = entry.as_object();
-    CHECK(boost::json::value_to<int>(row.at("port")) != harness.Port());
-    CHECK(row.contains("name"));
-    CHECK_FALSE(row.contains("directory"));
-  }
-}
 
 TEST_CASE("serve page files are mounted and served from the web directory", "[serve][page]") {
   const fs::path web = fs::temp_directory_path() / "pu_serve_web_fixture";

@@ -74,7 +74,6 @@ add_library(pu_llm STATIC
     src/llm/model_listing.cpp
     src/llm/ollama_provider.cpp
     src/llm/openai_protocol.cpp
-    src/llm/openai_provider.cpp
     src/llm/projection.cpp
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
@@ -140,6 +139,7 @@ pu_configure_target(pu_runtime)
 add_library(pu_serve STATIC
     src/serve/serve_http_routes.cpp
     src/serve/serve_registry.cpp
+    src/serve/serve_server.cpp
     src/serve/serve_runner.cpp
     src/serve/serve_websocket.cpp
 )
@@ -157,7 +157,6 @@ add_library(pu_cli STATIC
     src/app/cli_check.cpp
     src/app/cli_dispatch.cpp
     src/app/cli_output.cpp
-    src/app/cli_serve.cpp
     src/app/cli_models.cpp
     src/app/cli_probe.cpp
     src/app/cli_setup.cpp

@@ -67,59 +67,162 @@ std::shared_ptr<SessionRunner::TurnRecord> SessionRunner::RecordOf(
 
 namespace {
 
+boost::json::object* FindBlock(boost::json::array& blocks, std::string_view id) {
+  for (boost::json::value& entry : blocks) {
+    if (!entry.is_object()) continue;
+    boost::json::object& block = entry.as_object();
+    const boost::json::value* block_id = block.if_contains("id");
+    if (block_id != nullptr && block_id->is_string() &&
+        boost::json::value_to<std::string>(*block_id) == id) {
+      return &block;
+    }
+    if (auto it = block.find("children"); it != block.end() && it->value().is_array()) {
+      if (boost::json::object* found = FindBlock(it->value().as_array(), id)) return found;
+    }
+  }
+  return nullptr;
+}
+
+boost::json::object& AddBlock(boost::json::object& state, boost::json::object block,
+                              const boost::json::value* parent_id) {
+  boost::json::array* siblings = nullptr;
+  if (parent_id != nullptr && parent_id->is_string()) {
+    boost::json::value& blocks = state["blocks"];
+    if (!blocks.is_array()) blocks = boost::json::array();
+    if (boost::json::object* parent = FindBlock(blocks.as_array(), parent_id->as_string().c_str())) {
+      boost::json::value& children = (*parent)["children"];
+      if (!children.is_array()) children = boost::json::array();
+      siblings = &children.as_array();
+    }
+  }
+  if (siblings == nullptr) {
+    boost::json::value& blocks = state["blocks"];
+    if (!blocks.is_array()) blocks = boost::json::array();
+    siblings = &blocks.as_array();
+  }
+  siblings->push_back(boost::json::value(std::move(block)));
+  return siblings->back().as_object();
+}
+
+void FinishBlocks(boost::json::value& blocks, bool failed) {
+  if (!blocks.is_array()) return;
+  for (boost::json::value& entry : blocks.as_array()) {
+    if (!entry.is_object()) continue;
+    boost::json::object& block = entry.as_object();
+    block["streaming"] = false;
+    if (const boost::json::value* status = block.if_contains("status");
+        status == nullptr || !status->is_string() ||
+        boost::json::value_to<std::string>(*status) == "running") {
+      block["status"] = failed ? "failed" : "done";
+    }
+    const std::string kind = json::ValueOrDefault<std::string>(block, "kind", "");
+    if (kind == "reasoning" || kind == "tool") block["collapsed"] = true;
+    if (auto it = block.find("children"); it != block.end()) {
+      FinishBlocks(it->value(), failed);
+    }
+  }
+}
+
 void ApplyToState(boost::json::object& state, const std::string& type,
                   const boost::json::value* payload) {
   static const boost::json::object kNoPayload;
   const boost::json::object& body =
       (payload != nullptr && payload->is_object()) ? payload->as_object() : kNoPayload;
+  const boost::json::value* parent = body.if_contains("parent_id");
 
-  if (type == "chunk" || type == "thinking") {
+  if (type == "block_start") {
+    const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
+    const std::string kind = json::ValueOrDefault<std::string>(body, "kind", "text");
+    if (id.empty()) return;
+    AddBlock(state, boost::json::object{{"id", id},
+                                        {"kind", kind},
+                                        {"text", ""},
+                                        {"children", boost::json::array()},
+                                        {"status", "running"},
+                                        {"streaming", true},
+                                        {"collapsed", kind == "reasoning"}},
+             parent);
+    return;
+  }
+
+  if (type == "block_delta") {
+    const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
     const boost::json::value* add = body.if_contains("text");
-    if (add == nullptr || !add->is_string()) return;
-    const char* field = type == "chunk" ? "text" : "thinking";
-    std::string merged;
-    if (const boost::json::value* was = state.if_contains(field);
-        was != nullptr && was->is_string()) {
-      merged = was->as_string().c_str();
-    }
-    merged.append(add->as_string().c_str());
-    state[field] = std::move(merged);
+    if (id.empty() || add == nullptr || !add->is_string()) return;
+    boost::json::value& blocks = state["blocks"];
+    if (!blocks.is_array()) blocks = boost::json::array();
+    boost::json::object* block = FindBlock(blocks.as_array(), id);
+    if (block == nullptr) return;
+    const std::string was = json::ValueOrDefault<std::string>(*block, "text", "");
+    (*block)["text"] = was + add->as_string().c_str();
+    return;
+  }
+
+  if (type == "block_end") {
+    const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
+    if (id.empty()) return;
+    boost::json::value& blocks = state["blocks"];
+    if (!blocks.is_array()) blocks = boost::json::array();
+    boost::json::object* block = FindBlock(blocks.as_array(), id);
+    if (block == nullptr) return;
+    (*block)["streaming"] = false;
+    (*block)["status"] = "done";
+    const std::string kind = json::ValueOrDefault<std::string>(*block, "kind", "");
+    if (kind == "reasoning") (*block)["collapsed"] = true;
     return;
   }
 
   if (type == "tool_start") {
-    boost::json::value& tools = state["tools"];
-    if (!tools.is_array()) tools = boost::json::array();
-    tools.as_array().push_back(boost::json::object{{"id", body.at("id")},
-                                                   {"name", body.at("name")},
-                                                   {"args", body.at("args")},
-                                                   {"state", "running"}});
+    const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
+    if (id.empty()) return;
+    boost::json::object tool{{"id", id},
+                             {"kind", "tool"},
+                             {"tool_name", json::ValueOrDefault<std::string>(body, "name", "")},
+                             {"args", json::ValueOrDefault<boost::json::value>(body, "args", nullptr)},
+                             {"output", ""},
+                             {"error", ""},
+                             {"children", boost::json::array()},
+                             {"status", "running"},
+                             {"streaming", false},
+                             {"collapsed", false}};
+    AddBlock(state, std::move(tool), parent);
     return;
   }
 
   if (type == "tool_end") {
-    boost::json::value& tools = state["tools"];
-    if (tools.is_array()) {
-      for (auto& entry : tools.as_array()) {
-        if (!entry.is_object() || entry.as_object().at("id") != body.at("id")) continue;
-        boost::json::object& tool = entry.as_object();
-        tool["state"] = "done";
-        for (const char* key : {"output", "error", "page"}) {
-          if (const boost::json::value* found = body.if_contains(key)) tool[key] = *found;
-        }
-        return;
-      }
+    const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
+    if (id.empty()) return;
+    boost::json::value& blocks = state["blocks"];
+    if (!blocks.is_array()) blocks = boost::json::array();
+    boost::json::object* block = FindBlock(blocks.as_array(), id);
+    if (block == nullptr) {
+      boost::json::object tool{{"id", id},
+                               {"kind", "tool"},
+                               {"tool_name", json::ValueOrDefault<std::string>(body, "name", "")},
+                               {"args", json::ValueOrDefault<boost::json::value>(body, "args", nullptr)},
+                               {"children", boost::json::array()},
+                               {"status", "done"},
+                               {"streaming", false},
+                               {"collapsed", true}};
+      AddBlock(state, std::move(tool), parent);
+      block = FindBlock(blocks.as_array(), id);
     }
-    boost::json::value& created = state["tools"];
-    if (!created.is_array()) created = boost::json::array();
-    created.as_array().push_back(boost::json::value(body));
+    if (block == nullptr) return;
+    for (const char* key : {"output", "error", "page"}) {
+      if (const boost::json::value* found = body.if_contains(key)) (*block)[key] = *found;
+    }
+    (*block)["status"] = "done";
+    (*block)["collapsed"] = true;
     return;
   }
 
+  if (type == "done" || type == "error") {
+    boost::json::value& blocks = state["blocks"];
+    FinishBlocks(blocks, type == "error");
+  }
   if (payload != nullptr) state[type] = *payload;
   if (type == "done") state["finished"] = true;
 }
-
 }  // namespace
 
 void SessionRunner::AppendFrame(boost::json::value frame) {
@@ -244,6 +347,22 @@ void SessionRunner::RunJob(Job& job) {
   }
 
   const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
+  const std::string text_block_id = session::NewMessageId();
+  const std::string thinking_block_id = session::NewMessageId();
+  bool text_block_started = false;
+  bool thinking_block_started = false;
+  const auto start_text = [&] {
+    if (text_block_started) return;
+    text_block_started = true;
+    say({{"type", "block_start"},
+         {"payload", {{"id", text_block_id}, {"kind", "text"}}}});
+  };
+  const auto start_thinking = [&] {
+    if (thinking_block_started) return;
+    thinking_block_started = true;
+    say({{"type", "block_start"},
+         {"payload", {{"id", thinking_block_id}, {"kind", "reasoning"}}}});
+  };
 
   {
     std::lock_guard<std::mutex> lock(turn_mutex_);
@@ -254,7 +373,16 @@ void SessionRunner::RunJob(Job& job) {
   ToolCallbacks tool_cb;
   tool_cb.on_start = [&](const std::string& id, const std::string& name,
                          const boost::json::value& args) {
-    say({{"type", "tool_start"}, {"payload", {{"id", id}, {"name", name}, {"args", args}}}});
+    if (thinking_block_started) {
+      say({{"type", "tool_start"},
+           {"payload", {{"id", id},
+                        {"name", name},
+                        {"args", args},
+                        {"parent_id", thinking_block_id}}}});
+    } else {
+      say({{"type", "tool_start"},
+           {"payload", {{"id", id}, {"name", name}, {"args", args}}}});
+    }
   };
   tool_cb.on_end = [&](const std::string& id, const std::string& name,
                        const boost::json::value& args, const std::string& output,
@@ -280,16 +408,25 @@ void SessionRunner::RunJob(Job& job) {
       job.text, cancel,
       [&](std::string_view chunk) {
         if (chunk.empty()) return;
-        say({{"type", "chunk"},
-             {"payload", {{"text", std::string(chunk)}, {"turn_id", job.turn_id}}}});
+        start_text();
+        say({{"type", "block_delta"},
+             {"payload", {{"id", text_block_id}, {"text", std::string(chunk)}}}});
       },
       tool_cb,
       [&](std::string_view thought) {
         if (thought.empty()) return;
-        say({{"type", "thinking"},
-             {"payload", {{"text", std::string(thought)}, {"turn_id", job.turn_id}}}});
+        start_thinking();
+        say({{"type", "block_delta"},
+             {"payload", {{"id", thinking_block_id}, {"text", std::string(thought)}}}});
       },
       cancel, std::move(job.attachments));
+
+  if (thinking_block_started) {
+    say({{"type", "block_end"}, {"payload", {{"id", thinking_block_id}}}});
+  }
+  if (text_block_started) {
+    say({{"type", "block_end"}, {"payload", {{"id", text_block_id}}}});
+  }
 
   const bool page_asked = cancel_requested_.exchange(false, std::memory_order_acq_rel);
   {

@@ -2,15 +2,32 @@
 
 "use strict";
 
+class GroupBlock extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.built) return;
+    this.dataset.built = "1";
+    this.className = "block-group";
+    if (this._block) this.sync(this._block);
+  }
+
+  sync(block) {
+    this._block = block;
+    const children = document.createElement("div");
+    children.className = "block-children";
+    syncBlockChildren(block, children);
+    this.replaceChildren(children);
+  }
+}
+
 const BLOCK_NODES = {
-  [BLOCK_TYPES.THINKING]: ThinkingBlock,
-  [BLOCK_TYPES.TOOL_CALL]: ToolBlock,
-  [BLOCK_TYPES.SUBTASK]: SubtaskBlock,
+  [BLOCK_TYPES.GROUP]: GroupBlock,
+  [BLOCK_TYPES.REASONING]: ReasoningBlock,
+  [BLOCK_TYPES.TOOL]: ToolBlock,
   [BLOCK_TYPES.TEXT]: TextBlock,
 };
 
 function createBlockNode(block) {
-  const Node = BLOCK_NODES[block.type];
+  const Node = BLOCK_NODES[block.kind] || BLOCK_NODES[block.type];
   if (!Node) return null;
   const node = new Node();
   node._block = block;
@@ -40,7 +57,7 @@ function buildCollapsible(wrapper, header) {
 }
 
 function syncCollapsible(wrapper, block) {
-  wrapper.body.classList.toggle("collapsed", !!block.collapsed);
+  wrapper.body.classList.toggle("collapsed", Boolean(block.collapsed));
   wrapper.iconEl.textContent = block.collapsed ? "▶" : "▼";
 }
 
@@ -50,15 +67,14 @@ function toggleSelf(wrapper) {
 }
 
 function blockStatusText(block) {
-  if (block.status === "running") return "running…";
+  if (block.status === "running" || block.streaming) return "running…";
   if (block.status === "pending") return "no result";
   if (block.status === "interrupted") return "interrupted";
-  return block.error ? "failed" : "";
+  if (block.error) return "failed";
+  return "";
 }
 
-const ONE_LINE_MAX = 60;
-
-function oneLine(text, max = ONE_LINE_MAX) {
+function oneLine(text, max = 60) {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > max ? flat.slice(0, max) + "…" : flat;
 }
@@ -75,10 +91,14 @@ function labelledPre(wrapperClass, label, text, preClass) {
   return wrapper;
 }
 
-function blockAtEnd(blocks, type, make) {
-  const last = blocks[blocks.length - 1];
-  if (last && last.type === type) return last;
-  const block = make();
-  blocks.push(block);
-  return block;
+
+function syncBlockChildren(block, container) {
+  const children = Array.isArray(block.children) ? block.children : [];
+  container.replaceChildren();
+  for (const child of children) {
+    const node = createBlockNode(child);
+    if (node) container.appendChild(node);
+  }
 }
+
+customElements.define("pu-group", GroupBlock);

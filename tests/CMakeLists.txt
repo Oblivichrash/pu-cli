@@ -66,7 +66,6 @@ add_executable(pu_tests
     unit/test_run.cpp
     unit/test_sampling_refusal.cpp
     unit/test_serve_api.cpp
-    unit/test_serve_registry.cpp
     unit/test_serve_usage.cpp
     unit/test_serve_ws.cpp
     unit/test_session_schema.cpp

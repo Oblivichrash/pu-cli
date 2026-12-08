@@ -127,9 +127,17 @@ void RequireString(const boost::json::value& body, std::string_view key) {
 bool IsPageFile(std::string_view target) {
   if (target == "/") return true;
   const std::filesystem::path relative{std::string(target.substr(1))};
-  if (relative.empty() || relative.has_parent_path() || relative.has_root_path()) return false;
+  if (relative.empty() || relative.has_root_path()) return false;
+  const std::filesystem::path base = std::filesystem::path(GetWebDir());
+  // Walk the segments so a ".." anywhere escapes the page directory, while a
+  // plain subdirectory like vendor/ still serves.
+  std::filesystem::path resolved = base;
+  for (const std::filesystem::path& part : relative) {
+    if (part == "..") return false;
+    resolved /= part;
+  }
   std::error_code ec;
-  return std::filesystem::is_regular_file(std::filesystem::path(GetWebDir()) / relative, ec);
+  return std::filesystem::is_regular_file(resolved, ec);
 }
 
 }  // namespace
@@ -744,17 +752,6 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
   return EndpointAsJson(call);
 }
 
-boost::json::value HandleApiServers(Call&, const boost::json::value&) {
-  boost::json::array servers;
-  for (const serve::ServeRecord& record :
-       serve::OthersAmong(serve::LiveServeRecords(), platform::CurrentProcessId())) {
-    servers.push_back(boost::json::object{
-        {"name", serve::WorkspaceLabel(record.directory)},
-        {"port", record.port},
-    });
-  }
-  return servers;
-}
 
 boost::json::value HandleApiRewind(Call& call, const boost::json::value& body) {
   const int turn = json::ValueOrDefault<int>(body, "turn", 0);
@@ -813,7 +810,6 @@ constexpr Route kRoutes[] = {
     {"/api/settings", http::verb::get, &HandleApiSettings, "", Audience::kAnyone, 200, false},
     {"/api/settings", http::verb::post, &HandleApiSetSetting, "", Audience::kAnyone, 200, true},
     {"/api/settings/reset", http::verb::post, &HandleApiResetSettings, "", Audience::kAnyone, 200, false},
-    {"/api/servers", http::verb::get, &HandleApiServers, "servers", Audience::kLoopback, 200, false},
 };
 
 boost::json::value Wrap(std::string_view key, boost::json::value result) {

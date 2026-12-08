@@ -40,8 +40,9 @@ function usageLineNode(usage) {
 function messageText(blocks) {
   const parts = [];
   for (const block of blocks || []) {
-    if (block.type !== BLOCK_TYPES.TEXT) continue;
-    const text = String(block.content || "").trim();
+    const kind = block.kind || block.type;
+    if (kind !== BLOCK_TYPES.TEXT) continue;
+    const text = String(block.text || block.content || "").trim();
     if (text) parts.push(text);
   }
   return parts.join("\n\n");
@@ -108,7 +109,7 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
 
   if (role === "user" || role === "assistant") {
     bubble.addEventListener("click", (event) => {
-      if (event.target.closest("a, button, .block-tool, .block-subtask, .block-thinking")) return;
+      if (event.target.closest("a, button, .block-tool, .block-thinking")) return;
       const selection = window.getSelection();
       if (selection && selection.toString().trim()) return;
       if (role === "user") {
@@ -136,7 +137,7 @@ function blocksOf(el) {
   const stored = el._puBlocks;
   if (Array.isArray(stored)) return stored;
   const text = el.dataset.text || "";
-  return text ? [{ type: BLOCK_TYPES.TEXT, content: text }] : [];
+  return text ? [{ id: "copied-text", kind: BLOCK_TYPES.TEXT, text, children: [] }] : [];
 }
 
 

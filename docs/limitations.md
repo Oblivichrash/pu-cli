@@ -78,15 +78,3 @@ The three entries below are all consequences of one decision: a delegated turn i
   group, which stops the same command on Linux and macOS.
 - **Environment probing can come up empty.** An absent `uname` on POSIX yields nothing, and a
   failed Windows kernel API falls back to `"unknown"`.
-
-## The serve registry
-
-- **A server is named by its pid, not by a claim.** A server that is killed
-  rather than stopped leaves its line behind, and a pid the operating system later hands to an
-  unrelated process reads as a live server until that process exits, so the page can list a
-  workspace nothing is serving. Nothing acts on a record beyond drawing it: a wrong row costs a
-  wrong name, not a message sent to the wrong place.
-- **Two smaller limits come with it.** A machine with no `HOME` gets no list, since there is
-  nowhere machine-wide to write it and every workspace's file is the wrong place; and a lock
-  that is never released costs the few milliseconds the writer waits before it writes anyway
-  rather than costs the server.

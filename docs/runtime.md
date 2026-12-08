@@ -31,7 +31,7 @@ Key responsibilities:
 ### Web server lifecycle
 
 `pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end
-(`RunServe` in `src/serve/serve_runner.cpp`), on the address and port that the command line, the
+(`serve::RunServer` in `src/serve/serve_server.cpp`), on the address and port that the command line, the
 environment, or the workspace's own `serve` block names:
 
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
@@ -71,13 +71,6 @@ environment, or the workspace's own `serve` block names:
    pending read and write, so no connection thread is left blocked — the runner is
    stopped, the server removes its line from the registry, and `Runtime::Shutdown()`
    persists the session.
-
-The registry is a file rather than a running daemon because nothing else would exist to
-own the list: each server is independent, and a process that has stopped is exactly the
-one that cannot delete its own line. `serve::LiveServeRecords()` therefore trusts the pid and
-not the file, which also means a pid the operating system has since handed to something
-else reads as live; that costs a stale row in a list the page shows, and nothing reads a
-record to decide where to send work.
 
 ### Cancellation contract
 
