@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/errc.hpp"
-#include "pu/error/classify.hpp"
+#include "pu/config/error.hpp"
 #include <system_error>
 #include "pu/model/endpoint.hpp"
 
@@ -16,7 +15,7 @@ namespace pu::model {
 Endpoint EndpointForVendor(std::string_view vendor) {
   const std::optional<VendorId> id = ParseVendorId(vendor);
   if (!id) {
-    throw std::system_error{errc::invalid_config, "Unknown vendor: " + std::string(vendor) + "; name one of " +
+    throw std::system_error{config::errc::invalid_config, "Unknown vendor: " + std::string(vendor) + "; name one of " +
                            VendorNames()};
   }
   Endpoint cfg;

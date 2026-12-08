@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/errc.hpp"
-#include "pu/error/classify.hpp"
+#include "pu/config/error.hpp"
+#include "pu/http/error.hpp"
 #include <system_error>
 #include "pu/config/agents.hpp"
 
@@ -153,11 +153,11 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   entry.name = json::ValueOrDefault<std::string>(j, "name", "");
   entry.description = json::ValueOrDefault<std::string>(j, "description", "");
   if (!json::HasKey(j, "endpoint") || !j.at("endpoint").is_object())
-    throw std::system_error{errc::invalid_config, "Missing endpoint: an agent file describes one agent's endpoint"};
+    throw std::system_error{config::errc::invalid_config, "Missing endpoint: an agent file describes one agent's endpoint"};
   entry.endpoint = ParseEndpoint(j.at("endpoint"));
   if (entry.endpoint.address.empty())
     entry.endpoint.address = model::DefaultAddressFor(entry.endpoint.vendor, entry.endpoint.protocol);
-  if (entry.endpoint.model.empty()) throw std::system_error{errc::invalid_config, "Missing model in endpoint"};
+  if (entry.endpoint.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in endpoint"};
 
   if (json::HasKey(j, "security") && j.at("security").is_object())
     entry.security = ParseSecurityPolicy(j.at("security"));
@@ -168,24 +168,24 @@ AgentEntry ParseAgentEntry(const json::value& j) {
 
   if (json::HasKey(j, "delegates")) {
     const json::value& list = j.at("delegates");
-    if (!list.is_array()) throw std::system_error{errc::invalid_config, "delegates must be an array of agent names"};
+    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
     for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{errc::invalid_config, "delegates must be an array of agent names"};
+      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
       entry.delegates.push_back(boost::json::value_to<std::string>(item));
     }
   }
 
   if (json::HasKey(j, "tools")) {
     const json::value& list = j.at("tools");
-    if (!list.is_array()) throw std::system_error{errc::invalid_config, "tools must be an array of tool names"};
+    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
     for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{errc::invalid_config, "tools must be an array of tool names"};
+      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
       const std::string name = boost::json::value_to<std::string>(item);
       const auto& known = BuiltinToolNames();
       if (std::find(known.begin(), known.end(), name) == known.end()) {
         std::string listed;
         for (const std::string& tool : known) listed += (listed.empty() ? "" : ", ") + tool;
-        throw std::system_error{errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +
+        throw std::system_error{config::errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +
                                listed + ")"};
       }
       entry.tools.push_back(name);
@@ -215,12 +215,12 @@ std::string StringMember(const boost::json::object& object, const char* key) {
 
 std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source) {
   const boost::json::object* src = source.if_object();
-  if (src == nullptr) throw std::system_error{errc::invalid_config, "Cannot render an entry from something that is not an object"};
+  if (src == nullptr) throw std::system_error{config::errc::invalid_config, "Cannot render an entry from something that is not an object"};
 
   const boost::json::object* endpoint = nullptr;
   if (const auto it = src->find("endpoint"); it != src->end()) endpoint = it->value().if_object();
   if (endpoint == nullptr)
-    throw std::system_error{errc::invalid_config, "The agent this command runs as carries no endpoint to copy"};
+    throw std::system_error{config::errc::invalid_config, "The agent this command runs as carries no endpoint to copy"};
 
   const std::string vendor = StringMember(*endpoint, "vendor");
 
@@ -346,10 +346,10 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
   const std::string staged = path + "." + std::to_string(platform::CurrentProcessId()) + ".tmp";
   {
     std::ofstream out(staged, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) throw std::system_error{errc::invalid_config, "cannot write " + staged};
+    if (!out.is_open()) throw std::system_error{config::errc::invalid_config, "cannot write " + staged};
     out << text;
     out.flush();
-    if (!out) throw std::system_error{errc::invalid_config, "cannot write " + staged};
+    if (!out) throw std::system_error{config::errc::invalid_config, "cannot write " + staged};
   }
 #ifdef _WIN32
   if (!::MoveFileExW(std::filesystem::path(staged).wstring().c_str(),
@@ -359,7 +359,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
         !::MoveFileW(std::filesystem::path(staged).wstring().c_str(),
                      std::filesystem::path(path).wstring().c_str())) {
       std::filesystem::remove(staged, ignored);
-      throw std::system_error{errc::invalid_config, "cannot replace " + path};
+      throw std::system_error{config::errc::invalid_config, "cannot replace " + path};
     }
   }
 #else
@@ -367,7 +367,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
   std::filesystem::rename(staged, path, ec);
   if (ec) {
     std::filesystem::remove(staged, ec);
-    throw std::system_error{errc::invalid_config, "cannot replace " + path};
+    throw std::system_error{config::errc::invalid_config, "cannot replace " + path};
   }
 #endif
 }
@@ -377,15 +377,15 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   std::string original;
   {
     std::ifstream file(config_path);
-    if (!file.is_open()) throw std::system_error{errc::invalid_config, "cannot open " + config_path};
+    if (!file.is_open()) throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
     original.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
   }
   std::optional<json::value> parsed = json::TryParse(original);
-  if (!parsed) throw std::system_error{errc::invalid_config, config_path + " is not JSON"};
+  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
   json::value& root = *parsed;
-  if (!root.is_object()) throw std::system_error{errc::invalid_config, config_path + " is not a JSON object"};
+  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
   if (!json::HasKey(root, "endpoint") || !root.at("endpoint").is_object())
-    throw std::system_error{errc::invalid_config, config_path + " has no endpoint to change"};
+    throw std::system_error{config::errc::invalid_config, config_path + " has no endpoint to change"};
   boost::json::object& endpoint = root.at("endpoint").as_object();
   endpoint["vendor"] = update.vendor;
   endpoint["model"] = update.model;
@@ -439,7 +439,7 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
 
   const std::string text = boost::json::serialize(root);
   std::optional<json::value> written = json::TryParse(text);
-  if (!written) throw std::system_error{errc::invalid_config, config_path + " would not read back as JSON"};
+  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
   ParseAgentEntry(*written);
 
   ReplaceFileText(config_path, text);
@@ -541,11 +541,11 @@ std::string ResolveAgainst(const std::filesystem::path& dir, const std::string& 
 
 json::value ReadJsonFile(const std::filesystem::path& path) {
   std::ifstream file(path);
-  if (!file.is_open()) throw std::system_error{errc::invalid_config, "Configuration file not found: " + path.string()};
+  if (!file.is_open()) throw std::system_error{config::errc::invalid_config, "Configuration file not found: " + path.string()};
   std::ostringstream buffer;
   buffer << file.rdbuf();
   std::optional<json::value> parsed = json::TryParse(buffer.str());
-  if (!parsed) throw std::system_error{errc::invalid_config, "Failed to parse configuration JSON: " + path.string()};
+  if (!parsed) throw std::system_error{config::errc::invalid_config, "Failed to parse configuration JSON: " + path.string()};
   return std::move(*parsed);
 }
 
@@ -556,10 +556,10 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
                              json::HasKey(table.at("endpoint"), "system_prompt");
   if (!names_file) return;
   if (!table.at("persona").is_string() || table.at("persona").get_string().empty()) {
-    throw std::system_error{errc::invalid_config, "persona must be a path, in the table of " + entry.name};
+    throw std::system_error{config::errc::invalid_config, "persona must be a path, in the table of " + entry.name};
   }
   if (inline_prompt) {
-    throw std::system_error{errc::invalid_config, "the table of " + entry.name +
+    throw std::system_error{config::errc::invalid_config, "the table of " + entry.name +
                            " names both persona and endpoint.system_prompt; keep one"};
   }
 
@@ -568,14 +568,14 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
 
   std::ifstream file(path, std::ios::binary);
   if (!file.is_open()) {
-    throw std::system_error{errc::invalid_config, "persona file not found for " + entry.name + ": " + path.string()};
+    throw std::system_error{config::errc::invalid_config, "persona file not found for " + entry.name + ": " + path.string()};
   }
   std::ostringstream text;
   text << file.rdbuf();
   std::string prompt = text.str();
   while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) prompt.pop_back();
   if (prompt.empty()) {
-    throw std::system_error{errc::invalid_config, "persona file for " + entry.name + " is empty: " + path.string()};
+    throw std::system_error{config::errc::invalid_config, "persona file for " + entry.name + " is empty: " + path.string()};
   }
   entry.endpoint.system_prompt = ExpandEnvVars(prompt);
 }
@@ -589,7 +589,7 @@ AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
   AgentEntry entry = ParseAgentEntry(j);
   if (entry.name.empty()) {
-    throw std::system_error{errc::invalid_config, config_path +
+    throw std::system_error{config::errc::invalid_config, config_path +
                            " describes one agent, so it must name itself: add a \"name\" field"};
   }
   const std::filesystem::path dir = std::filesystem::path(config_path).parent_path();

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/errc.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 #include "pu/llm/responses_provider.hpp"
 
@@ -42,7 +40,7 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     std::string payload = block.HasPayload() ? block.data : std::string();
     if (payload.empty() && lookup) payload = lookup(block);
     if (payload.empty()) {
-      throw std::system_error{errc::invalid_request, "the attachment '" +
+      throw std::system_error{llm::errc::not_supported, "the attachment '" +
                            (block.name.empty() ? block.media_type : block.name) +
                            "' is no longer in the store, so this turn cannot send it. Run the "
                            "command that read it again, or start a new conversation"};

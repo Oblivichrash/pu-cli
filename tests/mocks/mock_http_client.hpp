@@ -3,7 +3,13 @@
 #pragma once
 
 #include "pu/core/cancel.hpp"
-#include "pu/error/errc.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
 #include <system_error>
 #include "pu/core/http_client.hpp"
 #include <functional>
@@ -37,7 +43,7 @@ class MockHttpClient : public pu::http::HttpClient {
     last_headers = headers;
     last_get_url = url;
     if (simulate_get) return simulate_get(url, headers);
-    throw std::system_error{pu::errc::invalid_request, "no Get response configured"};
+    throw std::system_error{pu::net::errc::invalid_request, "no Get response configured"};
   }
 
   pu::http::HttpMethod last_method = pu::http::HttpMethod::kPost;

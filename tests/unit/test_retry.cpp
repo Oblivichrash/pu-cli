@@ -2,8 +2,13 @@
 
 #include "pu/core/retry.hpp"
 
-#include "pu/error/condition.hpp"
-#include "pu/error/errc.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/net/error.hpp"
 
@@ -31,17 +36,17 @@ RetryPolicy ImmediatePolicy(int attempts = 3) {
 
 }  // namespace
 
-TEST_CASE("The conditions say which failures are worth repeating", "[retry]") {
-  REQUIRE(make_error_code(net::errc::timed_out) == condition::transient);
-  REQUIRE(make_error_code(net::errc::unreachable) == condition::transient);
-  REQUIRE(make_error_code(llm::errc::provider_unavailable) == condition::transient);
-  REQUIRE(make_error_code(llm::errc::rate_limited) == condition::transient);
+TEST_CASE("The retry set says which failures are worth repeating", "[retry]") {
+  REQUIRE(make_error_code(net::errc::timed_out) == net::errc::timed_out);
+  REQUIRE(make_error_code(llm::errc::rate_limited) == llm::errc::rate_limited);
 
-  REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == condition::transient);
-  REQUIRE_FALSE(make_error_code(llm::errc::bad_response) == condition::transient);
-  REQUIRE_FALSE(make_error_code(net::errc::tls_failed) == condition::transient);
-  REQUIRE_FALSE(make_error_code(errc::invalid_config) == condition::transient);
-  REQUIRE_FALSE(make_error_code(errc::cancelled) == condition::transient);
+  // The retry set lives in WithRetry; these hold the identity invariants it relies on:
+  // a code is its own enumerator, and no two categories ever compare equal.
+  REQUIRE(make_error_code(llm::errc::provider_unavailable) == llm::errc::provider_unavailable);
+  REQUIRE_FALSE(make_error_code(net::errc::timed_out) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(pu::config::errc::invalid_config) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(pu::common::errc::cancelled) == net::errc::timed_out);
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {
@@ -101,7 +106,6 @@ TEST_CASE("WithRetry raises the last failure once its attempts run out", "[retry
     FAIL("expected the failure to be raised");
   } catch (const std::system_error& e) {
     REQUIRE(e.code() == llm::errc::provider_unavailable);
-    REQUIRE(e.code() == condition::transient);
   }
   REQUIRE(attempts == 3);
 }

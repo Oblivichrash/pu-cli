@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/config/error.hpp"
 #include "pu/core/cancel.hpp"
-#include "pu/error/errc.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
 
@@ -114,14 +113,14 @@ void Runtime::Initialize(const std::string& config_path) {
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
     if (!std::filesystem::exists(explicit_config)) {
-      throw std::system_error{errc::invalid_config, std::string("PU_AGENTS_CONFIG points at a missing file: ") + explicit_config};
+      throw std::system_error{config::errc::invalid_config, std::string("PU_AGENTS_CONFIG points at a missing file: ") + explicit_config};
     }
     cfg_path = explicit_config;
   } else if (!std::filesystem::exists(cfg_path)) {
     cfg_path = config::FindConfigPath();
   }
   if (cfg_path.empty()) {
-    throw std::system_error{errc::invalid_config, "Configuration file not found. Place agents.json in ./.pu/ or ~/.pu/."};
+    throw std::system_error{config::errc::invalid_config, "Configuration file not found. Place agents.json in ./.pu/ or ~/.pu/."};
   }
 
   config_path_ = cfg_path;
@@ -129,7 +128,7 @@ void Runtime::Initialize(const std::string& config_path) {
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
   if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
-    throw std::system_error{errc::invalid_config, "configuration at " + cfg_path + " describes '" + agents_cfg.name +
+    throw std::system_error{config::errc::invalid_config, "configuration at " + cfg_path + " describes '" + agents_cfg.name +
                        "', not requested agent '" + default_agent_override_ + "'"};
   }
 

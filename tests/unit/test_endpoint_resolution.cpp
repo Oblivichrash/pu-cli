@@ -11,7 +11,7 @@
 #include <iterator>
 #include <string>
 
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/app/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/logging.hpp"

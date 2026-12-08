@@ -6,10 +6,9 @@
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/url.hpp"
-#include "pu/error/errc.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/common/error.hpp"
 #include "pu/net/error.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 
 
@@ -112,10 +111,10 @@ void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
 
 void BeastHttpClient::CheckCancel(CancelToken token) const {
   if (token && token->load(std::memory_order_acquire)) {
-    throw std::system_error{errc::cancelled, "the request was cancelled"};
+    throw std::system_error{common::errc::cancelled, "the request was cancelled"};
   }
   if (interrupt_checker_ && interrupt_checker_()) {
-    throw std::system_error{errc::interrupted, "a signal interrupted the request"};
+    throw std::system_error{common::errc::interrupted, "a signal interrupted the request"};
   }
 }
 
@@ -143,19 +142,49 @@ void ApplyHeaders(Request& req, const std::string& address, const std::string& b
   req.body() = body;
 }
 
+// The one door a foreign code passes through. Boost.Beast and asio carry their own
+// categories; this file is where they are read into pu::net, and no other call site has to
+// know a library's name. The read is default_error_condition(), so a library added later
+// that answers in std::errc terms needs no line here; one that answers with its own
+// conditions does.
+std::error_code TranslateNetCode(const beast::error_code& ec) {
+  const std::error_condition generic = ec.default_error_condition();
+  switch (static_cast<std::errc>(generic.value())) {
+    case std::errc::timed_out:
+      return pu::net::errc::timed_out;
+    case std::errc::connection_refused:
+    case std::errc::connection_reset:
+    case std::errc::connection_aborted:
+    case std::errc::host_unreachable:
+    case std::errc::network_unreachable:
+    case std::errc::broken_pipe:
+    case std::errc::not_connected:
+      return pu::net::errc::unreachable;
+    case std::errc::operation_canceled:
+      return pu::common::errc::cancelled;
+    case std::errc::interrupted:
+      return pu::common::errc::interrupted;
+    default:
+      return pu::net::errc::unreachable;
+  }
+}
+
 std::string BudgetText(std::chrono::milliseconds budget) {
   const long long ms = budget.count();
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
 }
 
-// A budget ran out, or the socket failed. Boost.Beast's timeout answers default_error_condition()
-// with its own condition rather than a std::errc, so classify() cannot read it; the budget is
-// what makes this a timeout, and the code says so here.
+// The one door a foreign code passes through. Boost.Beast and asio carry their own
+// categories; this file is where they are read into pu::net, and no other call site has to
+// know a library's name. Beast's timeout answers default_error_condition() with its own
+// condition rather than a std::errc, so the budget -- a fact only this file holds -- is
+// what makes the timeout call.
 [[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
                                        std::chrono::milliseconds budget) {
   const bool timed_out = ec == beast::error::timeout;
-  throw std::system_error(timed_out ? std::error_code(::pu::net::errc::timed_out)
-                                    : classify(ec),
+  const std::error_code net_code = timed_out ? std::error_code(pu::net::errc::timed_out)
+                                             : TranslateNetCode(ec);
+  throw std::system_error(net_code,
                           std::string("HTTP ") + what +
                               (timed_out ? " timed out after " + BudgetText(budget)
                                          : " failed: " + ec.message()));
@@ -366,7 +395,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
 
   net::io_context ioc;
@@ -421,7 +450,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
     const bool use_ssl = parts.is_https();
 
@@ -452,7 +481,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
                                          cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{errc::cancelled, "the reader stopped the stream"};
+      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -472,7 +501,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
                                            cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{errc::cancelled, "the reader stopped the stream"};
+      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();

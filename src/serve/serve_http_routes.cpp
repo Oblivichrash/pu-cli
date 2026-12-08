@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/errc.hpp"
+#include "pu/session/error.hpp"
+#include "pu/config/error.hpp"
 #include "pu/serve/error.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 #include "pu/error/map.hpp"
 #include "serve/serve_internal.hpp"
@@ -77,13 +77,10 @@ void SendError(http::response<http::string_body>& res, unsigned status, std::str
   SendJson(res, status, boost::json::object{{"success", false}, {"error", std::string(message)}});
 }
 
-unsigned ErrorStatus(const std::exception& e) {
+unsigned ErrorStatus(const std::system_error& e) {
   // A route does not decide a status by naming a type: the code a failure carries says what a
   // caller should do, and http_status_for reads it.
-  if (const auto* system = dynamic_cast<const std::system_error*>(&e)) {
-    return http_status_for(system->code());
-  }
-  return 500;
+  return http_status_for(e.code());
 }
 
 void SendRefusal(http::response<http::string_body>& res, Admission admission,
@@ -357,7 +354,7 @@ boost::json::array SettingsArray(Runtime& runtime);
 boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   Runtime& runtime = call.runtime;
   auto session = runtime.DefaultSession();
-  if (!session) throw std::system_error{::pu::errc::invalid_request, "No active session"};
+  if (!session) throw std::system_error{session::errc::invalid_request, "No active session"};
 
   const model::Endpoint endpoint = runtime.CurrentEndpoint();
   boost::json::object body;
@@ -731,7 +728,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     next.route_values[std::string(key)] = raw;
   }
   if (json::HasKey(body, "api_key")) {
-    throw std::system_error{::pu::errc::invalid_request, "'api_key' is not read: the key is the vendor's own variable, " +
+    throw std::system_error{config::errc::invalid_request, "'api_key' is not read: the key is the vendor's own variable, " +
                           std::string(model::ApiKeyEnvFor(next.vendor))};
   }
   for (const auto& [key, value] : body.as_object()) {
@@ -742,7 +739,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       continue;
     }
     if (!model::RouteNamesKey(next, key)) {
-      throw std::system_error{::pu::errc::invalid_request, "'" + std::string(key) + "' does not belong to " +
+      throw std::system_error{config::errc::invalid_request, "'" + std::string(key) + "' does not belong to " +
                            std::string(model::VendorName(next.vendor)) + " " +
                            std::string(model::ProtocolName(next.protocol)) + "; it carries " +
                            model::RouteKeyList(next)};
@@ -888,7 +885,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
     }
     try {
       TranscribeAudio(runtime, req, res);
-    } catch (const std::exception& e) {
+    } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
     }
     return;
@@ -909,7 +906,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       const boost::json::value body = route.has_body ? ParseBody(req) : boost::json::value{};
       std::lock_guard<std::mutex> session_lock(io_mutex);
       SendJson(res, route.status, Wrap(route.key, route.handler(call, body)));
-    } catch (const std::exception& e) {
+    } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
     }
     return;

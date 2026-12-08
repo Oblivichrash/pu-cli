@@ -6,7 +6,7 @@
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/logging.hpp"
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/error/map.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
@@ -283,9 +283,14 @@ int RunCommandLine(int argc, char* argv[]) {
 
     std::cerr << "Unknown command: " << cmd << "\n\n" << all << "\n";
     return 1;
-  } catch (const std::exception& e) {
+  } catch (const std::system_error& e) {
     std::cerr << e.what() << '\n';
-    return static_cast<int>(pu::exit_code_for(pu::FailsWith(e)));
+    return static_cast<int>(pu::exit_code_for(e.code()));
+  } catch (const std::exception& e) {
+    // A failure with no code is a defect, not a condition any caller chose. The five exit
+    // statuses are for failures this build names; this one reaches the process unnamed.
+    std::cerr << e.what() << '\n';
+    return 1;
   }
 }
 

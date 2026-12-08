@@ -59,53 +59,50 @@ its own to catch, and the identity of a failure is a `std::error_code` in one ca
 
 ```cpp
 throw std::system_error{llm::errc::rate_limited, "HTTP 429: rate limit reached"};
-throw std::system_error{errc::invalid_config, "agents.json is not JSON"};
+throw std::system_error{config::errc::invalid_config, "agents.json is not JSON"};
 ```
 
 `what()` reads as what was said, then what the code means: `"HTTP 429: rate limit reached: the
 provider is rate limiting"`. A number that belongs in the message goes in the first half; the
 code's own `message()` only ever says what the failure is.
 
-### One category, several namespaces
+### A category per module
 
-The category is one, so a condition is answered in one place; the enums are several, so a
-throw says which namespace named the failure. `pu::errc` holds what any layer may raise; a
-module that has a failure only it can name has its own:
+Each module owns its errc and its category beside the code that raises it, so a failure's
+identity is the (category, value) pair and every module names what only it can name:
 
 ```
-pu::errc          fix it, change it, or nothing applies    (the common ones)
-pu::net::errc     unreachable, timed_out, tls_failed
-pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response
+pu::common::errc  cancelled, interrupted, sandbox_refused   (the process's, not a layer's)
+pu::config::errc  invalid_config, not_found, invalid_request
+pu::http::errc    invalid_url
+pu::net::errc     unreachable, timed_out, tls_failed, refused, bad_response, invalid_request
+pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported
 pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn
 pu::mcp::errc     not_connected, request_timeout, malformed_reply
+pu::session::errc invalid_request, no_such_turn
 ```
 
-An `error_code` inside a category is compared as an integer, so the ranges must not overlap —
-`pu/error/ranges.hpp` states them and each enum asserts it fits. A code is never taken apart
-into a bare `int` and rebuilt: the identity is the pair, and nothing else recovers it.
-
-### What a caller does about it
-
-`condition` is what `std::error_condition` is for: a predicate that holds across namespaces,
-so no call site repeats a list of errors. Four of them are the exit statuses, so
-`exit_code_for` is a lookup rather than a second opinion.
+Every category answers `default_error_condition()` with the code's own identity, so a code
+compares equal to its enumerator and to nothing else:
 
 ```cpp
-if (!(e.code() == condition::transient)) throw;   // retry.cpp
-return exit_code_for(FailsWith(e));               // the process boundary
-SendError(res, http_status_for(e.code()), e.what());
+if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them
 ```
 
-`message()` on a condition says what to do — "fix it, a retry cannot help" — so a caller
-reading the status and a caller reading the words are told the same thing.
+There is no mapping to `std::errc` and no predicate layer between the code and the decision
+about it: the coarse decisions — retry, exit status, HTTP status — are switches over the
+enumerators, stated once each in `retry.cpp` and `pu/error/map.cpp`. A new enumerator is one
+line in its module plus one case in each switch that consumes it; the compiler points at the
+switches when the enumerators are read there.
 
 ### Codes from other categories
 
-`error_code == error_condition` asks the category of the *code*, so an asio or filesystem code
-can never answer a `pu::condition`: the comparison is answered by a category that does not know
-it, and returns false without a word. `classify()` is what reduces such a code to ours, and it
-reads `default_error_condition()` rather than naming any library, so a dependency added later
-needs no line in it. A foreign code is never passed to a throw as it is.
+A foreign code — an asio or filesystem error — never crosses a boundary as it is, because its
+category is not ours and no switch of ours would name it. The door is the call site that
+called into the library: `beast_http_client.cpp` reads a beast/asio code into `pu::net` (or
+`pu::common`, for a cancellation) before it throws, and `json::parse`'s refusal is converted
+to `config::errc` or `serve::errc` where the parse is attempted. No global translator exists;
+a library added later is translated at the call sites that reach it.
 
 ## Where a catch is allowed
 
@@ -124,6 +121,10 @@ A failure that cannot be converted is raised, not answered with a plausible-look
 value: a `tools/list` that fails is not a server with no tools, so `McpClient::ListTools`
 throws and `Runtime::RebuildToolbox` skips that server the way it skips one that never
 connected.
+
+The process boundary catches `std::system_error` and reads `e.code()`; a second catch for
+`std::exception` is the answer to a failure this build does not name — a defect, not a
+condition — and it prints and exits rather than guessing which status the failure deserved.
 
 ## An absent file is not a failure
 

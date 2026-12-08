@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
 #include "pu/core/uuid.hpp"
-#include "pu/error/errc.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 #include "pu/model/vendor.hpp"
 
@@ -248,7 +248,7 @@ const Vendor& VendorForId(VendorId id) {
   for (const Vendor& vendor : Vendors()) {
     if (vendor.id == id) return vendor;
   }
-  throw std::system_error{errc::invalid_config, "No vendor answers for " + std::to_string(static_cast<int>(id))};
+  throw std::system_error{config::errc::invalid_config, "No vendor answers for " + std::to_string(static_cast<int>(id))};
 }
 
 const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol) {

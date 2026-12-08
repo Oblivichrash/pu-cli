@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
 #include "pu/model/endpoint.hpp"
@@ -11,7 +11,13 @@
 #include "pu/core/logging.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/error/errc.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -87,7 +93,7 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
   }
 
   std::ofstream file(config_path);
-  if (!file.is_open()) throw std::system_error{pu::errc::invalid_config, "failed to open the config file for writing: " + config_path};
+  if (!file.is_open()) throw std::system_error{pu::config::errc::invalid_config, "failed to open the config file for writing: " + config_path};
   file << json::PrettyPrint(j);
 }
 

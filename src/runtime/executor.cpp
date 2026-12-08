@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancel.hpp"
-#include "pu/error/classify.hpp"
+#include "pu/common/error.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
@@ -375,11 +375,11 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                                                              chat_result.unread_fields.end())));
     }
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
-  } catch (const std::exception& e) {
+  } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
-    const bool cancelled =
-        turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire);
-    if (cancelled) {
+    const bool cancelled = turn.cancel_token &&
+                           turn.cancel_token->load(std::memory_order_acquire);
+    if (cancelled || e.code() == common::errc::cancelled) {
       spdlog::debug("Request stopped by the caller: {}", e.what());
       return {.reply = {}, .outcome = ProviderOutcome::kStopped};
     }
@@ -388,7 +388,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       return {.reply = {}, .outcome = ProviderOutcome::kAbandoned};
     }
     result.has_error = true;
-    result.error_code = FailsWith(e);
+    result.error_code = e.code();
     result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
                                                     : "Request failed: " + std::string(e.what());
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};

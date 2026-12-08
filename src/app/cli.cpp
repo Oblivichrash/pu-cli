@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/app/cli.hpp"
 
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/error/map.hpp"
 
 #include <exception>
@@ -39,12 +39,12 @@ int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
     const int status = body();
     runtime.Shutdown();
     return status;
-  } catch (const std::exception& e) {
+  } catch (const std::system_error& e) {
     std::cerr << e.what() << "\n";
     // A configuration this command could not read is a caller fault; a provider that could not
     // be reached is not. The code says which, so a caller does not read "fix your command" for
     // a socket that closed.
-    return static_cast<int>(exit_code_for(FailsWith(e)));
+    return static_cast<int>(exit_code_for(e.code()));
   }
 }
 

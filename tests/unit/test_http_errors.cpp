@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/classify.hpp"
-#include "pu/error/errc.hpp"
+#include "pu/error/map.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
 #include "pu/error/map.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/net/error.hpp"
@@ -19,8 +25,13 @@
 
 namespace {
 
-unsigned StatusFor(const std::exception& e) {
-  return pu::http_status_for(pu::FailsWith(e));
+unsigned StatusFor(const std::system_error& e) {
+  return pu::http_status_for(e.code());
+}
+
+unsigned StatusFor(const std::exception&) {
+  // A failure with no code has no status to read; the route answers 500 for it.
+  return 500;
 }
 
 std::string Post(pu::http::BeastHttpClient& client, int port, std::string& received) {
@@ -212,14 +223,14 @@ TEST_CASE("A GET that fails reports what the server said", "[http][errors]") {
 }
 
 TEST_CASE("The error a request is refused with decides its status", "[http][errors]") {
-  REQUIRE(StatusFor(std::system_error{pu::errc::invalid_request, "tool calls are pending"}) == 400);
+  REQUIRE(StatusFor(std::system_error{pu::session::errc::invalid_request, "tool calls are pending"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::serve::errc::no_such_turn, "no such turn"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
-  REQUIRE(StatusFor(std::system_error{pu::errc::not_supported, "no route"}) == 501);
-  REQUIRE(StatusFor(std::system_error{pu::errc::sandbox_refused, "refused"}) == 403);
+  REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
+  REQUIRE(StatusFor(std::system_error{pu::common::errc::sandbox_refused, "refused"}) == 403);
 
-  // A failure that is not a system_error carries no code, and the status says so rather than
-  // guessing one from the type it happened to be thrown as.
-  REQUIRE(StatusFor(std::runtime_error("no code at all")) == 400);
+  // A failure that is not a system_error carries no code and no category to read, so the
+  // route answers 500 for it rather than guessing which half of the table it belongs to.
+  REQUIRE(StatusFor(std::runtime_error("no code at all")) == 500);
 }

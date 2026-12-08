@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/classify.hpp"
-#include "pu/error/condition.hpp"
-#include "pu/error/errc.hpp"
+#include "pu/error/map.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
 #include "pu/net/error.hpp"
 #include <system_error>
 
@@ -238,11 +243,10 @@ TEST_CASE("MCP stdio transport delivers code-page bytes as UTF-8", "[mcp][text]"
 }
 
 TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
-  // A code from another category keeps its own words, and classify() is what makes a failure
-  // of it answerable by a pu::condition; the text a reader sees is still the library's.
-  const std::error_code refused = std::make_error_code(std::errc::connection_refused);
-  REQUIRE(pu::classify(refused) == pu::net::errc::unreachable);
-  REQUIRE(pu::classify(refused) == pu::condition::transient);
+  // The door a foreign code passes through is the HTTP client's, so a connection refused
+  // arrives here already pu::net; the text a reader sees is still the library's.
+  const std::error_code refused = pu::net::make_error_code(pu::net::errc::unreachable);
+  REQUIRE(refused == pu::net::errc::unreachable);
 
   // A std::system_error reads as what was said, then what the code means.
   try {

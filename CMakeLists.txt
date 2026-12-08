@@ -30,17 +30,18 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
-# The error module. It depends on the standard library and nothing else, so it sits below
-# every other target rather than inside one of them.
+# The error map: the two tables that read a code into a status. Each module owns its own
+# errc and its category beside the code that raises it, so this target is a header plus
+# one switch file.
 add_library(pu_error STATIC
-    src/error/errc.cpp
-    src/error/condition.cpp
-    src/error/classify.cpp
     src/error/map.cpp
+    src/common/error.cpp
+    src/config/error.cpp
 )
 pu_configure_target(pu_error)
 
 add_library(pu_base STATIC
+    src/net/error.cpp
     src/core/beast_http_client.cpp
     src/core/logging.cpp
     src/core/platform.cpp
@@ -63,6 +64,7 @@ endif()
 pu_configure_target(pu_base)
 
 add_library(pu_llm STATIC
+    src/llm/error.cpp
     src/model/endpoint.cpp
     src/model/vendor.cpp
     src/llm/anthropic_provider.cpp
@@ -97,6 +99,7 @@ target_link_libraries(pu_config PUBLIC pu_llm)
 pu_configure_target(pu_config)
 
 add_library(pu_session STATIC
+    src/session/error.cpp
     src/session/graph.cpp
     src/session/request.cpp
     src/session/session.cpp
@@ -108,6 +111,7 @@ target_link_libraries(pu_session PUBLIC pu_config)
 pu_configure_target(pu_session)
 
 add_library(pu_mcp STATIC
+    src/mcp/error.cpp
     src/mcp/client.cpp
     src/mcp/http_transport.cpp
     src/mcp/stdio_transport.cpp
@@ -137,6 +141,7 @@ target_link_libraries(pu_runtime PUBLIC pu_agent_tools pu_mcp)
 pu_configure_target(pu_runtime)
 
 add_library(pu_serve STATIC
+    src/serve/error.cpp
     src/serve/serve_http_routes.cpp
     src/serve/serve_registry.cpp
     src/serve/serve_server.cpp

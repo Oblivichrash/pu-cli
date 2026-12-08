@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"

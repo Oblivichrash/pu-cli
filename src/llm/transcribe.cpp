@@ -2,9 +2,7 @@
 #include "pu/llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
-#include "pu/error/errc.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/error/classify.hpp"
 #include <system_error>
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
@@ -79,7 +77,7 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
   std::string_view route = cfg.transcription_path;
   if (route.empty() && !dedicated) route = model::VendorTranscriptionPath(cfg.vendor);
   if (route.empty()) {
-    throw std::system_error{::pu::errc::not_supported, "the vendor " + std::string(model::VendorName(cfg.vendor)) +
+    throw std::system_error{errc::not_supported, "the vendor " + std::string(model::VendorName(cfg.vendor)) +
                                           " has no transcription route"};
   }
   if (audio.empty()) return {};
@@ -106,7 +104,7 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
                       nullptr);
 
   if (status == 501) {
-    throw std::system_error{::pu::errc::not_supported,
+    throw std::system_error{errc::not_supported,
                             answer.empty()
                                 ? std::string("the server has no audio model loaded")
                                 : std::string(text::Trim(std::string_view(answer)))};

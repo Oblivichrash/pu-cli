@@ -13,7 +13,7 @@
 #include <string>
 #include <thread>
 
-#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
 #include "pu/core/beast_http_client.hpp"
 
 namespace beast = boost::beast;
