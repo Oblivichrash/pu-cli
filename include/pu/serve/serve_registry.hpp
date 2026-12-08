@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace pu::config {
+namespace pu::serve {
 
 struct ServeRecord {
   std::string directory;
@@ -30,4 +30,4 @@ std::string RegisterServeRecord(const ServeRecord& record);
 
 void UnregisterServeRecord(int pid);
 
-}  // namespace pu::config
+}  // namespace pu::serve

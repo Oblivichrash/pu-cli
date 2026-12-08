@@ -92,17 +92,10 @@ pu_configure_target(pu_llm)
 add_library(pu_config STATIC
     src/config/agents.cpp
     src/config/endpoint_from_agent.cpp
-    src/config/serve_registry.cpp
     src/config/agent_setup.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_llm)
 pu_configure_target(pu_config)
-
-add_library(pu_paging STATIC
-    src/paging/paging.cpp
-)
-target_link_libraries(pu_paging PUBLIC pu_base)
-pu_configure_target(pu_paging)
 
 add_library(pu_session STATIC
     src/session/graph.cpp
@@ -110,8 +103,9 @@ add_library(pu_session STATIC
     src/session/session.cpp
     src/session/settings.cpp
     src/session/usage.cpp
+    src/paging/paging.cpp
 )
-target_link_libraries(pu_session PUBLIC pu_config pu_paging)
+target_link_libraries(pu_session PUBLIC pu_config)
 pu_configure_target(pu_session)
 
 add_library(pu_mcp STATIC
@@ -145,6 +139,7 @@ pu_configure_target(pu_runtime)
 
 add_library(pu_serve STATIC
     src/serve/serve_http_routes.cpp
+    src/serve/serve_registry.cpp
     src/serve/serve_runner.cpp
     src/serve/serve_websocket.cpp
 )

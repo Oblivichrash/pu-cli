@@ -18,7 +18,7 @@
 #include <thread>
 #include <utility>
 
-#include "pu/config/serve_registry.hpp"
+#include "pu/serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 
@@ -106,13 +106,13 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
   spdlog::info("Workspace: {}", runtime.WorkspaceRoot().string());
 
   std::mutex io_mutex;
-  config::ServeRecord serve_record;
+  serve::ServeRecord serve_record;
   serve_record.directory = runtime.WorkspaceRoot().string();
   serve_record.bind = bind_address;
   serve_record.port = bound_port;
   serve_record.pid = platform::CurrentProcessId();
   serve_record.started = platform::ProcessStartToken(serve_record.pid);
-  config::RegisterServeRecord(serve_record);
+  serve::RegisterServeRecord(serve_record);
   auto runner = std::make_shared<SessionRunner>(runtime);
 
   std::function<void(beast::error_code, tcp::socket)> do_accept = [&](beast::error_code ec,
@@ -208,7 +208,7 @@ int RunServe(const std::string& bind_address, std::uint16_t port, Runtime& runti
   ioc.stop();
   if (ioc_thread.joinable()) ioc_thread.join();
   runner->Stop();
-  config::UnregisterServeRecord(platform::CurrentProcessId());
+  serve::UnregisterServeRecord(platform::CurrentProcessId());
 
   runtime.Shutdown();
   return 0;

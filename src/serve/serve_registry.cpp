@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/config/serve_registry.hpp"
+#include "pu/serve/serve_registry.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"
@@ -28,7 +28,7 @@
 #include <sstream>
 #include <thread>
 
-namespace pu::config {
+namespace pu::serve {
 
 namespace {
 
@@ -249,4 +249,4 @@ void UnregisterServeRecord(int pid) {
   WriteRecords(path, kept);
 }
 
-}  // namespace pu::config
+}  // namespace pu::serve

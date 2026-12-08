@@ -1,7 +1,7 @@
 # Layout
 
 Where a file goes, which library it links, and which direction an `#include` may point.
-The protocol and endpoint contract is stated in [protocol-contract.md](protocol-contract.md).
+The endpoint and protocol contract is stated in [configuration.md](configuration.md#endpoint-and-protocol-contract).
 These are the three facts a contributor needs before writing the first line of a new
 module.
 
@@ -43,8 +43,8 @@ src/
 ├── model/                # the endpoint, the vendor, the route
 ├── paging/               # the buffers a session can still read
 ├── runtime/              # runtime, executor, command router
-├── serve/                # `pu serve`: listener, REST routes, WebSocket
-├── session/              # Session, Conversation, message graph
+├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
+├── session/              # Session, Conversation, message graph, pager
 └── tools/                # the command bodies: probe, models, sse
 ```
 
@@ -64,8 +64,9 @@ the directory. Its module split is described in [web/ui.md](web/ui.md).
 ## The libraries
 
 The build is static libraries, one per layer, each linking only the ones below it. It
-branches rather than forming a single chain, and the branches are the point: a library
-that does not need a session does not link one.
+branches where two independent consumers need it — `pu_agent_tools` and `pu_mcp`, for
+example — but a library with one consumer is compiled into that consumer rather than
+kept as a target of its own.
 
 ```
             pu_cli
@@ -77,12 +78,12 @@ that does not need a session does not link one.
    pu_agent_tools  pu_mcp
           │         │
       pu_session ───┘
-      ┌────┴─────┐
-  pu_config  pu_paging
-      │
-   pu_llm
-      │
-   pu_base
+          │
+      pu_config
+          │
+       pu_llm
+          │
+       pu_base
 ```
 
 The command bodies for `probe`, `models` and `sse` are compiled into `pu_cli`; they are not
@@ -92,8 +93,8 @@ entry point: there is no second binary that reaches a layer below it.
 `pu_base` is the bottom and holds only what has no dependencies of its own: logging,
 platform, the process runner, the event parser and the HTTP client. A file in it is
 linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_cli`
-rather than at the bottom — the bottom would give `pu_llm` and `pu_paging` a formatting
-they have no use for.
+rather than at the bottom — the bottom would give `pu_llm` a formatting it has no use
+for.
 
 Read as edges rather than as a picture — from `CMakeLists.txt`:
 
@@ -101,9 +102,8 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 |---|---|
 | `pu_base` | nothing (the bottom) |
 | `pu_llm` | `pu_base` |
-| `pu_paging` | `pu_base` |
 | `pu_config` | `pu_llm` |
-| `pu_session` | `pu_config`, `pu_paging` |
+| `pu_session` | `pu_config` (and compiles `src/paging/`) |
 | `pu_mcp` | `pu_config` |
 | `pu_agent_tools` | `pu_session` |
 | `pu_runtime` | `pu_agent_tools`, `pu_mcp` |

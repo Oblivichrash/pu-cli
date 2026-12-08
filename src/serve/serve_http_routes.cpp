@@ -30,7 +30,7 @@
 
 #include "pu/app/agent_summary.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/config/serve_registry.hpp"
+#include "pu/serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 
@@ -363,7 +363,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
     body["thinking_override"] = *override_level;
   }
   body["server"] = boost::json::object{
-      {"name", config::WorkspaceLabel(runtime.WorkspaceRoot().string())},
+      {"name", serve::WorkspaceLabel(runtime.WorkspaceRoot().string())},
       {"port", call.port},
   };
   body["settings"] = SettingsArray(runtime);
@@ -746,10 +746,10 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
 
 boost::json::value HandleApiServers(Call&, const boost::json::value&) {
   boost::json::array servers;
-  for (const config::ServeRecord& record :
-       config::OthersAmong(config::LiveServeRecords(), platform::CurrentProcessId())) {
+  for (const serve::ServeRecord& record :
+       serve::OthersAmong(serve::LiveServeRecords(), platform::CurrentProcessId())) {
     servers.push_back(boost::json::object{
-        {"name", config::WorkspaceLabel(record.directory)},
+        {"name", serve::WorkspaceLabel(record.directory)},
         {"port", record.port},
     });
   }

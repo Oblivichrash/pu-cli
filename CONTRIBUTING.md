@@ -149,7 +149,7 @@ The heading a change goes under is decided by what a reader must do, not by what
 | `Changed` | Something that behaves differently and needs no action |
 | `Fixed` | Something that was wrong and is now right |
 | `Removed` | A capability taken away, and what replaces it |
-| `Breaking` | A change a reader must act on. It also gets a row in the and a leading `**Breaking**` in the entry |
+| `Breaking` | A change a reader must act on, marked with a leading `**Breaking**` in the entry |
 
 Each heading appears at most once per section. If a change fits two, it goes where the reader
 must act first.

@@ -55,7 +55,7 @@ wizard are the same shape.
 | Field | Default | Description |
 |-------|---------|-------------|
 | `vendor` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose |
-| `protocol` | — | Required. Which route this endpoint takes. The wizard fills it from the vendor's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. See [protocol-contract.md](protocol-contract.md) |
+| `protocol` | — | Required. Which route this endpoint takes. The wizard fills it from the vendor's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. The contract is stated under [Endpoint and protocol contract](#endpoint-and-protocol-contract) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `temperature` | `0.7` | |
@@ -326,6 +326,22 @@ with no terminal — a script, a pipe, CI — is asked nothing and gets the usua
 file not found"; a wizard cannot read a keyboard that is not there. `pu setup` is the explicit
 way to ask for the questions when a file already exists or when the answer must be written by
 hand.
+
+## Endpoint and protocol contract
+
+An endpoint always names one concrete protocol. There is no absence state and no
+empty-string default. `vendor`, `protocol` and `model` are required; an empty `address`
+means the vendor's route supplies its own. A missing or empty `protocol` is refused.
+
+For the Web API, `GET /api/endpoint` always returns a concrete `protocol`.
+`POST /api/endpoint` requires `vendor`, `protocol` and `model`; the server never inherits
+or infers one, and a wizard only supplies the default the client then sends.
+`GET /api/catalogue?vendor=<name>&protocol=<name>` requires both names and echoes the
+protocol it answered; catalogue caches are keyed by vendor and protocol.
+`GET /api/vendors` carries `default_protocols` beside `vendors` and `routes`, so the UI
+reads a map instead of treating route order as a contract. Configuration writers always
+write a protocol, runtime continuation fingerprints name one, and Web drafts carry one
+even when the protocol field is hidden.
 
 ## Environment Variables
 

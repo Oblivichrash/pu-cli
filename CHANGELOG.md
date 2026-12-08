@@ -5,9 +5,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
-- The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.
 ### Changed
 
+- The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.
+- The pager is compiled into `pu_session` and the serve registry into `pu_serve`. Both had one consumer, so neither is a library any more; the live server list now lives beside the server it describes.
 - A route no longer copies the protocol it names. The path it is reached at, the provider that answers it and the probe body it takes are read from the protocol, so a route cannot answer with another protocol's shape.
 - CMake 3.30 is the floor. CMake 4 removed the `FindBoost` module, so `find_package(Boost)` needs the policy that 3.30 sets; on CMake 4 the old floor warned and, where Boost ships no config package, failed to configure at all.
 - The build asks for C++23 per target and compiles as strict ISO C++23: no GNU extensions, and the language level travels with the target that needs it.
@@ -48,7 +49,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Breaking
 
-- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [protocol-contract.md](docs/protocol-contract.md).
+- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [configuration.md](docs/configuration.md#endpoint-and-protocol-contract).
 - `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the vendor default instead of leaving absence as a runtime state.
 
 ### Added

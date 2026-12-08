@@ -74,7 +74,7 @@ environment, or the workspace's own `serve` block names:
 
 The registry is a file rather than a running daemon because nothing else would exist to
 own the list: each server is independent, and a process that has stopped is exactly the
-one that cannot delete its own line. `LiveServeRecords()` therefore trusts the pid and
+one that cannot delete its own line. `serve::LiveServeRecords()` therefore trusts the pid and
 not the file, which also means a pid the operating system has since handed to something
 else reads as live; that costs a stale row in a list the page shows, and nothing reads a
 record to decide where to send work.
