@@ -116,7 +116,6 @@ void FinishBlocks(boost::json::value& blocks, bool failed) {
       block["status"] = failed ? "failed" : "done";
     }
     const std::string kind = json::ValueOrDefault<std::string>(block, "kind", "");
-    if (kind == "reasoning" || kind == "tool") block["collapsed"] = true;
     if (auto it = block.find("children"); it != block.end()) {
       FinishBlocks(it->value(), failed);
     }
@@ -140,7 +139,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
                                         {"children", boost::json::array()},
                                         {"status", "running"},
                                         {"streaming", true},
-                                        {"collapsed", kind == "reasoning"}},
+                                        {"collapsed", false}},
              parent);
     return;
   }

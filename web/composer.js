@@ -52,7 +52,7 @@ function sendText(text, existing, forcedTurn, attachments) {
   const turn = forcedTurn || (existing ? Number(existing.dataset.turn) || PU.chainLength + 1
                                         : PU.chainLength + 1);
   const el = existing ||
-      createMessage("user", [{ type: BLOCK_TYPES.TEXT, content: text }], turn, text);
+      createMessage("user", [{ id: newBlockId(BLOCK_TYPES.TEXT), kind: BLOCK_TYPES.TEXT, text, children: [] }], turn, text);
   el.dataset.turn = String(turn);
   el.dataset.text = text;
   startAssistantMessage();

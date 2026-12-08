@@ -40,7 +40,7 @@ function applyBlockFrame(blocks, type, payload) {
       children: [],
       status: "running",
       streaming: true,
-      collapsed: kind === BLOCK_TYPES.REASONING,
+      collapsed: false,
     });
     return;
   }
@@ -56,6 +56,7 @@ function applyBlockFrame(blocks, type, payload) {
     if (block) {
       block.streaming = false;
       block.status = "done";
+      if (block.kind === BLOCK_TYPES.REASONING) block.collapsed = true;
     }
     return;
   }
