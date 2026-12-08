@@ -108,8 +108,7 @@ malformed child file fails at the refusal, not at load.
 `tencent` is the Tencent cloud vendor, and it answers three protocols: `chat` at
 `/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the
 product root. Only `messages` takes a `document` block, so a file reaches this product on
-`"protocol": "messages"` and nowhere else; the vendor's contract is in
-[design/tencent-cloud-api.md](design/tencent-cloud-api.md). Its supported models are the
+`"protocol": "messages"` and nowhere else; its supported models are the
 account's, so a request naming one the account may not use is answered by the vendor itself.
 
 ```json

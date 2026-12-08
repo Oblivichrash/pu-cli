@@ -5,6 +5,9 @@
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/logging.hpp"
+#include "pu/error/classify.hpp"
+#include "pu/error/map.hpp"
+#include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"
 #include "pu/model/vendor.hpp"
@@ -74,7 +77,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
   } catch (const po::error& e) {
     std::cerr << "Error: " << e.what() << "\n\n" << line.HelpFor(named_command) << "\n";
-    return 1;
+    return static_cast<int>(pu::cli::ExitCode::kUsage);
   }
 
   if (vm.count("version")) {
@@ -154,7 +157,7 @@ int RunCommandLine(int argc, char* argv[]) {
       std::cerr << "\nWrote " << written << "\n\n";
     } catch (const std::exception& e) {
       std::cerr << "Could not write the configuration: " << e.what() << "\n";
-      return 1;
+      return static_cast<int>(pu::cli::ExitCode::kUsage);
     }
   }
 
@@ -234,8 +237,8 @@ int RunCommandLine(int argc, char* argv[]) {
           vm, options, vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "", "pu sse");
       if (refused.has_value()) return *refused;
 
-      return pu::cli::WithInitializedRuntime(runtime,
-                                             [&] { return static_cast<int>(pu::tools::RunSse(options, runtime.Http())); });
+      pu::http::BeastHttpClient http;
+      return static_cast<int>(pu::tools::RunSse(options, http));
     }
 
     if (cmd == "check") {
@@ -280,8 +283,8 @@ int RunCommandLine(int argc, char* argv[]) {
     std::cerr << "Unknown command: " << cmd << "\n\n" << all << "\n";
     return 1;
   } catch (const std::exception& e) {
-    std::cerr << "Fatal error: " << e.what() << '\n';
-    return 1;
+    std::cerr << e.what() << '\n';
+    return static_cast<int>(pu::exit_code_for(pu::FailsWith(e)));
   }
 }
 

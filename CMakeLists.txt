@@ -62,14 +62,6 @@ if(WIN32)
 endif()
 pu_configure_target(pu_base)
 
-# `pu sse` and `pu-sse` share this body. It sits above `pu_base` so the base library does not
-# depend on how one command formats output.
-add_library(pu_sse_impl STATIC
-    src/tools/sse_command.cpp
-)
-target_link_libraries(pu_sse_impl PUBLIC pu_base Boost::program_options)
-pu_configure_target(pu_sse_impl)
-
 add_library(pu_llm STATIC
     src/model/endpoint.cpp
     src/model/vendor.cpp
@@ -105,20 +97,6 @@ add_library(pu_config STATIC
 )
 target_link_libraries(pu_config PUBLIC pu_llm)
 pu_configure_target(pu_config)
-
-# `pu probe` and the standalone `pu-probe` share this one implementation.
-add_library(pu_probe STATIC
-    src/tools/probe_command.cpp
-)
-target_link_libraries(pu_probe PUBLIC pu_config)
-pu_configure_target(pu_probe)
-
-# `pu models` and the standalone `pu-models` share this one implementation.
-add_library(pu_models STATIC
-    src/tools/models_command.cpp
-)
-target_link_libraries(pu_models PUBLIC pu_config)
-pu_configure_target(pu_models)
 
 add_library(pu_paging STATIC
     src/paging/paging.cpp
@@ -174,6 +152,9 @@ target_link_libraries(pu_serve PUBLIC pu_runtime)
 pu_configure_target(pu_serve)
 
 add_library(pu_cli STATIC
+    src/tools/probe_command.cpp
+    src/tools/models_command.cpp
+    src/tools/sse_command.cpp
     src/app/agent_summary.cpp
     src/app/ask.cpp
     src/app/cli.cpp
@@ -187,10 +168,7 @@ add_library(pu_cli STATIC
     src/app/cli_setup.cpp
 )
 target_link_libraries(pu_cli PUBLIC
-    pu_sse_impl
     pu_serve
-    pu_probe
-    pu_models
     Boost::program_options
 )
 pu_configure_target(pu_cli)
@@ -200,24 +178,6 @@ add_executable(pu
 )
 target_link_libraries(pu PRIVATE pu_cli)
 pu_configure_target(pu)
-
-add_executable(pu-sse
-    src/tools/sse_main.cpp
-)
-target_link_libraries(pu-sse PRIVATE pu_sse_impl Boost::program_options)
-pu_configure_target(pu-sse)
-
-add_executable(pu-probe
-    src/tools/probe_main.cpp
-)
-target_link_libraries(pu-probe PRIVATE pu_probe Boost::program_options)
-pu_configure_target(pu-probe)
-
-add_executable(pu-models
-    src/tools/models_main.cpp
-)
-target_link_libraries(pu-models PRIVATE pu_models Boost::program_options)
-pu_configure_target(pu-models)
 
 # The page is found relative to the executable, so a build tree without a sibling web/ serves
 # nothing.
@@ -245,7 +205,7 @@ if(BUILD_TESTS)
 endif()
 
 include(GNUInstallDirs)
-install(TARGETS pu pu-sse pu-probe pu-models RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS pu RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(WIN32)
     # A packaged Windows binary needs its DLLs beside it: spdlog and Boost are on PATH for a
     # build tree, not for a layout that was unzipped.

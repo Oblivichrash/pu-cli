@@ -26,8 +26,7 @@ struct SseOptions {
   bool quiet = false;
 };
 
-// The flags `pu sse` and `pu-sse` both take, named once: a flag cannot mean
-// one thing in the command and another in the binary beside it.
+// The flags `pu sse` takes, named once so help and parsing read the same list.
 std::span<const OptionSpec> SseOptionSpecs();
 
 // Reads what was parsed into the options. The URL may come from the flag or

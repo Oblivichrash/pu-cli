@@ -58,8 +58,8 @@ failure. Whether a vendor carries a thinking level follows from the vendor, and 
 subclass overrides it.
 
 `tencent` is one of these, not a third protocol: the same stream at a different
-base URL plus a header set. Its vendor behavior is recorded in
-[design/tencent-cloud-api.md](design/tencent-cloud-api.md).
+base URL plus a header set. What this build sends to it lives in
+`src/llm/vendor_table.cpp`.
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
 reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is
@@ -269,7 +269,7 @@ comparison is one level deep: a key nested inside `choices` or `message` is not 
 
 The opposite direction — a name `ResponseShape` declares that a reply never carried — is not
 tracked. A vendor that renames a field leaves the field it was read into at its default,
-which shows up on the reply itself: an empty `finish_reason`, a missing `usage`. `pu-probe`
+which shows up on the reply itself: an empty `finish_reason`, a missing `usage`. `pu probe`
 is what tells that apart from a vendor that stopped sending the field at all, because it
 reports what a live stream actually contains.
 

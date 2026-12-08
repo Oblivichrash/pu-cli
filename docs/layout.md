@@ -32,31 +32,26 @@ The tree is layered bottom-up: `core/` holds dependency-free base utilities, the
 modules sit beside it, and the orchestration layer lives in `runtime/`.
 
 ```
-include/pu/                  src/
-├── agent_tools/             ├── agent_tools/          # Toolbox, the tools themselves
-├── app/                     ├── app/                  # main, CLI parsing
-├── config/                  ├── config/               # agents.json, the endpoint model, the vendors
-├── core/                    ├── core/                 # logging, platform, HTTP client, running a command
-├── llm/                     ├── llm/                  # protocols, providers, streaming parser
-│   └── protocols/           │   └── protocols/        # one file per wire
-├── mcp/                     ├── mcp/                  # transports, JSON-RPC client
-├── model/                   ├── model/                # the endpoint, the vendor, the route
-├── paging/                  ├── paging/               # the buffers a session can still read
-├── runtime/                 ├── runtime/              # runtime, executor, command router
-│   ├── command_router.hpp   ├── serve/                # `pu serve`: listener, REST routes, WebSocket
-│   ├── executor.hpp         ├── session/              # Session, Conversation, message graph
-│   └── runtime.hpp          └── tools/                # the commands `pu` ships: probe, models, sse
-├── session/
-└── tools/
+src/
+├── agent_tools/          # Toolbox, the tools the model invokes
+├── app/                  # main, CLI parsing and the commands the shell invokes
+├── config/               # agents.json, the endpoint model, the vendors
+├── core/                 # logging, platform, HTTP client, running a command
+├── llm/                  # protocols, providers, streaming parser
+│   └── protocols/        # one file per wire
+├── mcp/                  # transports, JSON-RPC client
+├── model/                # the endpoint, the vendor, the route
+├── paging/               # the buffers a session can still read
+├── runtime/              # runtime, executor, command router
+├── serve/                # `pu serve`: listener, REST routes, WebSocket
+├── session/              # Session, Conversation, message graph
+└── tools/                # the command bodies: probe, models, sse
 ```
 
 Two directories are called `tools`, and the distinction is who calls them. `agent_tools/`
 holds the tools the model invokes: classes built against `Tool` and registered in a `Toolbox`.
-`tools/` holds the commands a human or a shell invokes: `pu-probe`, `pu-models`, `pu-sse`,
-plus their shared CLI entry point.
-
-A header lives in its module's directory; `include/pu/runtime/` holds `Runtime`, `Executor`
-and `CommandRouter`.
+`tools/` holds the bodies of the commands a human or a shell invokes; `app/` owns their flags
+and their entry point.
 
 `serve/` keeps `serve_internal.hpp` in `src/serve/`: `src/app/cli_serve.cpp` is its only
 reader outside the module. There is one listener per process, so no public header is needed.
@@ -73,34 +68,30 @@ branches rather than forming a single chain, and the branches are the point: a l
 that does not need a session does not link one.
 
 ```
-                          pu_cli
-                 ┌────────────┼───────────────┐
-           pu_serve     pu_sse_impl   pu_probe, pu_models
-              │             │
-          pu_runtime   pu_base (the same one drawn at the bottom)
-         ┌────┴────┐
- pu_agent_tools  pu_mcp
-         │         │
-     pu_session ───┘
-     ┌────┴─────┐
- pu_config  pu_paging
-         │
-      pu_llm
-         │
-      pu_base
+            pu_cli
+              │
+           pu_serve
+              │
+          pu_runtime
+          ┌────┴────┐
+   pu_agent_tools  pu_mcp
+          │         │
+      pu_session ───┘
+      ┌────┴─────┐
+  pu_config  pu_paging
+      │
+   pu_llm
+      │
+   pu_base
 ```
 
-`pu_probe` and `pu_models` hang off `pu_config` without touching `pu_session`, which is
-why they are drawn as edges in the table below rather than in the picture. `pu_sse_impl`
-sits alone above `pu_base` and below `pu_cli`: it holds the bodies of the commands
-`pu` ships, which both `pu` and the standalone binaries run.
-
-`pu_paging` links `pu_base` directly and `pu_session` links it beside `pu_config`,
-which is why the bottom of the picture is a join rather than a single trunk.
+The command bodies for `probe`, `models` and `sse` are compiled into `pu_cli`; they are not
+libraries of their own. `pu_cli` is the one top layer, and the `pu` executable is its only
+entry point: there is no second binary that reaches a layer below it.
 
 `pu_base` is the bottom and holds only what has no dependencies of its own: logging,
 platform, the process runner, the event parser and the HTTP client. A file in it is
-linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_sse_impl`
+linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_cli`
 rather than at the bottom — the bottom would give `pu_llm` and `pu_paging` a formatting
 they have no use for.
 
@@ -112,37 +103,22 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 | `pu_llm` | `pu_base` |
 | `pu_paging` | `pu_base` |
 | `pu_config` | `pu_llm` |
-| `pu_probe` | `pu_config` |
-| `pu_models` | `pu_config` |
 | `pu_session` | `pu_config`, `pu_paging` |
 | `pu_mcp` | `pu_config` |
 | `pu_agent_tools` | `pu_session` |
 | `pu_runtime` | `pu_agent_tools`, `pu_mcp` |
 | `pu_serve` | `pu_runtime` |
-| `pu_sse_impl` | `pu_base` |
-| `pu_cli` | `pu_serve`, `pu_sse_impl`, `pu_probe`, `pu_models` |
-
-`pu_base` (logging, platform, process, SSE, the HTTP client) is the bottom and
-`pu_cli` is the top, holding only the command layer. The `pu` executable links
-`pu_cli`, and so do `pu-sse`, `pu-probe` and `pu-models` at their own levels — the
-three side-tools are separate executables rather than subcommands spawned back into the
-same binary. The split is what makes the layering a fact the linker checks rather than a
-habit the includes happen to keep: a module that reaches upwards fails to link, and the
-failure names the symbol.
+| `pu_cli` | `pu_serve` |
 
 `pu_config` answers what `agents.json` says — the agent table and the list of servers a
 turn may reach — and with the provider-reading layers carved out it no longer reaches a
-provider at all. It also holds the one rule for how a session-free tool picks a vendor,
-because that rule is a reading of the table rather than of a turn, and the two binaries
-that read a provider without a session would otherwise each carry their own answer to the
-same question.
+provider at all. It also holds the one rule for how a session-free command picks a vendor,
+because that rule is a reading of the table rather than of a turn.
 
-`pu_probe` and `pu_models` are layers of their own because each reads a provider: one
-capture and two reports from the probe, one catalogue and the entry it would write from
-the models layer, and no session, transcript or pager in sight in either. They sit beside
-`pu_config` rather than above it, because neither needs to know what a turn is — and they
-are siblings, so a helper both of them want belongs in `pu_config`, not in one of the
-two.
+`probe` and `models` read a provider without a session: one capture and two reports from
+the probe, one catalogue and the entry it would write from the models layer. Their bodies
+sit in `src/tools/` and their flags in `src/app/`; keeping them in `pu_cli` is what removes a
+second entry point without moving their code to a layer that would have to know about a turn.
 
 ## Dependency direction
 

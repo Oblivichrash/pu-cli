@@ -38,19 +38,7 @@ Files attached with `--image` or `--file` are stored in the pager; the transcrip
 ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; see
 [providers.md](providers.md).
 
-## Standalone tools
-
-Installing `pu` also installs these binaries. Each runs the same implementation as the
-matching subcommand.
-
-| Tool | Same as | Needs |
-|---|---|---|
-| `pu-sse URL [--format text\|json\|raw]` | `pu sse` | Only the URL |
-| `pu-probe [--vendor G] [--model M]` | `pu probe` | `agents.json` for the vendor |
-| `pu-models [--vendor G] [--detail ids\|caps] [--entry ID] [--verify]` | `pu models` | `agents.json` for the vendor |
-
-They avoid opening a session. `pu-models --entry` prints an `agents.json` entry ready to paste;
-`--verify` asks each listed model for one token and exits non-zero if any stays silent.
-
 `pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's
-own page. `--show-usage` on `ask` and `chat` writes token counts and price to stderr.
+own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens
+no session; a request to a configured vendor belongs to `pu probe`. `--show-usage` on `ask`
+and `chat` writes token counts and price to stderr.
