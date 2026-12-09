@@ -328,6 +328,15 @@ main {
   font-weight: 600;
   flex-shrink: 0;
 }
+.reasoning-preview {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ink-light);
+}
 .block-thinking .block-header:hover,
 .block-tool .block-header:hover {
   background: rgba(0, 0, 0, 0.03);
@@ -339,7 +348,6 @@ main {
   white-space: pre-wrap;
   word-break: break-word;
   min-width: 0;
-  border-top: 1px solid var(--border);
   background: rgba(255, 252, 245, 0.3);
 }
 .block-body.collapsed { display: none; }
@@ -389,13 +397,13 @@ main {
   color: var(--ink-light);
 }
 .block-trajectory > .block-body {
-  padding: 4px 0 0 12px;
-  border-left: 2px solid var(--border);
-  margin-left: 10px;
+  padding: 4px 0 0 22px;
 }
 /* Inside the folded run the parent row already says "steps", so each nested
-   block needs only its toggle icon; the text is one click away. */
+   block drops the label and puts its first line in the row; the full text is
+   one click away. */
 .block-trajectory .reasoning-label { display: none; }
+.block-trajectory .reasoning-preview { display: block; }
 
 
 .tool-page {
