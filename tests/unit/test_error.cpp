@@ -78,6 +78,7 @@ TEST_CASE("The exit statuses read the code, once, in one switch", "[errors]") {
   REQUIRE(pu::exit_code_for(pu::mcp::make_error_code(mcp_c::not_connected)) == pu::ExitCode::kProvider);
   // The process's own.
   REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::sandbox_refused)) == pu::ExitCode::kSandbox);
+  REQUIRE(pu::exit_code_for(pu::net::make_error_code(net_c::invalid_request)) == pu::ExitCode::kUsage);
   REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::cancelled)) == pu::ExitCode::kInterrupted);
   REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::interrupted)) == pu::ExitCode::kInterrupted);
 }
@@ -85,6 +86,7 @@ TEST_CASE("The exit statuses read the code, once, in one switch", "[errors]") {
 TEST_CASE("The HTTP statuses read the code, once, in one switch", "[errors]") {
   REQUIRE(pu::http_status_for(pu::serve::make_error_code(serve_c::invalid_body)) == 400);
   REQUIRE(pu::http_status_for(pu::session::make_error_code(session_c::no_such_turn)) == 400);
+  REQUIRE(pu::http_status_for(pu::net::make_error_code(net_c::invalid_request)) == 400);
   REQUIRE(pu::http_status_for(pu::common::make_error_code(common_c::sandbox_refused)) == 403);
   REQUIRE(pu::http_status_for(pu::llm::make_error_code(llm_c::not_supported)) == 501);
   REQUIRE(pu::http_status_for(pu::llm::make_error_code(llm_c::provider_refused)) == 502);

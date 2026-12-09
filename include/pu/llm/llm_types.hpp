@@ -19,16 +19,6 @@
 
 namespace pu {
 
-
-// The level as the file wrote it: "auto" is the absence of one, anything else is
-// the vendor's word kept verbatim, known to this build or not.
-inline std::string ReadThinkingWord(const boost::json::value& j) {
-  if (json::HasKey(j, "thinking") && j.at("thinking").is_string()) {
-    return boost::json::value_to<std::string>(j.at("thinking"));
-  }
-  return "auto";
-}
-
 inline constexpr const char* kUserRole = "user";
 inline constexpr const char* kAssistantRole = "assistant";
 inline constexpr const char* kSystemRole = "system";
@@ -37,7 +27,6 @@ inline constexpr const char* kToolRole = "tool";
 struct ReasoningBlock {
   std::string text;
   std::string signature;
-  boost::json::value raw;
 };
 
 struct ChatMessage {

@@ -100,8 +100,7 @@ void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& 
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,
-                                        bool starts_block, std::string signature,
-                                        boost::json::value raw) {
+                                        bool starts_block, std::string signature) {
   if (text.empty()) return;
 
   // A provider may carry signature/raw metadata on a continuing delta. Those
@@ -112,7 +111,6 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
 
   ReasoningBlock& block = acc_.reasoning.back();
   if (!signature.empty()) block.signature = std::move(signature);
-  if (!raw.is_null()) block.raw = std::move(raw);
   block.text.append(text);
 
   if (request.on_reasoning) {

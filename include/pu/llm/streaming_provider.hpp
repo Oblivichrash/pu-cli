@@ -69,8 +69,7 @@ class StreamingProvider : public LLMProvider {
   // Anthropic's content_block_start). Deltas with no reported boundary continue
   // the current block.
   void AppendReasoning(std::string_view text, const ChatRequest& request,
-                       bool starts_block = false, std::string signature = {},
-                       boost::json::value raw = nullptr);
+                       bool starts_block = false, std::string signature = {});
   void AppendToolCall(ToolCall call, const ChatRequest& request);
 
   void NoteUnreadFields(const boost::json::value& j, std::span<const std::string_view> read_keys);

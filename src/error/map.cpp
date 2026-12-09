@@ -32,7 +32,7 @@ ExitCode exit_code_for(const std::error_code& code) noexcept {
       code == session::errc::invalid_request || code == session::errc::no_such_turn ||
       code == serve::errc::invalid_body || code == serve::errc::unknown_protocol ||
       code == serve::errc::unknown_vendor || code == serve::errc::no_such_turn ||
-      code == http::errc::invalid_url) {
+      code == net::errc::invalid_request || code == http::errc::invalid_url) {
     return ExitCode::kUsage;
   }
   // The far side: a retry may work.
@@ -58,7 +58,8 @@ unsigned http_status_for(const std::error_code& code) noexcept {
   // The route's own refusals are the caller's to fix.
   if (code == serve::errc::invalid_body || code == serve::errc::unknown_protocol ||
       code == serve::errc::unknown_vendor || code == serve::errc::no_such_turn ||
-      code == session::errc::invalid_request || code == session::errc::no_such_turn) {
+      code == session::errc::invalid_request || code == session::errc::no_such_turn ||
+      code == net::errc::invalid_request) {
     return 400;
   }
   if (code == common::errc::sandbox_refused) return 403;
