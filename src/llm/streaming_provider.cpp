@@ -100,21 +100,24 @@ void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& 
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,
-                                        std::string signature, boost::json::value raw) {
+                                        bool starts_block, std::string signature,
+                                        boost::json::value raw) {
   if (text.empty()) return;
 
-  const bool starts_block = !signature.empty() || !raw.is_null();
-  if (acc_.reasoning.empty() || starts_block) {
-    ReasoningBlock block;
-    block.signature = std::move(signature);
-    if (!raw.is_null()) block.raw = std::move(raw);
-    acc_.reasoning.push_back(std::move(block));
-  }
+  // A provider may carry signature/raw metadata on a continuing delta. Those
+  // describe the block, not a boundary; only the provider's explicit signal
+  // opens a new one.
+  const bool new_block = starts_block || acc_.reasoning.empty();
+  if (new_block) acc_.reasoning.emplace_back();
 
   ReasoningBlock& block = acc_.reasoning.back();
+  if (!signature.empty()) block.signature = std::move(signature);
+  if (!raw.is_null()) block.raw = std::move(raw);
   block.text.append(text);
 
-  if (request.on_reasoning) request.on_reasoning(text);
+  if (request.on_reasoning) {
+    request.on_reasoning(ReasoningDelta{text, new_block});
+  }
 }
 
 void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request) {

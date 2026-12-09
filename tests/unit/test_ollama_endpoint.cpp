@@ -434,7 +434,7 @@ TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama
   const std::vector<ChatMessage> history = {message};
   ChatRequest request(history, {});
   request.on_content = [&](std::string_view token) { content += token; };
-  request.on_reasoning = [&](std::string_view token) { streamed += token; };
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 
   REQUIRE(streamed == "weighing the options");

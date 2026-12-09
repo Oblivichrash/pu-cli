@@ -38,6 +38,20 @@ void PlayFixture(MockHttpClient& mock, const std::string& name) {
   };
 }
 
+void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
+  std::string chunk;
+  for (const std::string& event : events) {
+    const auto j = boost::json::parse(event);
+    const std::string type = boost::json::value_to<std::string>(j.at("type"));
+    chunk += "event: " + type + "\n";
+    chunk += "data: " + event + "\n\n";
+  }
+  mock.simulate_response = [chunk](const std::string&, const std::string&,
+                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+}
+
 bool HasHeader(const std::vector<std::string>& headers, const std::string& wanted) {
   for (const std::string& header : headers) {
     if (header == wanted) return true;
@@ -171,6 +185,36 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
   REQUIRE(result.reasoning.size() == 1);
   REQUIRE(result.reasoning.front().text == "Let me check the file.");
   REQUIRE(result.reasoning.front().signature == "EqQBCgIYAhIM");
+}
+
+TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First. "}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"still first."}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"message_stop"})",
+  });
+
+  std::vector<pu::ReasoningDelta> deltas;
+  ChatMessage user = Harness::History().front();
+  user.SetText("Hi");
+  std::vector<ChatMessage> history = {user};
+  ChatRequest request(history, {});
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { deltas.push_back(delta); };
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(deltas.size() == 3);
+  CHECK(deltas[0].starts_block);
+  CHECK_FALSE(deltas[1].starts_block);
+  CHECK(deltas[2].starts_block);
+  REQUIRE(result.reasoning.size() == 2);
+  CHECK(result.reasoning[0].text == "First. still first.");
+  CHECK(result.reasoning[1].text == "Second.");
 }
 
 TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {

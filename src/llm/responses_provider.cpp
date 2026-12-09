@@ -157,6 +157,7 @@ void ResponsesProvider::ResetTurnState() {
   open_ = OpenItem::kNone;
   open_call_ = OpenCall{};
   done_calls_.clear();
+  reasoning_part_open_ = false;
 }
 
 void ResponsesProvider::ParseData(std::string_view event, std::string_view data,
@@ -195,7 +196,12 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
     HandleTextDelta(j, request);
   } else if (type.starts_with("response.reasoning")) {
     if (type == "response.reasoning_summary_text.delta") {
-      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request);
+      const bool starts_block = !reasoning_part_open_;
+      reasoning_part_open_ = true;
+      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
+    } else if (type == "response.reasoning_summary_part.added" ||
+               type == "response.reasoning_summary_part.done") {
+      reasoning_part_open_ = false;
     }
   } else if (type == "response.completed") {
     HandleCompleted(j);

@@ -244,7 +244,9 @@ class StoppingLLM : public LLMProvider {
         reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_reasoning && !reasoning_.empty()) request.on_reasoning(reasoning_);
+    if (request.on_reasoning && !reasoning_.empty()) {
+      request.on_reasoning(ReasoningDelta{reasoning_, true});
+    }
     ChatResult r;
     r.content = content_;
     r.finish_reason = finish_reason_;
@@ -723,7 +725,7 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
        .toolbox = &toolbox,
        .content_callback = nullptr,
        .tool_callbacks = {},
-       .reasoning_callback = [&](std::string_view token) { streamed += token; }});
+       .reasoning_callback = [&](ReasoningDelta delta) { streamed += delta.text; }});
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(result.content == "answer");

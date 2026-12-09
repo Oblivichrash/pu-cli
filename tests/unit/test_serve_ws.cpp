@@ -94,11 +94,19 @@ class Page {
 
 
 std::string BodyText(const std::vector<boost::json::value>& frames) {
+  std::map<std::string, bool> is_text;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_start") continue;
+    const boost::json::object& payload = frame.at("payload").as_object();
+    const std::string id = boost::json::value_to<std::string>(payload.at("id"));
+    is_text[id] = boost::json::value_to<std::string>(payload.at("kind")) == "text";
+  }
   std::map<std::string, std::string> text_by_id;
   for (const auto& frame : frames) {
     if (FrameType(frame) != "block_delta") continue;
     const boost::json::object& payload = frame.at("payload").as_object();
     const std::string id = boost::json::value_to<std::string>(payload.at("id"));
+    if (!is_text[id]) continue;
     text_by_id[id] += boost::json::value_to<std::string>(payload.at("text"));
   }
   std::string text;
@@ -124,6 +132,70 @@ void RequireOnlyTheQuestion(const boost::json::value& history, const std::string
   REQUIRE(history.as_array().size() == 1);
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("role")) == "user");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("content")) == question);
+}
+
+// A messages endpoint whose only reply is two consecutive thinking blocks followed
+// by answer text. It lets a WebSocket test check that the page sees exactly the
+// boundaries the provider emitted.
+class TwoReasoningBlocksEndpoint : public pu::tests::FakeHttpServer {
+ public:
+  TwoReasoningBlocksEndpoint()
+      : FakeHttpServer([](const http::request<http::string_body>& req) {
+          http::response<http::string_body> res;
+          if (req.target() == "/messages" && req.method() == http::verb::post) {
+            res.result(http::status::ok);
+            res.set(http::field::content_type, "text/event-stream");
+            res.body() =
+                "event: message_start\n"
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                "\"usage\":{\"input_tokens\":1}}}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"first\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"second\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":2}\n\n"
+                "event: message_stop\n"
+                "data: {\"type\":\"message_stop\"}\n\n";
+          } else {
+            res.result(http::status::not_found);
+          }
+          res.prepare_payload();
+          return res;
+        }) {}
+};
+
+std::vector<boost::json::value> ReasoningStarts(const std::vector<boost::json::value>& frames) {
+  std::vector<boost::json::value> starts;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_start") continue;
+    if (boost::json::value_to<std::string>(frame.at("payload").at("kind")) == "reasoning") starts.push_back(frame);
+  }
+  return starts;
+}
+
+std::string ReasoningText(const std::vector<boost::json::value>& frames,
+                          const std::string& block_id) {
+  std::string text;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_delta") continue;
+    const auto& payload = frame.at("payload").as_object();
+    if (boost::json::value_to<std::string>(payload.at("id")) != block_id) continue;
+    text += boost::json::value_to<std::string>(payload.at("text"));
+  }
+  return text;
 }
 
 }  // namespace
@@ -166,6 +238,28 @@ TEST_CASE("A run streams the answer and ends with done", "[serve][ws]") {
   REQUIRE(FrameType(frames.back()) == "done");
 
   REQUIRE(BodyText(frames) == "OK");
+}
+
+TEST_CASE("Consecutive provider thinking blocks become separate page blocks", "[serve][ws]") {
+  TwoReasoningBlocksEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {}, endpoint.Port());
+  Page page(harness.Port());
+
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  REQUIRE_FALSE(frames.empty());
+  INFO("last frame payload: " << boost::json::serialize(frames.back()));
+  REQUIRE(FrameType(frames.back()) == "done");
+  REQUIRE(BodyText(frames) == "OK");
+
+  const auto starts = ReasoningStarts(frames);
+  REQUIRE(starts.size() == 2);
+  const std::string first_id = boost::json::value_to<std::string>(starts[0].at("payload").at("id"));
+  const std::string second_id = boost::json::value_to<std::string>(starts[1].at("payload").at("id"));
+  REQUIRE(first_id != second_id);
+  CHECK(ReasoningText(frames, first_id) == "first");
+  CHECK(ReasoningText(frames, second_id) == "second");
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {

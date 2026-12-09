@@ -66,6 +66,7 @@ class ResponsesProvider : public StreamingProvider {
   OpenItem open_ = OpenItem::kNone;
   OpenCall open_call_;
   std::vector<std::string> done_calls_;
+  bool reasoning_part_open_ = false;
 };
 
 }  // namespace pu

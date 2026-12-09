@@ -135,7 +135,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
         const std::string_view reasoning_field = config_.shape.reasoning_field;
         if (!reasoning_field.empty() && json::HasKey(*piece, reasoning_field) &&
             piece->at(reasoning_field).is_string()) {
-          AppendReasoning(boost::json::value_to<std::string>(piece->at(reasoning_field)), request);
+          // Chat-completions reasoning fields are plain streaming text with no
+          // boundary marker, so they stay in one block for the whole reply.
+          AppendReasoning(boost::json::value_to<std::string>(piece->at(reasoning_field)), request,
+                          false);
         }
 
         if (json::HasKey(*piece, "tool_calls") && piece->at("tool_calls").is_array()) {

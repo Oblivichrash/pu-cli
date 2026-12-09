@@ -300,7 +300,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
                                       TokenCallback content_callback,
                                       ToolCallbacks tool_callbacks,
-                                      TokenCallback reasoning_callback,
+                                      ReasoningCallback reasoning_callback,
                                       CancelToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;

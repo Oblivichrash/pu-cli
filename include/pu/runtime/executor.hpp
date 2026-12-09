@@ -112,7 +112,7 @@ class Executor {
     Toolbox* toolbox = nullptr;
     TokenCallback content_callback = nullptr;
     ToolCallbacks tool_callbacks = {};
-    TokenCallback reasoning_callback = nullptr;
+    ReasoningCallback reasoning_callback = nullptr;
     CancelToken cancel_token = nullptr;
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;

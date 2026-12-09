@@ -74,6 +74,15 @@ struct TokenUsage {
 
 using TokenCallback = std::function<void(std::string_view)>;
 
+// A reasoning delta as the provider emitted it. `starts_block` is true only when
+// the provider opens a new reasoning block, so a caller can mirror the model's
+// own block boundaries without guessing from text or tool calls.
+struct ReasoningDelta {
+  std::string_view text;
+  bool starts_block = false;
+};
+using ReasoningCallback = std::function<void(ReasoningDelta)>;
+
 struct ChatResult {
   std::string content;
   std::vector<ReasoningBlock> reasoning;
@@ -92,7 +101,7 @@ struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
   TokenCallback on_content;
-  TokenCallback on_reasoning;
+  ReasoningCallback on_reasoning;
   std::function<void(const ToolCall&)> on_tool_call;
   CancelToken cancel_token;
   std::optional<std::string> previous_response_id;

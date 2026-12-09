@@ -55,7 +55,7 @@ class Runtime {
       const std::string& input, CancelToken cancel_token = nullptr,
       TokenCallback content_callback = nullptr,
       ToolCallbacks tool_callbacks = {},
-      TokenCallback reasoning_callback = nullptr,
+      ReasoningCallback reasoning_callback = nullptr,
       CancelToken command_stop_token = nullptr,
       std::vector<Attachment> attachments = {}, bool commands = true);
 

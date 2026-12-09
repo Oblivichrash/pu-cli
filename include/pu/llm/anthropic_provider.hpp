@@ -66,6 +66,7 @@ class AnthropicProvider : public StreamingProvider {
   OpenBlock open_ = OpenBlock::kNone;
   OpenToolUse open_tool_;
   std::string pending_signature_;
+  bool thinking_started_ = false;
 };
 
 }  // namespace pu

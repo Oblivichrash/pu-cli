@@ -168,6 +168,7 @@ void AnthropicProvider::ResetTurnState() {
   open_ = OpenBlock::kNone;
   open_tool_ = OpenToolUse{};
   pending_signature_.clear();
+  thinking_started_ = false;
 }
 
 void AnthropicProvider::ParseData(std::string_view event, std::string_view data,
@@ -239,6 +240,7 @@ void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
   } else if (type == "thinking") {
     open_ = OpenBlock::kThinking;
     pending_signature_.clear();
+    thinking_started_ = false;
   } else if (type == "text") {
     open_ = OpenBlock::kText;
     const std::string first = json::ValueOrDefault<std::string>(block, "text", "");
@@ -257,7 +259,10 @@ void AnthropicProvider::HandleContentBlockDelta(const boost::json::value& j,
   if (type == "text_delta") {
     AppendContent(json::ValueOrDefault<std::string>(delta, "text", ""), request);
   } else if (type == "thinking_delta") {
-    AppendReasoning(json::ValueOrDefault<std::string>(delta, "thinking", ""), request);
+    const bool starts_block = open_ == OpenBlock::kThinking && !thinking_started_;
+    thinking_started_ = true;
+    AppendReasoning(json::ValueOrDefault<std::string>(delta, "thinking", ""), request,
+                    starts_block);
   } else if (type == "signature_delta") {
     pending_signature_ += json::ValueOrDefault<std::string>(delta, "signature", "");
   } else if (type == "input_json_delta") {

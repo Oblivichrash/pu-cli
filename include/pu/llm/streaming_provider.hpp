@@ -65,7 +65,11 @@ class StreamingProvider : public LLMProvider {
 
 
   void AppendContent(std::string_view text, const ChatRequest& request);
-  void AppendReasoning(std::string_view text, const ChatRequest& request, std::string signature = {},
+  // `starts_block` marks a boundary the provider reported itself (for example
+  // Anthropic's content_block_start). Deltas with no reported boundary continue
+  // the current block.
+  void AppendReasoning(std::string_view text, const ChatRequest& request,
+                       bool starts_block = false, std::string signature = {},
                        boost::json::value raw = nullptr);
   void AppendToolCall(ToolCall call, const ChatRequest& request);
 

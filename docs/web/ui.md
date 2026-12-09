@@ -97,11 +97,12 @@ follow from it, and both are load-bearing:
   `visibilitychange` as it goes out of sight, so the DOM is current at the moment painting stops
   rather than at the moment it resumes.
 
-The block list is a timeline, in the order the turn happened. Reasoning is split into
-one block per thinking segment: a reasoning chunk starts a segment, any tool calls it
-makes become that block's children, and the next reasoning chunk after a tool (or the
-answer's first text chunk) begins a new sibling segment. A reasoning block stays open
-while its tool runs, so the reader can watch both, then folds when the turn moves on.
+The block list is a timeline, in the order the turn happened. Reasoning is shown as
+one block per reasoning block the provider emitted: a new provider block opens a new
+sibling, its deltas append to that block, and it is neither merged with nor split
+into other blocks. Tool calls made while a reasoning block is open become that block's
+children. A reasoning block stays open while its tool runs, so the reader can watch
+both, then folds when the next provider block or the answer's first text arrives.
 `transcript.js` builds this shape from the event stream and `history.js` rebuilds the
 same nested shape from stored messages, so a replayed history and a live stream are
 one form. Top-level blocks and nested children are reconciled by id, so a delta never

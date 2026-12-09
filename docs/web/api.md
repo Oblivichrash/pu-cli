@@ -85,12 +85,13 @@ known, so a page that has just watched a turn does not have to ask again to draw
 
 A reply is a tree of blocks. `block_start` names a block and its kind; `block_delta`
 appends text to the named block; `block_end` closes it. Reasoning is sent as one
-block per thinking segment: the first delta of a segment opens a `reasoning` block,
-later deltas append to it, and tool calls made inside the segment are its children
+block per reasoning block the provider emitted: the first delta of each provider
+block opens a `reasoning` block and later deltas append to it, so consecutive
+reasoning blocks stay separate and one long block is never split by tool calls or
+text length. Tool calls made while a reasoning block is open are its children
 through `parent_id` on `tool_start`, so they fold with it. The block stays open
-while its tool runs and closes when the next reasoning segment begins or the first
-answer text arrives, which is what makes reasoning and tools alternate on the page
-instead of piling into one long block. `tool_end` carries the call's `name` and
+while its tool runs and closes when the next provider reasoning block begins or
+the first answer text arrives. `tool_end` carries the call's `name` and
 `args` as well, because a page that reconnected mid-command is replayed the end
 without the start: what it draws has to come from the end itself. A `turn_snapshot`
 carries the same tree under `blocks`, including `children` and `collapsed`, so

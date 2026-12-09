@@ -656,7 +656,7 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
   std::string content;
   ChatRequest request(history, {});
   request.on_content = [&](std::string_view token) { content += token; };
-  request.on_reasoning = [&](std::string_view token) { streamed += token; };
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 
   REQUIRE(streamed == "weighing the options");

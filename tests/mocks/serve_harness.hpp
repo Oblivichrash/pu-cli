@@ -486,6 +486,7 @@ class ServeHarness {
     env_ = std::make_unique<ScopedEnvironment>(ScopedEnvironment::Entries{
         {"HOME", home_.string()},
         {"PU_HOME", data_home_.string()},
+        {"ANTHROPIC_API_KEY", "test-key"},
     });
 
     dead_port_ = std::make_unique<ReservedDeadPort>();
@@ -507,7 +508,8 @@ class ServeHarness {
 
   explicit ServeHarness(const std::string& vendor = "ollama", int endpoint_delay_ms = 0,
                         std::optional<McpServer> mcp = std::nullopt,
-                        std::vector<std::string> tools = {}) {
+                        std::vector<std::string> tools = {},
+                        std::optional<int> endpoint_port = std::nullopt) {
     static std::atomic<int> seq{0};
     std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
                       "_" + std::to_string(seq.fetch_add(1));
@@ -519,11 +521,13 @@ class ServeHarness {
     env_ = std::make_unique<ScopedEnvironment>(ScopedEnvironment::Entries{
         {"HOME", home_.string()},
         {"PU_HOME", data_home_.string()},
+        {"ANTHROPIC_API_KEY", "test-key"},
     });
 
-    endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
+    if (!endpoint_port) endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
+    const int upstream_port = endpoint_port ? *endpoint_port : endpoint_->Port();
 
-    WriteAgentsFile(home_, endpoint_->Port(), vendor, mcp ? mcp->name : "",
+    WriteAgentsFile(home_, upstream_port, vendor, mcp ? mcp->name : "",
                     mcp ? mcp->url : "", mcp ? mcp->timeout_ms : 0, "", tools);
     {
       std::ifstream written(home_ / ".pu" / "agents.json", std::ios::binary);

@@ -348,17 +348,15 @@ void SessionRunner::RunJob(Job& job) {
   const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
   const std::string text_block_id = session::NewMessageId();
   bool text_block_started = false;
-  // A reasoning segment lives from its first delta until content starts or a
-  // later reasoning round begins. Tools called inside it are its children, so
-  // they fold with it. The block stays open while its tool runs so the reader
-  // can watch both; it folds once the turn moves on.
+  // The provider owns the reasoning boundaries. Each real reasoning block it
+  // emits becomes its own UI block; deltas without a boundary continue the
+  // current one. Tools called while a block is open are its children, so they
+  // fold with it without deciding where a reasoning block begins or ends.
   std::string thinking_block_id;
-  bool thinking_has_tool = false;
   const auto end_thinking = [&] {
     if (thinking_block_id.empty()) return;
     say({{"type", "block_end"}, {"payload", {{"id", thinking_block_id}}}});
     thinking_block_id.clear();
-    thinking_has_tool = false;
   };
   const auto start_text = [&] {
     if (text_block_started) return;
@@ -368,9 +366,6 @@ void SessionRunner::RunJob(Job& job) {
          {"payload", {{"id", text_block_id}, {"kind", "text"}}}});
   };
   const auto start_thinking = [&] {
-    if (!thinking_block_id.empty() && !thinking_has_tool) return;
-    // A reasoning delta after a tool belongs to a new round: close the previous
-    // segment (with its tools) and open a fresh one.
     end_thinking();
     thinking_block_id = session::NewMessageId();
     say({{"type", "block_start"},
@@ -387,10 +382,7 @@ void SessionRunner::RunJob(Job& job) {
   tool_cb.on_start = [&](const std::string& id, const std::string& name,
                          const boost::json::value& args) {
     boost::json::object payload{{"id", id}, {"name", name}, {"args", args}};
-    if (!thinking_block_id.empty()) {
-      payload["parent_id"] = thinking_block_id;
-      thinking_has_tool = true;
-    }
+    if (!thinking_block_id.empty()) payload["parent_id"] = thinking_block_id;
     say({{"type", "tool_start"}, {"payload", std::move(payload)}});
   };
   tool_cb.on_end = [&](const std::string& id, const std::string& name,
@@ -422,11 +414,12 @@ void SessionRunner::RunJob(Job& job) {
              {"payload", {{"id", text_block_id}, {"text", std::string(chunk)}}}});
       },
       tool_cb,
-      [&](std::string_view thought) {
-        if (thought.empty()) return;
-        start_thinking();
+      [&](ReasoningDelta delta) {
+        if (delta.text.empty()) return;
+        if (delta.starts_block) start_thinking();
+        if (thinking_block_id.empty()) start_thinking();
         say({{"type", "block_delta"},
-             {"payload", {{"id", thinking_block_id}, {"text", std::string(thought)}}}});
+             {"payload", {{"id", thinking_block_id}, {"text", std::string(delta.text)}}}});
       },
       cancel, std::move(job.attachments));
 
