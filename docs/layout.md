@@ -137,12 +137,10 @@ header naming a `Tool`.
 ### The one link that goes the other way
 
 `pu_agent_tools` calls `RunDelegatedTurn`, declared in `agent_tools/delegation.hpp` and defined in
-`runtime.cpp`, so `pu_agent_tools` links a weak fallback that answers "no turn can run here" and
-`pu_runtime` links the definition that replaces it. A tool states a question; the layer
-that can answer one supplies the answer. Without that seam `ask_dir` would have to
-construct a `Runtime`, which is the one upward dependency the tools would otherwise carry.
-No header under `tools/` appears in that picture: the commands sit above `pu_cli`'s own
-libraries and are reached only by the four executables.
+`runtime.cpp`, so a tool states a question and the layer that can answer one supplies the answer.
+Without that call `ask_dir` would have to construct a `Runtime`, which is the one upward dependency
+the tools would otherwise carry. No header under `tools/` appears in that picture: the commands sit
+above `pu_cli`'s own libraries and are reached only by the four executables.
 
 ## Gates, protocols and providers
 

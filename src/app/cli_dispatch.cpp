@@ -7,7 +7,6 @@
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/error/map.hpp"
-#include "pu/error/map.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"

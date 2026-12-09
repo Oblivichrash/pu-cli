@@ -2,17 +2,13 @@
 
 > "朴散则为器"——《老子》
 
-A minimalist CLI orchestrator for LLMs with single-session auto-persistence and dynamic
-endpoint switching.
+A minimalist CLI orchestrator for LLMs with single-session auto-persistence and dynamic endpoint switching.
 
-The command reference is [docs/commands.md](docs/commands.md); internals and layering live in
-[docs/layout.md](docs/layout.md). The [document index](#docs) lists the rest.
+The command reference is [docs/commands.md](docs/commands.md); internals and layering live in [docs/layout.md](docs/layout.md). The [document index](#docs) lists the rest.
 
 ## Quick start
 
-Runtime dependencies: Boost >= 1.83 (Beast, Asio, JSON, ProgramOptions), spdlog, and OpenSSL.
-Catch2 is needed only for tests. A C++23 compiler and CMake >= 3.30 are required. On Windows,
-point CMake at your vcpkg toolchain.
+Runtime dependencies: Boost >= 1.83 (Beast, Asio, JSON, ProgramOptions), spdlog, and OpenSSL. Catch2 is needed only for tests. A C++23 compiler and CMake >= 3.30 are required. On Windows, point CMake at your vcpkg toolchain.
 
 ```bash
 # Debian/Ubuntu
@@ -40,8 +36,7 @@ JSON
 ./build/pu ask --show-usage "why is the sky blue?"
 ```
 
-Hosted vendors use the same shape with a key in the environment; see
-[docs/configuration.md](docs/configuration.md).
+Hosted vendors use the same shape with a key in the environment; see [docs/configuration.md](docs/configuration.md).
 
 ## Docs
 
