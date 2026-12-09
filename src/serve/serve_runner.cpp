@@ -390,6 +390,7 @@ void SessionRunner::RunJob(Job& job) {
                        const std::string& error, const boost::json::value& page) {
     boost::json::object payload{
         {"id", id}, {"name", name}, {"args", args}, {"output", output}, {"error", error}};
+    if (!thinking_block_id.empty()) payload["parent_id"] = thinking_block_id;
     if (!page.is_null()) payload["page"] = page;
     say({{"type", "tool_end"}, {"payload", std::move(payload)}});
   };

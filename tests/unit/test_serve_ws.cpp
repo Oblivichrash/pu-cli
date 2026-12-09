@@ -177,6 +177,61 @@ class TwoReasoningBlocksEndpoint : public pu::tests::FakeHttpServer {
         }) {}
 };
 
+// A messages endpoint that thinks and then calls write_file in its first reply,
+// then answers with plain text. It lets a WebSocket test check that a tool drawn
+// from tool_end alone still folds into the reasoning block that called it.
+class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
+ public:
+  ThinkingThenToolEndpoint()
+      : FakeHttpServer([calls = std::make_shared<std::atomic<int>>(0)](
+                           const http::request<http::string_body>& req) {
+          http::response<http::string_body> res;
+          if (req.target() == "/messages" && req.method() == http::verb::post) {
+            res.result(http::status::ok);
+            res.set(http::field::content_type, "text/event-stream");
+            if (calls->fetch_add(1) == 0) {
+              res.body() =
+                  "event: message_start\n"
+                  "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                  "\"usage\":{\"input_tokens\":1}}}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"writing\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"write_file\",\"input\":{}}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"content\\\":\\\"hi\\\"}\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                  "event: message_delta\n"
+                  "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":57}}\n\n"
+                  "event: message_stop\n"
+                  "data: {\"type\":\"message_stop\"}\n\n";
+            } else {
+              res.body() =
+                  "event: message_start\n"
+                  "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                  "\"usage\":{\"input_tokens\":1}}}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                  "event: message_stop\n"
+                  "data: {\"type\":\"message_stop\"}\n\n";
+            }
+          } else {
+            res.result(http::status::not_found);
+          }
+          res.prepare_payload();
+          return res;
+        }) {}
+};
+
 std::vector<boost::json::value> ReasoningStarts(const std::vector<boost::json::value>& frames) {
   std::vector<boost::json::value> starts;
   for (const auto& frame : frames) {
@@ -184,6 +239,15 @@ std::vector<boost::json::value> ReasoningStarts(const std::vector<boost::json::v
     if (boost::json::value_to<std::string>(frame.at("payload").at("kind")) == "reasoning") starts.push_back(frame);
   }
   return starts;
+}
+
+std::vector<boost::json::value> ToolFrames(const std::vector<boost::json::value>& frames,
+                                           const std::string& type) {
+  std::vector<boost::json::value> result;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) == type) result.push_back(frame);
+  }
+  return result;
 }
 
 std::string ReasoningText(const std::vector<boost::json::value>& frames,
@@ -260,6 +324,35 @@ TEST_CASE("Consecutive provider thinking blocks become separate page blocks", "[
   REQUIRE(first_id != second_id);
   CHECK(ReasoningText(frames, first_id) == "first");
   CHECK(ReasoningText(frames, second_id) == "second");
+}
+
+TEST_CASE("A tool called from reasoning carries the reasoning parent", "[serve][ws]") {
+  ThinkingThenToolEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
+  Page page(harness.Port());
+
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  REQUIRE_FALSE(frames.empty());
+  INFO("last frame payload: " << boost::json::serialize(frames.back()));
+  REQUIRE(FrameType(frames.back()) == "done");
+  REQUIRE(BodyText(frames) == "OK");
+
+  const auto starts = ReasoningStarts(frames);
+  REQUIRE(starts.size() == 1);
+  const std::string reasoning_id =
+      boost::json::value_to<std::string>(starts[0].at("payload").at("id"));
+
+  const auto tool_starts = ToolFrames(frames, "tool_start");
+  REQUIRE(tool_starts.size() == 1);
+  CHECK(boost::json::value_to<std::string>(
+            tool_starts[0].at("payload").at("parent_id")) == reasoning_id);
+
+  const auto tool_ends = ToolFrames(frames, "tool_end");
+  REQUIRE(tool_ends.size() == 1);
+  CHECK(boost::json::value_to<std::string>(
+            tool_ends[0].at("payload").at("parent_id")) == reasoning_id);
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {

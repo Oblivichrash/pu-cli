@@ -48,10 +48,13 @@ class ReasoningBlock extends HTMLElement {
   sync(block) {
     this._block = block;
     const text = String(block.text || "");
-    const summary = oneLine(text);
+    const summary = latestNonEmptyLine(text);
     if (this.summaryEl.textContent !== summary) this.summaryEl.textContent = summary;
     this.summaryEl.title = text;
     this.summaryEl.hidden = !text;
+    const atTail =
+      this.summaryEl.scrollLeft + this.summaryEl.clientWidth >= this.summaryEl.scrollWidth - 2;
+    if (atTail) this.summaryEl.scrollLeft = this.summaryEl.scrollWidth;
     this.statusEl.textContent = blockStatusText(block);
     if (this.textEl.textContent !== text) this.textEl.textContent = text;
     this.textEl.hidden = !text;
