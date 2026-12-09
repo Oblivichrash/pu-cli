@@ -32,7 +32,7 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     assistant.content = msg.content;
     for (const ReasoningBlock& block : msg.reasoning) {
       assistant.reasoning.push_back(
-          session::Reasoning{block.text, block.signature, block.raw});
+          session::Reasoning{block.text, block.signature});
     }
     if (msg.tool_calls.is_array()) {
       for (const boost::json::value& call : msg.tool_calls.as_array()) {

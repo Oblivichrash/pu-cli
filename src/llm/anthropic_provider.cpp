@@ -310,17 +310,19 @@ void AnthropicProvider::CloseOpenBlock(const ChatRequest& request) {
     }
     AppendToolCall(std::move(call), request);
     open_tool_ = OpenToolUse{};
+  } else if (open_ == OpenBlock::kThinking) {
+    // The signature belongs to the block that just closed, not to whichever
+    // block happens to be last when the stream ends.
+    if (!pending_signature_.empty() && !acc_.reasoning.empty()) {
+      acc_.reasoning.back().signature = pending_signature_;
+    }
+    pending_signature_.clear();
   }
   open_ = OpenBlock::kNone;
 }
 
 void AnthropicProvider::FinishStream(const ChatRequest& request) {
   CloseOpenBlock(request);
-
-  if (!pending_signature_.empty() && !acc_.reasoning.empty()) {
-    acc_.reasoning.back().signature = pending_signature_;
-  }
-  pending_signature_.clear();
 }
 
 }  // namespace pu

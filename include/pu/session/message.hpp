@@ -25,13 +25,11 @@ inline MessageId NewMessageId() { return uuid::Generate(); }
 struct Reasoning {
   std::string text;
   std::string signature;
-  boost::json::value raw;
 };
 
 inline boost::json::value ReasoningToJson(const Reasoning& reasoning) {
   boost::json::object out = {{"text", reasoning.text}};
   if (!reasoning.signature.empty()) out["signature"] = reasoning.signature;
-  if (!reasoning.raw.is_null()) out["raw"] = reasoning.raw;
   return out;
 }
 
@@ -43,7 +41,6 @@ inline Reasoning ReasoningFromJson(const boost::json::value& value) {
   }
   reasoning.text = json::ValueOrDefault<std::string>(value, "text", "");
   reasoning.signature = json::ValueOrDefault<std::string>(value, "signature", "");
-  if (json::HasKey(value, "raw")) reasoning.raw = value.at("raw");
   return reasoning;
 }
 

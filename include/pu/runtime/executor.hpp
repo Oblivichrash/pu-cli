@@ -53,6 +53,7 @@ struct ProviderCall {
 
 struct ExecutionResult {
   std::string content;
+  std::vector<ReasoningBlock> reasoning;
   bool was_streamed = false;
   int tool_call_count = 0;
   std::optional<TokenUsage> usage;

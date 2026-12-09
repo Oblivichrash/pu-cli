@@ -4,6 +4,7 @@
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
+#include "pu/common/error.hpp"
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
 
@@ -251,7 +252,7 @@ class StoppingLLM : public LLMProvider {
     r.content = content_;
     r.finish_reason = finish_reason_;
     r.model = model_;
-    if (!reasoning_.empty()) r.reasoning.push_back(ReasoningBlock{reasoning_, {}, nullptr});
+    if (!reasoning_.empty()) r.reasoning.push_back(ReasoningBlock{reasoning_, {}});
     return r;
   }
 
@@ -259,6 +260,23 @@ class StoppingLLM : public LLMProvider {
   std::string content_;
   std::string finish_reason_;
   std::string model_;
+  std::string reasoning_;
+};
+
+class AbortingLLM : public LLMProvider {
+ public:
+  explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
+
+  ChatResult Chat(const ChatRequest& request) override {
+    if (request.on_content) request.on_content("half an answer");
+    if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
+      throw std::system_error(common::make_error_code(common::errc::cancelled));
+    }
+    return {};
+  }
+
+ private:
   std::string reasoning_;
 };
 
@@ -601,6 +619,29 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 
   REQUIRE(ws.History().size() == 1);
   REQUIRE(ws.History()[0].role == "user");
+}
+
+TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  AbortingLLM provider("half a thought");
+  const CancelToken withdrawn = std::make_shared<std::atomic<bool>>(true);
+
+  Conversation ws;
+  const ExecutionResult result = executor.Execute(
+      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = withdrawn});
+
+  REQUIRE_FALSE(result.has_error);
+  REQUIRE(result.content == "half an answer");
+  REQUIRE(result.reasoning.size() == 1);
+  REQUIRE(result.reasoning[0].text == "half a thought");
+  REQUIRE(ws.History().size() == 2);
+  REQUIRE(ws.History()[1].reasoning.size() == 1);
+  REQUIRE(ws.History()[1].reasoning[0].text == "half a thought");
 }
 
 TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor][tool_loop]") {

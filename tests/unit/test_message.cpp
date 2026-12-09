@@ -57,7 +57,7 @@ TEST_CASE("Each role payload is distinguishable by type", "[context][message]") 
 TEST_CASE("A tool call starts pending and a completed one no longer blocks", "[context][message]") {
   session::AssistantPayload assistant;
   assistant.content = TextContent("let me check");
-  assistant.reasoning.push_back(session::Reasoning{"weighing", R"(sig-1)", nullptr});
+  assistant.reasoning.push_back(session::Reasoning{"weighing", R"(sig-1)"});
   assistant.tool_calls.push_back(
       session::ToolCallRecord{"call_1", "read_file", boost::json::object{}});
 

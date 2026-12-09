@@ -133,7 +133,7 @@ TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
   session::MessageGraph graph;
   session::AssistantPayload assistant;
   assistant.content = TextContent("checking");
-  assistant.reasoning.push_back(session::Reasoning{"because", {}, nullptr});
+  assistant.reasoning.push_back(session::Reasoning{"because", {}});
   assistant.tool_calls.push_back(
       session::ToolCallRecord{"call_1", "ls", boost::json::parse(R"({"path":"."})")});
   graph.AppendAfterLeaf(std::move(assistant));

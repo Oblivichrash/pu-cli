@@ -281,10 +281,9 @@ is the prompt the provider answered from its cache, and nothing is inferred from
 ### Reasoning blocks
 
 A reasoning-capable vendor returns its thinking beside the answer, and `ReasoningBlock`
-carries both forms: `text` is what the model thought, `raw` is the provider's own encoding
-kept replayable, and `signature` is the signed proof an API attaches to a block. A signature
-must be returned verbatim on the next request — a re-serialised block fails verification —
-which is why `raw` exists rather than a reconstruction from the parsed fields.
+carries the parsed `text` plus the optional `signature` an API attaches to a block. A
+signature must be returned verbatim on the next request; a re-serialised block fails
+verification.
 
 ### Completions
 
@@ -345,10 +344,10 @@ signature sends it, and Anthropic does so on every thinking block. None accepts
 multimodal input or output.
 
 Reasoning is stored as an ordered list of blocks, not one string, so a turn that
-thinks, calls a tool, then thinks again keeps that order. A block carries the
-`text`, an optional `signature` the provider wants replayed, and the provider's own
-`raw` JSON when it round-trips. Whether a block list reaches the protocol as one string
-or as a list is decided per provider, as the signatures row says.
+thinks, calls a tool, then thinks again keeps that order. A block carries the `text`
+and an optional `signature` the provider wants replayed. Whether a block list reaches
+the protocol as one string or as a list is decided per provider, as the signatures row
+says.
 
 ### What each endpoint says about a context window
 

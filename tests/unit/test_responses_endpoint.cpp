@@ -144,6 +144,18 @@ TEST_CASE("ResponsesProvider takes a tool call once, from the item that complete
   REQUIRE(result.tool_calls.front().arguments.at("path") == "a.txt");
 }
 
+TEST_CASE("ResponsesProvider flushes a tool call left open at the end", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.tool_calls.size() == 1);
+  CHECK(result.tool_calls[0].name == "read_file");
+  CHECK(result.tool_calls[0].id == "call_1");
+}
+
 TEST_CASE("ResponsesProvider reports a failure stated as its own event", "[responses]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {

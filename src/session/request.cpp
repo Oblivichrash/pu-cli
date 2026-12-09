@@ -83,7 +83,7 @@ ChatMessage RenderMessage(const session::MessageNode& node, int position) {
     msg.role = kAssistantRole;
     msg.content = assistant->content;
     for (const Reasoning& block : assistant->reasoning) {
-      msg.reasoning.push_back(ReasoningBlock{block.text, block.signature, block.raw});
+      msg.reasoning.push_back(ReasoningBlock{block.text, block.signature});
     }
     if (!assistant->tool_calls.empty()) {
       boost::json::array calls;

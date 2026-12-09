@@ -217,6 +217,27 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
   CHECK(result.reasoning[1].text == "Second.");
 }
 
+TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[anthropic]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First."}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-2"}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(result.reasoning.size() == 2);
+  CHECK(result.reasoning[0].signature == "sig-1");
+  CHECK(result.reasoning[1].signature == "sig-2");
+}
+
 TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {
   Harness harness(RemoteConfig());
   const std::string chunk =

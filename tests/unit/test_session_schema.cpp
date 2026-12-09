@@ -71,8 +71,8 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
   ChatMessage assistant;
   assistant.role = kAssistantRole;
   assistant.SetText("checking");
-  assistant.reasoning.push_back(ReasoningBlock{"", {}, boost::json::parse(R"({"raw":true})")});
-  assistant.reasoning.push_back(ReasoningBlock{"plain", "sig", nullptr});
+  assistant.reasoning.push_back(ReasoningBlock{"first", {}});
+  assistant.reasoning.push_back(ReasoningBlock{"plain", "sig"});
   session.Messages().Append(assistant);
 
   boost::json::value saved = session.Serialize();
@@ -92,7 +92,7 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
   REQUIRE(assistant_node != nullptr);
   const boost::json::array& blocks = assistant_node->at("reasoning").as_array();
   REQUIRE(blocks.size() == 2);
-  REQUIRE(blocks[0].at("raw").at("raw") == true);
+  REQUIRE(boost::json::value_to<std::string>(blocks[0].at("text")) == "first");
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("text")) == "plain");
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("signature")) == "sig");
 }
@@ -106,7 +106,7 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
   ChatMessage assistant;
   assistant.role = "assistant";
   assistant.SetText("checking");
-  assistant.reasoning.push_back(ReasoningBlock{"because", {}, nullptr});
+  assistant.reasoning.push_back(ReasoningBlock{"because", {}});
   assistant.tool_calls =
       boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{"path":"."}}}])");
   ws.Append(assistant);

@@ -320,7 +320,13 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
   }
-  request.on_reasoning = turn.reasoning_callback;
+  result.reasoning.clear();
+  request.on_reasoning = [&](ReasoningDelta delta) {
+    if (delta.text.empty()) return;
+    if (delta.starts_block || result.reasoning.empty()) result.reasoning.emplace_back();
+    result.reasoning.back().text.append(delta.text);
+    if (turn.reasoning_callback) turn.reasoning_callback(delta);
+  };
   request.on_content = [&](std::string_view token) {
     if (token.empty()) return;
     result.was_streamed = true;
@@ -475,6 +481,17 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& turn) {
   ExecutionResult result;
 
+  // A cancelled stream has no ChatResult, so whatever callbacks already saw is
+  // the only record of this round. Keep it, reasoning included.
+  const auto append_partial = [&] {
+    if (result.content.empty() && result.reasoning.empty()) return;
+    ChatMessage partial;
+    partial.role = kAssistantRole;
+    partial.SetText(result.content);
+    partial.reasoning = result.reasoning;
+    conversation.Append(partial);
+  };
+
   for (;;) {
     ++result.rounds;
 
@@ -488,13 +505,11 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     if (call.outcome == ProviderOutcome::kFailed) break;
     if (call.outcome == ProviderOutcome::kStopped) {
       conversation.SealInterruptedToolCalls();
-      // A cancel keeps whatever the provider had already streamed. There is no
-      // ChatResult to append here, so the streamed text is the whole message.
-      if (!result.content.empty()) conversation.Append("assistant", result.content);
+      append_partial();
       return result;
     }
     if (call.outcome == ProviderOutcome::kAbandoned) {
-      if (!result.content.empty()) conversation.Append("assistant", result.content);
+      append_partial();
       return result;
     }
     ChatResult& chat_result = call.reply;
@@ -507,6 +522,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
         spdlog::debug("Using reasoning as final response (thinking mode)");
       }
       result.content = response;
+      result.reasoning = chat_result.reasoning;
       // The turn's last word belongs to the conversation with everything it carried --
       // reasoning included -- not as bare content appended by the caller.
       AppendAssistantTurn(conversation, chat_result);

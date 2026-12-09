@@ -307,8 +307,6 @@ void ResponsesProvider::CloseOpenItem(const ChatRequest& request) {
 }
 
 void ResponsesProvider::FinishStream(const ChatRequest& request) {
-  CloseOpenItem(request);
-
   const std::string open_id =
       open_call_.call_id.empty() ? open_call_.id : open_call_.call_id;
   if (open_ == OpenItem::kFunctionCall && !open_call_.name.empty() &&
@@ -318,8 +316,7 @@ void ResponsesProvider::FinishStream(const ChatRequest& request) {
     call.name = open_call_.name;
     AppendToolCall(std::move(call), request);
   }
-  open_ = OpenItem::kNone;
-  open_call_ = OpenCall{};
+  CloseOpenItem(request);
 }
 
 }  // namespace pu

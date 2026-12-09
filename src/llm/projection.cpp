@@ -88,10 +88,6 @@ std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks) {
 boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks) {
   boost::json::array projected;
   for (const ReasoningBlock& block : blocks) {
-    if (!block.raw.is_null()) {
-      projected.push_back(block.raw);
-      continue;
-    }
     boost::json::object out = {{"text", block.text}};
     if (!block.signature.empty()) out["signature"] = block.signature;
     projected.push_back(std::move(out));
