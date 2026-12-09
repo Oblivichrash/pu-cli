@@ -277,8 +277,6 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   }
 
   control_.stop_token = turn.command_stop_token;
-  control_.note = user_note_;
-  user_note_.clear();
 
   if (turn.command_stop_token) tool_ctx.control = &control_;
 
@@ -464,14 +462,6 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
   }
 
   for (ChatMessage& receipt : receipts) conversation.Append(std::move(receipt));
-
-  if (!user_note_.empty() && turn.cancel_token) {
-    ChatMessage note_msg;
-    note_msg.role = "user";
-    note_msg.SetText("[user note during the turn] " + user_note_);
-    conversation.Append(note_msg);
-    user_note_.clear();
-  }
 
   if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
     conversation.SealInterruptedToolCalls();

@@ -47,7 +47,6 @@ and a reconnect are recognisably the same page.
 ```json
 {"type":"run","payload":{"text":"user message"}}
 {"type":"cancel"}
-{"type":"note","payload":{"text":"words for the model at the next tool boundary"}}
 {"type":"resolve_approval","payload":{"allow":true,"text":"optional note"}}
 ```
 
@@ -108,19 +107,19 @@ result said before the field existed, so a page that ignores it draws what it
 drew before. `/api/history` replays the same field on a finished turn's `tool`
 message, so a reloaded page draws its pages the way the live turn did.
 
-`note` delivers words without stopping anything, which the executor appends beside
-the next tool result. A running command is stopped by `cancel`, which stops the turn
-it belongs to: one button on the composer rather than one per command, since a
-command is never the thing a reader wants to end on its own.
+A running command is stopped by `cancel`, which stops the turn it belongs to:
+one button on the composer rather than one per command, since a command is never
+the thing a reader wants to end on its own.
 
 When the agent's policy names `approval_patterns`, a matching command sends
 `approval_ask` before it runs and the turn thread parks until
-`resolve_approval` answers. Allowed, the command runs and the note rides beside
-its result; denied, the result is the refusal with the note in `error`. `cancel` sets the cancel token and leaves the connection open; the turn
-then ends with `done`. Reasoning is a `reasoning` block, rendered as a collapsible
-container; an endpoint that reports no reasoning sends none. `notice` is a reply that
-is known to be incomplete (token limit or content filter) and is not an error.
-`done` names the model that answered, which a vendor may have chosen.
+`resolve_approval` answers. Allowed, the command runs; denied, the result is the
+refusal with the note in `error`. `cancel` sets the cancel token and leaves the
+connection open; the turn then ends with `done`. Reasoning is a `reasoning`
+block, rendered as a collapsible container; an endpoint that reports no reasoning
+sends none. `notice` is a reply that is known to be incomplete (token limit or
+content filter) and is not an error. `done` names the model that answered, which
+a vendor may have chosen.
 
 A turn belongs to the client watching it. A `cancel` ends it with `done` and keeps what
 already arrived. Closing the page or losing the connection ends it too, and what it had

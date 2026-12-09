@@ -328,11 +328,6 @@ main {
   font-weight: 600;
   flex-shrink: 0;
 }
-.reasoning-summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .block-thinking .block-header:hover,
 .block-tool .block-header:hover {
   background: rgba(0, 0, 0, 0.03);

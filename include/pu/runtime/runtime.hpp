@@ -73,11 +73,6 @@ class Runtime {
     return toolbox_;
   }
 
-  void SetUserNote(std::string note) {
-    assert(is_initialized_ && "Initialize() must run before any note");
-    executor_->SetUserNote(std::move(note));
-  }
-
   void EnableApprovalGate() {
     assert(is_initialized_ && "Initialize() must run before any vendor");
     executor_->EnableApprovalGate();

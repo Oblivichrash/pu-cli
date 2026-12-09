@@ -24,8 +24,6 @@ struct ToolContext {
 
   struct Control {
     CancelToken stop_token;
-    std::string note;  // the user's own words, carried in the stopped result
-    std::function<void(std::string)> on_note;  // an approval's words, back to the model
   };
   const Control* control = nullptr;
 

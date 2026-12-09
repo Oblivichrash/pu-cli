@@ -348,25 +348,6 @@ class TwoCallLLM : public LLMProvider {
   std::vector<ChatMessage> second_round_;
 };
 
-class NotingTool : public Tool {
- public:
-  NotingTool(Executor* executor, std::string note)
-      : executor_(executor), note_(std::move(note)) {}
-  std::string Name() const override { return "noting_tool"; }
-  std::string Description() const override { return "raises the note"; }
-  boost::json::value ParametersSchema() const override {
-    return boost::json::object{{"type", "object"}};
-  }
-  std::string Execute(const boost::json::value& /*args*/, ToolContext& /*ctx*/) override {
-    if (executor_ != nullptr) executor_->SetUserNote(note_);
-    return R"({"success":true,"blocked":false,"output":"ran","error":"","exit_code":0})";
-  }
-
- private:
-  Executor* executor_;
-  std::string note_;
-};
-
 }  // namespace
 
 TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
@@ -772,15 +753,19 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
   REQUIRE(result.content == "answer");
 }
 
-TEST_CASE("A note raised mid-turn lands after every receipt of the round",
-          "[executor][tool_loop][note]") {
+// A mid-turn user message would split the stored assistant turn on replay:
+// the page treats every user message as a new turn, so anything said between
+// the tool calls would appear after the reasoning once the page reloads.
+// Keep the turn contiguous: user, assistant, tools, assistant.
+TEST_CASE("A tool round keeps one user message and one reply",
+          "[executor][tool_loop][replay]") {
   Toolbox toolbox;
   Executor executor;
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
-  auto noting = std::make_unique<NotingTool>(&executor, "stopped: wrong file");
+  auto noting = std::make_unique<TrackingTool>("noting_tool");
   toolbox.RegisterTool(std::move(noting));
 
   TwoCallLLM provider;
@@ -793,7 +778,8 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(result.content == "done");
 
   const std::vector<ChatMessage>& messages = provider.second_round();
-  REQUIRE(messages.size() == 6);
+  REQUIRE(messages.size() == 5);
+  REQUIRE(messages[0].role == "system");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[2].role == "assistant");
   REQUIRE(messages[2].HasToolCalls());
@@ -801,19 +787,19 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(messages[3].tool_call_id == "call_1");
   REQUIRE(messages[4].role == "tool");
   REQUIRE(messages[4].tool_call_id == "call_2");
-  REQUIRE(messages[5].role == "user");
-  REQUIRE(messages[5].Text().find("stopped: wrong file") != std::string::npos);
+  // The old code appended a user note after the receipts; it is gone.
+  for (const ChatMessage& msg : messages) {
+    REQUIRE(msg.Text().find("stopped: wrong file") == std::string::npos);
+  }
 
   const std::vector<ChatMessage> stored = ws.History();
-  REQUIRE(stored.size() == 6);
+  REQUIRE(stored.size() == 5);
   REQUIRE(stored[0].role == "user");
   REQUIRE(stored[1].role == "assistant");
   REQUIRE(stored[2].role == "tool");
   REQUIRE(stored[3].role == "tool");
-  REQUIRE(stored[4].role == "user");
-  REQUIRE(stored[4].Text().find("stopped: wrong file") != std::string::npos);
-  REQUIRE(stored[5].role == "assistant");
-  REQUIRE(stored[5].Text() == "done");
+  REQUIRE(stored[4].role == "assistant");
+  REQUIRE(stored[4].Text() == "done");
 }
 
 class RefusingTool : public Tool {

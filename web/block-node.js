@@ -81,15 +81,6 @@ function oneLine(text, max = 60) {
   return flat.length > max ? flat.slice(0, max) + "…" : flat;
 }
 
-function latestNonEmptyLine(text, max = 60) {
-  const lines = String(text ?? "").split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i].replace(/\s+/g, " ").trim();
-    if (line) return line.length > max ? line.slice(-max) : line;
-  }
-  return "";
-}
-
 function labelledPre(wrapperClass, label, text, preClass) {
   const wrapper = document.createElement("div");
   wrapper.className = wrapperClass;

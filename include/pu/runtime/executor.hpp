@@ -88,8 +88,6 @@ class Executor {
     agent_description_ = std::move(description);
   }
 
-  void SetUserNote(std::string note) { user_note_ = std::move(note); }
-
   void SetStopCheck(std::function<bool()> check) { stop_check_ = std::move(check); }
 
   void EnableApprovalGate() { approval_asks_ = true; }
@@ -141,8 +139,6 @@ class Executor {
   void ProbeStaticEnvironment();
 
   bool AskApproval(const std::string& command, std::string& note);
-
-  std::string user_note_;
 
   bool approval_asks_ = false;
   std::function<void(const std::string&)> on_approval_ask;

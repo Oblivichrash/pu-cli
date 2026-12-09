@@ -31,11 +31,9 @@ class ReasoningBlock extends HTMLElement {
     this.labelEl = document.createElement("span");
     this.labelEl.className = "reasoning-label";
     this.labelEl.textContent = "Thinking";
-    this.summaryEl = document.createElement("span");
-    this.summaryEl.className = "reasoning-summary";
     this.statusEl = document.createElement("span");
     this.statusEl.className = "tool-status";
-    header.append(this.labelEl, this.summaryEl, this.statusEl);
+    header.append(this.labelEl, this.statusEl);
     buildCollapsible(this, header);
     this.textEl = document.createElement("pre");
     this.textEl.className = "reasoning-text";
@@ -48,13 +46,6 @@ class ReasoningBlock extends HTMLElement {
   sync(block) {
     this._block = block;
     const text = String(block.text || "");
-    const summary = latestNonEmptyLine(text);
-    if (this.summaryEl.textContent !== summary) this.summaryEl.textContent = summary;
-    this.summaryEl.title = text;
-    this.summaryEl.hidden = !text;
-    const atTail =
-      this.summaryEl.scrollLeft + this.summaryEl.clientWidth >= this.summaryEl.scrollWidth - 2;
-    if (atTail) this.summaryEl.scrollLeft = this.summaryEl.scrollWidth;
     this.statusEl.textContent = blockStatusText(block);
     if (this.textEl.textContent !== text) this.textEl.textContent = text;
     this.textEl.hidden = !text;
