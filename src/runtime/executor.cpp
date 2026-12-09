@@ -247,7 +247,9 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
   AddToolSpending(result);
   if (result.has_error) return result;
 
-  if (!result.content.empty()) conversation.Append("assistant", result.content);
+  if (!result.content.empty() && !result.assistant_appended) {
+    conversation.Append("assistant", result.content);
+  }
   return result;
 }
 
@@ -506,6 +508,10 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
         spdlog::debug("Using reasoning as final response (thinking mode)");
       }
       result.content = response;
+      // The turn's last word belongs to the conversation with everything it carried --
+      // reasoning included -- not as bare content appended by the caller.
+      AppendAssistantTurn(conversation, chat_result);
+      result.assistant_appended = true;
       result.notice = chat_result.notice;
       if (result.notice.empty()) result.notice = StopNotice(chat_result.finish_reason);
       if (result.notice.empty() && result.usage) {

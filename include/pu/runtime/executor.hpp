@@ -69,6 +69,9 @@ struct ExecutionResult {
   bool only_blocked_calls = false;
   bool only_unaskable_calls = false;
   bool was_command = false;
+  // The final assistant message is already in the conversation, so the caller does not
+  // append it again from result.content alone.
+  bool assistant_appended = false;
 };
 
 class Executor {
