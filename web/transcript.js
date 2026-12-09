@@ -69,23 +69,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function syncBlockTree(blocks, container) {
-  const wanted = new Set();
-  blocks.forEach((block, index) => {
+  blocks.forEach((block) => {
     if (!block.id) block.id = newBlockId(block.kind || block.type || BLOCK_TYPES.TEXT);
-    wanted.add(block.id);
-    let node = renderedBlockNodes.get(block.id);
-    if (!node) {
-      node = createBlockNode(block);
-      renderedBlockNodes.set(block.id, node);
-    } else {
-      node.sync(block);
-    }
-    if (container.childNodes[index] !== node) container.insertBefore(node, container.childNodes[index] || null);
   });
-  for (const [id, node] of renderedBlockNodes) {
-    if (!wanted.has(id) && node.isConnected) node.remove();
-  }
-  while (container.childNodes.length > blocks.length) container.removeChild(container.lastChild);
+  syncKeyedChildren(blocks, container, renderedBlockNodes);
 }
 
 function renderAssistantBlocks(stickToBottom) {

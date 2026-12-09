@@ -47,11 +47,11 @@ own name.
 | `web/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
 | `web/app.js` | The element lookups and the start-up order, and nothing else |
 
-A transcript block and its element are separate things: the block is plain data (`type`,
-`content`, `collapsed`, …) and the element is a custom element that draws itself from it
-on connect. `sync(block)` is the only way in, so a patch and a first paint take the same
-path, and the coalesced re-render in `transcript.js` only has to decide *which* blocks
-bear re-reading rather than how to draw them.
+A transcript block and its element are separate things: the block is plain data (`id`,
+`kind`, `text`, `children`, `collapsed`, …) and the element is a custom element that
+draws itself from it on connect. `sync(block)` is the only way in, so a patch and a
+first paint take the same path, and the coalesced re-render in `transcript.js` only
+has to decide *which* blocks bear re-reading rather than how to draw them.
 
 **One button, one mark.** The send control is an SVG mark inside a filled accent circle in the
 field's lower right corner, not a word beside it: a block of text was the loudest thing on a page
@@ -97,11 +97,15 @@ follow from it, and both are load-bearing:
   `visibilitychange` as it goes out of sight, so the DOM is current at the moment painting stops
   rather than at the moment it resumes.
 
-The block list is a timeline, in the order the turn happened: a reasoning chunk, a tool
-call and a further reasoning chunk are three blocks, not one merged by kind. A new chunk
-joins the block it follows only when that block is the same kind, which is the rule both
-`transcript.js` and `history.js` apply, so a replayed history and a live stream are the
-same shape.
+The block list is a timeline, in the order the turn happened. Reasoning is split into
+one block per thinking segment: a reasoning chunk starts a segment, any tool calls it
+makes become that block's children, and the next reasoning chunk after a tool (or the
+answer's first text chunk) begins a new sibling segment. A reasoning block stays open
+while its tool runs, so the reader can watch both, then folds when the turn moves on.
+`transcript.js` builds this shape from the event stream and `history.js` rebuilds the
+same nested shape from stored messages, so a replayed history and a live stream are
+one form. Top-level blocks and nested children are reconciled by id, so a delta never
+tears down a tool card and loses its open/closed state.
 
 A block that folds says so by setting `collapsible`, and `block-node.js` builds and
 re-reads the header, the body and the arrow for it; an element that folds is not named

@@ -84,14 +84,17 @@ turn, and `total` appears only on the frame. `total` is the same object
 known, so a page that has just watched a turn does not have to ask again to draw it.
 
 A reply is a tree of blocks. `block_start` names a block and its kind; `block_delta`
-appends text to the named block; `block_end` closes it. `tool_start` adds a tool
-block and its optional `parent_id` says where the call happened, so a tool called
-while reasoning is drawn inside the reasoning block and can be folded with it.
-`tool_end` carries the call's `name` and `args` as well, because a page that
-reconnected mid-command is replayed the end without the start: what it draws has
-to come from the end itself. A `turn_snapshot` carries the same tree under
-`blocks`, including `children` and `collapsed`, so replay and live stream share
-one shape.
+appends text to the named block; `block_end` closes it. Reasoning is sent as one
+block per thinking segment: the first delta of a segment opens a `reasoning` block,
+later deltas append to it, and tool calls made inside the segment are its children
+through `parent_id` on `tool_start`, so they fold with it. The block stays open
+while its tool runs and closes when the next reasoning segment begins or the first
+answer text arrives, which is what makes reasoning and tools alternate on the page
+instead of piling into one long block. `tool_end` carries the call's `name` and
+`args` as well, because a page that reconnected mid-command is replayed the end
+without the start: what it draws has to come from the end itself. A `turn_snapshot`
+carries the same tree under `blocks`, including `children` and `collapsed`, so
+replay and live stream share one shape.
 
 `tool_end` carries `page` when the result was a page, and omits it when it was not.
 The field holds the paging envelope the tool result itself carried -- `lines`,

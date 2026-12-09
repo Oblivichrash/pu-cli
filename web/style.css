@@ -343,6 +343,7 @@ main {
   font-size: 14px;
   white-space: pre-wrap;
   word-break: break-word;
+  min-width: 0;
   border-top: 1px solid var(--border);
   background: rgba(255, 252, 245, 0.3);
 }
@@ -1131,4 +1132,13 @@ dialog:not([open]) { display: none; }
 .block-group > .block-children,
 .block-thinking .block-children,
 .block-tool .block-children { display: flex; flex-direction: column; gap: 6px; }
-.reasoning-text { margin: 0; font-size: 13px; color: var(--ink-light); }
+.reasoning-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-light);
+  /* A <pre> inherits nothing from its parent's white-space: the UA sheet sets
+     pre to nowrap, so reasoning ran off the column. Wrap it explicitly. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

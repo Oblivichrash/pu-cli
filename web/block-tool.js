@@ -61,6 +61,9 @@ class ToolBlock extends HTMLElement {
     this.pageEl.className = "tool-page";
     header.append(this.nameEl, this.summaryEl, this.statusEl, this.pageEl);
     buildCollapsible(this, header);
+    this.childrenEl = document.createElement("div");
+    this.childrenEl.className = "block-children";
+    this.body.appendChild(this.childrenEl);
     if (this._block) this.sync(this._block);
   }
 
@@ -84,21 +87,23 @@ class ToolBlock extends HTMLElement {
   }
 
   #fillBody(block) {
-    this.body.replaceChildren();
+    // Rebuild only the small argument/result previews; keep the child container
+    // stable so nested nodes are reconciled instead of recreated.
+    const staticNodes = Array.from(this.body.children).filter(
+        (node) => node !== this.childrenEl);
+    for (const node of staticNodes) node.remove();
     for (const [label, text] of argumentRows(block.args)) {
-      this.body.appendChild(labelledPre("tool-args", label, text, ""));
+      this.body.insertBefore(
+          labelledPre("tool-args", label, text, ""), this.childrenEl);
     }
     if (block.status !== "running" && block.status !== "pending") {
-      this.body.appendChild(labelledPre(
+      this.body.insertBefore(labelledPre(
           "tool-result",
           block.error ? "Error" : "Output",
           block.error || block.output || "(no output)",
-          block.error ? "tool-error" : ""));
+          block.error ? "tool-error" : ""), this.childrenEl);
     }
-    const children = document.createElement("div");
-    children.className = "block-children";
-    syncBlockChildren(block, children);
-    this.body.appendChild(children);
+    syncBlockChildren(block, this.childrenEl);
   }
 }
 

@@ -37,26 +37,25 @@ class ReasoningBlock extends HTMLElement {
     this.statusEl.className = "tool-status";
     header.append(this.labelEl, this.summaryEl, this.statusEl);
     buildCollapsible(this, header);
+    this.textEl = document.createElement("pre");
+    this.textEl.className = "reasoning-text";
+    this.childrenEl = document.createElement("div");
+    this.childrenEl.className = "block-children";
+    this.body.append(this.textEl, this.childrenEl);
     if (this._block) this.sync(this._block);
   }
 
   sync(block) {
     this._block = block;
     const text = String(block.text || "");
-    this.summaryEl.textContent = oneLine(text);
+    const summary = oneLine(text);
+    if (this.summaryEl.textContent !== summary) this.summaryEl.textContent = summary;
+    this.summaryEl.title = text;
     this.summaryEl.hidden = !text;
     this.statusEl.textContent = blockStatusText(block);
-    this.body.replaceChildren();
-    if (text) {
-      const pre = document.createElement("pre");
-      pre.className = "reasoning-text";
-      pre.textContent = text;
-      this.body.appendChild(pre);
-    }
-    const children = document.createElement("div");
-    children.className = "block-children";
-    syncBlockChildren(block, children);
-    this.body.appendChild(children);
+    if (this.textEl.textContent !== text) this.textEl.textContent = text;
+    this.textEl.hidden = !text;
+    syncBlockChildren(block, this.childrenEl);
     syncCollapsible(this, block);
   }
 

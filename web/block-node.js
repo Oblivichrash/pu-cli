@@ -12,10 +12,12 @@ class GroupBlock extends HTMLElement {
 
   sync(block) {
     this._block = block;
-    const children = document.createElement("div");
-    children.className = "block-children";
-    syncBlockChildren(block, children);
-    this.replaceChildren(children);
+    if (!this._childrenEl) {
+      this._childrenEl = document.createElement("div");
+      this._childrenEl.className = "block-children";
+      this.replaceChildren(this._childrenEl);
+    }
+    syncBlockChildren(block, this._childrenEl);
   }
 }
 
@@ -92,13 +94,50 @@ function labelledPre(wrapperClass, label, text, preClass) {
 }
 
 
+function keyedChildrenKey(child, index) {
+  return child.id || `${child.kind || child.type || "block"}:${index}`;
+}
+
+// Reconcile a container's children against a block list by identity, so a
+// reasoning delta does not tear down and rebuild the nested tool nodes on every
+// frame. Rebuilt nodes lose their open/closed state and make the transcript
+// flicker; keeping them stable is what lets tools fold with their reasoning.
+function syncKeyedChildren(children, container, nodeMap) {
+  const keyToNode = nodeMap instanceof Map
+    ? nodeMap
+    : (container._keyedNodes || (container._keyedNodes = new Map()));
+  const wanted = new Set();
+
+  children.forEach((child, index) => {
+    const key = keyedChildrenKey(child, index);
+    wanted.add(key);
+    let node = keyToNode.get(key);
+    if (!node) {
+      node = createBlockNode(child);
+      if (!node) return;
+      keyToNode.set(key, node);
+    } else {
+      node.sync(child);
+    }
+    if (container.childNodes[index] !== node) {
+      container.insertBefore(node, container.childNodes[index] || null);
+    }
+  });
+
+  for (const [key, node] of keyToNode) {
+    if (!wanted.has(key)) {
+      if (node.isConnected) node.remove();
+      keyToNode.delete(key);
+    }
+  }
+  while (container.childNodes.length > children.length) {
+    container.removeChild(container.lastChild);
+  }
+}
+
 function syncBlockChildren(block, container) {
   const children = Array.isArray(block.children) ? block.children : [];
-  container.replaceChildren();
-  for (const child of children) {
-    const node = createBlockNode(child);
-    if (node) container.appendChild(node);
-  }
+  syncKeyedChildren(children, container);
 }
 
 customElements.define("pu-group", GroupBlock);

@@ -26,6 +26,34 @@ function reasoningText(msg) {
       .map((block) => block.text);
 }
 
+// Rebuild the stored assistant turn in the same nested shape the live stream
+// uses: each reasoning segment owns the tool calls that follow it, so replayed
+// history folds and interleaves exactly like a fresh reply.
+function stepsFromMessage(msg) {
+  const steps = [];
+  let currentReasoning = null;
+
+  for (const text of reasoningText(msg)) {
+    currentReasoning = reasoningBlock(text);
+    steps.push(currentReasoning);
+  }
+
+  const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+  const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
+  calls.forEach((call, index) => {
+    const block = toolCallBlock(call, callStatus(statuses, index));
+    if (currentReasoning) {
+      currentReasoning.children.push(block);
+    } else {
+      steps.push(block);
+    }
+  });
+
+  const content = msg.content || "";
+  if (content) steps.push(textBlock(content));
+  return steps;
+}
+
 function toolCallBlock(call, status) {
   const fn = call.function || {};
   return {
@@ -106,14 +134,7 @@ function groupHistory(history) {
       if (fromStore) {
         bubble.blocks.push(fromStore);
       } else {
-        const steps = [];
-        for (const text of reasoningText(msg)) steps.push(reasoningBlock(text));
-        const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-        const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
-        calls.forEach((call, index) => {
-          steps.push(toolCallBlock(call, callStatus(statuses, index)));
-        });
-        if (content) steps.push(textBlock(content));
+        const steps = stepsFromMessage(msg);
         if (steps.length === 1) {
           bubble.blocks.push(steps[0]);
         } else if (steps.length > 1) {
