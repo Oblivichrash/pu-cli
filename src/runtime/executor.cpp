@@ -245,11 +245,6 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
 
   ExecutionResult result = RunToolLoop(conversation, turn);
   AddToolSpending(result);
-  if (result.has_error) return result;
-
-  if (!result.content.empty() && !result.assistant_appended) {
-    conversation.Append("assistant", result.content);
-  }
   return result;
 }
 
@@ -493,9 +488,13 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     if (call.outcome == ProviderOutcome::kFailed) break;
     if (call.outcome == ProviderOutcome::kStopped) {
       conversation.SealInterruptedToolCalls();
+      // A cancel keeps whatever the provider had already streamed. There is no
+      // ChatResult to append here, so the streamed text is the whole message.
+      if (!result.content.empty()) conversation.Append("assistant", result.content);
       return result;
     }
     if (call.outcome == ProviderOutcome::kAbandoned) {
+      if (!result.content.empty()) conversation.Append("assistant", result.content);
       return result;
     }
     ChatResult& chat_result = call.reply;
@@ -511,7 +510,6 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
       // The turn's last word belongs to the conversation with everything it carried --
       // reasoning included -- not as bare content appended by the caller.
       AppendAssistantTurn(conversation, chat_result);
-      result.assistant_appended = true;
       result.notice = chat_result.notice;
       if (result.notice.empty()) result.notice = StopNotice(chat_result.finish_reason);
       if (result.notice.empty() && result.usage) {
