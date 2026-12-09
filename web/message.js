@@ -3,11 +3,7 @@
 "use strict";
 
 function renderBlocks(blocks, container) {
-  container.replaceChildren();
-  for (const block of blocks) {
-    const el = createBlockNode(block);
-    if (el) container.appendChild(el);
-  }
+  syncRenderedBlocks(blocks || [], container);
 }
 
 function usageLine(usage) {

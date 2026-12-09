@@ -29,7 +29,9 @@ const BLOCK_NODES = {
 };
 
 function createBlockNode(block) {
-  const Node = BLOCK_NODES[block.kind] || BLOCK_NODES[block.type];
+  const Node = block.kind === "trajectory"
+    ? TrajectoryBlock
+    : (BLOCK_NODES[block.kind] || BLOCK_NODES[block.type]);
   if (!Node) return null;
   const node = new Node();
   node._block = block;
@@ -60,7 +62,8 @@ function buildCollapsible(wrapper, header) {
 
 function syncCollapsible(wrapper, block) {
   wrapper.body.classList.toggle("collapsed", Boolean(block.collapsed));
-  wrapper.iconEl.textContent = block.collapsed ? "▶" : "▼";
+  wrapper.iconEl.classList.toggle("expanded", !block.collapsed);
+  wrapper.iconEl.textContent = "›";
 }
 
 function toggleSelf(wrapper) {
@@ -137,7 +140,32 @@ function syncKeyedChildren(children, container, nodeMap) {
 
 function syncBlockChildren(block, container) {
   const children = Array.isArray(block.children) ? block.children : [];
-  syncKeyedChildren(children, container);
+  syncRenderedBlocks(children, container);
+}
+
+// Runs of finished reasoning blocks get a render-only collapsed wrapper. The
+// wrapper is keyed by its first block so deltas do not rebuild the DOM; the
+// stored blocks stay separate with their own ids and tool children.
+function syncRenderedBlocks(blocks, container, nodeMap) {
+  const runs = trajectoryRuns(blocks);
+  const views = [];
+  const covered = new Set();
+
+  for (const run of runs) {
+    for (let i = run.start; i < run.start + run.length; i += 1) covered.add(i);
+    const members = blocks.slice(run.start, run.start + run.length);
+    views.push({
+      id: `trajectory:${keyedChildrenKey(members[0], run.start)}`,
+      kind: "trajectory",
+      blocks: members,
+    });
+  }
+  blocks.forEach((block, index) => {
+    if (covered.has(index)) return;
+    views.push(block);
+  });
+
+  syncKeyedChildren(views, container, nodeMap);
 }
 
 customElements.define("pu-group", GroupBlock);
