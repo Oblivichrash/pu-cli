@@ -117,7 +117,8 @@ function handleTurnSnapshot(payload) {
     PU.currentAssistantEl.classList.add("typing");
     renderedBlockNodes = new Map();
   }
+  // The nodes stay: block ids are stable across snapshots, so the keyed sync reuses them
+  // instead of a rebuild that flickers and reopens what the reader folded.
   PU.currentAssistantBlocks = blocks;
-  renderedBlockNodes = new Map();
   updateCurrentAssistantBlocks();
 }

@@ -112,8 +112,9 @@ never tears down a tool card and loses its open/closed state.
 Reasoning and tool calls are not the final reply, so consecutive ones are drawn in
 a Web-only activity section beside the final text. The section follows the blocks
 it contains and is only a fold: each reasoning and tool call stays an independent
-peer inside it, with no provider block merged into another. It is open while the turn
-is streaming and folds when the turn completes; replayed history starts folded.
+peer inside it, with no provider block merged into another. A block is open while
+it streams and folds as soon as it ends; the section is built folded when the turn
+completes, and replayed history starts folded.
 
 A block that folds says so by setting `collapsible`, and `block-node.js` builds and
 re-reads the header, the body and the arrow for it; an element that folds is not named

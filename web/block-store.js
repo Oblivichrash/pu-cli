@@ -76,7 +76,9 @@ function applyBlockFrame(blocks, type, payload) {
     if (block) {
       block.streaming = false;
       block.status = "done";
-      if (COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = false;
+      // A finished reasoning block folds at once, as the server's snapshot state does; a
+      // tool block folds at tool_end, and text does not fold.
+      if (block.kind === BLOCK_TYPES.REASONING) block.collapsed = true;
     }
     return;
   }
@@ -121,13 +123,6 @@ function applyBlockFrame(blocks, type, payload) {
   }
 }
 
-function expandLiveBlocks(blocks) {
-  for (const block of blocks || []) {
-    if (COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = false;
-    expandLiveBlocks(block.children);
-  }
-}
-
 function finishBlockTree(blocks) {
   for (const block of blocks || []) {
     block.streaming = false;
@@ -141,7 +136,6 @@ function blocksFromSnapshot(snapshot) {
   const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
   const copy = JSON.parse(JSON.stringify(blocks));
   if (snapshot && snapshot.finished) finishBlockTree(copy);
-  else expandLiveBlocks(copy);
   return copy;
 }
 
