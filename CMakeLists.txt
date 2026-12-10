@@ -30,15 +30,10 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
-# The error map: the CLI exit table. Each module owns its errc and category beside the
-# code that raises it; HTTP status is a serve boundary decision.
-add_library(pu_error STATIC
-    src/common/error.cpp
-    src/config/error.cpp
-)
-pu_configure_target(pu_error)
-
+# Each module owns its errc and category beside the code that raises it. CLI exit status is
+# decided at the process boundary; HTTP status at the serve boundary.
 add_library(pu_base STATIC
+    src/common/error.cpp
     src/net/error.cpp
     src/core/beast_http_client.cpp
     src/core/logging.cpp
@@ -49,7 +44,6 @@ add_library(pu_base STATIC
     src/core/workspace_path.cpp
 )
 target_link_libraries(pu_base PUBLIC
-    pu_error
     spdlog::spdlog
     Boost::json
     Boost::headers
@@ -89,6 +83,7 @@ target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)
 
 add_library(pu_config STATIC
+    src/config/error.cpp
     src/config/agents.cpp
     src/config/endpoint_from_agent.cpp
     src/config/agent_setup.cpp

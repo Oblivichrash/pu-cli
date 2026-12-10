@@ -94,11 +94,12 @@ if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table
 ```
 
 There is no mapping to `std::errc` and no predicate layer between the code and the decision
-about it: the coarse decisions belong to the boundary that makes them. The CLI exit status
-reads module codes at process entry; the HTTP status is a serve-boundary decision in
-`pu/serve/error_status.cpp`; retry belongs to the provider call site, not to `core`. A new
-enumerator is added with the code that raises it and with the case at each boundary that
-can see it; the compiler points at the switches when the enumerators are read there.
+about it: the coarse decisions belong to the boundary that makes them. A failed turn carries its
+CLI exit status on `ExecutionResult`; a failure escaping command setup answers `kUsage` at the
+process boundary. The HTTP status is a serve-boundary decision in `pu/serve/error_status.cpp`;
+retry belongs to the provider call site, not to `core`. A new enumerator is added with the code
+that raises it and with the case at each boundary that can see it; the compiler points at the
+switches when the enumerators are read there.
 
 ### Codes from other categories
 
