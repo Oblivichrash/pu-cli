@@ -305,13 +305,11 @@ not read: by the time a failure is caught the response headers are gone, and the
 have to be plumbed out of a stream callback that has already returned. A vendor that wants a
 client to wait states a status this build repeats and lets the backoff run.
 
-**A retry is not safe mid-stream.** The callbacks a caller registered with
-`ChatRequest::on_content` and `on_reasoning` have already fired for whatever arrived before the
-failure, so repeating a request that had already produced output replays it into a reader that
-has seen it once. The current implementation rebuilds the accumulators but does not distinguish
-"no byte arrived" from "the reply was half-delivered"; only the first is a failure a caller
-would want repeated. Treat a mid-stream retry as a defect still to be closed rather than as
-behaviour to rely on.
+**Retries stop once a reply reaches the reader.** As soon as text, reasoning or a tool call is
+added to the stored output, the turn is no longer repeated: a later failure keeps the error it
+raised instead of replaying the request and duplicating what the reader already saw. A retryable
+failure before that point is still repeated, and the refusal replay and continuation fallback
+use the same guard.
 
 ## Deadlines
 

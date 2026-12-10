@@ -37,6 +37,7 @@ class ProviderHarness {
 
   Provider& operator*() { return *provider_; }
   Provider* operator->() { return provider_.get(); }
+  Provider& Underlying() { return *provider_; }
 
   MockHttpClient& Mock() { return *captured_; }
 

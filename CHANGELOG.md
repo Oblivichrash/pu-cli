@@ -60,6 +60,8 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
+- A streamed reply is no longer replayed after output has reached the reader. A late failure now ends that turn with its original error instead of duplicating text, reasoning or a tool call; retries only happen before any output is visible.
+- Finished tool blocks fold as soon as their result arrives, and expanded tool output stays within the message width rather than widening the page.
 - `net::errc::invalid_request` has words now. The enumerator was named without a `message()` case,
   so the one refusal it covers — a plaintext request this client will not send — printed as
   "an unknown failure", and the switch warned.

@@ -102,6 +102,8 @@ void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& 
   } else {
     acc_.output_blocks.back().text.append(text);
   }
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
   if (request.on_content) request.on_content(text);
 }
 
@@ -123,6 +125,8 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
     if (!signature.empty()) acc_.output_blocks.back().signature = std::move(signature);
   }
 
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
   if (request.on_reasoning) {
     request.on_reasoning(ReasoningDelta{text, new_block});
   }
@@ -131,6 +135,8 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
 void StreamingProvider::AppendToolCall(ToolCall call) {
   acc_.output_blocks.push_back(
       OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
 }
 
 ChatResult StreamingProvider::Accumulators::IntoResult() && {
@@ -144,15 +150,19 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
 }
 
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
+  delivered_this_turn_ = false;
   try {
-    core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
+    core::WithRetry(
+        retry_, nullptr, [this, &request] { Attempt(request); },
+        [this] { return !delivered_this_turn_; });
   } catch (const std::system_error& e) {
-    if (!request.previous_response_id) throw;
+    if (!request.previous_response_id || delivered_this_turn_) throw;
     spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
                   e.what());
     ChatRequest whole = request;
     whole.previous_response_id.reset();
-    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); });
+    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); },
+                    [this] { return !delivered_this_turn_; });
     acc_.response_id.reset();
   }
   ChatResult result = std::move(acc_).IntoResult();
@@ -162,6 +172,7 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
 
 void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
+  delivered_this_attempt_ = false;
   ResetTurnState();
 
   const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
@@ -178,6 +189,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   bool wrote = false;
   auto write_cb = [&](char* ptr, size_t total) -> size_t {
     wrote = true;
+    delivered_this_attempt_ = true;
+    delivered_this_turn_ = true;
     parser.Feed(ptr, total);
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) return 0;
     return total;

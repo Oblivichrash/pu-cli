@@ -33,7 +33,7 @@ bool WorthRepeating(const std::error_code& code) noexcept {
 }  // namespace
 
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt) {
+               const std::function<void()>& attempt, const std::function<bool()>& may_retry) {
   const int attempts = std::max(1, policy.max_attempts);
   for (int i = 0;; ++i) {
     try {
@@ -41,8 +41,9 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       return;
     } catch (const std::system_error& e) {
       // A failure this loop does not own -- one raised before a turn started, or by a tool
-      // the turn ran -- carries its own code and passes straight through.
-      if (!WorthRepeating(e.code()) || i + 1 >= attempts) throw;
+      // the turn ran -- carries its own code and passes straight through. A guard can also
+      // stop a retry after output has reached the reader; the original failure stands.
+      if (!WorthRepeating(e.code()) || i + 1 >= attempts || (may_retry && !may_retry())) throw;
       const auto delay = DelayBeforeNextAttempt(policy, i);
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);

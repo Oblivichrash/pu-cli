@@ -124,3 +124,26 @@ TEST_CASE("WithRetry returns normally when the first attempt does", "[retry]") {
       [&] { ++attempts; });
   REQUIRE(attempts == 1);
 }
+
+TEST_CASE("WithRetry stops when its guard refuses another attempt", "[retry]") {
+  int attempts = 0;
+  std::vector<int> noticed;
+
+  try {
+    WithRetry(
+        ImmediatePolicy(), [&](int attempt, const std::string&, std::chrono::milliseconds) {
+          noticed.push_back(attempt);
+        },
+        [&] {
+          ++attempts;
+          throw std::system_error{llm::errc::provider_unavailable, "late failure"};
+        },
+        [&] { return false; });
+    FAIL("expected the failure to be raised");
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == llm::errc::provider_unavailable);
+    REQUIRE(std::string(e.what()).find("late failure") != std::string::npos);
+  }
+  REQUIRE(attempts == 1);
+  REQUIRE(noticed.empty());
+}

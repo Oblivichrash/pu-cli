@@ -84,6 +84,8 @@ class StreamingProvider : public LLMProvider {
   };
 
   Accumulators acc_;
+  bool delivered_this_attempt_ = false;
+  bool delivered_this_turn_ = false;
 
  private:
   void Attempt(const ChatRequest& request);

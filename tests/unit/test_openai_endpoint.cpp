@@ -11,12 +11,22 @@
 #include <boost/json.hpp>
 #include "pu/core/json.hpp"
 
+#include <chrono>
+
 using namespace pu;
 using namespace pu::tests;
 
 namespace {
 
 using Harness = ProviderHarness<OpenAIProtocol, OpenAIProtocol::Config>;
+
+core::RetryPolicy ImmediatePolicy(int attempts = 3) {
+  core::RetryPolicy policy;
+  policy.max_attempts = attempts;
+  policy.initial_delay = std::chrono::milliseconds{0};
+  policy.max_delay = std::chrono::milliseconds{0};
+  return policy;
+}
 
 OpenAIProtocol::Config RemoteConfig(const char* model = "gpt-4o-mini",
                                     const char* address = "https://api.openai.com/v1") {
@@ -635,6 +645,75 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
   REQUIRE(content == "answer");
   REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
           "weighing the options");
+}
+
+TEST_CASE("OpenAIProtocol still retries a failure before any stream output",
+          "[openai][streaming]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+
+  Harness harness(std::move(config));
+  harness.Underlying().SetRetryPolicy(ImmediatePolicy());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) {
+      throw std::system_error{pu::llm::errc::provider_unavailable, "early failure"};
+    }
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"answer"}}]})"
+                        "\n\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(calls == 2);
+  REQUIRE(result.Content() == "answer");
+}
+
+TEST_CASE("OpenAIProtocol does not replay a reply after stream output reached the reader",
+          "[openai][streaming]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+
+  Harness harness(std::move(config));
+  harness.Underlying().SetRetryPolicy(ImmediatePolicy());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) {
+      std::string chunk = R"(data: {"choices":[{"delta":{"content":"half"}}]})"
+                          "\n\n";
+      cb(chunk.data(), chunk.size());
+      throw std::system_error{pu::llm::errc::provider_unavailable, "late failure"};
+    }
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"again"}}]})"
+                        "\n\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  std::string content;
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  ChatRequest request(history, {});
+  request.on_content = [&](std::string_view token) { content += token; };
+
+  try {
+    harness->Chat(request);
+    FAIL("expected the failure to be raised");
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == pu::llm::errc::provider_unavailable);
+    REQUIRE(std::string(e.what()).find("late failure") != std::string::npos);
+  }
+
+  REQUIRE(calls == 1);
+  REQUIRE(content == "half");
 }
 
 TEST_CASE("OpenAIProtocol assembles one payload split over several data lines",
