@@ -74,7 +74,10 @@ class ToolBlock extends HTMLElement {
     this.nameEl.textContent = block.tool_name || block.name || "unknown";
     this.summaryEl.textContent = summary;
     this.summaryEl.hidden = !summary;
-    this.statusEl.textContent = blockStatusText(block);
+    const timing = Number.isFinite(Number(block.duration_ms))
+      ? ` · ${Number(block.duration_ms)}ms`
+      : "";
+    this.statusEl.textContent = blockStatusText(block) + timing;
     const page = pageSummary(block.page);
     this.pageEl.textContent = page;
     this.pageEl.hidden = !page;

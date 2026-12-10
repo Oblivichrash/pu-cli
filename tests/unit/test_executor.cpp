@@ -377,6 +377,7 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   std::vector<std::string> ended_outputs;
   std::vector<std::string> ended_errors;
   std::vector<boost::json::value> ended_pages;
+  std::vector<std::int64_t> ended_durations_ms;
 
   ToolCallbacks cb;
   cb.on_start = [&](const std::string& id, const std::string& name,
@@ -387,13 +388,15 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   };
   cb.on_end = [&](const std::string& id, const std::string& name,
                   const boost::json::value& args, const std::string& output,
-                  const std::string& error, const boost::json::value& page) {
+                  const std::string& error, const boost::json::value& page,
+                  std::int64_t duration_ms) {
     ended_ids.push_back(id);
     ended_names.push_back(name);
     ended_args.push_back(args);
     ended_outputs.push_back(output);
     ended_errors.push_back(error);
     ended_pages.push_back(page);
+    ended_durations_ms.push_back(duration_ms);
   };
 
   Conversation ws;
@@ -405,6 +408,9 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
+  REQUIRE(result.timing.total_ms >= 0);
+  REQUIRE(result.timing.round_ms.size() == static_cast<std::size_t>(result.rounds));
+  REQUIRE(result.timing.tools.size() == 1);
   REQUIRE(tracking_ptr->executions == 1);
 
   REQUIRE(started_ids.size() == 1);
@@ -424,6 +430,8 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   REQUIRE(ended_outputs[0] == "ran");
   REQUIRE(ended_errors[0].empty());
   REQUIRE(ended_pages[0].is_null());
+  REQUIRE(ended_durations_ms.size() == 1);
+  REQUIRE(ended_durations_ms[0] >= 0);
 
   bool found_paired_tool_msg = false;
   for (const auto& msg : ws.History()) {

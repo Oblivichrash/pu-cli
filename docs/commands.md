@@ -41,4 +41,4 @@ ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; 
 `pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's
 own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens
 no session; a request to a configured vendor belongs to `pu probe`. `--show-usage` on `ask`
-and `chat` writes token counts and price to stderr.
+and `chat` writes token counts, price, and turn duration to stderr.

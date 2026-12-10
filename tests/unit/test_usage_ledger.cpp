@@ -103,7 +103,9 @@ TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][u
 
 TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
   pu::session::UsageLedger ledger;
-  ledger.Record(UsageOf("node-a", 2, 10, 20, 30, 0.5));
+  auto first = UsageOf("node-a", 2, 10, 20, 30, 0.5);
+  first.duration_ms = 1234;
+  ledger.Record(first);
   ledger.Record(UsageOf("node-b", 1, 1, 2, 3, 0.0));
 
   const boost::json::value saved = ledger.Serialize();
@@ -113,6 +115,7 @@ TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
   const pu::session::UsageLedger read = pu::session::UsageLedger::Deserialize(saved);
   REQUIRE(read.Entries().size() == 2);
   REQUIRE(read.For("node-a")->prompt_tokens == 10);
+  REQUIRE(read.For("node-a")->duration_ms == 1234);
   REQUIRE(read.For("node-b")->cached_tokens == 3);
 
   ledger.Record(pu::session::TurnUsage{});

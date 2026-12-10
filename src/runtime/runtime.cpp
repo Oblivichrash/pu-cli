@@ -276,7 +276,6 @@ std::string ContinuationFingerprint(const model::Endpoint& endpoint) {
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
                      const model::Endpoint& endpoint) {
-  if (!result.usage) return;
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
     if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
@@ -285,11 +284,14 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 
   session::TurnUsage usage;
   usage.node_id = last_assistant;
+  usage.duration_ms = result.timing.total_ms;
   usage.rounds = result.rounds;
-  usage.prompt_tokens = result.usage->prompt_tokens;
-  usage.completion_tokens = result.usage->completion_tokens;
-  usage.cached_tokens = result.usage->cached_tokens;
-  usage.cost = result.usage->cost;
+  if (result.usage) {
+    usage.prompt_tokens = result.usage->prompt_tokens;
+    usage.completion_tokens = result.usage->completion_tokens;
+    usage.cached_tokens = result.usage->cached_tokens;
+    usage.cost = result.usage->cost;
+  }
   usage.model = result.model;
   usage.vendor = model::VendorName(endpoint.vendor);
   session.Usage().Record(usage);

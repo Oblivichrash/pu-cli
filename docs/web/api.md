@@ -60,9 +60,9 @@ and a reconnect are recognisably the same page.
 {"type":"block_delta","payload":{"id":"r1","text":"reasoning part"}}
 {"type":"block_end","payload":{"id":"r1"}}
 {"type":"tool_start","payload":{"id":"call_1","name":"execute_bash","args":{"command":"ls"}}}
-{"type":"tool_end","payload":{"id":"call_1","name":"execute_bash","args":{"command":"ls"},"output":"...","error":"","page":{"lines":{"first":1,"last":80,"of":3500},"stored":{"printed":3500,"kept":2048,"dropped":1452,"printed_bytes":200000,"kept_bytes":120000,"kept_from":"the end"},"read_more":{"how":"call execute_bash again with at=<line number>, or with query=<text> to find the lines containing it","covered":{"first":0,"last":2048}},"buffer":{"id":"b1","source":"ls","rank":0}}}}
+{"type":"tool_end","payload":{"id":"call_1","name":"execute_bash","args":{"command":"ls"},"output":"...","error":"","duration_ms":24,"page":{"lines":{"first":1,"last":80,"of":3500},"stored":{"printed":3500,"kept":2048,"dropped":1452,"printed_bytes":200000,"kept_bytes":120000,"kept_from":"the end"},"read_more":{"how":"call execute_bash again with at=<line number>, or with query=<text> to find the lines containing it","covered":{"first":0,"last":2048}},"buffer":{"id":"b1","source":"ls","rank":0}}}}
 {"type":"notice","payload":{"text":"the reply stopped at the token limit..."}}
-{"type":"usage","payload":{"prompt_tokens":48213,"completion_tokens":312,"cached_tokens":41000,"rounds":2,"model":"gpt-4o-mini-2024-07-18","vendor":"","total":{"turns":7,"rounds":11,"prompt_tokens":290144,"completion_tokens":2210,"cached_tokens":241000,"priced_turns":0}}}
+{"type":"usage","payload":{"prompt_tokens":48213,"completion_tokens":312,"cached_tokens":41000,"duration_ms":1840,"rounds":2,"model":"gpt-4o-mini-2024-07-18","vendor":"","timing":{"duration_ms":1840,"round_ms":[820,1010],"tools":[{"id":"call_1","name":"execute_bash","duration_ms":24}]},"total":{"turns":7,"duration_ms":16120,"rounds":11,"prompt_tokens":290144,"completion_tokens":2210,"cached_tokens":241000,"priced_turns":0}}}
 {"type":"busy","payload":{"text":"This session is already open in another page."}}
 {"type":"done","payload":{"model":"gpt-4o-mini-2024-07-18"}}
 {"type":"error","payload":{"text":"error description"}}
@@ -73,14 +73,19 @@ that turn ran against, so it grows with the conversation and is what a page can 
 against a model's window. It arrives before `done`, and a provider that reports no
 counts sends none. `rounds` counts the provider calls the turn made, since one reply
 that called three tools spent two rounds and the counts are both their sum. `cost`
-appears only where the vendor priced the call, under the vendor's own unit.
+appears only where the vendor priced the call, under the vendor's own unit. `duration_ms`
+is the monotonic elapsed time of the turn, and `timing` carries the per-round and
+per-tool splits the page does not need to store but can show while a turn is live.
 
 The frame describes a turn with the same object `/api/history` replays beside the
 finished message, so a page parses one shape whether a turn is live or reloaded. Two
 fields differ: `vendor` is empty on the frame and names the vendor on a replayed
 turn, and `total` appears only on the frame. `total` is the same object
 `/api/session` answers as `usage_total`, sent with the turn because it is already
-known, so a page that has just watched a turn does not have to ask again to draw it.
+known, so a page that has just watched a turn does not have to ask again to draw it. The
+turn's `timing` object is live-only: `duration_ms` is also on the recorded `usage`, and
+`round_ms`/`tools` are execution metadata carried on the frame rather than stored with
+the conversation.
 
 A reply is a tree of blocks. `block_start` names a block and its kind; `block_delta`
 appends text to the named block; `block_end` closes it. Reasoning is sent as one

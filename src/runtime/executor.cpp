@@ -243,8 +243,13 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
 
   spent_by_tools_ = ToolContext::Spending{};
 
+  const auto turn_start = std::chrono::steady_clock::now();
   ExecutionResult result = RunToolLoop(conversation, turn);
   AddToolSpending(result);
+  result.timing.total_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                            turn_start)
+          .count();
   return result;
 }
 
@@ -438,10 +443,11 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       tool_result = agent_tools::MakeToolResultJson(false, "",
                                               std::string("Tool execution error: ") + e.what(), -1);
     }
-    const auto tool_ms =
+    const std::int64_t tool_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                               tool_start)
             .count();
+    result.timing.tools.push_back({call.id, call.name, tool_ms});
     SetLogDurationMs(tool_ms);
     spdlog::info("Tool '{}' completed in {} ms", call.name, tool_ms);
     ClearLogToolName();
@@ -457,10 +463,10 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       const boost::json::value page = parsed.valid ? parsed.page : boost::json::value{};
       if (parsed.valid) {
         turn.tool_callbacks.on_end(call.id, call.name, call.arguments, parsed.output, parsed.error,
-                                   page);
+                                   page, tool_ms);
       } else {
         turn.tool_callbacks.on_end(call.id, call.name, call.arguments, tool_result, "",
-                                   boost::json::value{});
+                                   boost::json::value{}, tool_ms);
       }
     }
 
@@ -481,6 +487,17 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
 ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& turn) {
   ExecutionResult result;
+  struct RoundTiming {
+    std::vector<std::int64_t>& durations_ms;
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+
+    ~RoundTiming() {
+      durations_ms.push_back(
+          std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                started)
+              .count());
+    }
+  };
 
   // A cancelled stream has no ChatResult, so the ordered blocks the callbacks
   // already saw are the only record of this round. Keep that exact sequence.
@@ -495,6 +512,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
 
   for (;;) {
     ++result.rounds;
+    RoundTiming round_timing(result.timing.round_ms);
     partial_blocks_.clear();
 
     if (stop_check_ && stop_check_()) {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <chrono>
+#include <cstdint>
 #include <system_error>
 
 #include "pu/core/cancel.hpp"
@@ -31,7 +33,8 @@ struct ToolCallbacks {
       on_start;
   std::function<void(const std::string& id, const std::string& name,
                      const boost::json::value& args, const std::string& output,
-                     const std::string& error, const boost::json::value& page)>
+                     const std::string& error, const boost::json::value& page,
+                     std::int64_t duration_ms)>
       on_end;
 };
 
@@ -52,6 +55,37 @@ struct ProviderCall {
   ProviderOutcome outcome = ProviderOutcome::kReplied;
 };
 
+struct ToolCallTiming {
+  std::string id;
+  std::string name;
+  std::int64_t duration_ms = 0;
+};
+
+struct TurnTiming {
+  std::int64_t total_ms = 0;
+  std::vector<std::int64_t> round_ms;
+  std::vector<ToolCallTiming> tools;
+};
+
+inline boost::json::value TurnTimingToJson(const TurnTiming& timing) {
+  boost::json::object out{{ "duration_ms", timing.total_ms }};
+  if (!timing.round_ms.empty()) {
+    boost::json::array rounds;
+    for (std::int64_t ms : timing.round_ms) rounds.push_back(ms);
+    out["round_ms"] = std::move(rounds);
+  }
+  if (!timing.tools.empty()) {
+    boost::json::array tools;
+    for (const ToolCallTiming& tool : timing.tools) {
+      tools.push_back(boost::json::object{{ "id", tool.id },
+                                          { "name", tool.name },
+                                          { "duration_ms", tool.duration_ms }});
+    }
+    out["tools"] = std::move(tools);
+  }
+  return out;
+}
+
 struct ExecutionResult {
   std::string content;
   bool was_streamed = false;
@@ -66,6 +100,7 @@ struct ExecutionResult {
   // The command status a failed turn should answer with. Provider failures name this at the
   // call site; no boundary reclassifies them from an error code.
   ExitCode exit_code = ExitCode::kProvider;
+  TurnTiming timing;
   int blocked_tool_calls = 0;
   int unaskable_tool_calls = 0;
   bool only_blocked_calls = false;

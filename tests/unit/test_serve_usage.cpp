@@ -28,6 +28,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
   usage.prompt_tokens = 18232;
   usage.completion_tokens = 204;
   usage.cached_tokens = 15360;
+  usage.duration_ms = 1840;
   usage.cost = pu::Cost{0.17, "credits"};
   usage.model = "test-model";
   usage.vendor = "ollama";
@@ -50,6 +51,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "prompt_tokens", 0) == 18232);
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "completion_tokens", 0) == 204);
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "cached_tokens", 0) == 15360);
+    REQUIRE(pu::json::ValueOrDefault<std::int64_t>(cost, "duration_ms", 0) == 1840);
     REQUIRE(cost.as_object().contains("cost"));
     const boost::json::value& price = cost.at("cost");
     REQUIRE(pu::json::ValueOrDefault<double>(price, "amount", 0.0) == 0.17);
@@ -73,6 +75,7 @@ TEST_CASE("serve API /api/session reports what the conversation has spent",
   first.prompt_tokens = 1000;
   first.completion_tokens = 50;
   first.cached_tokens = 400;
+  first.duration_ms = 900;
   first.cost = pu::Cost{0.05, "credits"};
   session->Usage().Record(first);
 
@@ -89,6 +92,7 @@ TEST_CASE("serve API /api/session reports what the conversation has spent",
   CHECK(total.at("prompt_tokens") == 3000);
   CHECK(total.at("completion_tokens") == 100);
   CHECK(total.at("cached_tokens") == 800);
+  CHECK(total.at("duration_ms") == 1800);
   CHECK(total.at("priced_turns") == 2);
   REQUIRE(total.as_object().contains("cost"));
   CHECK(total.at("cost").at("unit") == "credits");

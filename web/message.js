@@ -27,6 +27,8 @@ function usageLine(usage) {
   if (Number.isFinite(Number(usage.rounds)) && Number(usage.rounds) > 1) {
     parts.push(`${Number(usage.rounds)} calls`);
   }
+  const duration = count(usage.duration_ms);
+  if (duration !== null && duration > 0) parts.push(`${duration} ms`);
   return parts.join("  ·  ");
 }
 

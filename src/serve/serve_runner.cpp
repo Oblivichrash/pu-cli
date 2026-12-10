@@ -191,7 +191,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
       block = FindBlock(blocks.as_array(), id);
     }
     if (block == nullptr) return;
-    for (const char* key : {"output", "error", "page"}) {
+    for (const char* key : {"output", "error", "page", "duration_ms"}) {
       if (const boost::json::value* found = body.if_contains(key)) (*block)[key] = *found;
     }
     (*block)["status"] = "done";
@@ -369,9 +369,11 @@ void SessionRunner::RunJob(Job& job) {
   };
   tool_cb.on_end = [&](const std::string& id, const std::string& name,
                        const boost::json::value& args, const std::string& output,
-                       const std::string& error, const boost::json::value& page) {
+                       const std::string& error, const boost::json::value& page,
+                       std::int64_t duration_ms) {
     boost::json::object payload{
-        {"id", id}, {"name", name}, {"args", args}, {"output", output}, {"error", error}};
+        {"id", id}, {"name", name}, {"args", args}, {"output", output}, {"error", error},
+        {"duration_ms", duration_ms}};
     if (!page.is_null()) payload["page"] = page;
     say({{"type", "tool_end"}, {"payload", std::move(payload)}});
   };
@@ -431,7 +433,7 @@ void SessionRunner::RunJob(Job& job) {
   if (!result.notice.empty()) {
     say({{"type", "notice"}, {"payload", {{"text", result.notice}}}});
   }
-  if (result.usage) {
+  if (result.usage || result.timing.total_ms > 0) {
     boost::json::object usage;
     session::SessionUsageTotal total;
     if (const auto session = runtime_.DefaultSession()) {
@@ -446,6 +448,9 @@ void SessionRunner::RunJob(Job& job) {
       total = session->Usage().Total();
     }
     usage["total"] = session::UsageLedger::ToJson(total);
+    if (!result.timing.round_ms.empty() || !result.timing.tools.empty()) {
+      usage["timing"] = TurnTimingToJson(result.timing);
+    }
     say({{"type", "usage"}, {"payload", std::move(usage)}});
   }
   if (result.has_error) {
