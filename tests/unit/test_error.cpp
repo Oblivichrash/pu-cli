@@ -27,8 +27,8 @@ using serve_c = pu::serve::errc;
 }  // namespace
 
 TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
-  // Every category answers default_error_condition() with the code's own identity, so ==
-  // holds between a code and its enumerator and holds between nothing else.
+  // default_error_condition() is left at its standard-library default, the code's own
+  // identity, so == holds between a code and its enumerator and holds between nothing else.
   REQUIRE(pu::net::make_error_code(net_c::timed_out) == net_c::timed_out);
   REQUIRE(pu::llm::make_error_code(llm_c::rate_limited) == llm_c::rate_limited);
   REQUIRE(pu::serve::make_error_code(serve_c::no_such_turn) == serve_c::no_such_turn);

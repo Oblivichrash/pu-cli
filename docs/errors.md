@@ -82,8 +82,9 @@ pu::mcp::errc     not_connected, request_timeout, malformed_reply
 pu::session::errc invalid_request, no_such_turn
 ```
 
-Every category answers `default_error_condition()` with the code's own identity, so a code
-compares equal to its enumerator and to nothing else:
+A code compares equal to its enumerator and to nothing else. No category overrides
+`default_error_condition()`: the standard-library default already answers with the code's own
+identity, which is exactly what these categories want, and none of them maps to `std::errc`:
 
 ```cpp
 if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them

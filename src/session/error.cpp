@@ -21,11 +21,6 @@ struct category_impl final : std::error_category {
     return "an unknown failure";
   }
 
-  // The code's own identity. A code compares equal to its enumerator and to nothing else,
-  // so `code == session::errc::invalid_request` holds without any cross-category table.
-  std::error_condition default_error_condition(int v) const noexcept override {
-    return {v, *this};
-  }
 };
 
 const category_impl kCategory;

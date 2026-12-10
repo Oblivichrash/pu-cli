@@ -30,6 +30,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Removed
 
+- The `default_error_condition()` override is gone from every error category. It repeated the
+  standard-library default word for word — the code's own identity — so a category now carries
+  only what it actually says: its name and its words.
 - `include/pu/core/base.hpp` is gone. It held the exception hierarchy, the cancellation flag and the uuid generator under one name that said none of them; each has a header of its own now, and a file says what it needs.
 - The page directory is found in three places, not eight. The build copies the page beside the executable and the install puts it under the prefix, so those two are where it is; the guesses that a workspace somewhere else could answer are gone.
 
@@ -42,6 +45,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
+- `net::errc::invalid_request` has words now. The enumerator was named without a `message()` case,
+  so the one refusal it covers — a plaintext request this client will not send — printed as
+  "an unknown failure", and the switch warned.
 - `pu-sse URL` reads the URL the way the page says it does. The command refused a positional URL and told the reader to pass one, and the flags it takes were written out twice: once for `pu sse` and once for the binary beside it, which is how the two came to disagree. The command owns its flags now, and both front-ends read them from there.
 
 - A model that refuses a sampling key no longer ends the turn. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value; the turn is now replayed without the key the refusal named, and the reader is told which key and why. A refusal that names no key, or two, is still a refusal.

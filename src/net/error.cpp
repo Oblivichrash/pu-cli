@@ -23,15 +23,12 @@ struct category_impl final : std::error_category {
         return "the provider refused the request";
       case errc::bad_response:
         return "the provider answered something this protocol has no shape for";
+      case errc::invalid_request:
+        return "the request is not one this client will send";
     }
     return "an unknown failure";
   }
 
-  // The code's own identity. A code compares equal to its enumerator and to nothing else,
-  // so `code == net::errc::timed_out` holds without any cross-category table.
-  std::error_condition default_error_condition(int v) const noexcept override {
-    return {v, *this};
-  }
 };
 
 const category_impl kCategory;

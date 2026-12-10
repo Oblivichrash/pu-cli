@@ -25,10 +25,6 @@ class category_impl final : public std::error_category {
     }
     return "an unknown failure";
   }
-
-  std::error_condition default_error_condition(int v) const noexcept override {
-    return {v, *this};
-  }
 };
 
 inline const category_impl& category() noexcept {
