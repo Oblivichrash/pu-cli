@@ -39,6 +39,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - Switching the endpoint takes the key of the vendor it names. A turn that reached a vendor with the key of another was answered `401`.
 - The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
 
+- A document's relative links are checked by the suite now: a link that does not resolve from the
+  file that carries it, or one that escapes the repository, fails `test_project_rules`.
+
 ### Removed
 
 - The global CLI error map is gone. `ExecutionResult` now carries the exit status of a failed turn, and the frame that owns command setup chooses the status of an escaped failure, so no table reclassifies a module error at a downstream boundary.
