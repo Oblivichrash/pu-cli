@@ -120,7 +120,7 @@ TEST_CASE("Serialization is stable across repeated round trips", "[conversation]
 
   ChatMessage asst;
   asst.role = "assistant";
-  asst.SetText("checking");
+  asst.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, "checking", {}, {}, {}});
   asst.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}});
   ToolCall call;
   call.id = "call_9";

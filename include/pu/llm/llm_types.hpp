@@ -40,7 +40,7 @@ struct ChatMessage {
   std::vector<OutputBlock> output_blocks = {};
 
   std::string Text() const {
-    if (!output_blocks.empty()) {
+    if (role == kAssistantRole) {
       std::string text;
       for (const OutputBlock& block : output_blocks) {
         if (block.kind == OutputBlock::Kind::kText) text += block.text;

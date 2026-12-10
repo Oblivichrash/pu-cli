@@ -267,7 +267,8 @@ Each stored node is rendered into one `ChatMessage` on the way out
 ([`request.hpp`](../include/pu/session/request.hpp)), which is the view a provider
 requires. That makes `ChatMessage` a compatibility view rather than a place to grow: a new
 context feature belongs to `MessageNode` ([`message.hpp`](../include/pu/session/message.hpp)),
-which owns what a turn is.
+which owns what a turn is. An assistant message reads its text only from `output_blocks`; the
+`content` list is the body of a user, system or tool message.
 
 ### A model that refuses a sampling key
 

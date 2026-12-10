@@ -46,7 +46,11 @@ llm::ProviderCapabilities OllamaLike() {
 ChatMessage Text(const std::string& role, const std::string& content) {
   ChatMessage msg;
   msg.role = role;
-  msg.SetText(content);
+  if (role == kAssistantRole) {
+    msg.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, content, {}, {}, {}});
+  } else {
+    msg.SetText(content);
+  }
   return msg;
 }
 

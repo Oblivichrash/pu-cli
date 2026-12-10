@@ -30,13 +30,6 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
   if (msg.role == kAssistantRole) {
     session::AssistantPayload assistant;
     assistant.output_blocks = msg.output_blocks;
-    if (assistant.output_blocks.empty() && !msg.content.empty()) {
-      std::string text = msg.Text();
-      if (!text.empty()) {
-        assistant.output_blocks.push_back(
-            OutputBlock{OutputBlock::Kind::kText, std::move(text), {}, {}, {}});
-      }
-    }
     return assistant;
   }
 
@@ -105,7 +98,12 @@ void Conversation::Append(const std::string& role, const std::string& content) {
   ChatMessage msg;
   msg.timestamp = CurrentTimestamp();
   msg.role = role;
-  msg.SetText(content);
+  if (role == kAssistantRole) {
+    msg.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, content, {}, {}, {}});
+  } else {
+    msg.SetText(content);
+  }
   Append(msg);
 }
 

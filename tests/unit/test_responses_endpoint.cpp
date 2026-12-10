@@ -232,7 +232,8 @@ TEST_CASE("ResponsesProvider sends previous_response_id with only the new input"
   ChatMessage old_answer;
   old_answer.id = 3;
   old_answer.role = "assistant";
-  old_answer.SetText("old answer");
+  old_answer.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kText, "old answer", {}, {}, {}});
   ChatMessage question;
   question.id = 4;
   question.role = "user";
