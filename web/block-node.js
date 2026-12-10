@@ -2,26 +2,7 @@
 
 "use strict";
 
-class GroupBlock extends HTMLElement {
-  connectedCallback() {
-    if (this.dataset.built) return;
-    this.dataset.built = "1";
-    this.className = "block-group";
-    if (this._block) this.sync(this._block);
-  }
-
-  sync(block) {
-    this._block = block;
-    if (!this._childrenEl) {
-      this._childrenEl = document.createElement("div");
-      this._childrenEl.className = "block-children";
-      this.replaceChildren(this._childrenEl);
-    }
-    syncBlockChildren(block, this._childrenEl);
-  }
-}
-
-class ActivityBlock extends GroupBlock {
+class ActivityBlock extends HTMLElement {
   connectedCallback() {
     if (this.dataset.built) return;
     this.dataset.built = "1";
@@ -53,8 +34,9 @@ class ActivityBlock extends GroupBlock {
   }
 
   sync(block) {
-    super.sync(block);
+    this._block = block;
     if (!this.summaryEl) return;
+    syncBlockChildren(block, this._childrenEl);
     const children = Array.isArray(block.children) ? block.children : [];
     const reasoning = children.filter((child) => child && child.kind === BLOCK_TYPES.REASONING).length;
     const tools = children.filter((child) => child && child.kind === BLOCK_TYPES.TOOL).length;
@@ -76,7 +58,6 @@ class ActivityBlock extends GroupBlock {
 }
 
 const BLOCK_NODES = {
-  [BLOCK_TYPES.GROUP]: GroupBlock,
   [BLOCK_TYPES.ACTIVITY]: ActivityBlock,
   [BLOCK_TYPES.REASONING]: ReasoningBlock,
   [BLOCK_TYPES.TOOL]: ToolBlock,
@@ -84,7 +65,7 @@ const BLOCK_NODES = {
 };
 
 function createBlockNode(block) {
-  const Node = BLOCK_NODES[block.kind] || BLOCK_NODES[block.type];
+  const Node = BLOCK_NODES[block.kind];
   if (!Node) return null;
   const node = new Node();
   node._block = block;
@@ -150,7 +131,7 @@ function labelledPre(wrapperClass, label, text, preClass) {
 
 
 function keyedChildrenKey(child, index) {
-  return child.id || `${child.kind || child.type || "block"}:${index}`;
+  return child.id || `${child.kind || "block"}:${index}`;
 }
 
 // Reconcile a container's children against a block list by identity, so a delta
@@ -195,5 +176,4 @@ function syncBlockChildren(block, container) {
   syncKeyedChildren(children, container);
 }
 
-customElements.define("pu-group", GroupBlock);
 customElements.define("pu-activity", ActivityBlock);

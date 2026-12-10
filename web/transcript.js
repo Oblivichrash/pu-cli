@@ -73,7 +73,7 @@ document.addEventListener("visibilitychange", () => {
 
 function syncBlockTree(blocks, container) {
   blocks.forEach((block) => {
-    if (!block.id) block.id = newBlockId(block.kind || block.type || BLOCK_TYPES.TEXT);
+    if (!block.id) block.id = newBlockId(block.kind || BLOCK_TYPES.TEXT);
   });
   syncKeyedChildren(blocks, container, renderedBlockNodes);
 }

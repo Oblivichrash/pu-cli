@@ -12,6 +12,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - Elapsed time is now execution metadata beside output: each turn records monotonic total duration in usage, the CLI prints it with `--show-usage`, tool cards show their own duration, and live usage frames carry per-round and per-tool splits.
 - Usage records the vendor's own `total_tokens` where it reported one, and a finished turn carries its actual vendor and model so the page measures the prompt against the window that answered it.
 - `/api/history` carries `output_blocks` as the one assistant output representation; the page reads each block's kind, text or tool, signature and status directly.
+- The page uses the canonical block kinds with no fallback aliases or group renderer; activity is a presentation-only wrapper built from the real reasoning, text and tool blocks.
 - Assistant nodes no longer carry a derived on-disk `content` beside `output_blocks`, and `ChatResult` no longer caches text, reasoning or tool calls beside the ordered blocks. Both were write-only copies of blocks that were already stored.
 - The session schema is `12` because the old parallel assistant fields are gone. A session written by an older build is kept as a `.bak` and a fresh conversation starts, rather than being half-read into the new shape.
 - Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.

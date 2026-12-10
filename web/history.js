@@ -27,11 +27,11 @@ function stepsFromMessage(msg) {
   const blocks = Array.isArray(msg.output_blocks) ? msg.output_blocks : [];
   for (const block of blocks) {
     if (!block) continue;
-    if (block.kind === "reasoning" && typeof block.text === "string" && block.text) {
+    if (block.kind === BLOCK_TYPES.REASONING && typeof block.text === "string" && block.text) {
       steps.push(reasoningBlock(block.text));
-    } else if (block.kind === "text" && typeof block.text === "string" && block.text) {
+    } else if (block.kind === BLOCK_TYPES.TEXT && typeof block.text === "string" && block.text) {
       steps.push(textBlock(block.text));
-    } else if (block.kind === "tool") {
+    } else if (block.kind === BLOCK_TYPES.TOOL) {
       steps.push(toolCallBlock(block.tool || {}, toolStatus(block.status)));
     }
   }

@@ -68,7 +68,7 @@ class TextBlock extends HTMLElement {
 
   sync(block) {
     this._block = block;
-    const text = String(block.text || block.content || "");
+    const text = String(block.text || "");
     if (block.streaming) {
       this.textContent = text;
       return;

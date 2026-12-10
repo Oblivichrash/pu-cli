@@ -44,9 +44,8 @@ function usageLineNode(usage) {
 function messageText(blocks) {
   const parts = [];
   for (const block of blocks || []) {
-    const kind = block.kind || block.type;
-    if (kind !== BLOCK_TYPES.TEXT) continue;
-    const text = String(block.text || block.content || "").trim();
+    if (block.kind !== BLOCK_TYPES.TEXT) continue;
+    const text = String(block.text || "").trim();
     if (text) parts.push(text);
   }
   return parts.join("\n\n");

@@ -151,7 +151,7 @@ function coerceBlock(value) {
   return {
     id: value.id || newBlockId(kind),
     kind,
-    text: String(value.text || value.content || ""),
+    text: String(value.text || ""),
     children: (Array.isArray(value.children) ? value.children : []).map(coerceBlock).filter(Boolean),
     status: value.status || "done",
     streaming: false,
