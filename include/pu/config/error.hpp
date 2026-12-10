@@ -12,8 +12,6 @@ namespace pu::config {
 // compares equal to its enumerator and to nothing else; there is no mapping to std::errc.
 enum class errc {
   invalid_config,
-  not_found,       // the configuration the caller pointed at does not exist
-  invalid_request, // a value this layer read does not serve
 };
 
 const std::error_category& category() noexcept;

@@ -3,7 +3,7 @@
 #include "pu/config/error.hpp"
 #include "pu/serve/error.hpp"
 #include <system_error>
-#include "pu/error/map.hpp"
+#include "pu/serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/beast.hpp>
@@ -79,9 +79,7 @@ void SendError(http::response<http::string_body>& res, unsigned status, std::str
 }
 
 unsigned ErrorStatus(const std::system_error& e) {
-  // A route does not decide a status by naming a type: the code a failure carries says what a
-  // caller should do, and http_status_for reads it.
-  return http_status_for(e.code());
+  return status_for(e.code());
 }
 
 void SendRefusal(http::response<http::string_body>& res, Admission admission,
@@ -316,7 +314,7 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
     transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
                                  type, language);
   } catch (const std::system_error& e) {
-    SendError(res, http_status_for(e.code()), e.what());
+    SendError(res, ErrorStatus(e), e.what());
     return;
   }
 
@@ -355,7 +353,7 @@ boost::json::array SettingsArray(Runtime& runtime);
 boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   Runtime& runtime = call.runtime;
   auto session = runtime.DefaultSession();
-  if (!session) throw std::system_error{session::errc::invalid_request, "No active session"};
+  if (!session) throw std::system_error{errc::no_active_session, "No active session"};
 
   const model::Endpoint endpoint = runtime.CurrentEndpoint();
   boost::json::object body;
@@ -739,7 +737,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     next.route_values[std::string(key)] = raw;
   }
   if (json::HasKey(body, "api_key")) {
-    throw std::system_error{config::errc::invalid_request, "'api_key' is not read: the key is the vendor's own variable, " +
+    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +
                           std::string(model::ApiKeyEnvFor(next.vendor))};
   }
   for (const auto& [key, value] : body.as_object()) {
@@ -750,7 +748,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       continue;
     }
     if (!model::RouteNamesKey(next, key)) {
-      throw std::system_error{config::errc::invalid_request, "'" + std::string(key) + "' does not belong to " +
+      throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' does not belong to " +
                            std::string(model::VendorName(next.vendor)) + " " +
                            std::string(model::ProtocolName(next.protocol)) + "; it carries " +
                            model::RouteKeyList(next)};

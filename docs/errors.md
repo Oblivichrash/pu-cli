@@ -73,13 +73,13 @@ identity is the (category, value) pair and every module names what only it can n
 
 ```
 pu::common::errc  cancelled, interrupted, sandbox_refused   (the process's, not a layer's)
-pu::config::errc  invalid_config, not_found, invalid_request
+pu::config::errc  invalid_config
 pu::http::errc    invalid_url
 pu::net::errc     unreachable, timed_out, tls_failed, refused, bad_response, invalid_request
-pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported
-pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn
+pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
+pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn, no_active_session
 pu::mcp::errc     not_connected, request_timeout, malformed_reply
-pu::session::errc invalid_request, no_such_turn
+pu::session::errc invalid_value, state_conflict
 ```
 
 A code compares equal to its enumerator and to nothing else. No category overrides
@@ -91,10 +91,11 @@ if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table
 ```
 
 There is no mapping to `std::errc` and no predicate layer between the code and the decision
-about it: the coarse decisions — retry, exit status, HTTP status — are switches over the
-enumerators, stated once each in `retry.cpp` and `pu/error/map.cpp`. A new enumerator is one
-line in its module plus one case in each switch that consumes it; the compiler points at the
-switches when the enumerators are read there.
+about it: the coarse decisions belong to the boundary that makes them. The CLI exit status
+reads module codes at process entry; the HTTP status is a serve-boundary decision in
+`pu/serve/error_status.cpp`; retry belongs to the provider call site, not to `core`. A new
+enumerator is added with the code that raises it and with the case at each boundary that
+can see it; the compiler points at the switches when the enumerators are read there.
 
 ### Codes from other categories
 

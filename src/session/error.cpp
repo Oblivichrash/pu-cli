@@ -13,10 +13,10 @@ struct category_impl final : std::error_category {
 
   std::string message(int v) const override {
     switch (static_cast<errc>(v)) {
-      case errc::invalid_request:
+      case errc::invalid_value:
         return "the value is not one this session can serve";
-      case errc::no_such_turn:
-        return "the session never had that turn";
+      case errc::state_conflict:
+        return "the session is busy: a tool call is still pending";
     }
     return "an unknown failure";
   }

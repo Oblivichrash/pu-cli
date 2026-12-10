@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/map.hpp"
+#include "pu/serve/error_status.hpp"
 #include "pu/common/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
@@ -26,7 +26,7 @@
 namespace {
 
 unsigned StatusFor(const std::system_error& e) {
-  return pu::http_status_for(e.code());
+  return pu::serve::status_for(e.code());
 }
 
 unsigned StatusFor(const std::exception&) {
@@ -223,9 +223,10 @@ TEST_CASE("A GET that fails reports what the server said", "[http][errors]") {
 }
 
 TEST_CASE("The error a request is refused with decides its status", "[http][errors]") {
-  REQUIRE(StatusFor(std::system_error{pu::session::errc::invalid_request, "tool calls are pending"}) == 400);
+  REQUIRE(StatusFor(std::system_error{pu::session::errc::state_conflict, "tool calls are pending"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::serve::errc::no_such_turn, "no such turn"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
+  REQUIRE(StatusFor(std::system_error{pu::llm::errc::incomplete_tool_call, "truncated"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
   REQUIRE(StatusFor(std::system_error{pu::common::errc::sandbox_refused, "refused"}) == 403);

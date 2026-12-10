@@ -15,10 +15,6 @@ struct category_impl final : std::error_category {
     switch (static_cast<errc>(v)) {
       case errc::invalid_config:
         return "the configuration is wrong";
-      case errc::not_found:
-        return "the configuration the caller pointed at does not exist";
-      case errc::invalid_request:
-        return "the value does not serve";
     }
     return "an unknown failure";
   }

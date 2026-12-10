@@ -112,7 +112,11 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
   if (status < 200 || status >= 300) {
     const std::string reason =
         answer.empty() ? "the server answered " + std::to_string(status) : answer;
-    throw std::system_error{errc::provider_refused, std::string(text::Trim(std::string_view(reason)))};
+    const std::error_code kind =
+        status == 408 || status == 429 ? std::error_code(errc::rate_limited)
+        : status >= 500                ? std::error_code(errc::provider_unavailable)
+                                       : std::error_code(errc::provider_refused);
+    throw std::system_error{kind, std::string(text::Trim(std::string_view(reason)))};
   }
 
   const std::string transcript = ReadTranscript(answer);

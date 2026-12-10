@@ -16,6 +16,7 @@ enum class errc {
   unknown_protocol,
   unknown_vendor,
   no_such_turn,
+  no_active_session,
 };
 
 const std::error_category& category() noexcept;

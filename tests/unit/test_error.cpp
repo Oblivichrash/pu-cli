@@ -33,7 +33,7 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
   REQUIRE(pu::llm::make_error_code(llm_c::rate_limited) == llm_c::rate_limited);
   REQUIRE(pu::serve::make_error_code(serve_c::no_such_turn) == serve_c::no_such_turn);
   REQUIRE(pu::mcp::make_error_code(mcp_c::not_connected) == mcp_c::not_connected);
-  REQUIRE(pu::session::make_error_code(session_c::invalid_request) == session_c::invalid_request);
+  REQUIRE(pu::session::make_error_code(session_c::invalid_value) == session_c::invalid_value);
   REQUIRE(pu::config::make_error_code(config_c::invalid_config) == config_c::invalid_config);
   REQUIRE(pu::common::make_error_code(common_c::cancelled) == common_c::cancelled);
   REQUIRE(pu::http::make_error_code(http_c::invalid_url) == http_c::invalid_url);
@@ -41,7 +41,7 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
   // The categories are distinct, so two modules' codes can never compare equal -- including
   // the same enumerator name raised in two of them.
   REQUIRE(pu::net::make_error_code(net_c::timed_out) != pu::mcp::errc::request_timeout);
-  REQUIRE(pu::serve::make_error_code(serve_c::no_such_turn) != pu::session::errc::no_such_turn);
+  REQUIRE(pu::serve::make_error_code(serve_c::no_such_turn) != pu::session::errc::state_conflict);
   REQUIRE(pu::llm::make_error_code(llm_c::bad_response) != pu::net::errc::bad_response);
 }
 
@@ -66,10 +66,10 @@ TEST_CASE("Each category carries its own name and words", "[errors]") {
   }
 }
 
-TEST_CASE("The exit statuses read the code, once, in one switch", "[errors]") {
+TEST_CASE("The CLI exit status reads the module code", "[errors]") {
   // The caller's own input and the configuration: fix it.
   REQUIRE(pu::exit_code_for(pu::config::make_error_code(config_c::invalid_config)) == pu::ExitCode::kUsage);
-  REQUIRE(pu::exit_code_for(pu::session::make_error_code(session_c::invalid_request)) == pu::ExitCode::kUsage);
+  REQUIRE(pu::exit_code_for(pu::session::make_error_code(session_c::invalid_value)) == pu::ExitCode::kUsage);
   REQUIRE(pu::exit_code_for(pu::serve::make_error_code(serve_c::invalid_body)) == pu::ExitCode::kUsage);
   REQUIRE(pu::exit_code_for(pu::http::make_error_code(http_c::invalid_url)) == pu::ExitCode::kUsage);
   // The far side: a retry may work.
@@ -81,23 +81,6 @@ TEST_CASE("The exit statuses read the code, once, in one switch", "[errors]") {
   REQUIRE(pu::exit_code_for(pu::net::make_error_code(net_c::invalid_request)) == pu::ExitCode::kUsage);
   REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::cancelled)) == pu::ExitCode::kInterrupted);
   REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::interrupted)) == pu::ExitCode::kInterrupted);
-}
-
-TEST_CASE("The HTTP statuses read the code, once, in one switch", "[errors]") {
-  REQUIRE(pu::http_status_for(pu::serve::make_error_code(serve_c::invalid_body)) == 400);
-  REQUIRE(pu::http_status_for(pu::session::make_error_code(session_c::no_such_turn)) == 400);
-  REQUIRE(pu::http_status_for(pu::net::make_error_code(net_c::invalid_request)) == 400);
-  REQUIRE(pu::http_status_for(pu::common::make_error_code(common_c::sandbox_refused)) == 403);
-  REQUIRE(pu::http_status_for(pu::llm::make_error_code(llm_c::not_supported)) == 501);
-  REQUIRE(pu::http_status_for(pu::llm::make_error_code(llm_c::provider_refused)) == 502);
-  REQUIRE(pu::http_status_for(pu::net::make_error_code(net_c::unreachable)) == 502);
-  REQUIRE(pu::http_status_for(pu::net::make_error_code(net_c::timed_out)) == 504);
-  REQUIRE(pu::http_status_for(pu::mcp::make_error_code(mcp_c::request_timeout)) == 504);
-  // The configuration a route read is the server's own; the caller cannot fix it.
-  REQUIRE(pu::http_status_for(pu::config::make_error_code(config_c::invalid_config)) == 500);
-  // A foreign code has no row in the table; it answers as itself rather than pretending.
-  const std::error_code foreign = std::make_error_code(std::errc::no_such_file_or_directory);
-  REQUIRE(pu::http_status_for(foreign) == 500);
 }
 
 TEST_CASE("A thrown system_error arrives at the boundary carrying its code", "[errors]") {

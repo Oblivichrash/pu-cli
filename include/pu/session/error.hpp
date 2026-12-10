@@ -11,8 +11,8 @@ namespace pu::session {
 // The category answers default_error_condition() with the code's own identity, so a code
 // compares equal to its enumerator and to nothing else; there is no mapping to std::errc.
 enum class errc {
-  invalid_request,  // a value the caller set is not one this session can serve
-  no_such_turn,
+  invalid_value,    // a setting the caller wrote is outside what this session reads
+  state_conflict,   // the session is mid-turn: a tool call is still pending
 };
 
 const std::error_category& category() noexcept;

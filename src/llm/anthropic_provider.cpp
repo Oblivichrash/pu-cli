@@ -299,7 +299,7 @@ void AnthropicProvider::CloseOpenBlock() {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "max_tokens") {
-          throw std::system_error{llm::errc::provider_refused, "tool call '" + call.name + "' was cut off by the output token cap"};
+          throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + call.name + "' was cut off by the output token cap"};
         }
         call.arguments = open_tool_.arguments;
       }

@@ -21,6 +21,8 @@ struct category_impl final : std::error_category {
         return "the vendor is not one this build carries";
       case errc::no_such_turn:
         return "the session never had that turn";
+      case errc::no_active_session:
+        return "no session is active; open one before asking for its state";
     }
     return "an unknown failure";
   }

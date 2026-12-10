@@ -132,7 +132,7 @@ std::vector<ChatMessage> Conversation::History() const {
 
 bool Conversation::RewindBefore(size_t turn) {
   if (HasPendingToolCalls()) {
-    throw std::system_error{session::errc::invalid_request, 
+    throw std::system_error{session::errc::state_conflict,
         "Cannot rewind while tool calls are pending. "
         "Please let the current tool finish or /clear."};
   }
@@ -171,7 +171,7 @@ Session::Session(std::shared_ptr<Conversation> conversation, const SessionSpec& 
 
 void Session::SetAgent(const std::string& agent_name) {
   if (HasPendingToolCalls()) {
-    throw std::system_error{session::errc::invalid_request, 
+    throw std::system_error{session::errc::state_conflict,
         "Cannot switch agent while tool calls are pending. "
         "Please let the current tool finish or /clear."};
   }

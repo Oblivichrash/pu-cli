@@ -30,9 +30,8 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
-# The error map: the two tables that read a code into a status. Each module owns its own
-# errc and its category beside the code that raises it, so this target is a header plus
-# one switch file.
+# The error map: the CLI exit table. Each module owns its errc and category beside the
+# code that raises it; HTTP status is a serve boundary decision.
 add_library(pu_error STATIC
     src/error/map.cpp
     src/common/error.cpp
@@ -141,6 +140,7 @@ pu_configure_target(pu_runtime)
 
 add_library(pu_serve STATIC
     src/serve/error.cpp
+    src/serve/error_status.cpp
     src/serve/serve_http_routes.cpp
     src/serve/serve_registry.cpp
     src/serve/serve_server.cpp

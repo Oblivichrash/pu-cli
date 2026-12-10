@@ -213,7 +213,7 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "length") {
-          throw std::system_error{llm::errc::provider_refused, "tool call '" + acc.name + "' was cut off by the output token cap"};
+          throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
         call.arguments = acc.arguments;
       }
