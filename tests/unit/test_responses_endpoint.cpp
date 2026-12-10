@@ -201,9 +201,10 @@ TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   REQUIRE(result.output_blocks[1].text == "Answer.");
   REQUIRE(result.output_blocks[2].kind == OutputBlock::Kind::kReasoning);
   REQUIRE(result.output_blocks[2].text == "Second thought.");
-  REQUIRE(result.ReasoningBlocks().size() == 2);
-  CHECK(result.ReasoningBlocks()[0].text == "First thought. ");
-  CHECK(result.ReasoningBlocks()[1].text == "Second thought.");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 2);
+  CHECK(reasoning[0]->text == "First thought. ");
+  CHECK(reasoning[1]->text == "Second thought.");
 }
 
 TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable text", "[responses]") {

@@ -181,9 +181,10 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.ReasoningBlocks().size() == 1);
-  REQUIRE(result.ReasoningBlocks().front().text == "Let me check the file.");
-  REQUIRE(result.ReasoningBlocks().front().signature == "EqQBCgIYAhIM");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning.front()->text == "Let me check the file.");
+  REQUIRE(reasoning.front()->signature == "EqQBCgIYAhIM");
 }
 
 TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with its signature",
@@ -242,9 +243,10 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
   CHECK(deltas[0].starts_block);
   CHECK_FALSE(deltas[1].starts_block);
   CHECK(deltas[2].starts_block);
-  REQUIRE(result.ReasoningBlocks().size() == 2);
-  CHECK(result.ReasoningBlocks()[0].text == "First. still first.");
-  CHECK(result.ReasoningBlocks()[1].text == "Second.");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 2);
+  CHECK(reasoning[0]->text == "First. still first.");
+  CHECK(reasoning[1]->text == "Second.");
 }
 
 TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[anthropic]") {
@@ -263,9 +265,10 @@ TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.ReasoningBlocks().size() == 2);
-  CHECK(result.ReasoningBlocks()[0].signature == "sig-1");
-  CHECK(result.ReasoningBlocks()[1].signature == "sig-2");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 2);
+  CHECK(reasoning[0]->signature == "sig-1");
+  CHECK(reasoning[1]->signature == "sig-2");
 }
 
 TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {

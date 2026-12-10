@@ -647,8 +647,10 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "half an answer");
   REQUIRE(ws.History().size() == 2);
-  REQUIRE(ws.History()[1].ReasoningBlocks().size() == 1);
-  REQUIRE(ws.History()[1].ReasoningBlocks()[0].text == "half a thought");
+  const std::vector<const OutputBlock*> reasoning =
+      ReasoningOutputBlocks(ws.History()[1].output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "half a thought");
 }
 
 TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor][tool_loop]") {

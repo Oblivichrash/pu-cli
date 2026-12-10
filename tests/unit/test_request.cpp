@@ -162,7 +162,8 @@ TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
 
   REQUIRE(messages.size() == 2);
   REQUIRE(messages[0].HasToolCalls());
-  REQUIRE(llm::ProjectReasoningText(messages[0].ReasoningBlocks()) == "because");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(messages[0].output_blocks)) ==
+          "because");
   REQUIRE(messages[0].ToolCallsJson()[0].at("function").at("arguments").at("path") == ".");
   REQUIRE(messages[1].role == "tool");
   REQUIRE(messages[1].tool_name == "ls");

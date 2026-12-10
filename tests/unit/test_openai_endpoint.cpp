@@ -633,7 +633,8 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
 }
 
 TEST_CASE("OpenAIProtocol assembles one payload split over several data lines",
@@ -808,8 +809,9 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   auto result = harness->Chat(ChatRequest(history, {}));
 
   REQUIRE(result.Content() == "hi");
-  REQUIRE(result.ReasoningBlocks().size() == 1);
-  REQUIRE(result.ReasoningBlocks()[0].text == "why");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "why");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 7);
   REQUIRE(result.usage->completion_tokens == 2);

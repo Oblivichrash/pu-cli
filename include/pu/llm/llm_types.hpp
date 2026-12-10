@@ -25,11 +25,6 @@ inline constexpr const char* kAssistantRole = "assistant";
 inline constexpr const char* kSystemRole = "system";
 inline constexpr const char* kToolRole = "tool";
 
-struct ReasoningBlock {
-  std::string text;
-  std::string signature;
-};
-
 struct ChatMessage {
   int id = 0;
   std::string timestamp = "";
@@ -53,16 +48,6 @@ struct ChatMessage {
 
   // Provider request views derived from the stored stream. These are helpers,
   // not extra state: the ordered blocks are the single source of truth.
-  std::vector<ReasoningBlock> ReasoningBlocks() const {
-    std::vector<ReasoningBlock> out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kReasoning) {
-        out.push_back({block.text, block.signature});
-      }
-    }
-    return out;
-  }
-
   boost::json::array ToolCallsJson() const {
     boost::json::array out;
     for (const OutputBlock& block : output_blocks) {
@@ -126,16 +111,6 @@ struct ChatResult {
     std::string out;
     for (const OutputBlock& block : output_blocks) {
       if (block.kind == OutputBlock::Kind::kText) out += block.text;
-    }
-    return out;
-  }
-
-  std::vector<ReasoningBlock> ReasoningBlocks() const {
-    std::vector<ReasoningBlock> out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kReasoning) {
-        out.push_back({block.text, block.signature});
-      }
     }
     return out;
   }

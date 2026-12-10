@@ -182,7 +182,8 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
   REQUIRE(history.size() == 4);
   REQUIRE(history[0].role == "user");
   REQUIRE(history[1].role == "assistant");
-  REQUIRE(llm::ProjectReasoningText(history[1].ReasoningBlocks()) == "because");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(history[1].output_blocks)) ==
+          "because");
   REQUIRE(history[1].ToolCallsJson()[0].at("function").at("name") == "ls");
   REQUIRE(history[1].ToolCallsJson()[0].at("function").at("arguments").at("path") == ".");
   REQUIRE(history[2].role == "tool");

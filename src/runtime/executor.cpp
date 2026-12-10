@@ -522,7 +522,8 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
 
     if (calls.empty()) {
       std::string response = text;
-      const std::string reasoning_text = llm::ProjectReasoningText(chat_result.ReasoningBlocks());
+      const std::string reasoning_text =
+          llm::ProjectReasoningText(ReasoningOutputBlocks(chat_result.output_blocks));
       if (response.empty() && !reasoning_text.empty()) {
         response = reasoning_text;
         spdlog::debug("Using reasoning as final response (thinking mode)");

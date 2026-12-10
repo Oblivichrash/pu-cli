@@ -76,11 +76,11 @@ boost::json::value ProjectToolCalls(const boost::json::value& tool_calls,
 
 }  // namespace
 
-std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks) {
+std::string ProjectReasoningText(const std::vector<const OutputBlock*>& blocks) {
   std::string text;
-  for (const ReasoningBlock& block : blocks) {
-    if (!text.empty() && !block.text.empty()) text += "\n";
-    text += block.text;
+  for (const OutputBlock* block : blocks) {
+    if (!text.empty() && !block->text.empty()) text += "\n";
+    text += block->text;
   }
   return text;
 }
@@ -132,7 +132,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,
                                   const PayloadLookup& lookup) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
-  const std::vector<ReasoningBlock> reasoning = message.ReasoningBlocks();
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(message.output_blocks);
   const boost::json::array tool_calls = message.ToolCallsJson();
   const bool has_tool_calls = !tool_calls.empty();
   const bool has_reasoning = !reasoning.empty();

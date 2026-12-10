@@ -40,7 +40,7 @@ struct ProviderCapabilities {
   AttachmentFormat attachments = AttachmentFormat::kChatCompletionsBlocks;
 };
 
-std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks);
+std::string ProjectReasoningText(const std::vector<const OutputBlock*>& blocks);
 
 boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,

@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <boost/json.hpp>
 
@@ -75,6 +76,15 @@ inline OutputBlock::Kind OutputBlockKindFromName(std::string_view name) {
   if (name == kOutputReasoningBlockName) return OutputBlock::Kind::kReasoning;
   if (name == kOutputToolBlockName) return OutputBlock::Kind::kTool;
   return OutputBlock::Kind::kText;
+}
+
+template <typename Blocks>
+std::vector<const OutputBlock*> ReasoningOutputBlocks(const Blocks& blocks) {
+  std::vector<const OutputBlock*> out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kReasoning) out.push_back(&block);
+  }
+  return out;
 }
 
 inline boost::json::value ToolCallToOutputJson(const ToolCall& call) {

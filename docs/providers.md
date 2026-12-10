@@ -188,7 +188,7 @@ than by a provider on the way out.
 | `tool_calls.arguments` | JSON object; a string is parsed, non-JSON passed through | JSON string; an object or array is re-serialised | JSON object under `input`; a string is parsed, non-JSON passed through |
 | Call assembly | one complete call per line | `index`-keyed deltas, flushed when the stream ends, sentinel or not; a call with no `index` is a call of its own when it carries an `id` | `content_block_delta` fragments of `input_json_delta.partial_json`, accumulated until `content_block_stop` |
 | Reasoning on response | `message.thinking` accumulated | `delta.reasoning_content` accumulated | `thinking_delta` accumulated, with `signature_delta` kept beside it |
-| Reasoning on the wire | one string under `thinking` | one string under `reasoning_content` | one block, its `signature` filling this tree's `ReasoningBlock::signature` |
+| Reasoning on the wire | one string under `thinking` | one string under `reasoning_content` | one block, its `signature` kept on that reasoning `OutputBlock` |
 | Reasoning with signatures | n/a | a provider that signs its blocks gets `[{text, signature?}]` instead of one string, replayed verbatim when a block carries the provider's own JSON | always, since every thinking block here is signed |
 | End of reply | `done_reason` on the final object | `finish_reason` on each choice | `stop_reason` on `message_delta` |
 | Error inside the stream | `{"error":"..."}` raised as the request's failure | `{"error":{...}}` raised as the request's failure | an `event: error` frame raised as the request's failure |
@@ -276,10 +276,10 @@ is the prompt the provider answered from its cache, and nothing is inferred from
 
 ### Reasoning blocks
 
-A reasoning-capable vendor returns its thinking beside the answer, and `ReasoningBlock`
-carries the parsed `text` plus the optional `signature` an API attaches to a block. A
-signature must be returned verbatim on the next request; a re-serialised block fails
-verification.
+A reasoning-capable vendor returns its thinking beside the answer as one or more reasoning
+`OutputBlock`s, each carrying the parsed `text` plus the optional `signature` an API attaches
+to that block. A signature must be returned verbatim on the next request; a re-serialised
+block fails verification.
 
 ### Completions
 

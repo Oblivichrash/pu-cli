@@ -194,11 +194,12 @@ describes exactly one.
 The conversation is a chain: `conversation.history` holds `nodes`, each with its id,
 timestamp, its parent and one role payload, plus the `leaf` that marks the current
 position. A payload's `content` is a list of blocks — text, and a picture or a file the
-message carries — and reasoning is a second list, each block with the provider's `text`,
-an optional `signature` and the provider's own `raw` encoding when it round-trips (see
-[providers.md](providers.md)). An attachment block names a pager buffer in `source` and
-holds no bytes: the store is what knows whether a payload is still there, and what a
-provider is sent is that buffer's bytes encoded for the protocol it asks for.
+message carries. An assistant payload stores the model's own ordered stream in
+`output_blocks`, where text, reasoning and tool calls are peers and a reasoning block
+keeps the provider's `signature` (see [providers.md](providers.md)). An attachment block
+names a pager buffer in `source` and holds no bytes: the store is what knows whether a
+payload is still there, and what a provider is sent is that buffer's bytes encoded for
+the protocol it asks for.
 
 **Attachments.** Picture bytes reach the conversation one way: `pu ask --image`,
 `pu chat --file`, or the model calling `read_file`. All three hand the bytes to

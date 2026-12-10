@@ -117,8 +117,9 @@ TEST_CASE("OllamaProvider joins consecutive thinking deltas into one block", "[o
 
   auto result = harness.Send();
 
-  REQUIRE(result.ReasoningBlocks().size() == 1);
-  REQUIRE(result.ReasoningBlocks().front().text == "Let me think.");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning.front()->text == "Let me think.");
   REQUIRE(result.Content() == "done");
 }
 
@@ -314,7 +315,8 @@ TEST_CASE("OllamaProvider keeps the reasoning a thinking model reports", "[ollam
 
   auto result = harness.Send("think about it");
 
-  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
   REQUIRE(result.Content().empty());
 }
 
@@ -336,8 +338,9 @@ TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a ne
 
   auto result = harness.Send("think");
 
-  REQUIRE(result.ReasoningBlocks().size() == 1);
-  REQUIRE(result.ReasoningBlocks()[0].text == "weighingdone");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "weighingdone");
 }
 
 TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][error]") {
@@ -407,5 +410,6 @@ TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
 }
