@@ -85,6 +85,7 @@ ChatMessage RenderMessage(const session::MessageNode& node, int position) {
     for (const Reasoning& block : assistant->reasoning) {
       msg.reasoning.push_back(ReasoningBlock{block.text, block.signature});
     }
+    if (assistant->output_blocks) msg.output_blocks = *assistant->output_blocks;
     if (!assistant->tool_calls.empty()) {
       boost::json::array calls;
       for (const ToolCallRecord& record : assistant->tool_calls) {

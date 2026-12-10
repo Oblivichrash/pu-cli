@@ -26,36 +26,45 @@ function reasoningText(msg) {
       .map((block) => block.text);
 }
 
-// Rebuild the stored assistant turn in the same nested shape the live stream
-// uses: each reasoning segment owns the tool calls that follow it, so replayed
-// history folds and interleaves exactly like a fresh reply.
+// Rebuild the stored assistant turn in the order the provider emitted it.
+// Reasoning, text and tool calls are peers; no tool is a child of a thinking
+// block because the model did not emit it that way.
 function stepsFromMessage(msg) {
-  const steps = [];
-  let currentReasoning = null;
-
-  for (const text of reasoningText(msg)) {
-    currentReasoning = reasoningBlock(text);
-    steps.push(currentReasoning);
-  }
-
   const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
   const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
-  calls.forEach((call, index) => {
-    const block = toolCallBlock(call, callStatus(statuses, index));
-    if (currentReasoning) {
-      currentReasoning.children.push(block);
-    } else {
-      steps.push(block);
-    }
-  });
+  const toolBlocks = calls.map((call, index) =>
+      toolCallBlock(call, callStatus(statuses, index)));
 
+  if (Array.isArray(msg.output_blocks) && msg.output_blocks.length > 0) {
+    const steps = [];
+    let toolIndex = 0;
+    for (const block of msg.output_blocks) {
+      if (!block) continue;
+      if (block.kind === "reasoning" && typeof block.text === "string" && block.text) {
+        steps.push(reasoningBlock(block.text));
+      } else if (block.kind === "text" && typeof block.text === "string" && block.text) {
+        steps.push(textBlock(block.text));
+      } else if (block.kind === "tool") {
+        const call = block.tool || {};
+        steps.push(toolCallBlock(call, callStatus(statuses, toolIndex)));
+        toolIndex += 1;
+      }
+    }
+    for (; toolIndex < toolBlocks.length; toolIndex += 1) steps.push(toolBlocks[toolIndex]);
+    return steps;
+  }
+
+  // Fallback for older sessions without an ordered output sequence.
+  const steps = [];
+  for (const text of reasoningText(msg)) steps.push(reasoningBlock(text));
+  for (const tool of toolBlocks) steps.push(tool);
   const content = msg.content || "";
   if (content) steps.push(textBlock(content));
   return steps;
 }
 
 function toolCallBlock(call, status) {
-  const fn = call.function || {};
+  const fn = call.function || call;
   return {
     id: call.id || newBlockId(BLOCK_TYPES.TOOL),
     kind: BLOCK_TYPES.TOOL,

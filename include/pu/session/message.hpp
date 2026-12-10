@@ -101,6 +101,8 @@ struct AssistantPayload {
   std::vector<ContentBlock> content;
   std::vector<Reasoning> reasoning;
   std::vector<ToolCallRecord> tool_calls;
+  // Present only when the turn captured the interleaved output stream.
+  std::optional<std::vector<OutputBlock>> output_blocks;
 };
 
 struct SystemPayload {

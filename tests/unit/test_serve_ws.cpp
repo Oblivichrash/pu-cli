@@ -179,7 +179,7 @@ class TwoReasoningBlocksEndpoint : public pu::tests::FakeHttpServer {
 
 // A messages endpoint that thinks and then calls write_file in its first reply,
 // then answers with plain text. It lets a WebSocket test check that a tool drawn
-// from tool_end alone still folds into the reasoning block that called it.
+// from tool_end alone is still a top-level peer of the reasoning block.
 class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
  public:
   ThinkingThenToolEndpoint()
@@ -326,7 +326,7 @@ TEST_CASE("Consecutive provider thinking blocks become separate page blocks", "[
   CHECK(ReasoningText(frames, second_id) == "second");
 }
 
-TEST_CASE("A tool called from reasoning carries the reasoning parent", "[serve][ws]") {
+TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[serve][ws]") {
   ThinkingThenToolEndpoint endpoint;
   pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
   Page page(harness.Port());
@@ -339,20 +339,13 @@ TEST_CASE("A tool called from reasoning carries the reasoning parent", "[serve][
   REQUIRE(FrameType(frames.back()) == "done");
   REQUIRE(BodyText(frames) == "OK");
 
-  const auto starts = ReasoningStarts(frames);
-  REQUIRE(starts.size() == 1);
-  const std::string reasoning_id =
-      boost::json::value_to<std::string>(starts[0].at("payload").at("id"));
-
   const auto tool_starts = ToolFrames(frames, "tool_start");
   REQUIRE(tool_starts.size() == 1);
-  CHECK(boost::json::value_to<std::string>(
-            tool_starts[0].at("payload").at("parent_id")) == reasoning_id);
+  CHECK_FALSE(tool_starts[0].at("payload").as_object().contains("parent_id"));
 
   const auto tool_ends = ToolFrames(frames, "tool_end");
   REQUIRE(tool_ends.size() == 1);
-  CHECK(boost::json::value_to<std::string>(
-            tool_ends[0].at("payload").at("parent_id")) == reasoning_id);
+  CHECK_FALSE(tool_ends[0].at("payload").as_object().contains("parent_id"));
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {

@@ -81,6 +81,13 @@ boost::json::value SerializeNode(const MessageNode& node) {
       }
       out["tool_calls"] = std::move(calls);
     }
+    if (assistant->output_blocks) {
+      boost::json::array blocks;
+      for (const OutputBlock& block : *assistant->output_blocks) {
+        blocks.push_back(OutputBlockToJson(block));
+      }
+      out["output_blocks"] = std::move(blocks);
+    }
   } else if (const auto* system = std::get_if<SystemPayload>(&node.payload)) {
     out["role"] = kSystemRole;
     out["content"] = BlocksToJson(system->content);
@@ -135,6 +142,12 @@ bool DeserializeNode(const boost::json::value& value, MessageNode& out) {
             json::ValueOrDefault<boost::json::value>(call, "arguments", boost::json::object{});
         record.status = StatusFrom(json::ValueOrDefault<std::string>(call, "status", ""));
         assistant.tool_calls.push_back(std::move(record));
+      }
+    }
+    if (json::HasKey(value, "output_blocks") && value.at("output_blocks").is_array()) {
+      assistant.output_blocks.emplace();
+      for (const boost::json::value& entry : value.at("output_blocks").as_array()) {
+        assistant.output_blocks->push_back(OutputBlockFromJson(entry));
       }
     }
     out.payload = std::move(assistant);

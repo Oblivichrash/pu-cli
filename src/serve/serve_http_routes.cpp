@@ -35,6 +35,7 @@
 #include "pu/session/message.hpp"
 
 #include "pu/core/json.hpp"
+#include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
@@ -427,6 +428,13 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     if (!msg.tool_name.empty()) item.as_object()["tool_name"] = msg.tool_name;
     if (!msg.reasoning.empty()) {
       item.as_object()["reasoning"] = llm::ProjectReasoning(msg.reasoning);
+    }
+    if (!msg.output_blocks.empty()) {
+      boost::json::array blocks;
+      for (const OutputBlock& block : msg.output_blocks) {
+        blocks.push_back(OutputBlockToJson(block));
+      }
+      item.as_object()["output_blocks"] = std::move(blocks);
     }
 
     if (msg.role == kToolRole) {

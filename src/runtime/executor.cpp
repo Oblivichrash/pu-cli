@@ -297,6 +297,7 @@ void Executor::AppendAssistantTurn(Conversation& conversation, const ChatResult&
   assistant_msg.role = kAssistantRole;
   assistant_msg.SetText(chat_result.content);
   assistant_msg.reasoning = chat_result.reasoning;
+  assistant_msg.output_blocks = chat_result.output_blocks;
   assistant_msg.tool_calls = std::move(calls);
   conversation.Append(assistant_msg);
 }
@@ -321,8 +322,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   result.reasoning.clear();
   request.on_reasoning = [&](ReasoningDelta delta) {
     if (delta.text.empty()) return;
-    if (delta.starts_block || result.reasoning.empty()) result.reasoning.emplace_back();
-    result.reasoning.back().text.append(delta.text);
+    result.reasoning.push_back(ReasoningBlock{std::string(delta.text), ""});
     if (turn.reasoning_callback) turn.reasoning_callback(delta);
   };
   request.on_content = [&](std::string_view token) {

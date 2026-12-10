@@ -96,6 +96,13 @@ std::vector<std::string> StreamingProvider::Headers() const {
 void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request) {
   if (text.empty()) return;
   acc_.content += text;
+  if (acc_.output_blocks.empty() ||
+      acc_.output_blocks.back().kind != OutputBlock::Kind::kText) {
+    acc_.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}});
+  } else {
+    acc_.output_blocks.back().text.append(text);
+  }
   if (request.on_content) request.on_content(text);
 }
 
@@ -113,13 +120,23 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
   if (!signature.empty()) block.signature = std::move(signature);
   block.text.append(text);
 
+  if (acc_.output_blocks.empty() ||
+      acc_.output_blocks.back().kind != OutputBlock::Kind::kReasoning || new_block) {
+    acc_.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), {}});
+  } else {
+    acc_.output_blocks.back().text.append(text);
+  }
+
   if (request.on_reasoning) {
     request.on_reasoning(ReasoningDelta{text, new_block});
   }
 }
 
 void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request) {
-  acc_.tool_calls.push_back(std::move(call));
+  acc_.tool_calls.push_back(call);
+  acc_.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, call});
   if (request.on_tool_call) request.on_tool_call(acc_.tool_calls.back());
 }
 
@@ -145,6 +162,7 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   result.content = std::move(content);
   result.tool_calls = std::move(tool_calls);
   result.reasoning = std::move(reasoning);
+  result.output_blocks = std::move(output_blocks);
   result.usage = usage;
   result.response_id = std::move(response_id);
   result.raw_usage = std::move(raw_usage);

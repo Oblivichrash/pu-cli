@@ -97,6 +97,50 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
   REQUIRE(boost::json::value_to<std::string>(blocks[1].at("signature")) == "sig");
 }
 
+TEST_CASE("Interleaved reasoning, text and tools survive a save and load",
+          "[session][schema][replay]") {
+  Session session;
+  session.Messages().Append("user", "hello");
+
+  ChatMessage assistant;
+  assistant.role = kAssistantRole;
+  assistant.SetText("first answer second");
+  assistant.reasoning.push_back(ReasoningBlock{"first thought", {}});
+  assistant.reasoning.push_back(ReasoningBlock{"second thought", {}});
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "bash";
+  call.arguments = boost::json::object{{"command", "ls"}};
+  assistant.output_blocks = {
+      OutputBlock{OutputBlock::Kind::kReasoning, "first thought", {}},
+      OutputBlock{OutputBlock::Kind::kTool, {}, call},
+      OutputBlock{OutputBlock::Kind::kText, "first answer", {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "second thought", {}},
+      OutputBlock{OutputBlock::Kind::kText, " second", {}},
+  };
+  session.Messages().Append(assistant);
+
+  const boost::json::value saved = session.Serialize();
+  std::unique_ptr<Session> restored = Session::Deserialize(
+      boost::json::parse(boost::json::serialize(saved)));
+  REQUIRE(restored != nullptr);
+  const std::vector<ChatMessage> history = restored->Messages().History();
+  REQUIRE(history.size() == 2);
+  const std::vector<OutputBlock>& blocks = history[1].output_blocks;
+  REQUIRE(blocks.size() == 5);
+  CHECK(blocks[0].kind == OutputBlock::Kind::kReasoning);
+  CHECK(blocks[0].text == "first thought");
+  CHECK(blocks[1].kind == OutputBlock::Kind::kTool);
+  CHECK(blocks[1].tool.id == "call_1");
+  CHECK(blocks[1].tool.name == "bash");
+  CHECK(blocks[2].kind == OutputBlock::Kind::kText);
+  CHECK(blocks[2].text == "first answer");
+  CHECK(blocks[3].kind == OutputBlock::Kind::kReasoning);
+  CHECK(blocks[3].text == "second thought");
+  CHECK(blocks[4].kind == OutputBlock::Kind::kText);
+  CHECK(blocks[4].text == " second");
+}
+
 TEST_CASE("Every role survives a save and load", "[session][schema]") {
   Session session;
   Conversation& ws = session.Messages();

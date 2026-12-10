@@ -13,6 +13,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
+#include "pu/llm/llm_types.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_provider.hpp"
@@ -78,6 +79,7 @@ class StreamingProvider : public LLMProvider {
     std::string content;
     std::vector<ReasoningBlock> reasoning;
     std::vector<ToolCall> tool_calls;
+    std::vector<OutputBlock> output_blocks;
     std::string finish_reason;
     std::string response_model;
     std::optional<TokenUsage> usage;

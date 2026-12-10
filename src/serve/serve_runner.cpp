@@ -83,25 +83,11 @@ boost::json::object* FindBlock(boost::json::array& blocks, std::string_view id) 
   return nullptr;
 }
 
-boost::json::object& AddBlock(boost::json::object& state, boost::json::object block,
-                              const boost::json::value* parent_id) {
-  boost::json::array* siblings = nullptr;
-  if (parent_id != nullptr && parent_id->is_string()) {
-    boost::json::value& blocks = state["blocks"];
-    if (!blocks.is_array()) blocks = boost::json::array();
-    if (boost::json::object* parent = FindBlock(blocks.as_array(), parent_id->as_string().c_str())) {
-      boost::json::value& children = (*parent)["children"];
-      if (!children.is_array()) children = boost::json::array();
-      siblings = &children.as_array();
-    }
-  }
-  if (siblings == nullptr) {
-    boost::json::value& blocks = state["blocks"];
-    if (!blocks.is_array()) blocks = boost::json::array();
-    siblings = &blocks.as_array();
-  }
-  siblings->push_back(boost::json::value(std::move(block)));
-  return siblings->back().as_object();
+boost::json::object& AddBlock(boost::json::object& state, boost::json::object block) {
+  boost::json::value& blocks = state["blocks"];
+  if (!blocks.is_array()) blocks = boost::json::array();
+  blocks.as_array().push_back(boost::json::value(std::move(block)));
+  return blocks.as_array().back().as_object();
 }
 
 void FinishBlocks(boost::json::value& blocks, bool failed) {
@@ -127,7 +113,6 @@ void ApplyToState(boost::json::object& state, const std::string& type,
   static const boost::json::object kNoPayload;
   const boost::json::object& body =
       (payload != nullptr && payload->is_object()) ? payload->as_object() : kNoPayload;
-  const boost::json::value* parent = body.if_contains("parent_id");
 
   if (type == "block_start") {
     const std::string id = json::ValueOrDefault<std::string>(body, "id", "");
@@ -139,8 +124,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
                                         {"children", boost::json::array()},
                                         {"status", "running"},
                                         {"streaming", true},
-                                        {"collapsed", false}},
-             parent);
+                                        {"collapsed", false}});
     return;
   }
 
@@ -184,7 +168,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
                              {"status", "running"},
                              {"streaming", false},
                              {"collapsed", false}};
-    AddBlock(state, std::move(tool), parent);
+    AddBlock(state, std::move(tool));
     return;
   }
 
@@ -203,7 +187,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
                                {"status", "done"},
                                {"streaming", false},
                                {"collapsed", true}};
-      AddBlock(state, std::move(tool), parent);
+      AddBlock(state, std::move(tool));
       block = FindBlock(blocks.as_array(), id);
     }
     if (block == nullptr) return;
@@ -350,8 +334,7 @@ void SessionRunner::RunJob(Job& job) {
   bool text_block_started = false;
   // The provider owns the reasoning boundaries. Each real reasoning block it
   // emits becomes its own UI block; deltas without a boundary continue the
-  // current one. Tools called while a block is open are its children, so they
-  // fold with it without deciding where a reasoning block begins or ends.
+  // current one. Tools are peers of reasoning and text, never their children.
   std::string thinking_block_id;
   const auto end_thinking = [&] {
     if (thinking_block_id.empty()) return;
@@ -381,16 +364,14 @@ void SessionRunner::RunJob(Job& job) {
   ToolCallbacks tool_cb;
   tool_cb.on_start = [&](const std::string& id, const std::string& name,
                          const boost::json::value& args) {
-    boost::json::object payload{{"id", id}, {"name", name}, {"args", args}};
-    if (!thinking_block_id.empty()) payload["parent_id"] = thinking_block_id;
-    say({{"type", "tool_start"}, {"payload", std::move(payload)}});
+    say({{"type", "tool_start"},
+         {"payload", {{"id", id}, {"name", name}, {"args", args}}}});
   };
   tool_cb.on_end = [&](const std::string& id, const std::string& name,
                        const boost::json::value& args, const std::string& output,
                        const std::string& error, const boost::json::value& page) {
     boost::json::object payload{
         {"id", id}, {"name", name}, {"args", args}, {"output", output}, {"error", error}};
-    if (!thinking_block_id.empty()) payload["parent_id"] = thinking_block_id;
     if (!page.is_null()) payload["page"] = page;
     say({{"type", "tool_end"}, {"payload", std::move(payload)}});
   };

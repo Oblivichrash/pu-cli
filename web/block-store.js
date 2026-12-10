@@ -9,11 +9,6 @@ function newBlockId(kind) {
   return `${kind}-${Date.now().toString(36)}-${blockSequence}`;
 }
 
-function childrenOf(block) {
-  if (!Array.isArray(block.children)) block.children = [];
-  return block.children;
-}
-
 function findBlock(blocks, id) {
   for (const block of blocks || []) {
     if (block.id === id) return block;
@@ -23,17 +18,11 @@ function findBlock(blocks, id) {
   return null;
 }
 
-function containerFor(blocks, parentId) {
-  if (!parentId) return blocks;
-  const parent = findBlock(blocks, parentId);
-  return parent ? childrenOf(parent) : blocks;
-}
-
 function applyBlockFrame(blocks, type, payload) {
   const body = payload || {};
   if (type === "block_start") {
     const kind = body.kind || BLOCK_TYPES.TEXT;
-    containerFor(blocks, body.parent_id).push({
+    blocks.push({
       id: body.id || newBlockId(kind),
       kind,
       text: "",
@@ -62,7 +51,7 @@ function applyBlockFrame(blocks, type, payload) {
   }
 
   if (type === "tool_start") {
-    containerFor(blocks, body.parent_id).push({
+    blocks.push({
       id: body.id || newBlockId(BLOCK_TYPES.TOOL),
       kind: BLOCK_TYPES.TOOL,
       tool_name: body.name || "unknown",
@@ -80,7 +69,7 @@ function applyBlockFrame(blocks, type, payload) {
   if (type === "tool_end") {
     let block = findBlock(blocks, body.id);
     if (!block) {
-      containerFor(blocks, body.parent_id).push({
+      blocks.push({
         id: body.id || newBlockId(BLOCK_TYPES.TOOL),
         kind: BLOCK_TYPES.TOOL,
         tool_name: body.name || "unknown",

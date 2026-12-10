@@ -29,9 +29,7 @@ const BLOCK_NODES = {
 };
 
 function createBlockNode(block) {
-  const Node = block.kind === "trajectory"
-    ? TrajectoryBlock
-    : (BLOCK_NODES[block.kind] || BLOCK_NODES[block.type]);
+  const Node = BLOCK_NODES[block.kind] || BLOCK_NODES[block.type];
   if (!Node) return null;
   const node = new Node();
   node._block = block;
@@ -62,8 +60,7 @@ function buildCollapsible(wrapper, header) {
 
 function syncCollapsible(wrapper, block) {
   wrapper.body.classList.toggle("collapsed", Boolean(block.collapsed));
-  wrapper.iconEl.classList.toggle("expanded", !block.collapsed);
-  wrapper.iconEl.textContent = "›";
+  wrapper.iconEl.textContent = block.collapsed ? "▶" : "▼";
 }
 
 function toggleSelf(wrapper) {
@@ -101,10 +98,10 @@ function keyedChildrenKey(child, index) {
   return child.id || `${child.kind || child.type || "block"}:${index}`;
 }
 
-// Reconcile a container's children against a block list by identity, so a
-// reasoning delta does not tear down and rebuild the nested tool nodes on every
-// frame. Rebuilt nodes lose their open/closed state and make the transcript
-// flicker; keeping them stable is what lets tools fold with their reasoning.
+// Reconcile a container's children against a block list by identity, so a delta
+// does not tear down and rebuild sibling nodes on every frame. Rebuilt nodes lose
+// their open/closed state and make the transcript flicker; keeping them stable
+// preserves block state during streaming.
 function syncKeyedChildren(children, container, nodeMap) {
   const keyToNode = nodeMap instanceof Map
     ? nodeMap
@@ -140,32 +137,7 @@ function syncKeyedChildren(children, container, nodeMap) {
 
 function syncBlockChildren(block, container) {
   const children = Array.isArray(block.children) ? block.children : [];
-  syncRenderedBlocks(children, container);
-}
-
-// Runs of finished reasoning blocks get a render-only collapsed wrapper. The
-// wrapper is keyed by its first block so deltas do not rebuild the DOM; the
-// stored blocks stay separate with their own ids and tool children.
-function syncRenderedBlocks(blocks, container, nodeMap) {
-  const runs = trajectoryRuns(blocks);
-  const views = [];
-  const covered = new Set();
-
-  for (const run of runs) {
-    for (let i = run.start; i < run.start + run.length; i += 1) covered.add(i);
-    const members = blocks.slice(run.start, run.start + run.length);
-    views.push({
-      id: `trajectory:${keyedChildrenKey(members[0], run.start)}`,
-      kind: "trajectory",
-      blocks: members,
-    });
-  }
-  blocks.forEach((block, index) => {
-    if (covered.has(index)) return;
-    views.push(block);
-  });
-
-  syncKeyedChildren(views, container, nodeMap);
+  syncKeyedChildren(children, container);
 }
 
 customElements.define("pu-group", GroupBlock);

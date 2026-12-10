@@ -7,9 +7,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in the order they arrived, and the page replays that order. Tools no longer become children of the reasoning block that happened to precede them; there is no data-level nesting to fold or unfold.
 - The dead mid-turn note channel is gone: a note written into an assistant turn split that turn on replay, so a refresh showed it after the reasoning, and the frame was never sent by the page. Approval notes stay on the command they qualify: a stopped command carries its note in its result, and a refusal keeps it in `error`.
 - A collapsed thinking block shows only its label and status. The trailing-line summary followed the stream and was a second copy of text one click away; expanding the block shows the full reasoning.
-- Three or more consecutive finished thinking blocks are folded into one collapsed row showing only a step count instead of one row each. Expanding the run shows each step as its first line plus a chevron; expanding a step shows its full reasoning and tools. The fold is render-only, and a block still streaming stays visible.
 - The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.
 - The pager is compiled into `pu_session` and the serve registry into `pu_serve`. Both had one consumer, so neither is a library any more; the live server list now lives beside the server it describes.
 - A route no longer copies the protocol it names. The path it is reached at, the provider that answers it and the probe body it takes are read from the protocol, so a route cannot answer with another protocol's shape.
@@ -30,6 +30,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Removed
 
+- Step-based thinking folding and its indented step rows are gone. A long run of thinking blocks shows each block as the provider emitted it; no render-time `N steps ›` row stands in for them.
 - The `default_error_condition()` override is gone from every error category. It repeated the
   standard-library default word for word — the code's own identity — so a category now carries
   only what it actually says: its name and its words.

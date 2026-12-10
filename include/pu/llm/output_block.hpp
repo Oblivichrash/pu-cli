@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include <boost/json.hpp>
+
+#include "pu/core/json.hpp"
+#include "pu/core/tool_types.hpp"
+
+namespace pu {
+
+// One item in the model's output stream, in the order it was emitted. Text,
+// reasoning and tool calls are peers here: a tool call is not a child of the
+// reasoning that preceded it. Request projection still reads the separate
+// fields on ChatMessage; replay reads this sequence.
+struct OutputBlock {
+  enum class Kind { kText, kReasoning, kTool };
+  Kind kind = Kind::kText;
+  std::string text;
+  ToolCall tool;
+};
+
+inline constexpr const char* kOutputTextBlockName = "text";
+inline constexpr const char* kOutputReasoningBlockName = "reasoning";
+inline constexpr const char* kOutputToolBlockName = "tool";
+
+inline const char* OutputBlockKindName(OutputBlock::Kind kind) {
+  switch (kind) {
+    case OutputBlock::Kind::kReasoning:
+      return kOutputReasoningBlockName;
+    case OutputBlock::Kind::kTool:
+      return kOutputToolBlockName;
+    case OutputBlock::Kind::kText:
+      return kOutputTextBlockName;
+  }
+  return kOutputTextBlockName;
+}
+
+inline OutputBlock::Kind OutputBlockKindFromName(std::string_view name) {
+  if (name == kOutputReasoningBlockName) return OutputBlock::Kind::kReasoning;
+  if (name == kOutputToolBlockName) return OutputBlock::Kind::kTool;
+  return OutputBlock::Kind::kText;
+}
+
+inline boost::json::value ToolCallToOutputJson(const ToolCall& call) {
+  return boost::json::value{
+      {"id", call.id},
+      {"name", call.name},
+      {"arguments", call.arguments},
+  };
+}
+
+inline ToolCall ToolCallFromOutputJson(const boost::json::value& value) {
+  ToolCall call;
+  call.id = json::ValueOrDefault<std::string>(value, "id", "");
+  call.name = json::ValueOrDefault<std::string>(value, "name", "");
+  call.arguments = json::ValueOrDefault<boost::json::value>(value, "arguments", boost::json::object{});
+  return call;
+}
+
+inline boost::json::value OutputBlockToJson(const OutputBlock& block) {
+  boost::json::object out{{"kind", OutputBlockKindName(block.kind)}};
+  if (block.kind == OutputBlock::Kind::kTool) {
+    out["tool"] = ToolCallToOutputJson(block.tool);
+  } else {
+    out["text"] = block.text;
+  }
+  return out;
+}
+
+inline OutputBlock OutputBlockFromJson(const boost::json::value& value) {
+  OutputBlock block;
+  block.kind = OutputBlockKindFromName(
+      json::ValueOrDefault<std::string>(value, "kind", kOutputTextBlockName));
+  block.text = json::ValueOrDefault<std::string>(value, "text", "");
+  if (block.kind == OutputBlock::Kind::kTool && json::HasKey(value, "tool")) {
+    block.tool = ToolCallFromOutputJson(value.at("tool"));
+  }
+  return block;
+}
+
+}  // namespace pu

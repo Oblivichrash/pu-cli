@@ -16,6 +16,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/content.hpp"
+#include "pu/llm/output_block.hpp"
 
 namespace pu {
 
@@ -37,6 +38,7 @@ struct ChatMessage {
   std::string tool_name = "";
   boost::json::value tool_calls = nullptr;
   std::vector<ReasoningBlock> reasoning = {};
+  std::vector<OutputBlock> output_blocks = {};
   std::string tool_call_id = "";
 
   std::string Text() const { return JoinedText(content); }
@@ -75,6 +77,7 @@ using ReasoningCallback = std::function<void(ReasoningDelta)>;
 struct ChatResult {
   std::string content;
   std::vector<ReasoningBlock> reasoning;
+  std::vector<OutputBlock> output_blocks;
   std::vector<ToolCall> tool_calls;
   std::optional<TokenUsage> usage;
   boost::json::value raw_usage;
