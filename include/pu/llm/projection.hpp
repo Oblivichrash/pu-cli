@@ -24,11 +24,6 @@ enum class ToolArgumentsEncoding {
   kJsonString,
 };
 
-enum class ReasoningCarriage {
-  kText,    // one string, blocks joined (OpenAI-compatible `reasoning_content`)
-  kBlocks,  // one object per block (`{text, signature}`), for APIs that signed them
-};
-
 using model::AttachmentFormat;
 
 using PayloadLookup = std::function<std::string(const ContentBlock&)>;
@@ -37,7 +32,6 @@ struct ProviderCapabilities {
   RoleNaming role_naming = RoleNaming::kKnownRolesOnly;
   bool echoes_reasoning = false;
   const char* reasoning_field = "reasoning_content";
-  ReasoningCarriage reasoning_carriage = ReasoningCarriage::kText;
   bool allows_content_with_tool_calls = true;
   ToolArgumentsEncoding tool_arguments = ToolArgumentsEncoding::kJsonObject;
   bool tool_calls_carry_type = false;
@@ -47,10 +41,6 @@ struct ProviderCapabilities {
 };
 
 std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks);
-
-boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks);
-
-
 
 boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,

@@ -85,16 +85,6 @@ std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks) {
   return text;
 }
 
-boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks) {
-  boost::json::array projected;
-  for (const ReasoningBlock& block : blocks) {
-    boost::json::object out = {{"text", block.text}};
-    if (!block.signature.empty()) out["signature"] = block.signature;
-    projected.push_back(std::move(out));
-  }
-  return projected;
-}
-
 namespace {
 
 std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
@@ -181,12 +171,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
-    boost::json::value& slot = projected.as_object()[capabilities.reasoning_field];
-    if (capabilities.reasoning_carriage == ReasoningCarriage::kText) {
-      slot = ProjectReasoningText(reasoning);
-    } else {
-      slot = ProjectReasoning(reasoning);
-    }
+    projected.as_object()[capabilities.reasoning_field] = ProjectReasoningText(reasoning);
   }
 
   if (role == kToolRole) {

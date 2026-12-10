@@ -110,25 +110,6 @@ TEST_CASE("Reasoning is echoed as one string where the provider takes text", "[p
   REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(user, OpenAiLike()), "reasoning_content"));
 }
 
-TEST_CASE("Reasoning is echoed as blocks where the provider signed them", "[projection]") {
-  ChatMessage assistant = Text("assistant", "answer");
-  assistant.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "first", {}, {}, {}});
-  assistant.output_blocks.push_back(
-      OutputBlock{OutputBlock::Kind::kReasoning, "second", "sig", {}, {}});
-
-  llm::ProviderCapabilities capabilities = OpenAiLike();
-  capabilities.reasoning_carriage = llm::ReasoningCarriage::kBlocks;
-
-  const boost::json::value projected = llm::ProjectMessage(assistant, capabilities);
-  REQUIRE(projected.at("reasoning_content").is_array());
-  const boost::json::array& blocks = projected.at("reasoning_content").as_array();
-  REQUIRE(blocks.size() == 2);
-  REQUIRE(boost::json::value_to<std::string>(blocks[0].at("text")) == "first");
-  REQUIRE(boost::json::value_to<std::string>(blocks[1].at("text")) == "second");
-  REQUIRE(boost::json::value_to<std::string>(blocks[1].at("signature")) == "sig");
-  REQUIRE_FALSE(json::HasKey(blocks[0], "signature"));
-}
-
 TEST_CASE("Tool call envelope and arguments differ by capability", "[projection]") {
   const ChatMessage assistant = AssistantWithCall();
 
