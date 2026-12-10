@@ -260,9 +260,10 @@ class FakeEndpoint : public FakeHttpServer {
  public:
   explicit FakeEndpoint(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
 
-  static void ReportUsage(int prompt_tokens, int completion_tokens) {
+  static void ReportUsage(int prompt_tokens, int completion_tokens, int total_tokens = 0) {
     prompt_tokens_.store(prompt_tokens, std::memory_order_relaxed);
     completion_tokens_.store(completion_tokens, std::memory_order_relaxed);
+    total_tokens_.store(total_tokens, std::memory_order_relaxed);
   }
 
  private:
@@ -273,7 +274,8 @@ class FakeEndpoint : public FakeHttpServer {
       res.set(http::field::content_type, "application/json");
       res.body() = R"({"message":{"content":"OK"}}
 {"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) + R"(}
+                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
+                   R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(}
 )";
     } else if (req.target() == "/api/tags" && req.method() == http::verb::get) {
       res.result(http::status::ok);
@@ -288,6 +290,7 @@ class FakeEndpoint : public FakeHttpServer {
 
   static inline std::atomic<int> prompt_tokens_{1234};
   static inline std::atomic<int> completion_tokens_{56};
+  static inline std::atomic<int> total_tokens_{0};
 };
 
 inline boost::json::value JsonStr(const std::string& s) {

@@ -349,7 +349,7 @@ TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[ser
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
-  pu::tests::FakeEndpoint::ReportUsage(4242, 77);
+  pu::tests::FakeEndpoint::ReportUsage(4242, 77, 4319);
   pu::tests::ServeHarness harness;
 
   Page page(harness.Port());
@@ -362,6 +362,7 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   REQUIRE(usage != frames.end());
   REQUIRE(usage->at("payload").at("prompt_tokens").as_int64() == 4242);
   REQUIRE(usage->at("payload").at("completion_tokens").as_int64() == 77);
+  REQUIRE(usage->at("payload").at("total_tokens").as_int64() == 4319);
 
   REQUIRE(FrameType(frames.back()) == "done");
   REQUIRE(FrameType(*(usage + 1)) == "done");
@@ -370,7 +371,7 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
 }
 
 TEST_CASE("The frame a finished turn sends carries the total it is part of", "[serve][ws][usage]") {
-  pu::tests::FakeEndpoint::ReportUsage(1000, 100);
+  pu::tests::FakeEndpoint::ReportUsage(1000, 100, 1100);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 
@@ -385,6 +386,8 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   REQUIRE(first_payload.as_object().contains("total"));
   CHECK(first_payload.at("total").at("turns").as_int64() == 1);
   CHECK(first_payload.at("total").at("prompt_tokens").as_int64() == 1000);
+  CHECK(first_payload.at("total").at("completion_tokens").as_int64() == 100);
+  CHECK(first_payload.at("total").at("total_tokens").as_int64() == 1100);
 
   page.Run("second");
   const auto second = page.ReadUntilEnd(10000);
@@ -396,13 +399,14 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   const boost::json::value& second_payload = second_usage->at("payload");
   CHECK(second_payload.at("total").at("turns").as_int64() == 2);
   CHECK(second_payload.at("total").at("prompt_tokens").as_int64() == 2000);
+  CHECK(second_payload.at("total").at("total_tokens").as_int64() == 2200);
 
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
 TEST_CASE("A turn is written the same way whether it just ended or is replayed",
           "[serve][ws][usage]") {
-  pu::tests::FakeEndpoint::ReportUsage(3000, 120);
+  pu::tests::FakeEndpoint::ReportUsage(3000, 120, 3120);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 

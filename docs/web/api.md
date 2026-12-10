@@ -62,7 +62,7 @@ and a reconnect are recognisably the same page.
 {"type":"tool_start","payload":{"id":"call_1","name":"execute_bash","args":{"command":"ls"}}}
 {"type":"tool_end","payload":{"id":"call_1","name":"execute_bash","args":{"command":"ls"},"output":"...","error":"","duration_ms":24,"page":{"lines":{"first":1,"last":80,"of":3500},"stored":{"printed":3500,"kept":2048,"dropped":1452,"printed_bytes":200000,"kept_bytes":120000,"kept_from":"the end"},"read_more":{"how":"call execute_bash again with at=<line number>, or with query=<text> to find the lines containing it","covered":{"first":0,"last":2048}},"buffer":{"id":"b1","source":"ls","rank":0}}}}
 {"type":"notice","payload":{"text":"the reply stopped at the token limit..."}}
-{"type":"usage","payload":{"prompt_tokens":48213,"completion_tokens":312,"cached_tokens":41000,"duration_ms":1840,"rounds":2,"model":"gpt-4o-mini-2024-07-18","vendor":"","timing":{"duration_ms":1840,"round_ms":[820,1010],"tools":[{"id":"call_1","name":"execute_bash","duration_ms":24}]},"total":{"turns":7,"duration_ms":16120,"rounds":11,"prompt_tokens":290144,"completion_tokens":2210,"cached_tokens":241000,"priced_turns":0}}}
+{"type":"usage","payload":{"prompt_tokens":48213,"completion_tokens":312,"total_tokens":48525,"cached_tokens":41000,"duration_ms":1840,"rounds":2,"model":"gpt-4o-mini-2024-07-18","vendor":"openai","timing":{"duration_ms":1840,"round_ms":[820,1010],"tools":[{"id":"call_1","name":"execute_bash","duration_ms":24}]},"total":{"turns":7,"duration_ms":16120,"rounds":11,"prompt_tokens":290144,"completion_tokens":2210,"total_tokens":292354,"cached_tokens":241000,"priced_turns":0}}}
 {"type":"busy","payload":{"text":"This session is already open in another page."}}
 {"type":"done","payload":{"model":"gpt-4o-mini-2024-07-18"}}
 {"type":"error","payload":{"text":"error description"}}
@@ -71,16 +71,18 @@ and a reconnect are recognisably the same page.
 `usage` carries what the turn that just ended cost; `prompt_tokens` is the context
 that turn ran against, so it grows with the conversation and is what a page can show
 against a model's window. It arrives before `done`, and a provider that reports no
-counts sends none. `rounds` counts the provider calls the turn made, since one reply
-that called three tools spent two rounds and the counts are both their sum. `cost`
+counts sends none. `total_tokens` is the vendor's own total where it reported one, not
+a number this build derives. `rounds` counts the provider calls the turn made, since one
+reply that called three tools spent two rounds and the counts are both their sum. `cost`
 appears only where the vendor priced the call, under the vendor's own unit. `duration_ms`
 is the monotonic elapsed time of the turn, and `timing` carries the per-round and
 per-tool splits the page does not need to store but can show while a turn is live.
 
 The frame describes a turn with the same object `/api/history` replays beside the
-finished message, so a page parses one shape whether a turn is live or reloaded. Two
-fields differ: `vendor` is empty on the frame and names the vendor on a replayed
-turn, and `total` appears only on the frame. `total` is the same object
+finished message, so a page parses one shape whether a turn is live or reloaded. The
+frame names the vendor and model the turn actually used, so a page can measure the
+turn's prompt against that window even after the endpoint changes. Only `total`
+appears on the frame and not on the replayed turn. `total` is the same object
 `/api/session` answers as `usage_total`, sent with the turn because it is already
 known, so a page that has just watched a turn does not have to ask again to draw it. The
 turn's `timing` object is live-only: `duration_ms` is also on the recorded `usage`, and

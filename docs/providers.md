@@ -193,7 +193,7 @@ than by a provider on the way out.
 | End of reply | `done_reason` on the final object | `finish_reason` on each choice | `stop_reason` on `message_delta` |
 | Error inside the stream | `{"error":"..."}` raised as the request's failure | `{"error":{...}}` raised as the request's failure | an `event: error` frame raised as the request's failure |
 | Error outside the stream | a non-200 body is summarized into the failure detail | same; a vendor that sends `displayMsg` has it shown in place of the log line, and its `msg`, `code` and `requestId` are logged at warning | same as the OpenAI column |
-| Usage | `prompt_eval_count` / `eval_count` on the final object | `usage`, which the request has to ask for | `input_tokens` on `message_start`, `output_tokens` on `message_delta`; this API states no total, so none is derived |
+| Usage | `prompt_eval_count` / `eval_count` on the final object, plus `total_tokens` where Ollama reports it | `usage`, which the request has to ask for | `input_tokens` on `message_start`, `output_tokens` on `message_delta`; this API states no total, so none is derived |
 
 The level names are newer than the setting they name: until `low`/`medium`/`high`
 existed it was a boolean, and `default` is what that switch's on-state meant while
@@ -259,8 +259,9 @@ Ollama reports no usage object: the counts and durations ride on the final line,
 kept whole rather than filtered to a list of names.
 
 A usage field a row here does not name is ignored rather than kept: `ChatResult` carries the
-counts this build understands. `pu probe` reports what a live stream actually contains,
-which is where an unknown field is inspected without making it part of a turn.
+counts this build understands, and `total_tokens` is recorded and shown only when the
+provider reported it. `pu probe` reports what a live stream actually contains, which is
+where an unknown field is inspected without making it part of a turn.
 
 The opposite direction — a name `ResponseShape` declares that a reply never carried — is not
 tracked. A vendor that renames a field leaves the field it was read into at its default,

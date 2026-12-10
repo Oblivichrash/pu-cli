@@ -19,6 +19,7 @@ struct TurnUsage {
   int rounds = 0;
   int prompt_tokens = 0;
   int completion_tokens = 0;
+  int total_tokens = 0;
   int cached_tokens = 0;
   std::optional<Cost> cost;
   std::string model;
@@ -31,6 +32,7 @@ struct SessionUsageTotal {
   int rounds = 0;
   int prompt_tokens = 0;
   int completion_tokens = 0;
+  int total_tokens = 0;
   int cached_tokens = 0;
   std::optional<Cost> cost;
   int priced_turns = 0;

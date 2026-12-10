@@ -157,9 +157,12 @@ function showUsage(payload) {
   const prompt = Number(payload.prompt_tokens);
   const completion = Number(payload.completion_tokens);
   const cached = Number(payload.cached_tokens);
+  const total = Number(payload.total_tokens);
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
     PU.lastTurnCached = null;
+    PU.lastTurnVendor = "";
+    PU.lastTurnModel = "";
     PU.lastTurnLine = "";
     renderStatusBar();
     renderContextBar();
@@ -167,9 +170,12 @@ function showUsage(payload) {
   }
   PU.lastTurnLine =
       tokenLine(prompt, cached) +
-      (Number.isFinite(completion) ? `  ·  +${completion.toLocaleString()}` : "");
+      (Number.isFinite(completion) ? `  ·  +${completion.toLocaleString()}` : "") +
+      (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
+  PU.lastTurnVendor = String(payload.vendor || "");
+  PU.lastTurnModel = String(payload.model || "");
   renderStatusBar();
   renderContextBar();
 }
@@ -179,7 +185,8 @@ function renderContextBar() {
   const barEl = document.getElementById("status-usage");
   if (!fill || !barEl) return;
   const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.vendorShown, PU.endpointModelShown);
+  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+                                  PU.lastTurnModel || PU.endpointModelShown);
 
   if (!Number.isFinite(prompt)) {
     setText("usage-text", "—");
@@ -215,7 +222,8 @@ function renderUsageTitle() {
   if (!barEl) return;
   const prompt = PU.lastTurnPrompt;
   if (!Number.isFinite(prompt)) return;
-  const window = contextWindowFor(PU.vendorShown, PU.endpointModelShown);
+  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+                                  PU.lastTurnModel || PU.endpointModelShown);
   const lines = [PU.lastTurnLine || `${prompt.toLocaleString()} tokens`];
   if (window) {
     lines.push(`${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`);

@@ -124,6 +124,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.usage = TokenUsage{};
     acc_.usage->prompt_tokens = json::ValueOrDefault<int>(j, "prompt_eval_count", 0);
     acc_.usage->completion_tokens = json::ValueOrDefault<int>(j, "eval_count", 0);
+    acc_.usage->total_tokens = json::ValueOrDefault<int>(j, "total_tokens", 0);
     acc_.usage->cached_tokens = json::ValueOrDefault<int>(j, "prompt_eval_cached_count", 0);
   }
 

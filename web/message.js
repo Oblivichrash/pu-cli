@@ -15,9 +15,11 @@ function usageLine(usage) {
   const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString() : null);
   const prompt = count(usage.prompt_tokens);
   const completion = count(usage.completion_tokens);
+  const total = count(usage.total_tokens);
   const cached = count(usage.cached_tokens);
   if (prompt !== null) parts.push(`${prompt} prompt`);
   if (completion !== null) parts.push(`+${completion} completion`);
+  if (total !== null) parts.push(`${total} total`);
   if (cached !== null && cached !== "0") parts.push(`${cached} cached`);
   if (usage.cost && Number.isFinite(Number(usage.cost.amount))) {
     parts.push(`${Number(usage.cost.amount)} ${usage.cost.unit || ""}`.trim());

@@ -14,6 +14,7 @@ constexpr const char* kDurationMsKey = "duration_ms";
 constexpr const char* kRoundsKey = "rounds";
 constexpr const char* kPromptKey = "prompt_tokens";
 constexpr const char* kCompletionKey = "completion_tokens";
+constexpr const char* kTotalKey = "total_tokens";
 constexpr const char* kCachedKey = "cached_tokens";
 constexpr const char* kCostAmountKey = "amount";
 constexpr const char* kCostUnitKey = "unit";
@@ -54,6 +55,7 @@ SessionUsageTotal UsageLedger::Total() const {
     total.rounds += usage.rounds;
     total.prompt_tokens += usage.prompt_tokens;
     total.completion_tokens += usage.completion_tokens;
+    total.total_tokens += usage.total_tokens;
     total.cached_tokens += usage.cached_tokens;
     if (!usage.cost) {
       any_cost_missing = true;
@@ -81,6 +83,7 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
       {kDurationMsKey, usage.duration_ms},
       {kPromptKey, usage.prompt_tokens},
       {kCompletionKey, usage.completion_tokens},
+      {kTotalKey, usage.total_tokens},
       {kCachedKey, usage.cached_tokens},
       {kRoundsKey, usage.rounds},
       {kModelKey, usage.model},
@@ -102,6 +105,7 @@ boost::json::value UsageLedger::ToJson(const SessionUsageTotal& total) {
       {"rounds", total.rounds},
       {kPromptKey, total.prompt_tokens},
       {kCompletionKey, total.completion_tokens},
+      {kTotalKey, total.total_tokens},
       {kCachedKey, total.cached_tokens},
       {"priced_turns", total.priced_turns},
   };
@@ -137,6 +141,7 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
     usage.rounds = json::ValueOrDefault<int>(entry, kRoundsKey, 0);
     usage.prompt_tokens = json::ValueOrDefault<int>(entry, kPromptKey, 0);
     usage.completion_tokens = json::ValueOrDefault<int>(entry, kCompletionKey, 0);
+    usage.total_tokens = json::ValueOrDefault<int>(entry, kTotalKey, 0);
     usage.cached_tokens = json::ValueOrDefault<int>(entry, kCachedKey, 0);
     if (json::HasKey(entry, "cost") && entry.at("cost").is_object()) {
       const boost::json::value& cost = entry.at("cost");

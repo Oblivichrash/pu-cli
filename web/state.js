@@ -49,6 +49,8 @@ const PU = {
   lastTurnPrompt: null,
   lastTurnLine: "",
   lastTurnCached: null,
+  lastTurnVendor: "",
+  lastTurnModel: "",
   usageTotal: null,
 
   composer: {
