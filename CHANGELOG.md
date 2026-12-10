@@ -15,6 +15,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - The page uses the canonical block kinds with no fallback aliases or group renderer; activity is a presentation-only wrapper built from the real reasoning, text and tool blocks.
 - An assistant `ChatMessage` reads its text only from `output_blocks`; `content` remains the body for user, system and tool messages.
 - Reasoning uses reasoning `OutputBlock`s directly instead of a parallel `ReasoningBlock` view; request echoing and thinking-mode fallback read the stored block stream.
+- Tool argument and result previews no longer create their own scroll area. Long tool output scrolls with the transcript instead of trapping the wheel in a nested preview.
 - Assistant nodes no longer carry a derived on-disk `content` beside `output_blocks`, and `ChatResult` no longer caches text, reasoning or tool calls beside the ordered blocks. Both were write-only copies of blocks that were already stored.
 - The session schema is `12` because the old parallel assistant fields are gone. A session written by an older build is kept as a `.bak` and a fresh conversation starts, rather than being half-read into the new shape.
 - Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.

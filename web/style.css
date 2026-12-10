@@ -369,7 +369,6 @@ main {
 .tool-args,
 .tool-result,
 .tool-args pre,
-.tool-result pre,
 .tool-result pre {
   margin: 4px 0 0 0;
   padding: 6px 10px;
@@ -379,8 +378,6 @@ main {
   font-family: var(--mono);
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 40vh;
-  overflow: auto;
 }
 .tool-error,
 .tool-error {
