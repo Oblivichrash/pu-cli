@@ -114,7 +114,7 @@ Conventions:
 
 ### Where the version lives
 
-`project(pu-cli VERSION x.y.z)` in [CMakeLists.txt](../CMakeLists.txt) is the only copy. No
+`project(pu-cli VERSION x.y.z)` in [CMakeLists.txt](CMakeLists.txt) is the only copy. No
 source file, README or document restates it, so there is no second place to forget.
 
 ### When a version is cut

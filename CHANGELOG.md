@@ -51,7 +51,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - `include/pu/core/base.hpp` is gone. It held the exception hierarchy, the cancellation flag and the uuid generator under one name that said none of them; each has a header of its own now, and a file says what it needs.
 - The page directory is found in three places, not eight. The build copies the page beside the executable and the install puts it under the prefix, so those two are where it is; the guesses that a workspace somewhere else could answer are gone.
 
-- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; there is one now, in `include/pu/core/exit_code.hpp`, which every command stands on.
+- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; there is one now, in `include/pu/error/exit_code.hpp`, which every command stands on.
 - The forwarding layer under the `pu` command is gone: `pu::cli::RunSse` and `pu::cli::FormatSseEvent` only called the ones in `pu::tools`, and the entry to copy for `pu models` was read in a file of its own rather than where it is used.
 
 - `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.

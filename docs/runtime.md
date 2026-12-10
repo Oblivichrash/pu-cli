@@ -276,7 +276,7 @@ which owns what a turn is. An assistant message reads its text only from `output
 A sampling key belongs to the model, not to the endpoint: the endpoint carries the value
 the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's
 `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value.
-What was measured is in [design/sampling-refusal.md](../design/sampling-refusal.md).
+What was measured is in [design/sampling-refusal.md](design/sampling-refusal.md).
 
 The catalogue says nothing about it -- the model entry carries the window and the
 modalities, and no sampling key -- so the refusal is the only place the fact is

@@ -15,9 +15,6 @@ around.
   function or a wrong DOM selector ships. The field names a module reads can be traced to their
   writer in `src/`, which is what caught the mismatches so far, but a reader doing that trace
   is the entire gate.
-- **The transcript fold is checked by running the page's own JavaScript only where `node`
-  exists.** Without it the same case file runs against a second implementation in Python,
-  which catches a case that has drifted but not a page that no longer runs.
 - **Nothing checks that the C library symbols in a static archive are unique.** Two
   translation units in `pu_llm` defined `VendorName`, `ParseVendorId` and four others
   identically. GNU ld resolves that silently; MSVC reports `LNK2005` and links nothing. The
