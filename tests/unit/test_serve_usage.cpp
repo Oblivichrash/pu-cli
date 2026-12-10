@@ -38,7 +38,12 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
 
   bool found = false;
   for (const boost::json::value& item : history.as_array()) {
-    if (pu::json::ValueOrDefault<std::string>(item, "content", "") != "hi") continue;
+    if (pu::json::ValueOrDefault<std::string>(item, "role", "") != "assistant") continue;
+    const boost::json::value* stored = item.as_object().if_contains("output_blocks");
+    if (stored == nullptr || !stored->is_array() || stored->as_array().empty() ||
+        pu::json::ValueOrDefault<std::string>(stored->as_array().at(0), "text", "") != "hi") {
+      continue;
+    }
     found = true;
     REQUIRE(item.as_object().contains("usage"));
     const boost::json::value& cost = item.at("usage");
@@ -51,7 +56,6 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
     REQUIRE(pu::json::ValueOrDefault<std::string>(price, "unit", "") == "credits");
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "rounds", 0) == 2);
     REQUIRE(pu::json::ValueOrDefault<std::string>(cost, "model", "") == "test-model");
-    REQUIRE(pu::json::ValueOrDefault<std::string>(item, "content", "") == "hi");
   }
   REQUIRE(found);
 }

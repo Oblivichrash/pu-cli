@@ -181,8 +181,12 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
   REQUIRE(j.as_array().size() == 3);
 
   const boost::json::value& call_turn = j.as_array()[1];
-  REQUIRE(call_turn.at("tool_calls").as_array().size() == 2);
-  REQUIRE(call_turn.at("tool_call_status") == boost::json::array{"done", "pending"});
+  const boost::json::array& blocks = call_turn.at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 2);
+  REQUIRE(blocks[0].at("status") == "completed");
+  REQUIRE(blocks[1].at("status") == "pending");
+  REQUIRE_FALSE(call_turn.as_object().contains("tool_calls"));
+  REQUIRE_FALSE(call_turn.as_object().contains("tool_call_status"));
 
   const boost::json::value& result_turn = j.as_array()[2];
   REQUIRE(result_turn.at("output") == "hi\n");
@@ -208,7 +212,9 @@ TEST_CASE("serve API /api/history names a call the turn never ran", "[serve][api
 
   auto j = HistoryOf(client);
   REQUIRE(j.as_array().size() == 3);
-  REQUIRE(j.as_array()[1].at("tool_call_status") == boost::json::array{"interrupted"});
+  const boost::json::array& blocks = j.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(blocks[0].at("status") == "interrupted");
   REQUIRE(j.as_array()[2].at("role") == "tool");
 }
 
@@ -765,7 +771,10 @@ TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
 
   auto history = HistoryOf(client);
   REQUIRE(history.as_array().size() == 2);
-  REQUIRE(history.as_array()[1].at("content") == "two");
+  const boost::json::array& blocks = history.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(blocks[0].at("kind") == "text");
+  REQUIRE(blocks[0].at("text") == "two");
 }
 
 TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api]") {

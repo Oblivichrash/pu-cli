@@ -19,51 +19,22 @@ function toolStatus(status) {
   return "done";
 }
 
-function callStatus(statuses, index) {
-  return toolStatus(statuses[index]);
-}
-
-function reasoningText(msg) {
-  if (!Array.isArray(msg.reasoning) || msg.reasoning.length === 0) return [];
-  return msg.reasoning
-      .filter((block) => block && typeof block.text === "string" && block.text)
-      .map((block) => block.text);
-}
-
 // Rebuild the stored assistant turn in the order the provider emitted it.
 // Reasoning, text and tool calls are peers; no tool is a child of a thinking
 // block because the model did not emit it that way.
 function stepsFromMessage(msg) {
-  const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-  const statuses = Array.isArray(msg.tool_call_status) ? msg.tool_call_status : [];
-  const toolBlocks = calls.map((call, index) =>
-      toolCallBlock(call, callStatus(statuses, index)));
-
-  if (Array.isArray(msg.output_blocks) && msg.output_blocks.length > 0) {
-    const steps = [];
-    let toolIndex = 0;
-    for (const block of msg.output_blocks) {
-      if (!block) continue;
-      if (block.kind === "reasoning" && typeof block.text === "string" && block.text) {
-        steps.push(reasoningBlock(block.text));
-      } else if (block.kind === "text" && typeof block.text === "string" && block.text) {
-        steps.push(textBlock(block.text));
-      } else if (block.kind === "tool") {
-        const call = block.tool || {};
-        steps.push(toolCallBlock(call, toolStatus(block.status)));
-        toolIndex += 1;
-      }
-    }
-    for (; toolIndex < toolBlocks.length; toolIndex += 1) steps.push(toolBlocks[toolIndex]);
-    return steps;
-  }
-
-  // Fallback for older sessions without an ordered output sequence.
   const steps = [];
-  for (const text of reasoningText(msg)) steps.push(reasoningBlock(text));
-  for (const tool of toolBlocks) steps.push(tool);
-  const content = msg.content || "";
-  if (content) steps.push(textBlock(content));
+  const blocks = Array.isArray(msg.output_blocks) ? msg.output_blocks : [];
+  for (const block of blocks) {
+    if (!block) continue;
+    if (block.kind === "reasoning" && typeof block.text === "string" && block.text) {
+      steps.push(reasoningBlock(block.text));
+    } else if (block.kind === "text" && typeof block.text === "string" && block.text) {
+      steps.push(textBlock(block.text));
+    } else if (block.kind === "tool") {
+      steps.push(toolCallBlock(block.tool || {}, toolStatus(block.status)));
+    }
+  }
   return steps;
 }
 

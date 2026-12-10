@@ -540,5 +540,8 @@ TEST_CASE("A cancel ends the turn with done and keeps what already arrived", "[s
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("role")) == "user");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("content")) == "hello");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[1].at("role")) == "assistant");
-  REQUIRE(boost::json::value_to<std::string>(history.as_array()[1].at("content")) == "OK");
+  const auto& blocks = history.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(boost::json::value_to<std::string>(blocks.at(0).at("kind")) == "text");
+  REQUIRE(boost::json::value_to<std::string>(blocks.at(0).at("text")) == "OK");
 }

@@ -35,6 +35,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 - The global CLI error map is gone. `ExecutionResult` now carries the exit status of a failed turn, and the frame that owns command setup chooses the status of an escaped failure, so no table reclassifies a module error at a downstream boundary.
 - The `pu_error` library is gone. Each module's category now compiles into the library that raises it: `pu.common` into `pu_base` and `pu.config` into `pu_config`, rather than a shared target that owned errors from neither.
+- `/api/history` no longer derives `content`, `reasoning`, `tool_calls` or `tool_call_status` for assistant turns. `output_blocks` is the one ordered representation, and the page reads it directly with no fallback to the parallel fields.
 - Step-based thinking folding and its indented step rows are gone. A long run of thinking blocks shows each block as the provider emitted it; no render-time `N steps ›` row stands in for them.
 - The `default_error_condition()` override is gone from every error category. It repeated the
   standard-library default word for word — the code's own identity — so a category now carries

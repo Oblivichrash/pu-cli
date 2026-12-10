@@ -93,18 +93,6 @@ void SendRefusal(http::response<http::string_body>& res, Admission admission,
   }
 }
 
-const char* ViewStatus(OutputToolStatus status) {
-  switch (status) {
-    case OutputToolStatus::kCompleted:
-      return "done";
-    case OutputToolStatus::kInterrupted:
-      return "interrupted";
-    case OutputToolStatus::kPending:
-      return "pending";
-  }
-  return "pending";
-}
-
 boost::json::value ParseBody(const http::request<http::string_body>& req) {
   if (req.body().empty()) return boost::json::object{};
   try {
@@ -395,9 +383,9 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     boost::json::value item = {
         {"id", msg.id},
         {"role", msg.role},
-        {"content", msg.Text()},
         {"timestamp", msg.timestamp},
     };
+    if (msg.role != "assistant") item.as_object()["content"] = msg.Text();
     for (const ContentBlock& block : msg.content) {
       if (block.IsText()) continue;
       boost::json::array& attached =
@@ -411,25 +399,8 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
           {"source", block.source},
       });
     }
-    if (msg.HasToolCalls()) {
-      item.as_object()["tool_calls"] = msg.ToolCallsJson();
-
-      if (const auto* assistant = std::get_if<session::AssistantPayload>(&node.payload)) {
-        boost::json::array statuses;
-        for (const OutputBlock& block : assistant->output_blocks) {
-          if (block.kind == OutputBlock::Kind::kTool) {
-            statuses.push_back(ViewStatus(block.tool_status));
-          }
-        }
-        item.as_object()["tool_call_status"] = std::move(statuses);
-      }
-    }
     if (!msg.tool_call_id.empty()) item.as_object()["tool_call_id"] = msg.tool_call_id;
     if (!msg.tool_name.empty()) item.as_object()["tool_name"] = msg.tool_name;
-    const std::vector<ReasoningBlock> reasoning = msg.ReasoningBlocks();
-    if (!reasoning.empty()) {
-      item.as_object()["reasoning"] = llm::ProjectReasoning(reasoning);
-    }
     if (!msg.output_blocks.empty()) {
       boost::json::array blocks;
       for (const OutputBlock& block : msg.output_blocks) {
