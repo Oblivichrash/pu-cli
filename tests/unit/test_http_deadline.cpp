@@ -14,7 +14,6 @@
 #include <thread>
 #include <vector>
 
-#include "pu/error/map.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/http_client.hpp"
 

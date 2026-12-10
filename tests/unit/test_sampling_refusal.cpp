@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/error/map.hpp"
 #include "pu/llm/openai_protocol.hpp"
 #include "tests/mocks/provider_harness.hpp"
 

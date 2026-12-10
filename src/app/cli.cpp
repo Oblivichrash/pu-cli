@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/app/cli.hpp"
 
-#include "pu/error/map.hpp"
-
 #include <exception>
 #include <filesystem>
 #include <functional>
@@ -40,10 +38,10 @@ int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
     return status;
   } catch (const std::system_error& e) {
     std::cerr << e.what() << "\n";
-    // A configuration this command could not read is a caller fault; a provider that could not
-    // be reached is not. The code says which, so a caller does not read "fix your command" for
-    // a socket that closed.
-    return static_cast<int>(exit_code_for(e.code()));
+    // Every command in this frame has finished initializing before its body runs. A failure
+    // that escapes here is therefore the configuration this frame was asked to load or a
+    // failure with no call site to own it; neither is the provider's to answer for.
+    return static_cast<int>(ExitCode::kUsage);
   }
 }
 

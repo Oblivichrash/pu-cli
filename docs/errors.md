@@ -8,7 +8,10 @@ of for a while, where nobody reading for an exit status would find it.
 ## What a command exits with, and what it prints
 
 Every subcommand answers with the same five statuses (`include/pu/error/exit_code.hpp`), separated
-by what a caller should do next rather than by which layer failed:
+by what a caller should do next rather than by which layer failed. Exit status is owned by the
+boundary that prints the result: the CLI reads it from `ExecutionResult` or chooses it where a
+failure escapes, and the serve boundary maps module errors to HTTP statuses in `src/serve/error_status.cpp`.
+No central table translates `std::error_code` into a process status:
 
 | Code | Meaning | The caller's next move |
 | --- | --- | --- |

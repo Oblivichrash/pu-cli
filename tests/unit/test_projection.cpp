@@ -3,7 +3,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "pu/error/map.hpp"
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"

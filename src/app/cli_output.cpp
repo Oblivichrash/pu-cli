@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app/cli_output.hpp"
 
-#include "pu/error/map.hpp"
-
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -47,9 +45,7 @@ ExitCode ExitCodeForAsk(const ExecutionResult& result) {
   if (result.only_unaskable_calls) return ExitCode::kUsage;
   if (result.only_blocked_calls) return ExitCode::kSandbox;
   if (!result.has_error) return ExitCode::kOk;
-  // The turn failed for a reason of its own, and the code it failed with says whose fault that
-  // was. Without one the answer is the provider's, which is what this has always reported.
-  return result.error_code ? exit_code_for(result.error_code) : ExitCode::kProvider;
+  return result.exit_code;
 }
 
 }  // namespace pu::cli::detail

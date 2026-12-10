@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/error/map.hpp"
 #include "pu/common/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"

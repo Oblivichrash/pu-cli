@@ -2,7 +2,6 @@
 
 #include "pu/common/error.hpp"
 #include "pu/config/error.hpp"
-#include "pu/error/map.hpp"
 #include "pu/http/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
@@ -63,31 +62,5 @@ TEST_CASE("Each category carries its own name and words", "[errors]") {
     if (text == "an unknown failure") continue;
     REQUIRE(text != seen);
     seen = text;
-  }
-}
-
-TEST_CASE("The CLI exit status reads the module code", "[errors]") {
-  // The caller's own input and the configuration: fix it.
-  REQUIRE(pu::exit_code_for(pu::config::make_error_code(config_c::invalid_config)) == pu::ExitCode::kUsage);
-  REQUIRE(pu::exit_code_for(pu::session::make_error_code(session_c::invalid_value)) == pu::ExitCode::kUsage);
-  REQUIRE(pu::exit_code_for(pu::serve::make_error_code(serve_c::invalid_body)) == pu::ExitCode::kUsage);
-  REQUIRE(pu::exit_code_for(pu::http::make_error_code(http_c::invalid_url)) == pu::ExitCode::kUsage);
-  // The far side: a retry may work.
-  REQUIRE(pu::exit_code_for(pu::net::make_error_code(net_c::unreachable)) == pu::ExitCode::kProvider);
-  REQUIRE(pu::exit_code_for(pu::llm::make_error_code(llm_c::rate_limited)) == pu::ExitCode::kProvider);
-  REQUIRE(pu::exit_code_for(pu::mcp::make_error_code(mcp_c::not_connected)) == pu::ExitCode::kProvider);
-  // The process's own.
-  REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::sandbox_refused)) == pu::ExitCode::kSandbox);
-  REQUIRE(pu::exit_code_for(pu::net::make_error_code(net_c::invalid_request)) == pu::ExitCode::kUsage);
-  REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::cancelled)) == pu::ExitCode::kInterrupted);
-  REQUIRE(pu::exit_code_for(pu::common::make_error_code(common_c::interrupted)) == pu::ExitCode::kInterrupted);
-}
-
-TEST_CASE("A thrown system_error arrives at the boundary carrying its code", "[errors]") {
-  try {
-    throw std::system_error{pu::llm::errc::rate_limited, "HTTP 429: rate limit reached"};
-  } catch (const std::system_error& e) {
-    REQUIRE(e.code() == llm_c::rate_limited);
-    REQUIRE(pu::exit_code_for(e.code()) == pu::ExitCode::kProvider);
   }
 }

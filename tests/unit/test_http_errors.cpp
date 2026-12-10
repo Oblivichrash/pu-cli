@@ -7,7 +7,6 @@
 #include "pu/net/error.hpp"
 #include "pu/session/error.hpp"
 #include "pu/serve/error.hpp"
-#include "pu/error/map.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/net/error.hpp"
 #include "pu/serve/error.hpp"

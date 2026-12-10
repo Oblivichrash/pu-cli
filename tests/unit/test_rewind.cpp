@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-#include "pu/error/map.hpp"
 #include "pu/session/session.hpp"
 
 using namespace pu;

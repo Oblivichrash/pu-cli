@@ -33,7 +33,6 @@ endfunction()
 # The error map: the CLI exit table. Each module owns its errc and category beside the
 # code that raises it; HTTP status is a serve boundary decision.
 add_library(pu_error STATIC
-    src/error/map.cpp
     src/common/error.cpp
     src/config/error.cpp
 )

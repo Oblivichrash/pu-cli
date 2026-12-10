@@ -33,6 +33,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Removed
 
+- The global CLI error map is gone. `ExecutionResult` now carries the exit status of a failed turn, and the frame that owns command setup chooses the status of an escaped failure, so no table reclassifies a module error at a downstream boundary.
 - Step-based thinking folding and its indented step rows are gone. A long run of thinking blocks shows each block as the provider emitted it; no render-time `N steps ›` row stands in for them.
 - The `default_error_condition()` override is gone from every error category. It repeated the
   standard-library default word for word — the code's own identity — so a category now carries
