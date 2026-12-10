@@ -51,11 +51,6 @@ boost::json::value SerializeNode(const MessageNode& node) {
     out["content"] = BlocksToJson(user->content);
   } else if (const auto* assistant = std::get_if<AssistantPayload>(&node.payload)) {
     out["role"] = kAssistantRole;
-    std::string text;
-    for (const OutputBlock& block : assistant->output_blocks) {
-      if (block.kind == OutputBlock::Kind::kText) text += block.text;
-    }
-    if (!text.empty()) out["content"] = BlocksToJson(TextContent(text));
     boost::json::array blocks;
     for (const OutputBlock& block : assistant->output_blocks) {
       blocks.push_back(OutputBlockToJson(block));

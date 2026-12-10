@@ -136,9 +136,6 @@ void StreamingProvider::AppendToolCall(ToolCall call) {
 ChatResult StreamingProvider::Accumulators::IntoResult() && {
   ChatResult result;
   result.output_blocks = std::move(output_blocks);
-  result.content = result.Content();
-  result.reasoning = result.ReasoningBlocks();
-  result.tool_calls = result.ToolCalls();
   result.usage = usage;
   result.response_id = std::move(response_id);
   result.finish_reason = std::move(finish_reason);

@@ -200,10 +200,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.response_model = boost::json::value_to<std::string>(j.at("model"));
   }
 
-  if (is_final) FlushPendingToolCalls(request);
+  if (is_final) FlushPendingToolCalls();
 }
 
-void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
+void OpenAIProtocol::FlushPendingToolCalls() {
   for (ToolCallAccumulator& acc : pending_tools_) {
     ToolCall call;
     call.id = acc.id;
@@ -237,7 +237,7 @@ void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
 }
 
 void OpenAIProtocol::FinishStream(const ChatRequest& request) {
-  FlushPendingToolCalls(request);
+  FlushPendingToolCalls();
 
   if (!refusal_.empty()) {
     std::string refusal = std::move(refusal_);

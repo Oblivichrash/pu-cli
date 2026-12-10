@@ -50,7 +50,7 @@ TEST_CASE("a model that refuses a sampling key is answered without it", "[sampli
   const ChatResult result = harness.Send();
 
   REQUIRE(calls == 2);
-  REQUIRE(result.content == "hi");
+  REQUIRE(result.Content() == "hi");
   REQUIRE(result.notice.find("top_p") != std::string::npos);
   REQUIRE_FALSE(harness.Body().as_object().contains("top_p"));
 }

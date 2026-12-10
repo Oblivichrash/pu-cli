@@ -29,7 +29,8 @@ class EndlessLLM : public LLMProvider {
     call.id = "call_" + std::to_string(rounds);
     call.name = "counting_tool";
     call.arguments = boost::json::object{};
-    r.tool_calls = {call};
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
     return r;
   }
 
@@ -97,7 +98,8 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
         call.id = "call_" + std::to_string(i);
         call.name = "counting_tool";
         call.arguments = boost::json::object{};
-        r.tool_calls.push_back(call);
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
       }
       return r;
     }
@@ -187,9 +189,11 @@ TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
         call.id = "call_1";
         call.name = "counting_tool";
         call.arguments = boost::json::object{};
-        r.tool_calls = {call};
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
       } else {
-        r.content = "done";
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       }
       (void)request;
       return r;

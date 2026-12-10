@@ -117,18 +117,12 @@ struct ChatResult {
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
-  // Derived views kept for callers that still read the old shape. Providers
-  // write only `output_blocks`; these are refreshed by the streaming layer.
-  std::string content;
-  std::vector<ReasoningBlock> reasoning;
-  std::vector<ToolCall> tool_calls;
 
   // What the provider had to change to get an answer, said once for the turn.
   std::string notice;
 
   // Derived views only; the ordered blocks are the single source of truth.
   std::string Content() const {
-    if (output_blocks.empty()) return content;
     std::string out;
     for (const OutputBlock& block : output_blocks) {
       if (block.kind == OutputBlock::Kind::kText) out += block.text;
@@ -137,7 +131,6 @@ struct ChatResult {
   }
 
   std::vector<ReasoningBlock> ReasoningBlocks() const {
-    if (output_blocks.empty()) return reasoning;
     std::vector<ReasoningBlock> out;
     for (const OutputBlock& block : output_blocks) {
       if (block.kind == OutputBlock::Kind::kReasoning) {
@@ -148,7 +141,6 @@ struct ChatResult {
   }
 
   std::vector<ToolCall> ToolCalls() const {
-    if (output_blocks.empty()) return tool_calls;
     std::vector<ToolCall> out;
     for (const OutputBlock& block : output_blocks) {
       if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);

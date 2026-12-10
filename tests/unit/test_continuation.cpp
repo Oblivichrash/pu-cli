@@ -22,7 +22,7 @@ class HandleLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) override {
     seen.push_back(request.previous_response_id);
     ChatResult r;
-    r.content = "ok";
+    r.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, "ok", {}, {}, {}});
     r.response_id = "resp_" + std::to_string(seen.size());
     return r;
   }
@@ -73,9 +73,11 @@ TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][conti
         ToolCall call;
         call.id = "call_1";
         call.name = "no-such-tool";
-        r.tool_calls.push_back(call);
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
       } else {
-        r.content = "done";
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       }
       r.response_id = "resp_" + std::to_string(seen.size());
       return r;

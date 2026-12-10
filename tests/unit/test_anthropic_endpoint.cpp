@@ -152,7 +152,7 @@ TEST_CASE("AnthropicProvider reads a text reply from its block events", "[anthro
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.content == "The capital of France is Paris.");
+  REQUIRE(result.Content() == "The capital of France is Paris.");
   REQUIRE(result.finish_reason == "end_turn");
   REQUIRE(result.model == "claude-sonnet-4-20250514");
   REQUIRE(result.usage.has_value());
@@ -168,11 +168,11 @@ TEST_CASE("AnthropicProvider accumulates a tool call from input_json_delta", "[a
   const ChatResult result = harness.Send();
 
   REQUIRE(result.finish_reason == "tool_use");
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls.front().id == "toolu_01");
-  REQUIRE(result.tool_calls.front().name == "read_file");
-  REQUIRE(result.tool_calls.front().arguments.is_object());
-  REQUIRE(result.tool_calls.front().arguments.at("path") == "main.cpp");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls().front().id == "toolu_01");
+  REQUIRE(result.ToolCalls().front().name == "read_file");
+  REQUIRE(result.ToolCalls().front().arguments.is_object());
+  REQUIRE(result.ToolCalls().front().arguments.at("path") == "main.cpp");
 }
 
 TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthropic][fixture]") {
@@ -181,9 +181,9 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning.front().text == "Let me check the file.");
-  REQUIRE(result.reasoning.front().signature == "EqQBCgIYAhIM");
+  REQUIRE(result.ReasoningBlocks().size() == 1);
+  REQUIRE(result.ReasoningBlocks().front().text == "Let me check the file.");
+  REQUIRE(result.ReasoningBlocks().front().signature == "EqQBCgIYAhIM");
 }
 
 TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with its signature",
@@ -242,9 +242,9 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
   CHECK(deltas[0].starts_block);
   CHECK_FALSE(deltas[1].starts_block);
   CHECK(deltas[2].starts_block);
-  REQUIRE(result.reasoning.size() == 2);
-  CHECK(result.reasoning[0].text == "First. still first.");
-  CHECK(result.reasoning[1].text == "Second.");
+  REQUIRE(result.ReasoningBlocks().size() == 2);
+  CHECK(result.ReasoningBlocks()[0].text == "First. still first.");
+  CHECK(result.ReasoningBlocks()[1].text == "Second.");
 }
 
 TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[anthropic]") {
@@ -263,9 +263,9 @@ TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.reasoning.size() == 2);
-  CHECK(result.reasoning[0].signature == "sig-1");
-  CHECK(result.reasoning[1].signature == "sig-2");
+  REQUIRE(result.ReasoningBlocks().size() == 2);
+  CHECK(result.ReasoningBlocks()[0].signature == "sig-1");
+  CHECK(result.ReasoningBlocks()[1].signature == "sig-2");
 }
 
 TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {

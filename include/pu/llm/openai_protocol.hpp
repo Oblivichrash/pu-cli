@@ -69,7 +69,7 @@ class OpenAIProtocol : public StreamingProvider {
 
  private:
   void HandleJsonToken(const boost::json::value& j, const ChatRequest& request);
-  void FlushPendingToolCalls(const ChatRequest& request);
+  void FlushPendingToolCalls();
 
   Config config_;
 

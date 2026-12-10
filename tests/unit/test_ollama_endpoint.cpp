@@ -97,7 +97,7 @@ TEST_CASE("OllamaProvider full streaming callback", "[ollama][streaming]") {
     accumulated += token;
   }));
 
-  REQUIRE(result.content == "Hello world");
+  REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
 }
 
@@ -117,9 +117,9 @@ TEST_CASE("OllamaProvider joins consecutive thinking deltas into one block", "[o
 
   auto result = harness.Send();
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning.front().text == "Let me think.");
-  REQUIRE(result.content == "done");
+  REQUIRE(result.ReasoningBlocks().size() == 1);
+  REQUIRE(result.ReasoningBlocks().front().text == "Let me think.");
+  REQUIRE(result.Content() == "done");
 }
 
 TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage]") {
@@ -155,7 +155,7 @@ TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
 
   auto result = harness.Send();
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "gpt-oss:120b");
   REQUIRE(result.usage.has_value());
@@ -180,7 +180,7 @@ TEST_CASE("OllamaProvider ignores a blank line in the stream", "[ollama][streami
 
   auto result = harness.Send();
 
-  REQUIRE(result.content == "hi");
+  REQUIRE(result.Content() == "hi");
 }
 
 TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
@@ -210,8 +210,8 @@ TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
 
   auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "execute_bash");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "execute_bash");
 }
 
 TEST_CASE("OllamaProvider passes tool_call_id for tool messages", "[ollama][tools]") {
@@ -296,7 +296,7 @@ TEST_CASE("OllamaProvider reports why the reply stopped", "[ollama][streaming]")
 
   auto result = harness.Send("write a lot");
 
-  REQUIRE(result.content == "half");
+  REQUIRE(result.Content() == "half");
   REQUIRE(result.finish_reason == "length");
 }
 
@@ -314,8 +314,8 @@ TEST_CASE("OllamaProvider keeps the reasoning a thinking model reports", "[ollam
 
   auto result = harness.Send("think about it");
 
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
-  REQUIRE(result.content.empty());
+  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
+  REQUIRE(result.Content().empty());
 }
 
 TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a new block",
@@ -336,8 +336,8 @@ TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a ne
 
   auto result = harness.Send("think");
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning[0].text == "weighingdone");
+  REQUIRE(result.ReasoningBlocks().size() == 1);
+  REQUIRE(result.ReasoningBlocks()[0].text == "weighingdone");
 }
 
 TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][error]") {
@@ -407,5 +407,5 @@ TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
 }

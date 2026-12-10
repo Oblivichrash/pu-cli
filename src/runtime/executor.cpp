@@ -292,23 +292,6 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
 }
 
 void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const {
-  if (chat_result.output_blocks.empty()) {
-    if (!chat_result.content.empty() || !chat_result.reasoning.empty() ||
-        !chat_result.tool_calls.empty()) {
-      if (!chat_result.content.empty()) {
-        chat_result.output_blocks.push_back(
-            OutputBlock{OutputBlock::Kind::kText, std::move(chat_result.content), {}, {}, {}});
-      }
-      for (const ReasoningBlock& block : chat_result.reasoning) {
-        chat_result.output_blocks.push_back(OutputBlock{
-            OutputBlock::Kind::kReasoning, block.text, block.signature, {}, {}});
-      }
-      for (const ToolCall& call : chat_result.tool_calls) {
-        chat_result.output_blocks.push_back(OutputBlock{
-            OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
-      }
-    }
-  }
   ChatMessage assistant_msg;
   assistant_msg.role = kAssistantRole;
   assistant_msg.output_blocks = std::move(chat_result.output_blocks);
@@ -571,9 +554,6 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     for (OutputBlock& block : chat_result.output_blocks) {
       if (block.kind != OutputBlock::Kind::kTool || !block.tool.id.empty()) continue;
       block.tool.id = make_tool_id();
-    }
-    for (ToolCall& call : chat_result.tool_calls) {
-      if (call.id.empty()) call.id = make_tool_id();
     }
     calls = chat_result.ToolCalls();
 

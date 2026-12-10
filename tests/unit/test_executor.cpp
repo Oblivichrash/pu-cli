@@ -152,8 +152,14 @@ class MockLLM : public LLMProvider {
 
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ChatResult r;
-    r.content = content_;
-    r.tool_calls = calls_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
+    for (ToolCall& call : calls_) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, {}});
+    }
     if (fire_calls_once_) calls_.clear();
     if (per_round_credit_ > 0.0) {
       TokenUsage usage;
@@ -185,7 +191,10 @@ class OfferingLLM : public LLMProvider {
 
   ChatResult Chat(const ChatRequest& request) override {
     ChatResult r;
-    r.content = content_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
 
     offered.clear();
     bool wanted_is_offered = false;
@@ -199,7 +208,8 @@ class OfferingLLM : public LLMProvider {
       ToolCall call;
       call.name = wanted_;
       call.arguments = boost::json::object{};
-      r.tool_calls = {call};
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
     }
     return r;
   }
@@ -224,7 +234,8 @@ class CapturingLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) override {
     history_.assign(request.history.begin(), request.history.end());
     ChatResult r;
-    r.content = "done";
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
     return r;
   }
 
@@ -248,10 +259,16 @@ class StoppingLLM : public LLMProvider {
       request.on_reasoning(ReasoningDelta{reasoning_, true});
     }
     ChatResult r;
-    r.content = content_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
     r.finish_reason = finish_reason_;
     r.model = model_;
-    if (!reasoning_.empty()) r.reasoning.push_back(ReasoningBlock{reasoning_, {}});
+    if (!reasoning_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kReasoning, reasoning_, {}, {}, {}});
+    }
     return r;
   }
 
@@ -323,7 +340,8 @@ class TwoCallLLM : public LLMProvider {
     if (asked_) {
       second_round_.assign(request.history.begin(), request.history.end());
       ChatResult r;
-      r.content = "done";
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       return r;
     }
     asked_ = true;
@@ -336,7 +354,10 @@ class TwoCallLLM : public LLMProvider {
     second.id = "call_2";
     second.name = "noting_tool";
     second.arguments = boost::json::object{};
-    r.tool_calls = {first, second};
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(first), {}});
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(second), {}});
     return r;
   }
 

@@ -126,7 +126,7 @@ TEST_CASE("OpenAIProtocol full streaming callback", "[openai][streaming]") {
   std::string accumulated;
   auto result = harness->Chat(ChatRequest(history, {}, [&](std::string_view token) { accumulated += token; }));
 
-  REQUIRE(result.content == "Hello world");
+  REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
 }
 
@@ -181,7 +181,7 @@ TEST_CASE("OpenAIProtocol reads the counts it models from a real vendor response
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "deepseek-v4-flash");
   REQUIRE(result.usage.has_value());
@@ -239,9 +239,9 @@ TEST_CASE("OpenAIProtocol tool calling stream", "[openai][tools]") {
 
   auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].id == "call_1");
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].id == "call_1");
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
 TEST_CASE("OpenAIProtocol turns thinking off with the level the api names", "[openai]") {
@@ -360,7 +360,7 @@ TEST_CASE("OpenAIProtocol reports why the reply stopped", "[openai][streaming]")
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "half");
+  REQUIRE(result.Content() == "half");
   REQUIRE(result.finish_reason == "length");
 }
 
@@ -412,7 +412,7 @@ TEST_CASE("OpenAIProtocol keeps a refusal as the reply", "[openai][streaming]") 
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "I cannot help with that");
+  REQUIRE(result.Content() == "I cannot help with that");
 }
 
 TEST_CASE("OpenAIProtocol keeps a refusal that arrives beside content", "[openai][streaming]") {
@@ -439,7 +439,7 @@ TEST_CASE("OpenAIProtocol keeps a refusal that arrives beside content", "[openai
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "Here is the answer\nI cannot help with that");
+  REQUIRE(result.Content() == "Here is the answer\nI cannot help with that");
 }
 
 TEST_CASE("OpenAIProtocol keeps tool calls from a stream that ends without its sentinel",
@@ -464,8 +464,8 @@ TEST_CASE("OpenAIProtocol keeps tool calls from a stream that ends without its s
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
 TEST_CASE("OpenAIProtocol rejects a tool call the token cap cut short", "[openai][tools]") {
@@ -515,8 +515,8 @@ TEST_CASE("OpenAIProtocol keeps a tool call whose arguments are not JSON", "[ope
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
 TEST_CASE("OpenAIProtocol keeps a tool call that arrives without an index", "[openai][tools]") {
@@ -541,9 +541,9 @@ TEST_CASE("OpenAIProtocol keeps a tool call that arrives without an index", "[op
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].id == "call_7");
-  REQUIRE(result.tool_calls[0].arguments.is_object());
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].id == "call_7");
+  REQUIRE(result.ToolCalls()[0].arguments.is_object());
 }
 
 TEST_CASE("OpenAIProtocol reads a frame that carries message instead of delta",
@@ -568,7 +568,7 @@ TEST_CASE("OpenAIProtocol reads a frame that carries message instead of delta",
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "the whole answer");
+  REQUIRE(result.Content() == "the whole answer");
   REQUIRE(result.finish_reason == "stop");
 }
 
@@ -633,7 +633,7 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(result.ReasoningBlocks()) == "weighing the options");
 }
 
 TEST_CASE("OpenAIProtocol assembles one payload split over several data lines",
@@ -660,7 +660,7 @@ TEST_CASE("OpenAIProtocol assembles one payload split over several data lines",
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "split answer");
+  REQUIRE(result.Content() == "split answer");
 }
 
 TEST_CASE("OpenAIProtocol reads a data field with no space", "[openai][streaming]") {
@@ -684,7 +684,7 @@ TEST_CASE("OpenAIProtocol reads a data field with no space", "[openai][streaming
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "bare");
+  REQUIRE(result.Content() == "bare");
 }
 
 TEST_CASE("OpenAIProtocol ignores the fields that name an event", "[openai][streaming]") {
@@ -713,7 +713,7 @@ TEST_CASE("OpenAIProtocol ignores the fields that name an event", "[openai][stre
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "ok");
+  REQUIRE(result.Content() == "ok");
 }
 
 TEST_CASE("OpenAIProtocol reads the counts a cached prompt is billed with", "[openai][usage]") {
@@ -807,9 +807,9 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "hi");
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning[0].text == "why");
+  REQUIRE(result.Content() == "hi");
+  REQUIRE(result.ReasoningBlocks().size() == 1);
+  REQUIRE(result.ReasoningBlocks()[0].text == "why");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 7);
   REQUIRE(result.usage->completion_tokens == 2);
@@ -845,7 +845,7 @@ TEST_CASE("The default shape reads a captured DeepSeek stream", "[openai][usage]
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "deepseek-flash");
   REQUIRE(result.usage.has_value());
@@ -877,7 +877,7 @@ TEST_CASE("OpenAIProtocol reads the reply from one completion only", "[openai][s
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "asked");
+  REQUIRE(result.Content() == "asked");
   REQUIRE(result.finish_reason == "stop");
 }
 
@@ -904,7 +904,7 @@ TEST_CASE("[openai] a reply that never carries finish_reason is reported, not as
   std::vector<ChatMessage> history = {message};
   const ChatResult result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "hi");
+  REQUIRE(result.Content() == "hi");
   REQUIRE(result.finish_reason.empty());
 }
 

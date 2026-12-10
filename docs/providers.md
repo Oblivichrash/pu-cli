@@ -258,14 +258,9 @@ summed total worth reading.
 Ollama reports no usage object: the counts and durations ride on the final line, which is
 kept whole rather than filtered to a list of names.
 
-The whole object as the vendor sent it is kept on `ChatResult::raw_usage`, so a field no
-row here names is carried rather than dropped. Nothing reads it beyond the `debug` log
-that prints it: it is a record, not a feature.
-
-`ChatResult::unread_fields` names the keys on the first frame that no code reads — a signal,
-not a failure, since a vendor may add a field at will. The tests pinning a captured stream
-assert the set whole, so a new field on a vendor we hold a capture of fails the build. The
-comparison is one level deep: a key nested inside `choices` or `message` is not seen.
+A usage field a row here does not name is ignored rather than kept: `ChatResult` carries the
+counts this build understands. `pu probe` reports what a live stream actually contains,
+which is where an unknown field is inspected without making it part of a turn.
 
 The opposite direction — a name `ResponseShape` declares that a reply never carried — is not
 tracked. A vendor that renames a field leaves the field it was read into at its default,

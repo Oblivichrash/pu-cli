@@ -118,7 +118,7 @@ TEST_CASE("ResponsesProvider reads the words from output_text.delta events", "[r
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.content == "Hello there");
+  REQUIRE(result.Content() == "Hello there");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 11);
   REQUIRE(result.usage->completion_tokens == 2);
@@ -137,10 +137,10 @@ TEST_CASE("ResponsesProvider takes a tool call once, from the item that complete
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls.front().name == "read_file");
-  REQUIRE(result.tool_calls.front().id == "call_1");
-  REQUIRE(result.tool_calls.front().arguments.at("path") == "a.txt");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls().front().name == "read_file");
+  REQUIRE(result.ToolCalls().front().id == "call_1");
+  REQUIRE(result.ToolCalls().front().arguments.at("path") == "a.txt");
 }
 
 TEST_CASE("ResponsesProvider flushes a tool call left open at the end", "[responses]") {
@@ -150,9 +150,9 @@ TEST_CASE("ResponsesProvider flushes a tool call left open at the end", "[respon
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.tool_calls.size() == 1);
-  CHECK(result.tool_calls[0].name == "read_file");
-  CHECK(result.tool_calls[0].id == "call_1");
+  REQUIRE(result.ToolCalls().size() == 1);
+  CHECK(result.ToolCalls()[0].name == "read_file");
+  CHECK(result.ToolCalls()[0].id == "call_1");
 }
 
 TEST_CASE("ResponsesProvider reports a failure stated as its own event", "[responses]") {
@@ -193,7 +193,7 @@ TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.content == "Answer.");
+  REQUIRE(result.Content() == "Answer.");
   REQUIRE(result.output_blocks.size() == 3);
   REQUIRE(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
   REQUIRE(result.output_blocks[0].text == "First thought. ");
@@ -214,8 +214,8 @@ TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable te
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.content.empty());
-  REQUIRE(result.tool_calls.empty());
+  REQUIRE(result.Content().empty());
+  REQUIRE(result.ToolCalls().empty());
 }
 
 TEST_CASE("ResponsesProvider sends previous_response_id with only the new input", "[responses]") {
@@ -261,7 +261,7 @@ TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]"
                         });
 
   const ChatResult result = harness.Send();
-  REQUIRE(result.content == "OK");
+  REQUIRE(result.Content() == "OK");
   REQUIRE(result.response_id.has_value());
   REQUIRE(*result.response_id == "resp_456");
 }

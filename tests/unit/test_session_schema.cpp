@@ -89,6 +89,7 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
   }
 
   REQUIRE(assistant_node != nullptr);
+  REQUIRE_FALSE(assistant_node->as_object().contains("content"));
   const boost::json::array& blocks = assistant_node->at("output_blocks").as_array();
   REQUIRE(blocks.size() == 3);
   REQUIRE(blocks[0].at("kind") == "text");
@@ -231,7 +232,8 @@ TEST_CASE("The parent survives a save and load", "[session][schema]") {
 
   const auto node_with_text = [&](const std::string& text) -> const boost::json::value& {
     for (const boost::json::value& node : nodes) {
-      const boost::json::array& blocks = node.at("content").as_array();
+      const char* key = node.as_object().contains("content") ? "content" : "output_blocks";
+      const boost::json::array& blocks = node.at(key).as_array();
       for (const boost::json::value& block : blocks) {
         if (boost::json::value_to<std::string>(block.at("text")) == text) return node;
       }
