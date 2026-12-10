@@ -117,7 +117,7 @@ function applyBlockFrame(blocks, type, payload) {
     if (body.duration_ms !== undefined) block.duration_ms = body.duration_ms;
     if (body.page !== undefined) block.page = body.page;
     block.status = "done";
-    block.collapsed = false;
+    block.collapsed = true;
   }
 }
 

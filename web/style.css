@@ -377,7 +377,9 @@ main {
   font-size: 13px;
   font-family: var(--mono);
   white-space: pre-wrap;
-  word-break: break-word;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tool-error,
 .tool-error {
