@@ -4,6 +4,7 @@
 
 const BLOCK_TYPES = {
   GROUP: "group",
+  ACTIVITY: "activity",
   REASONING: "reasoning",
   TOOL: "tool",
   TEXT: "text",
@@ -11,4 +12,5 @@ const BLOCK_TYPES = {
   TOOL_CALL: "tool",
 };
 
-const COLLAPSIBLE_KINDS = new Set([BLOCK_TYPES.REASONING, BLOCK_TYPES.TOOL]);
+const ACTIVITY_KINDS = new Set([BLOCK_TYPES.REASONING, BLOCK_TYPES.TOOL]);
+const COLLAPSIBLE_KINDS = new Set([BLOCK_TYPES.ACTIVITY, BLOCK_TYPES.REASONING, BLOCK_TYPES.TOOL]);

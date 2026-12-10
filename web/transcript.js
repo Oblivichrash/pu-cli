@@ -16,6 +16,9 @@ function startAssistantMessage() {
 function finishAssistantMessage() {
   flushAssistantRender();
   if (!PU.currentAssistantEl) return;
+  groupActivityBlocks(PU.currentAssistantBlocks);
+  finishBlockTree(PU.currentAssistantBlocks);
+  flushAssistantRender();
   PU.currentAssistantEl.classList.remove("typing");
   PU.currentAssistantEl = null;
   PU.currentAssistantBlocks = [];

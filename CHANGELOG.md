@@ -8,6 +8,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 ### Changed
 
 - An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
+- Non-final assistant output is folded into a Web-only activity section beside the final text. Reasoning and tool calls stay independent peers inside it: the section is open during streaming, folds after the turn, and starts folded in replayed history.
 - `/api/history` carries `output_blocks` beside the derived text/reasoning/tool fields. Each block names its kind, text or tool, signature where the provider sent one, and status where it is a tool; the page prefers the block's own status when drawing a replayed tool call.
 - The session schema is `12` because the old parallel assistant fields are gone. A session written by an older build is kept as a `.bak` and a fresh conversation starts, rather than being half-read into the new shape.
 - Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.

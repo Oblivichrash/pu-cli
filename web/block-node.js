@@ -21,8 +21,63 @@ class GroupBlock extends HTMLElement {
   }
 }
 
+class ActivityBlock extends GroupBlock {
+  connectedCallback() {
+    if (this.dataset.built) return;
+    this.dataset.built = "1";
+    this.className = "block-activity";
+
+    const header = document.createElement("div");
+    header.className = "block-header";
+    this.summaryEl = document.createElement("span");
+    this.summaryEl.className = "activity-summary";
+    this.statusEl = document.createElement("span");
+    this.statusEl.className = "tool-status";
+    header.append(this.summaryEl, this.statusEl);
+
+    const icon = document.createElement("span");
+    icon.className = "toggle-icon";
+    header.appendChild(icon);
+    const body = document.createElement("div");
+    body.className = "block-body";
+    const childrenEl = document.createElement("div");
+    childrenEl.className = "activity-children";
+    body.appendChild(childrenEl);
+    this.append(header, body);
+    this.body = body;
+    this.iconEl = icon;
+    this._childrenEl = childrenEl;
+    this.collapsible = true;
+    header.onclick = () => toggleBlock(header);
+    if (this._block) this.sync(this._block);
+  }
+
+  sync(block) {
+    super.sync(block);
+    if (!this.summaryEl) return;
+    const children = Array.isArray(block.children) ? block.children : [];
+    const reasoning = children.filter((child) => child && child.kind === BLOCK_TYPES.REASONING).length;
+    const tools = children.filter((child) => child && child.kind === BLOCK_TYPES.TOOL).length;
+    const parts = [];
+    if (reasoning) parts.push(`${reasoning} thinking`);
+    if (tools) parts.push(`${tools} tool${tools === 1 ? "" : "s"}`);
+    this.summaryEl.textContent = parts.join(" · ") || "activity";
+    this.statusEl.textContent = block.streaming
+      ? "running…"
+      : children.some((child) => child && (child.status === "pending" || child.status === "interrupted"))
+        ? "interrupted"
+        : "";
+    syncCollapsible(this, block);
+  }
+
+  toggle() {
+    toggleSelf(this);
+  }
+}
+
 const BLOCK_NODES = {
   [BLOCK_TYPES.GROUP]: GroupBlock,
+  [BLOCK_TYPES.ACTIVITY]: ActivityBlock,
   [BLOCK_TYPES.REASONING]: ReasoningBlock,
   [BLOCK_TYPES.TOOL]: ToolBlock,
   [BLOCK_TYPES.TEXT]: TextBlock,
@@ -141,3 +196,4 @@ function syncBlockChildren(block, container) {
 }
 
 customElements.define("pu-group", GroupBlock);
+customElements.define("pu-activity", ActivityBlock);

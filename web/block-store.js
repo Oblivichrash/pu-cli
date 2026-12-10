@@ -18,6 +18,37 @@ function findBlock(blocks, id) {
   return null;
 }
 
+function newActivityBlock(children, collapsed, streaming) {
+  return {
+    id: newBlockId(BLOCK_TYPES.ACTIVITY),
+    kind: BLOCK_TYPES.ACTIVITY,
+    children,
+    status: children.some((child) => child && child.status === "interrupted") ? "interrupted" : "done",
+    streaming: Boolean(streaming),
+    collapsed: Boolean(collapsed),
+  };
+}
+
+function groupActivityBlocks(blocks) {
+  const grouped = [];
+  let activity = null;
+  for (const block of blocks || []) {
+    if (!ACTIVITY_KINDS.has(block.kind)) {
+      activity = null;
+      grouped.push(block);
+      continue;
+    }
+    if (!activity) {
+      activity = newActivityBlock([], false, false);
+      grouped.push(activity);
+    }
+    activity.children.push(block);
+    if (block.status === "interrupted") activity.status = "interrupted";
+  }
+  blocks.splice(0, blocks.length, ...grouped);
+  return blocks;
+}
+
 function applyBlockFrame(blocks, type, payload) {
   const body = payload || {};
   if (type === "block_start") {
@@ -45,7 +76,7 @@ function applyBlockFrame(blocks, type, payload) {
     if (block) {
       block.streaming = false;
       block.status = "done";
-      if (block.kind === BLOCK_TYPES.REASONING) block.collapsed = true;
+      if (COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = false;
     }
     return;
   }
@@ -85,7 +116,14 @@ function applyBlockFrame(blocks, type, payload) {
     block.error = String(body.error || "");
     if (body.page !== undefined) block.page = body.page;
     block.status = "done";
-    block.collapsed = true;
+    block.collapsed = false;
+  }
+}
+
+function expandLiveBlocks(blocks) {
+  for (const block of blocks || []) {
+    if (COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = false;
+    expandLiveBlocks(block.children);
   }
 }
 
@@ -102,6 +140,7 @@ function blocksFromSnapshot(snapshot) {
   const blocks = Array.isArray(snapshot && snapshot.blocks) ? snapshot.blocks : [];
   const copy = JSON.parse(JSON.stringify(blocks));
   if (snapshot && snapshot.finished) finishBlockTree(copy);
+  else expandLiveBlocks(copy);
   return copy;
 }
 

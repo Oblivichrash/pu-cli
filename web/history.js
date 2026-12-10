@@ -118,17 +118,18 @@ function groupHistory(history) {
       if (fromStore) {
         bubble.blocks.push(fromStore);
       } else {
-        const steps = stepsFromMessage(msg);
-        if (steps.length === 1) {
-          bubble.blocks.push(steps[0]);
-        } else if (steps.length > 1) {
-          bubble.blocks.push({
-            id: newBlockId(BLOCK_TYPES.GROUP),
-            kind: BLOCK_TYPES.GROUP,
-            children: steps,
-            status: "done",
-            streaming: false,
-          });
+        for (const step of stepsFromMessage(msg)) {
+          if (!ACTIVITY_KINDS.has(step.kind)) {
+            bubble.blocks.push(step);
+            continue;
+          }
+          const last = bubble.blocks[bubble.blocks.length - 1];
+          if (last && last.kind === BLOCK_TYPES.ACTIVITY) {
+            last.children.push(step);
+            last.status = step.status === "interrupted" ? "interrupted" : last.status;
+          } else {
+            bubble.blocks.push(newActivityBlock([step], true, false));
+          }
         }
       }
       if (msg.usage) bubble.usage = msg.usage;
