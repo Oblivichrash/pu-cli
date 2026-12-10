@@ -53,7 +53,6 @@ struct ProviderCall {
 
 struct ExecutionResult {
   std::string content;
-  std::vector<ReasoningBlock> reasoning;
   bool was_streamed = false;
   int tool_call_count = 0;
   std::optional<TokenUsage> usage;
@@ -132,7 +131,7 @@ class Executor {
   void RunToolCalls(Conversation& conversation, const Turn& turn,
                     const std::vector<ToolCall>& calls, ExecutionResult& result);
 
-  void AppendAssistantTurn(Conversation& conversation, const ChatResult& chat_result) const;
+  void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const;
 
   ToolContext BuildToolContext(const Turn& turn);
 
@@ -155,6 +154,8 @@ class Executor {
   std::string agent_description_;
   ToolContext::Spending spent_by_tools_;
   int next_tool_call_id_ = 0;
+  // Ordered blocks seen so far in the current round, for interrupted turns.
+  std::vector<OutputBlock> partial_blocks_;
 
   int context_window_ = 0;
 

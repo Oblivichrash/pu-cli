@@ -78,7 +78,7 @@ struct SessionSpec {
   }
 };
 
-inline constexpr int kSessionSchemaVersion = 11;
+inline constexpr int kSessionSchemaVersion = 12;
 
 struct Continuation {
   std::string response_id;

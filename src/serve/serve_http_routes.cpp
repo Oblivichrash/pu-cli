@@ -95,13 +95,13 @@ void SendRefusal(http::response<http::string_body>& res, Admission admission,
   }
 }
 
-const char* ViewStatus(session::ToolCallStatus status) {
+const char* ViewStatus(OutputToolStatus status) {
   switch (status) {
-    case session::ToolCallStatus::kCompleted:
+    case OutputToolStatus::kCompleted:
       return "done";
-    case session::ToolCallStatus::kInterrupted:
+    case OutputToolStatus::kInterrupted:
       return "interrupted";
-    case session::ToolCallStatus::kPending:
+    case OutputToolStatus::kPending:
       return "pending";
   }
   return "pending";
@@ -414,20 +414,23 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
       });
     }
     if (msg.HasToolCalls()) {
-      item.as_object()["tool_calls"] = msg.tool_calls;
+      item.as_object()["tool_calls"] = msg.ToolCallsJson();
 
       if (const auto* assistant = std::get_if<session::AssistantPayload>(&node.payload)) {
         boost::json::array statuses;
-        for (const session::ToolCallRecord& record : assistant->tool_calls) {
-          statuses.push_back(ViewStatus(record.status));
+        for (const OutputBlock& block : assistant->output_blocks) {
+          if (block.kind == OutputBlock::Kind::kTool) {
+            statuses.push_back(ViewStatus(block.tool_status));
+          }
         }
         item.as_object()["tool_call_status"] = std::move(statuses);
       }
     }
     if (!msg.tool_call_id.empty()) item.as_object()["tool_call_id"] = msg.tool_call_id;
     if (!msg.tool_name.empty()) item.as_object()["tool_name"] = msg.tool_name;
-    if (!msg.reasoning.empty()) {
-      item.as_object()["reasoning"] = llm::ProjectReasoning(msg.reasoning);
+    const std::vector<ReasoningBlock> reasoning = msg.ReasoningBlocks();
+    if (!reasoning.empty()) {
+      item.as_object()["reasoning"] = llm::ProjectReasoning(reasoning);
     }
     if (!msg.output_blocks.empty()) {
       boost::json::array blocks;

@@ -70,9 +70,11 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.SetText("checking");
-  assistant.reasoning.push_back(ReasoningBlock{"first", {}});
-  assistant.reasoning.push_back(ReasoningBlock{"plain", "sig"});
+  assistant.output_blocks = {
+      OutputBlock{OutputBlock::Kind::kText, "checking", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "first", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "plain", "sig", {}, {}},
+  };
   session.Messages().Append(assistant);
 
   boost::json::value saved = session.Serialize();
@@ -82,19 +84,20 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 
   const boost::json::value* assistant_node = nullptr;
   for (const boost::json::value& node : nodes) {
-    REQUIRE(node.at("content").is_array());
-    const boost::json::array& blocks = node.at("content").as_array();
-    REQUIRE(blocks.size() == 1);
-    REQUIRE(blocks[0].at("kind") == "text");
-    if (blocks[0].at("text") == "checking") assistant_node = &node;
+    if (!node.as_object().contains("output_blocks")) continue;
+    assistant_node = &node;
   }
 
   REQUIRE(assistant_node != nullptr);
-  const boost::json::array& blocks = assistant_node->at("reasoning").as_array();
-  REQUIRE(blocks.size() == 2);
-  REQUIRE(boost::json::value_to<std::string>(blocks[0].at("text")) == "first");
-  REQUIRE(boost::json::value_to<std::string>(blocks[1].at("text")) == "plain");
-  REQUIRE(boost::json::value_to<std::string>(blocks[1].at("signature")) == "sig");
+  const boost::json::array& blocks = assistant_node->at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 3);
+  REQUIRE(blocks[0].at("kind") == "text");
+  REQUIRE(boost::json::value_to<std::string>(blocks[0].at("text")) == "checking");
+  REQUIRE(blocks[1].at("kind") == "reasoning");
+  REQUIRE(boost::json::value_to<std::string>(blocks[1].at("text")) == "first");
+  REQUIRE(blocks[2].at("kind") == "reasoning");
+  REQUIRE(boost::json::value_to<std::string>(blocks[2].at("text")) == "plain");
+  REQUIRE(boost::json::value_to<std::string>(blocks[2].at("signature")) == "sig");
 }
 
 TEST_CASE("Interleaved reasoning, text and tools survive a save and load",
@@ -104,19 +107,16 @@ TEST_CASE("Interleaved reasoning, text and tools survive a save and load",
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.SetText("first answer second");
-  assistant.reasoning.push_back(ReasoningBlock{"first thought", {}});
-  assistant.reasoning.push_back(ReasoningBlock{"second thought", {}});
   ToolCall call;
   call.id = "call_1";
   call.name = "bash";
   call.arguments = boost::json::object{{"command", "ls"}};
   assistant.output_blocks = {
-      OutputBlock{OutputBlock::Kind::kReasoning, "first thought", {}},
-      OutputBlock{OutputBlock::Kind::kTool, {}, call},
-      OutputBlock{OutputBlock::Kind::kText, "first answer", {}},
-      OutputBlock{OutputBlock::Kind::kReasoning, "second thought", {}},
-      OutputBlock{OutputBlock::Kind::kText, " second", {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "first thought", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending},
+      OutputBlock{OutputBlock::Kind::kText, "first answer", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "second thought", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kText, " second", {}, {}, {}},
   };
   session.Messages().Append(assistant);
 
@@ -139,6 +139,7 @@ TEST_CASE("Interleaved reasoning, text and tools survive a save and load",
   CHECK(blocks[3].text == "second thought");
   CHECK(blocks[4].kind == OutputBlock::Kind::kText);
   CHECK(blocks[4].text == " second");
+  CHECK(history[1].Text() == "first answer second");
 }
 
 TEST_CASE("Every role survives a save and load", "[session][schema]") {
@@ -149,10 +150,15 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.SetText("checking");
-  assistant.reasoning.push_back(ReasoningBlock{"because", {}});
-  assistant.tool_calls =
-      boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{"path":"."}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::object{{"path", "."}};
+  assistant.output_blocks = {
+      OutputBlock{OutputBlock::Kind::kText, "checking", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}},
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending},
+  };
   ws.Append(assistant);
 
   ChatMessage receipt;
@@ -175,9 +181,9 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
   REQUIRE(history.size() == 4);
   REQUIRE(history[0].role == "user");
   REQUIRE(history[1].role == "assistant");
-  REQUIRE(llm::ProjectReasoningText(history[1].reasoning) == "because");
-  REQUIRE(history[1].tool_calls.as_array()[0].at("function").at("name") == "ls");
-  REQUIRE(history[1].tool_calls.as_array()[0].at("function").at("arguments").at("path") == ".");
+  REQUIRE(llm::ProjectReasoningText(history[1].ReasoningBlocks()) == "because");
+  REQUIRE(history[1].ToolCallsJson()[0].at("function").at("name") == "ls");
+  REQUIRE(history[1].ToolCallsJson()[0].at("function").at("arguments").at("path") == ".");
   REQUIRE(history[2].role == "tool");
   REQUIRE(history[2].tool_name == "ls");
   REQUIRE(history[2].tool_call_id == "call_1");
@@ -190,8 +196,12 @@ TEST_CASE("A tool call keeps its completed status across a save", "[session][sch
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls =
-      boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::object{};
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   ws.Append(assistant);
 
   ChatMessage receipt;

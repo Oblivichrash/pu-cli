@@ -19,11 +19,12 @@ constexpr const char* kCallId = "call_1";
 void AppendAssistantAskingFor(pu::Conversation& conversation, const std::string& call_id) {
   pu::ChatMessage assistant;
   assistant.role = pu::kAssistantRole;
-  assistant.tool_calls = boost::json::array{boost::json::object{
-      {"id", call_id},
-      {"type", "function"},
-      {"function", boost::json::object{{"name", "execute_bash"},
-                                       {"arguments", boost::json::object{{"command", "ls"}}}}}}};
+  pu::ToolCall call;
+  call.id = call_id;
+  call.name = "execute_bash";
+  call.arguments = boost::json::object{{"command", "ls"}};
+  assistant.output_blocks.push_back(pu::OutputBlock{
+      pu::OutputBlock::Kind::kTool, {}, {}, call, pu::OutputToolStatus::kPending});
   conversation.Append(assistant);
 }
 

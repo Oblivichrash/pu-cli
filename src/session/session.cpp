@@ -29,15 +29,12 @@ namespace {
 session::MessagePayload ToPayload(const ChatMessage& msg) {
   if (msg.role == kAssistantRole) {
     session::AssistantPayload assistant;
-    assistant.content = msg.content;
-    for (const ReasoningBlock& block : msg.reasoning) {
-      assistant.reasoning.push_back(
-          session::Reasoning{block.text, block.signature});
-    }
-    if (!msg.output_blocks.empty()) assistant.output_blocks = msg.output_blocks;
-    if (msg.tool_calls.is_array()) {
-      for (const boost::json::value& call : msg.tool_calls.as_array()) {
-        assistant.tool_calls.push_back(session::ToolCallFromJson(call));
+    assistant.output_blocks = msg.output_blocks;
+    if (assistant.output_blocks.empty() && !msg.content.empty()) {
+      std::string text = msg.Text();
+      if (!text.empty()) {
+        assistant.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kText, std::move(text), {}, {}, {}});
       }
     }
     return assistant;
@@ -66,8 +63,9 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
 ChatMessage Normalized(const ChatMessage& msg) {
   bool valid = text::IsValidUtf8(msg.Text()) && text::IsValidUtf8(msg.tool_name) &&
                text::IsValidUtf8(msg.tool_call_id);
-  for (const ReasoningBlock& block : msg.reasoning) {
-    if (!text::IsValidUtf8(block.text)) valid = false;
+  for (const OutputBlock& block : msg.output_blocks) {
+    if (!text::IsValidUtf8(block.text) || !text::IsValidUtf8(block.signature)) valid = false;
+    if (!text::IsValidUtf8(block.tool.id) || !text::IsValidUtf8(block.tool.name)) valid = false;
   }
   if (valid) return msg;
 
@@ -80,7 +78,12 @@ ChatMessage Normalized(const ChatMessage& msg) {
   }
   clean.tool_name = text::SanitizeUtf8(msg.tool_name);
   clean.tool_call_id = text::SanitizeUtf8(msg.tool_call_id);
-  for (ReasoningBlock& block : clean.reasoning) block.text = text::SanitizeUtf8(block.text);
+  for (OutputBlock& block : clean.output_blocks) {
+    block.text = text::SanitizeUtf8(block.text);
+    block.signature = text::SanitizeUtf8(block.signature);
+    block.tool.id = text::SanitizeUtf8(block.tool.id);
+    block.tool.name = text::SanitizeUtf8(block.tool.name);
+  }
   return clean;
 }
 
@@ -112,9 +115,9 @@ std::vector<ChatMessage> Conversation::History() const {
     const ChatMessage rendered = session::RenderMessage(*node, static_cast<int>(history.size()) + 1);
     if (rendered.role == kToolRole && !rendered.tool_call_id.empty() &&
         !std::any_of(history.begin(), history.end(), [&](const ChatMessage& earlier) {
-          if (!earlier.HasToolCalls()) return false;
-          for (const boost::json::value& call : earlier.tool_calls.as_array()) {
-            if (json::ValueOrDefault<std::string>(call, "id", "") == rendered.tool_call_id) {
+          for (const OutputBlock& block : earlier.output_blocks) {
+            if (block.kind == OutputBlock::Kind::kTool &&
+                block.tool.id == rendered.tool_call_id) {
               return true;
             }
           }

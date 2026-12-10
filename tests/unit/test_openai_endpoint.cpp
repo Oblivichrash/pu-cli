@@ -190,33 +190,6 @@ TEST_CASE("OpenAIProtocol reads the counts it models from a real vendor response
   REQUIRE(result.usage->completion_tokens == 2);
   REQUIRE(result.usage->total_tokens == 549558);
   REQUIRE(result.usage->cached_tokens == 549376);
-
-  REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
-  REQUIRE(json::HasKey(result.raw_usage, "prompt_tokens_details"));
-  REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 180);
-}
-
-TEST_CASE("OpenAIProtocol names the fields on a captured frame that nothing reads",
-          "[openai][usage][fixture]") {
-  auto config = RemoteConfig("deepseek-chat");
-
-  Harness harness(std::move(config));
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("deepseek-chat.sse");
-    cb(const_cast<char*>(chunk.data()), chunk.size());
-  };
-
-  ChatMessage message;
-  message.id = 1;
-  message.timestamp = "now";
-  message.role = "user";
-  message.SetText("Hi");
-  std::vector<ChatMessage> history = {message};
-  auto result = harness->Chat(ChatRequest(history, {}));
-
-  REQUIRE(result.unread_fields == std::vector<std::string>{"system_fingerprint"});
 }
 
 TEST_CASE("OpenAIProtocol handles HTTP errors", "[openai][error]") {
@@ -775,7 +748,6 @@ TEST_CASE("OpenAIProtocol reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == 0.05);
   REQUIRE(result.usage->cost->unit == "credits");
-  REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
 }
 
 TEST_CASE("OpenAIProtocol reads a cached prompt the vendor names at the top level",
@@ -803,7 +775,6 @@ TEST_CASE("OpenAIProtocol reads a cached prompt the vendor names at the top leve
 
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->cached_tokens == 96);
-  REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 4);
 }
 
 TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]") {

@@ -81,18 +81,7 @@ ChatMessage RenderMessage(const session::MessageNode& node, int position) {
     msg.content = user->content;
   } else if (const auto* assistant = std::get_if<AssistantPayload>(&node.payload)) {
     msg.role = kAssistantRole;
-    msg.content = assistant->content;
-    for (const Reasoning& block : assistant->reasoning) {
-      msg.reasoning.push_back(ReasoningBlock{block.text, block.signature});
-    }
-    if (assistant->output_blocks) msg.output_blocks = *assistant->output_blocks;
-    if (!assistant->tool_calls.empty()) {
-      boost::json::array calls;
-      for (const ToolCallRecord& record : assistant->tool_calls) {
-        calls.push_back(ToolCallToJson(record));
-      }
-      msg.tool_calls = std::move(calls);
-    }
+    msg.output_blocks = assistant->output_blocks;
   } else if (const auto* system = std::get_if<SystemPayload>(&node.payload)) {
     msg.role = kSystemRole;
     msg.content = system->content;

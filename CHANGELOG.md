@@ -7,7 +7,10 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
-- An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in the order they arrived, and the page replays that order. Tools no longer become children of the reasoning block that happened to precede them; there is no data-level nesting to fold or unfold.
+- An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
+- `/api/history` carries `output_blocks` beside the derived text/reasoning/tool fields. Each block names its kind, text or tool, signature where the provider sent one, and status where it is a tool; the page prefers the block's own status when drawing a replayed tool call.
+- The session schema is `12` because the old parallel assistant fields are gone. A session written by an older build is kept as a `.bak` and a fresh conversation starts, rather than being half-read into the new shape.
+- Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.
 - The dead mid-turn note channel is gone: a note written into an assistant turn split that turn on replay, so a refresh showed it after the reasoning, and the frame was never sent by the page. Approval notes stay on the command they qualify: a stopped command carries its note in its result, and a refusal keeps it in `error`.
 - A collapsed thinking block shows only its label and status. The trailing-line summary followed the stream and was a second copy of text one click away; expanding the block shows the full reasoning.
 - The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.

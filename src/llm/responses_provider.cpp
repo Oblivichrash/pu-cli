@@ -55,24 +55,18 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     });
   }
 
-  if (message.HasToolCalls()) {
-    for (const boost::json::value& call : message.tool_calls.as_array()) {
-      if (!json::HasKey(call, "function") || !call.at("function").is_object()) continue;
-      const boost::json::value& function = call.at("function");
-      const std::string arguments =
-          json::ValueOrDefault<boost::json::value>(function, "arguments", boost::json::object{})
-                  .is_string()
-              ? boost::json::value_to<std::string>(
-                    json::ValueOrDefault<boost::json::value>(function, "arguments", ""))
-              : boost::json::serialize(
-                    json::ValueOrDefault<boost::json::value>(function, "arguments", "{}"));
-      items.push_back(boost::json::value{
-          {"type", "function_call"},
-          {"call_id", json::ValueOrDefault<std::string>(call, "id", "")},
-          {"name", json::ValueOrDefault<std::string>(function, "name", "")},
-          {"arguments", arguments},
-      });
-    }
+  for (const OutputBlock& block : message.output_blocks) {
+    if (block.kind != OutputBlock::Kind::kTool) continue;
+    const boost::json::value& arguments = block.tool.arguments;
+    const std::string encoded = arguments.is_string()
+                                    ? boost::json::value_to<std::string>(arguments)
+                                    : boost::json::serialize(arguments);
+    items.push_back(boost::json::value{
+        {"type", "function_call"},
+        {"call_id", block.tool.id},
+        {"name", block.tool.name},
+        {"arguments", encoded},
+    });
   }
 }
 
@@ -173,11 +167,6 @@ void ResponsesProvider::ParseData(std::string_view event, std::string_view data,
 }
 
 void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "type", "item", "item_id", "delta", "response", "output_index", "sequence_number",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   const std::string type = json::ValueOrDefault<std::string>(j, "type", "");
   if (type == "error" || type == "response.failed") {
     const boost::json::value& source =
@@ -191,7 +180,7 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
   if (type == "response.output_item.added") {
     HandleOutputItemAdded(j);
   } else if (type == "response.output_item.done") {
-    HandleOutputItemDone(j, request);
+    HandleOutputItemDone(j);
   } else if (type == "response.output_text.delta") {
     HandleTextDelta(j, request);
   } else if (type.starts_with("response.reasoning")) {
@@ -223,8 +212,7 @@ void ResponsesProvider::HandleOutputItemAdded(const boost::json::value& j) {
   }
 }
 
-void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
-                                             const ChatRequest& request) {
+void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j) {
   if (!json::HasKey(j, "item") || !j.at("item").is_object()) return;
   const boost::json::value& item = j.at("item");
   if (json::ValueOrDefault<std::string>(item, "type", "") != "function_call") {
@@ -248,7 +236,7 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
     }
   }
   done_calls_.push_back(call.id);
-  AppendToolCall(std::move(call), request);
+  AppendToolCall(std::move(call));
   open_ = OpenItem::kNone;
 }
 
@@ -287,7 +275,6 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
                                                         "cached_tokens", 0);
     }
     acc_.usage = counted;
-    acc_.raw_usage = usage;
 
     if (const model::Billing& billing = config_.billing;
         billing.kind == model::BillingKind::kReported && !billing.field.empty()) {
@@ -314,7 +301,7 @@ void ResponsesProvider::FinishStream(const ChatRequest& request) {
     ToolCall call;
     call.id = open_id;
     call.name = open_call_.name;
-    AppendToolCall(std::move(call), request);
+    AppendToolCall(std::move(call));
   }
   CloseOpenItem(request);
 }

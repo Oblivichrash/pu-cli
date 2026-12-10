@@ -52,7 +52,7 @@ class AnthropicProvider : public StreamingProvider {
   void HandleContentBlockStart(const boost::json::value& j, const ChatRequest& request);
   void HandleContentBlockDelta(const boost::json::value& j, const ChatRequest& request);
   void HandleMessageDelta(const boost::json::value& j);
-  void CloseOpenBlock(const ChatRequest& request);
+  void CloseOpenBlock();
 
   Config config_;
 

@@ -195,8 +195,16 @@ TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
 
   const ChatResult result = harness.Send();
   REQUIRE(result.content == "Answer.");
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning.front().text == "First thought. Second thought.");
+  REQUIRE(result.output_blocks.size() == 3);
+  REQUIRE(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(result.output_blocks[0].text == "First thought. ");
+  REQUIRE(result.output_blocks[1].kind == OutputBlock::Kind::kText);
+  REQUIRE(result.output_blocks[1].text == "Answer.");
+  REQUIRE(result.output_blocks[2].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(result.output_blocks[2].text == "Second thought.");
+  REQUIRE(result.ReasoningBlocks().size() == 2);
+  CHECK(result.ReasoningBlocks()[0].text == "First thought. ");
+  CHECK(result.ReasoningBlocks()[1].text == "Second thought.");
 }
 
 TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable text", "[responses]") {

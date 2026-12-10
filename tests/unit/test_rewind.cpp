@@ -11,6 +11,18 @@
 
 using namespace pu;
 
+namespace {
+
+OutputBlock ToolBlock(const std::string& id, const std::string& name) {
+  ToolCall call;
+  call.id = id;
+  call.name = name;
+  call.arguments = boost::json::object{};
+  return OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending};
+}
+
+}  // namespace
+
 TEST_CASE("A step back is abandoned only when something replaces it", "[session][rewind]") {
   Conversation ws;
   ws.Append("user", "one");
@@ -61,8 +73,7 @@ TEST_CASE("Rewinding is refused while a tool call is pending", "[session][rewind
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
   session.Messages().Append(assistant);
 
   REQUIRE(session.Messages().HasPendingToolCalls());
@@ -76,9 +87,8 @@ TEST_CASE("Sealing an interrupted turn lets a rewind through again", "[session][
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}},)"
-      R"({"id":"call_2","type":"function","function":{"name":"write_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
+  assistant.output_blocks.push_back(ToolBlock("call_2", "write_file"));
   session.Messages().Append(assistant);
 
   REQUIRE(session.Messages().HasPendingToolCalls());
@@ -96,9 +106,8 @@ TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call 
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}},)"
-      R"({"id":"call_2","type":"function","function":{"name":"write_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
+  assistant.output_blocks.push_back(ToolBlock("call_2", "write_file"));
   session.Messages().Append(assistant);
 
   session.Messages().SealInterruptedToolCalls();
@@ -114,7 +123,7 @@ TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call 
     }
   }
   REQUIRE(receipts == 2);
-  REQUIRE(history[1].tool_calls.as_array().size() == 2);
+  REQUIRE(history[1].ToolCallsJson().size() == 2);
   REQUIRE(history[2].role == kToolRole);
   REQUIRE(history[3].role == kToolRole);
 }
@@ -126,8 +135,7 @@ TEST_CASE("An interrupted turn survives a save and a load as interrupted",
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
   session.Messages().Append(assistant);
   session.Messages().SealInterruptedToolCalls();
 
@@ -146,8 +154,7 @@ TEST_CASE("An untouched pending call still reads as pending after a save and a l
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
   session.Messages().Append(assistant);
 
   const boost::json::value saved = session.Serialize();

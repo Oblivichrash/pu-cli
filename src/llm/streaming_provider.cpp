@@ -95,11 +95,10 @@ std::vector<std::string> StreamingProvider::Headers() const {
 
 void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request) {
   if (text.empty()) return;
-  acc_.content += text;
   if (acc_.output_blocks.empty() ||
       acc_.output_blocks.back().kind != OutputBlock::Kind::kText) {
     acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}});
+        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
   }
@@ -113,19 +112,15 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
   // A provider may carry signature/raw metadata on a continuing delta. Those
   // describe the block, not a boundary; only the provider's explicit signal
   // opens a new one.
-  const bool new_block = starts_block || acc_.reasoning.empty();
-  if (new_block) acc_.reasoning.emplace_back();
-
-  ReasoningBlock& block = acc_.reasoning.back();
-  if (!signature.empty()) block.signature = std::move(signature);
-  block.text.append(text);
+  const bool new_block = starts_block || acc_.output_blocks.empty();
 
   if (acc_.output_blocks.empty() ||
       acc_.output_blocks.back().kind != OutputBlock::Kind::kReasoning || new_block) {
     acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), {}});
+        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), std::move(signature), {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
+    if (!signature.empty()) acc_.output_blocks.back().signature = std::move(signature);
   }
 
   if (request.on_reasoning) {
@@ -133,40 +128,19 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
   }
 }
 
-void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request) {
-  acc_.tool_calls.push_back(call);
+void StreamingProvider::AppendToolCall(ToolCall call) {
   acc_.output_blocks.push_back(
-      OutputBlock{OutputBlock::Kind::kTool, {}, call});
-  if (request.on_tool_call) request.on_tool_call(acc_.tool_calls.back());
-}
-
-void StreamingProvider::NoteUnreadFields(const boost::json::value& j,
-                                         std::span<const std::string_view> read_keys) {
-  if (acc_.inspected_frame) return;
-
-  const boost::json::object* obj = j.if_object();
-  if (obj == nullptr) return;
-  acc_.inspected_frame = true;
-
-  for (const auto& member : *obj) {
-    const std::string_view key = member.key();
-    const bool read = std::any_of(read_keys.begin(), read_keys.end(), [key](std::string_view name) {
-      return name == key;
-    });
-    if (!read) acc_.unread_fields.emplace_back(key);
-  }
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
 }
 
 ChatResult StreamingProvider::Accumulators::IntoResult() && {
   ChatResult result;
-  result.content = std::move(content);
-  result.tool_calls = std::move(tool_calls);
-  result.reasoning = std::move(reasoning);
   result.output_blocks = std::move(output_blocks);
+  result.content = result.Content();
+  result.reasoning = result.ReasoningBlocks();
+  result.tool_calls = result.ToolCalls();
   result.usage = usage;
   result.response_id = std::move(response_id);
-  result.raw_usage = std::move(raw_usage);
-  result.unread_fields = std::move(unread_fields);
   result.finish_reason = std::move(finish_reason);
   result.model = std::move(response_model);
   return result;

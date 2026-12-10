@@ -12,15 +12,47 @@
 
 namespace pu {
 
+enum class OutputToolStatus {
+  kPending,
+  kCompleted,
+  kInterrupted,
+};
+
+inline constexpr const char* kOutputToolStatusPending = "pending";
+inline constexpr const char* kOutputToolStatusCompleted = "completed";
+inline constexpr const char* kOutputToolStatusInterrupted = "interrupted";
+
+inline const char* OutputToolStatusName(OutputToolStatus status) {
+  switch (status) {
+    case OutputToolStatus::kCompleted:
+      return kOutputToolStatusCompleted;
+    case OutputToolStatus::kInterrupted:
+      return kOutputToolStatusInterrupted;
+    case OutputToolStatus::kPending:
+      return kOutputToolStatusPending;
+  }
+  return kOutputToolStatusPending;
+}
+
+inline OutputToolStatus OutputToolStatusFromName(std::string_view name) {
+  if (name == kOutputToolStatusCompleted) return OutputToolStatus::kCompleted;
+  if (name == kOutputToolStatusInterrupted) return OutputToolStatus::kInterrupted;
+  return OutputToolStatus::kPending;
+}
+
 // One item in the model's output stream, in the order it was emitted. Text,
 // reasoning and tool calls are peers here: a tool call is not a child of the
-// reasoning that preceded it. Request projection still reads the separate
-// fields on ChatMessage; replay reads this sequence.
+// reasoning that preceded it. This is the stored and replayed form of a model
+// reply; provider request views are derived from it when a route needs them.
 struct OutputBlock {
   enum class Kind { kText, kReasoning, kTool };
   Kind kind = Kind::kText;
   std::string text;
+  // Anthropic returns a signature with a thinking block and requires it back
+  // verbatim on later turns. It belongs to this block, not to a parallel list.
+  std::string signature;
   ToolCall tool;
+  OutputToolStatus tool_status = OutputToolStatus::kPending;
 };
 
 inline constexpr const char* kOutputTextBlockName = "text";
@@ -65,8 +97,12 @@ inline boost::json::value OutputBlockToJson(const OutputBlock& block) {
   boost::json::object out{{"kind", OutputBlockKindName(block.kind)}};
   if (block.kind == OutputBlock::Kind::kTool) {
     out["tool"] = ToolCallToOutputJson(block.tool);
+    out["status"] = OutputToolStatusName(block.tool_status);
   } else {
     out["text"] = block.text;
+    if (block.kind == OutputBlock::Kind::kReasoning && !block.signature.empty()) {
+      out["signature"] = block.signature;
+    }
   }
   return out;
 }
@@ -76,8 +112,11 @@ inline OutputBlock OutputBlockFromJson(const boost::json::value& value) {
   block.kind = OutputBlockKindFromName(
       json::ValueOrDefault<std::string>(value, "kind", kOutputTextBlockName));
   block.text = json::ValueOrDefault<std::string>(value, "text", "");
+  block.signature = json::ValueOrDefault<std::string>(value, "signature", "");
   if (block.kind == OutputBlock::Kind::kTool && json::HasKey(value, "tool")) {
     block.tool = ToolCallFromOutputJson(value.at("tool"));
+    block.tool_status = OutputToolStatusFromName(
+        json::ValueOrDefault<std::string>(value, "status", kOutputToolStatusPending));
   }
   return block;
 }

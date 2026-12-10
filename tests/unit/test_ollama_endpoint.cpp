@@ -141,46 +141,6 @@ TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 21);
   REQUIRE(result.usage->completion_tokens == 9);
-
-  REQUIRE(result.raw_usage.as_object().contains("total_duration"));
-  REQUIRE(result.raw_usage.at("eval_duration") == 789);
-}
-
-TEST_CASE("OllamaProvider keeps a count it does not name", "[ollama][usage]") {
-  Harness harness(LocalConfig());
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
-    std::string chunk =
-        R"({"message":{"content":"hi"}})"
-        "\n"
-        R"({"message":{"content":""},"done":true,"prompt_eval_count":21,"eval_count":9,"a_count_from_the_future":7})"
-        "\n";
-    cb(chunk.data(), chunk.size());
-  };
-
-  auto result = harness.Send();
-
-  REQUIRE(result.raw_usage.at("a_count_from_the_future") == 7);
-}
-
-TEST_CASE("OllamaProvider names the fields on a captured frame that nothing reads",
-          "[ollama][usage][fixture]") {
-  Harness harness(LocalConfig("gpt-oss:120b", "https://ollama.com"));
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("ollama-thinking.ndjson");
-    cb(const_cast<char*>(chunk.data()), chunk.size());
-  };
-
-  auto result = harness.Send();
-
-  REQUIRE(result.usage->cached_tokens == 48);
-
-  REQUIRE(result.unread_fields == std::vector<std::string>{"created_at"});
 }
 
 TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
@@ -277,8 +237,12 @@ TEST_CASE("OllamaProvider keeps tool call names and arguments", "[ollama][tools]
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"ls","arguments":{"path":"."}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   std::vector<ChatMessage> history = {assistant};
 
   ToolDefinition tool;
@@ -299,8 +263,12 @@ TEST_CASE("OllamaProvider decodes arguments sent as a JSON string", "[ollama][to
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","function":{"name":"ls","arguments":"{\"path\":\".\"}"}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::value(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   std::vector<ChatMessage> history = {assistant};
 
   ToolDefinition tool;

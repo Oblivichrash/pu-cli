@@ -104,8 +104,10 @@ into other blocks. Tool calls are peers of reasoning and text, not children of a
 thinking block: the model emits them as separate output items, and the page draws
 them where they arrived. `transcript.js` builds this shape from the event stream and
 `history.js` rebuilds the same order from stored messages, so a replayed history and
-a live stream are one form. Blocks are reconciled by id, so a delta never tears down
-a tool card and loses its open/closed state.
+a live stream are one form: both read `output_blocks`, stored by C++ as the canonical
+assistant stream, and a replayed tool card prefers its block's own `status`
+(`pending`, `completed`, `interrupted`). Blocks are reconciled by id, so a delta
+never tears down a tool card and loses its open/closed state.
 
 A block that folds says so by setting `collapsible`, and `block-node.js` builds and
 re-reads the header, the body and the arrow for it; an element that folds is not named

@@ -7,16 +7,6 @@ namespace pu::session {
 
 namespace {
 
-constexpr const char* kStatusPending = kPendingStatusName;
-constexpr const char* kStatusCompleted = kCompletedStatusName;
-constexpr const char* kStatusInterrupted = kInterruptedStatusName;
-
-ToolCallStatus StatusFrom(const std::string& name) {
-  if (name == kStatusCompleted) return ToolCallStatus::kCompleted;
-  if (name == kStatusInterrupted) return ToolCallStatus::kInterrupted;
-  return ToolCallStatus::kPending;
-}
-
 boost::json::array BlocksToJson(const std::vector<ContentBlock>& blocks) {
   boost::json::array out;
   for (const ContentBlock& block : blocks) {
@@ -61,33 +51,16 @@ boost::json::value SerializeNode(const MessageNode& node) {
     out["content"] = BlocksToJson(user->content);
   } else if (const auto* assistant = std::get_if<AssistantPayload>(&node.payload)) {
     out["role"] = kAssistantRole;
-    out["content"] = BlocksToJson(assistant->content);
-    if (!assistant->reasoning.empty()) {
-      boost::json::array blocks;
-      for (const Reasoning& block : assistant->reasoning) {
-        blocks.push_back(ReasoningToJson(block));
-      }
-      out["reasoning"] = std::move(blocks);
+    std::string text;
+    for (const OutputBlock& block : assistant->output_blocks) {
+      if (block.kind == OutputBlock::Kind::kText) text += block.text;
     }
-    if (!assistant->tool_calls.empty()) {
-      boost::json::array calls;
-      for (const ToolCallRecord& record : assistant->tool_calls) {
-        calls.push_back(boost::json::value{
-            {"id", record.id},
-            {"name", record.name},
-            {"arguments", record.arguments},
-            {"status", ToolCallStatusName(record.status)},
-        });
-      }
-      out["tool_calls"] = std::move(calls);
+    if (!text.empty()) out["content"] = BlocksToJson(TextContent(text));
+    boost::json::array blocks;
+    for (const OutputBlock& block : assistant->output_blocks) {
+      blocks.push_back(OutputBlockToJson(block));
     }
-    if (assistant->output_blocks) {
-      boost::json::array blocks;
-      for (const OutputBlock& block : *assistant->output_blocks) {
-        blocks.push_back(OutputBlockToJson(block));
-      }
-      out["output_blocks"] = std::move(blocks);
-    }
+    out["output_blocks"] = std::move(blocks);
   } else if (const auto* system = std::get_if<SystemPayload>(&node.payload)) {
     out["role"] = kSystemRole;
     out["content"] = BlocksToJson(system->content);
@@ -127,27 +100,9 @@ bool DeserializeNode(const boost::json::value& value, MessageNode& out) {
   }
   if (role == kAssistantRole) {
     AssistantPayload assistant;
-    assistant.content = content;
-    if (json::HasKey(value, "reasoning") && value.at("reasoning").is_array()) {
-      for (const boost::json::value& block : value.at("reasoning").as_array()) {
-        assistant.reasoning.push_back(ReasoningFromJson(block));
-      }
-    }
-    if (json::HasKey(value, "tool_calls") && value.at("tool_calls").is_array()) {
-      for (const boost::json::value& call : value.at("tool_calls").as_array()) {
-        ToolCallRecord record;
-        record.id = json::ValueOrDefault<std::string>(call, "id", "");
-        record.name = json::ValueOrDefault<std::string>(call, "name", "");
-        record.arguments =
-            json::ValueOrDefault<boost::json::value>(call, "arguments", boost::json::object{});
-        record.status = StatusFrom(json::ValueOrDefault<std::string>(call, "status", ""));
-        assistant.tool_calls.push_back(std::move(record));
-      }
-    }
     if (json::HasKey(value, "output_blocks") && value.at("output_blocks").is_array()) {
-      assistant.output_blocks.emplace();
       for (const boost::json::value& entry : value.at("output_blocks").as_array()) {
-        assistant.output_blocks->push_back(OutputBlockFromJson(entry));
+        assistant.output_blocks.push_back(OutputBlockFromJson(entry));
       }
     }
     out.payload = std::move(assistant);

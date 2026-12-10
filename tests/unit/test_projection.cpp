@@ -54,8 +54,12 @@ ChatMessage Text(const std::string& role, const std::string& content) {
 ChatMessage AssistantWithCall() {
   ChatMessage msg;
   msg.role = "assistant";
-  msg.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"ls","arguments":{"path":"."}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  msg.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   return msg;
 }
 
@@ -92,8 +96,9 @@ TEST_CASE("Content beside tool calls follows the capability", "[projection]") {
 
 TEST_CASE("Reasoning is echoed as one string where the provider takes text", "[projection]") {
   ChatMessage assistant = Text("assistant", "answer");
-  assistant.reasoning.push_back(ReasoningBlock{"first", {}});
-  assistant.reasoning.push_back(ReasoningBlock{"second", "sig"});
+  assistant.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "first", {}, {}, {}});
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kReasoning, "second", "sig", {}, {}});
 
   const boost::json::value projected = llm::ProjectMessage(assistant, OpenAiLike());
   REQUIRE(projected.at("reasoning_content").is_string());
@@ -102,14 +107,15 @@ TEST_CASE("Reasoning is echoed as one string where the provider takes text", "[p
   REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(assistant, OllamaLike()), "thinking"));
 
   ChatMessage user = Text("user", "question");
-  user.reasoning.push_back(ReasoningBlock{"because", {}});
+  user.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}});
   REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(user, OpenAiLike()), "reasoning_content"));
 }
 
 TEST_CASE("Reasoning is echoed as blocks where the provider signed them", "[projection]") {
   ChatMessage assistant = Text("assistant", "answer");
-  assistant.reasoning.push_back(ReasoningBlock{"first", {}});
-  assistant.reasoning.push_back(ReasoningBlock{"second", "sig"});
+  assistant.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "first", {}, {}, {}});
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kReasoning, "second", "sig", {}, {}});
 
   llm::ProviderCapabilities capabilities = OpenAiLike();
   capabilities.reasoning_carriage = llm::ReasoningCarriage::kBlocks;
@@ -147,8 +153,12 @@ TEST_CASE("Tool call envelope and arguments differ by capability", "[projection]
 TEST_CASE("Arguments already in the target form are left alone", "[projection]") {
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","function":{"name":"ls","arguments":"{\"path\":\".\"}"}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::value(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
 
   REQUIRE(llm::ProjectMessage(assistant, OllamaLike())
               .at("tool_calls")
@@ -169,8 +179,12 @@ TEST_CASE("Arguments already in the target form are left alone", "[projection]")
 TEST_CASE("Unparseable arguments survive", "[projection]") {
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls =
-      boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":"not json"}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::value("not json");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
 
   const boost::json::value projected = llm::ProjectMessage(assistant, OllamaLike());
   REQUIRE(boost::json::value_to<std::string>(
@@ -181,10 +195,15 @@ TEST_CASE("Unparseable arguments survive", "[projection]") {
 TEST_CASE("A tool call without a nested function passes through", "[projection]") {
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(R"([{"id":"call_1","name":"flat"}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "flat";
+  call.arguments = boost::json::object{};
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
 
   const boost::json::value projected = llm::ProjectMessage(assistant, OllamaLike());
-  REQUIRE(projected.at("tool_calls").as_array().at(0).at("name") == "flat");
+  REQUIRE(projected.at("tool_calls").as_array().at(0).at("function").at("name") == "flat");
 }
 
 TEST_CASE("Tool result fields follow the capability", "[projection]") {

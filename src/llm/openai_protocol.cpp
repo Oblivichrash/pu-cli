@@ -11,6 +11,8 @@
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+
 namespace pu {
 
 namespace {
@@ -91,11 +93,6 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
 }
 
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "error", "choices", "usage", "model", "done", "id", "object", "created",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   if (json::HasKey(j, "error")) {
     throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
@@ -197,7 +194,6 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
       }
     }
     acc_.usage = counted;
-    acc_.raw_usage = usage;
   }
 
   if (json::HasKey(j, "model") && j.at("model").is_string()) {
@@ -222,7 +218,7 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
         call.arguments = acc.arguments;
       }
     }
-    AppendToolCall(std::move(call), request);
+    AppendToolCall(std::move(call));
   }
   pending_tools_.clear();
 }
@@ -244,8 +240,12 @@ void OpenAIProtocol::FinishStream(const ChatRequest& request) {
   FlushPendingToolCalls(request);
 
   if (!refusal_.empty()) {
-    if (!acc_.content.empty()) acc_.content += "\n";
-    acc_.content += std::move(refusal_);
+    std::string refusal = std::move(refusal_);
+    const bool has_content = std::any_of(
+        acc_.output_blocks.begin(), acc_.output_blocks.end(),
+        [](const OutputBlock& block) { return block.kind == OutputBlock::Kind::kText; });
+    if (has_content && !request.on_content) refusal.insert(refusal.begin(), '\n');
+    AppendContent(std::move(refusal), request);
   }
 }
 

@@ -71,22 +71,14 @@ class StreamingProvider : public LLMProvider {
   // the current block.
   void AppendReasoning(std::string_view text, const ChatRequest& request,
                        bool starts_block = false, std::string signature = {});
-  void AppendToolCall(ToolCall call, const ChatRequest& request);
-
-  void NoteUnreadFields(const boost::json::value& j, std::span<const std::string_view> read_keys);
+  void AppendToolCall(ToolCall call);
 
   struct Accumulators {
-    std::string content;
-    std::vector<ReasoningBlock> reasoning;
-    std::vector<ToolCall> tool_calls;
     std::vector<OutputBlock> output_blocks;
     std::string finish_reason;
     std::string response_model;
     std::optional<TokenUsage> usage;
     std::optional<std::string> response_id;
-    boost::json::value raw_usage;
-    std::vector<std::string> unread_fields;
-    bool inspected_frame = false;
 
     ChatResult IntoResult() &&;
   };

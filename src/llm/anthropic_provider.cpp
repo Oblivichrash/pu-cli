@@ -10,6 +10,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <string>
+
 namespace pu {
 
 namespace {
@@ -20,15 +22,10 @@ boost::json::value ToolResultBlock(const ChatMessage& message) {
   return block;
 }
 
-boost::json::value ToolUseBlock(const boost::json::value& call) {
-  const std::string id = json::ValueOrDefault<std::string>(call, "id", "");
-  const boost::json::value& function = call.at("function");
-  const std::string name = json::ValueOrDefault<std::string>(function, "name", "");
-
+boost::json::value ToolUseBlock(const ToolCall& call) {
   boost::json::value input = boost::json::object{};
-  const boost::json::value& raw =
-      json::ValueOrDefault<boost::json::value>(function, "arguments", boost::json::object{});
-  if (raw.is_object()) {
+  const boost::json::value& raw = call.arguments;
+  if (raw.is_object() || raw.is_array()) {
     input = raw;
   } else if (raw.is_string()) {
     const std::string text = boost::json::value_to<std::string>(raw);
@@ -38,7 +35,8 @@ boost::json::value ToolUseBlock(const boost::json::value& call) {
       input = text;
     }
   }
-  return boost::json::value{{"type", "tool_use"}, {"id", id}, {"name", name}, {"input", input}};
+  return boost::json::value{{"type", "tool_use"}, {"id", call.id},
+                            {"name", call.name}, {"input", input}};
 }
 
 std::string PayloadOf(const ContentBlock& block, const llm::PayloadLookup& lookup) {
@@ -81,21 +79,26 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
       });
     }
   }
-  for (const ReasoningBlock& block : message.reasoning) {
-    if (block.text.empty()) continue;
-    blocks.push_back(boost::json::value{
-        {"type", "thinking"}, {"thinking", block.text}, {"signature", block.signature}});
-  }
-  if (!message.Text().empty()) {
-    blocks.push_back(boost::json::value{{"type", "text"}, {"text", message.Text()}});
-  }
-  if (message.HasToolCalls()) {
-    for (const boost::json::value& call : message.tool_calls.as_array()) {
-      if (!json::HasKey(call, "function") || !call.at("function").is_object()) continue;
-      blocks.push_back(ToolUseBlock(call));
+  for (const OutputBlock& block : message.output_blocks) {
+    if (block.kind == OutputBlock::Kind::kReasoning) {
+      if (block.text.empty()) continue;
+      blocks.push_back(boost::json::value{
+          {"type", "thinking"}, {"thinking", block.text}, {"signature", block.signature}});
+    } else if (block.kind == OutputBlock::Kind::kText) {
+      if (block.text.empty()) continue;
+      blocks.push_back(boost::json::value{{"type", "text"}, {"text", block.text}});
+    } else {
+      blocks.push_back(ToolUseBlock(block.tool));
     }
   }
 
+  if (blocks.empty() && !message.content.empty()) {
+    for (const ContentBlock& block : message.content) {
+      if (block.IsText() && !block.text.empty()) {
+        blocks.push_back(boost::json::value{{"type", "text"}, {"text", block.text}});
+      }
+    }
+  }
   if (blocks.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", ""}});
   return boost::json::value{{"role", message.role}, {"content", std::move(blocks)}};
 }
@@ -184,11 +187,6 @@ void AnthropicProvider::ParseData(std::string_view event, std::string_view data,
 
 void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::value& j,
                                     const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "type", "index", "content_block", "delta", "message", "usage", "error",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   if (event == "error" || (json::HasKey(j, "type") &&
                            json::ValueOrDefault<std::string>(j, "type", "") == "error")) {
     const std::string detail = json::HasKey(j, "error") ? json::ErrorMessage(j.at("error"))
@@ -201,7 +199,7 @@ void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::v
   } else if (event == "content_block_delta") {
     HandleContentBlockDelta(j, request);
   } else if (event == "content_block_stop") {
-    CloseOpenBlock(request);
+    CloseOpenBlock();
   } else if (event == "message_delta") {
     HandleMessageDelta(j);
   } else if (event == "message_start") {
@@ -212,17 +210,16 @@ void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::v
         TokenUsage counted = acc_.usage.value_or(TokenUsage{});
         counted.prompt_tokens = json::ValueOrDefault<int>(message.at("usage"), "input_tokens", 0);
         acc_.usage = counted;
-        acc_.raw_usage = message.at("usage");
       }
     }
   } else if (event == "message_stop") {
-    CloseOpenBlock(request);
+    CloseOpenBlock();
   }
 }
 
 void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
                                                 const ChatRequest& request) {
-  CloseOpenBlock(request);
+  CloseOpenBlock();
 
   if (!json::HasKey(j, "content_block") || !j.at("content_block").is_object()) return;
   const boost::json::value& block = j.at("content_block");
@@ -289,11 +286,10 @@ void AnthropicProvider::HandleMessageDelta(const boost::json::value& j) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage, "cache_read_input_tokens", 0);
     }
     acc_.usage = counted;
-    acc_.raw_usage = usage;
   }
 }
 
-void AnthropicProvider::CloseOpenBlock(const ChatRequest& request) {
+void AnthropicProvider::CloseOpenBlock() {
   if (open_ == OpenBlock::kToolUse) {
     ToolCall call;
     call.id = open_tool_.id;
@@ -308,13 +304,15 @@ void AnthropicProvider::CloseOpenBlock(const ChatRequest& request) {
         call.arguments = open_tool_.arguments;
       }
     }
-    AppendToolCall(std::move(call), request);
+    AppendToolCall(std::move(call));
     open_tool_ = OpenToolUse{};
   } else if (open_ == OpenBlock::kThinking) {
     // The signature belongs to the block that just closed, not to whichever
     // block happens to be last when the stream ends.
-    if (!pending_signature_.empty() && !acc_.reasoning.empty()) {
-      acc_.reasoning.back().signature = pending_signature_;
+    for (auto it = acc_.output_blocks.rbegin(); it != acc_.output_blocks.rend(); ++it) {
+      if (it->kind != OutputBlock::Kind::kReasoning) break;
+      if (!pending_signature_.empty()) it->signature = pending_signature_;
+      break;
     }
     pending_signature_.clear();
   }
@@ -322,7 +320,8 @@ void AnthropicProvider::CloseOpenBlock(const ChatRequest& request) {
 }
 
 void AnthropicProvider::FinishStream(const ChatRequest& request) {
-  CloseOpenBlock(request);
+  (void)request;
+  CloseOpenBlock();
 }
 
 }  // namespace pu

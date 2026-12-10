@@ -16,11 +16,22 @@ session::MessagePayload User(const std::string& text) {
   return user;
 }
 
+OutputBlock ToolBlock(const std::string& id) {
+  ToolCall call;
+  call.id = id;
+  return OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending};
+}
+
 session::MessagePayload Assistant(const std::string& text,
-                                  std::vector<session::ToolCallRecord> calls = {}) {
+                                  std::vector<OutputBlock> blocks = {}) {
   session::AssistantPayload assistant;
-  assistant.content = TextContent(text);
-  assistant.tool_calls = std::move(calls);
+  if (!text.empty()) {
+    assistant.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, text, {}, {}, {}});
+  }
+  assistant.output_blocks.insert(assistant.output_blocks.end(),
+                                 std::make_move_iterator(blocks.begin()),
+                                 std::make_move_iterator(blocks.end()));
   return assistant;
 }
 
@@ -36,7 +47,11 @@ std::string TextOf(const session::MessageNode& node) {
     return JoinedText(user->content);
   }
   if (const auto* assistant = std::get_if<session::AssistantPayload>(&node.payload)) {
-    return JoinedText(assistant->content);
+    std::string out;
+    for (const OutputBlock& block : assistant->output_blocks) {
+      if (block.kind == OutputBlock::Kind::kText) out += block.text;
+    }
+    return out;
   }
   if (const auto* system = std::get_if<session::SystemPayload>(&node.payload)) {
     return JoinedText(system->content);
@@ -64,43 +79,34 @@ TEST_CASE("An appended node links to the previous leaf", "[context][graph]") {
 
 TEST_CASE("A receipt completes the record it answers", "[context][graph]") {
   session::MessageGraph graph;
-  session::ToolCallRecord record;
-  record.id = "call_1";
-  record.name = "ls";
-  graph.AppendAfterLeaf(Assistant("", {record}));
+  graph.AppendAfterLeaf(Assistant("", {ToolBlock("call_1")}));
 
   REQUIRE(graph.LeafHasUnfinishedToolCalls());
 
   graph.AppendAfterLeaf(Receipt("call_1"));
 
   const std::vector<const session::MessageNode*> chain = graph.Chain();
-  const auto& stored = std::get<session::AssistantPayload>(chain[0]->payload).tool_calls.at(0);
-  REQUIRE(stored.status == session::ToolCallStatus::kCompleted);
+  const auto& stored = std::get<session::AssistantPayload>(chain[0]->payload).output_blocks.at(0);
+  REQUIRE(stored.tool_status == OutputToolStatus::kCompleted);
 }
 
 TEST_CASE("A receipt for another call leaves the record pending", "[context][graph]") {
   session::MessageGraph graph;
-  session::ToolCallRecord record;
-  record.id = "call_1";
-  graph.AppendAfterLeaf(Assistant("", {record}));
+  graph.AppendAfterLeaf(Assistant("", {ToolBlock("call_1")}));
   graph.AppendAfterLeaf(Receipt("call_2"));
 
   const std::vector<const session::MessageNode*> chain = graph.Chain();
-  const auto& stored = std::get<session::AssistantPayload>(chain[0]->payload).tool_calls.at(0);
-  REQUIRE(stored.status == session::ToolCallStatus::kPending);
+  const auto& stored = std::get<session::AssistantPayload>(chain[0]->payload).output_blocks.at(0);
+  REQUIRE(stored.tool_status == OutputToolStatus::kPending);
 }
 
 TEST_CASE("A receipt completes a record that sits further back", "[context][graph]") {
   session::MessageGraph graph;
-  session::ToolCallRecord first;
-  first.id = "call_1";
-  session::ToolCallRecord second;
-  second.id = "call_2";
-  graph.AppendAfterLeaf(Assistant("", {first, second}));
+  graph.AppendAfterLeaf(Assistant("", {ToolBlock("call_1"), ToolBlock("call_2")}));
   graph.AppendAfterLeaf(Receipt("call_1"));
   graph.AppendAfterLeaf(Receipt("call_2"));
 
-  const auto& calls = std::get<session::AssistantPayload>(graph.Chain()[0]->payload).tool_calls;
-  REQUIRE(calls.at(0).status == session::ToolCallStatus::kCompleted);
-  REQUIRE(calls.at(1).status == session::ToolCallStatus::kCompleted);
+  const auto& blocks = std::get<session::AssistantPayload>(graph.Chain()[0]->payload).output_blocks;
+  REQUIRE(blocks.at(0).tool_status == OutputToolStatus::kCompleted);
+  REQUIRE(blocks.at(1).tool_status == OutputToolStatus::kCompleted);
 }

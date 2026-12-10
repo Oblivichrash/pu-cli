@@ -13,10 +13,14 @@ function parseToolArguments(raw) {
   return raw === undefined ? null : raw;
 }
 
-function callStatus(statuses, index) {
-  const stored = statuses[index];
-  if (stored === "pending" || stored === "interrupted") return stored;
+function toolStatus(status) {
+  if (status === "completed" || status === "done") return "done";
+  if (status === "interrupted" || status === "pending") return status;
   return "done";
+}
+
+function callStatus(statuses, index) {
+  return toolStatus(statuses[index]);
 }
 
 function reasoningText(msg) {
@@ -46,7 +50,7 @@ function stepsFromMessage(msg) {
         steps.push(textBlock(block.text));
       } else if (block.kind === "tool") {
         const call = block.tool || {};
-        steps.push(toolCallBlock(call, callStatus(statuses, toolIndex)));
+        steps.push(toolCallBlock(call, toolStatus(block.status)));
         toolIndex += 1;
       }
     }

@@ -618,11 +618,9 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "half an answer");
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning[0].text == "half a thought");
   REQUIRE(ws.History().size() == 2);
-  REQUIRE(ws.History()[1].reasoning.size() == 1);
-  REQUIRE(ws.History()[1].reasoning[0].text == "half a thought");
+  REQUIRE(ws.History()[1].ReasoningBlocks().size() == 1);
+  REQUIRE(ws.History()[1].ReasoningBlocks()[0].text == "half a thought");
 }
 
 TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor][tool_loop]") {
@@ -707,7 +705,7 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
   bool stored_answer = false;
   for (const auto& msg : ws.History()) {
     if (msg.role == "assistant" && msg.HasToolCalls()) {
-      for (const auto& tc : msg.tool_calls.as_array()) {
+      for (const auto& tc : msg.ToolCallsJson()) {
         if (tc.at("id") == "call_1") stored_call = true;
       }
     }

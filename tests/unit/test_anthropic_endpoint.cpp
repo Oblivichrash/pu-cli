@@ -187,6 +187,37 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
   REQUIRE(result.reasoning.front().signature == "EqQBCgIYAhIM");
 }
 
+TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with its signature",
+          "[anthropic][replay]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First."}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Answer."}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"content_block_start","index":2,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":2,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_delta","index":2,"delta":{"type":"signature_delta","signature":"sig-2"}})",
+      R"({"type":"content_block_stop","index":2})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(result.output_blocks.size() == 3);
+  CHECK(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
+  CHECK(result.output_blocks[0].text == "First.");
+  CHECK(result.output_blocks[0].signature == "sig-1");
+  CHECK(result.output_blocks[1].kind == OutputBlock::Kind::kText);
+  CHECK(result.output_blocks[1].text == "Answer.");
+  CHECK(result.output_blocks[2].kind == OutputBlock::Kind::kReasoning);
+  CHECK(result.output_blocks[2].text == "Second.");
+  CHECK(result.output_blocks[2].signature == "sig-2");
+}
+
 TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {

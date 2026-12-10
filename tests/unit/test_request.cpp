@@ -21,9 +21,25 @@ session::MessageId AppendUser(session::MessageGraph& graph, const std::string& t
   return graph.AppendAfterLeaf(std::move(user)).id;
 }
 
-session::MessagePayload Assistant(const std::string& text) {
+OutputBlock ToolBlock(const std::string& id, const std::string& name,
+                      boost::json::value arguments) {
+  ToolCall call;
+  call.id = id;
+  call.name = name;
+  call.arguments = std::move(arguments);
+  return OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending};
+}
+
+session::MessagePayload Assistant(const std::string& text,
+                                  std::vector<OutputBlock> blocks = {}) {
   session::AssistantPayload assistant;
-  assistant.content = TextContent(text);
+  if (!text.empty()) {
+    assistant.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, text, {}, {}, {}});
+  }
+  assistant.output_blocks.insert(assistant.output_blocks.end(),
+                                 std::make_move_iterator(blocks.begin()),
+                                 std::make_move_iterator(blocks.end()));
   return assistant;
 }
 
@@ -33,7 +49,7 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
     bool answered = false;
     for (const ChatMessage& call : messages) {
       if (!call.HasToolCalls()) continue;
-      for (const auto& tc : call.tool_calls.as_array()) {
+      for (const auto& tc : call.ToolCallsJson()) {
         if (boost::json::value_to<std::string>(tc.at("id")) == msg.tool_call_id) answered = true;
       }
     }
@@ -42,7 +58,7 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
   }
   for (const ChatMessage& call : messages) {
     if (!call.HasToolCalls()) continue;
-    for (const auto& tc : call.tool_calls.as_array()) {
+    for (const auto& tc : call.ToolCallsJson()) {
       const std::string id = boost::json::value_to<std::string>(tc.at("id"));
       bool answered = false;
       for (const ChatMessage& msg : messages) {
@@ -131,12 +147,10 @@ TEST_CASE("A stored system node is passed through", "[request]") {
 
 TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
   session::MessageGraph graph;
-  session::AssistantPayload assistant;
-  assistant.content = TextContent("checking");
-  assistant.reasoning.push_back(session::Reasoning{"because", {}});
-  assistant.tool_calls.push_back(
-      session::ToolCallRecord{"call_1", "ls", boost::json::parse(R"({"path":"."})")});
-  graph.AppendAfterLeaf(std::move(assistant));
+  graph.AppendAfterLeaf(Assistant("checking", {
+      OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}},
+      ToolBlock("call_1", "ls", boost::json::parse(R"({"path":"."})")),
+  }));
 
   session::ToolPayload receipt;
   receipt.tool_call_id = "call_1";
@@ -148,8 +162,8 @@ TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
 
   REQUIRE(messages.size() == 2);
   REQUIRE(messages[0].HasToolCalls());
-  REQUIRE(llm::ProjectReasoningText(messages[0].reasoning) == "because");
-  REQUIRE(messages[0].tool_calls.as_array()[0].at("function").at("arguments").at("path") == ".");
+  REQUIRE(llm::ProjectReasoningText(messages[0].ReasoningBlocks()) == "because");
+  REQUIRE(messages[0].ToolCallsJson()[0].at("function").at("arguments").at("path") == ".");
   REQUIRE(messages[1].role == "tool");
   REQUIRE(messages[1].tool_name == "ls");
   REQUIRE(messages[1].tool_call_id == "call_1");
@@ -172,10 +186,8 @@ TEST_CASE("Every stored node reaches the model, with its tool receipt", "[reques
   session::MessageGraph graph;
   for (int i = 1; i <= 20; ++i) AppendUser(graph, "msg" + std::to_string(i));
 
-  session::AssistantPayload assistant;
-  assistant.tool_calls.push_back(
-      session::ToolCallRecord{"call_1", "ls", boost::json::parse(R"({"path":"."})")});
-  graph.AppendAfterLeaf(std::move(assistant));
+  graph.AppendAfterLeaf(
+      Assistant("", {ToolBlock("call_1", "ls", boost::json::parse(R"({"path":"."})"))}));
 
   session::ToolPayload receipt;
   receipt.tool_call_id = "call_1";
@@ -331,12 +343,10 @@ TEST_CASE("A tombstone of something that is not an envelope is left alone", "[re
 namespace {
 
 void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string& output) {
-  session::AssistantPayload assistant;
-  assistant.content = TextContent("calling");
   const std::string id = "call_" + std::to_string(n);
-  assistant.tool_calls.push_back(session::ToolCallRecord{id, "execute_bash", boost::json::parse(
-                                                                               R"({"command":"seq"})")});
-  graph.AppendAfterLeaf(std::move(assistant));
+  graph.AppendAfterLeaf(
+      Assistant("calling", {ToolBlock(id, "execute_bash",
+                                       boost::json::parse(R"({"command":"seq"})"))}));
 
   const std::string source = "s" + std::to_string(n);
   const std::string buffer = "o" + std::to_string(n);
@@ -350,12 +360,10 @@ void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string
 
 void AppendSupersedingRun(session::MessageGraph& graph, const std::string& source, int n,
                           const std::string& output) {
-  session::AssistantPayload assistant;
-  assistant.content = TextContent("calling");
   const std::string id = "call_" + source + "_" + std::to_string(n);
-  assistant.tool_calls.push_back(session::ToolCallRecord{id, "execute_bash", boost::json::parse(
-                                                                               R"({"command":"seq"})")});
-  graph.AppendAfterLeaf(std::move(assistant));
+  graph.AppendAfterLeaf(
+      Assistant("calling", {ToolBlock(id, "execute_bash",
+                                       boost::json::parse(R"({"command":"seq"})"))}));
 
   session::ToolPayload receipt;
   receipt.tool_call_id = id;
@@ -477,12 +485,10 @@ std::string AnswerJson(const std::string& source, const std::string& buffer, con
 
 void AppendAnswer(session::MessageGraph& graph, const std::string& source, const std::string& buffer,
                   const std::string& text, std::size_t rank) {
-  session::AssistantPayload assistant;
-  assistant.content = TextContent("asking");
   const std::string id = "ask_" + source + "_" + std::to_string(rank);
-  assistant.tool_calls.push_back(session::ToolCallRecord{id, "ask_dir",
-                                                         boost::json::parse(R"({"ask":"other"})")});
-  graph.AppendAfterLeaf(std::move(assistant));
+  graph.AppendAfterLeaf(
+      Assistant("asking", {ToolBlock(id, "ask_dir",
+                                      boost::json::parse(R"({"ask":"other"})"))}));
 
   session::ToolPayload receipt;
   receipt.tool_call_id = id;

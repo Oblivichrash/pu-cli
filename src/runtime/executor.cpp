@@ -286,19 +286,27 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   return tool_ctx;
 }
 
-void Executor::AppendAssistantTurn(Conversation& conversation, const ChatResult& chat_result) const {
-  boost::json::array calls;
-  for (const ToolCall& call : chat_result.tool_calls) {
-    calls.push_back(session::ToolCallToJson(session::ToolCallRecord{call.id, call.name,
-                                                                   call.arguments}));
+void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const {
+  if (chat_result.output_blocks.empty()) {
+    if (!chat_result.content.empty() || !chat_result.reasoning.empty() ||
+        !chat_result.tool_calls.empty()) {
+      if (!chat_result.content.empty()) {
+        chat_result.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kText, std::move(chat_result.content), {}, {}, {}});
+      }
+      for (const ReasoningBlock& block : chat_result.reasoning) {
+        chat_result.output_blocks.push_back(OutputBlock{
+            OutputBlock::Kind::kReasoning, block.text, block.signature, {}, {}});
+      }
+      for (const ToolCall& call : chat_result.tool_calls) {
+        chat_result.output_blocks.push_back(OutputBlock{
+            OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
+      }
+    }
   }
-
   ChatMessage assistant_msg;
   assistant_msg.role = kAssistantRole;
-  assistant_msg.SetText(chat_result.content);
-  assistant_msg.reasoning = chat_result.reasoning;
-  assistant_msg.output_blocks = chat_result.output_blocks;
-  assistant_msg.tool_calls = std::move(calls);
+  assistant_msg.output_blocks = std::move(chat_result.output_blocks);
   conversation.Append(assistant_msg);
 }
 
@@ -319,16 +327,27 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
   }
-  result.reasoning.clear();
   request.on_reasoning = [&](ReasoningDelta delta) {
     if (delta.text.empty()) return;
-    result.reasoning.push_back(ReasoningBlock{std::string(delta.text), ""});
+    if (partial_blocks_.empty() || delta.starts_block ||
+        partial_blocks_.back().kind != OutputBlock::Kind::kReasoning) {
+      partial_blocks_.push_back(
+          OutputBlock{OutputBlock::Kind::kReasoning, std::string(delta.text), {}, {}, {}});
+    } else {
+      partial_blocks_.back().text.append(delta.text);
+    }
     if (turn.reasoning_callback) turn.reasoning_callback(delta);
   };
   request.on_content = [&](std::string_view token) {
     if (token.empty()) return;
     result.was_streamed = true;
     result.content.append(token);
+    if (partial_blocks_.empty() || partial_blocks_.back().kind != OutputBlock::Kind::kText) {
+      partial_blocks_.push_back(
+          OutputBlock{OutputBlock::Kind::kText, std::string(token), {}, {}, {}});
+    } else {
+      partial_blocks_.back().text.append(token);
+    }
     if (turn.content_callback) {
       turn.content_callback(token);
     } else {
@@ -366,14 +385,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                     chat_result.usage->cost ? std::to_string(chat_result.usage->cost->amount) +
                                                   " " + chat_result.usage->cost->unit
                                             : std::string("reported none"));
-    }
-    if (!chat_result.raw_usage.is_null()) {
-      spdlog::debug("usage as the provider reported it: {}", json::serialize(chat_result.raw_usage));
-    }
-    if (!chat_result.unread_fields.empty()) {
-      spdlog::warn("fields on the reply nothing reads: {}",
-                   boost::json::serialize(boost::json::array(chat_result.unread_fields.begin(),
-                                                             chat_result.unread_fields.end())));
     }
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
@@ -471,19 +482,20 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& turn) {
   ExecutionResult result;
 
-  // A cancelled stream has no ChatResult, so whatever callbacks already saw is
-  // the only record of this round. Keep it, reasoning included.
+  // A cancelled stream has no ChatResult, so the ordered blocks the callbacks
+  // already saw are the only record of this round. Keep that exact sequence.
   const auto append_partial = [&] {
-    if (result.content.empty() && result.reasoning.empty()) return;
+    if (partial_blocks_.empty()) return;
     ChatMessage partial;
     partial.role = kAssistantRole;
-    partial.SetText(result.content);
-    partial.reasoning = result.reasoning;
+    partial.output_blocks = std::move(partial_blocks_);
     conversation.Append(partial);
+    partial_blocks_.clear();
   };
 
   for (;;) {
     ++result.rounds;
+    partial_blocks_.clear();
 
     if (stop_check_ && stop_check_()) {
       spdlog::debug("Turn stopped before round {} asked anything", result.rounds);
@@ -504,40 +516,51 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     }
     ChatResult& chat_result = call.reply;
 
-    if (chat_result.tool_calls.empty()) {
-      std::string response = chat_result.content;
-      const std::string reasoning = llm::ProjectReasoningText(chat_result.reasoning);
-      if (response.empty() && !reasoning.empty()) {
-        response = reasoning;
+    std::vector<ToolCall> calls = chat_result.ToolCalls();
+    std::string text = chat_result.Content();
+
+    if (calls.empty()) {
+      std::string response = text;
+      const std::string reasoning_text = llm::ProjectReasoningText(chat_result.ReasoningBlocks());
+      if (response.empty() && !reasoning_text.empty()) {
+        response = reasoning_text;
         spdlog::debug("Using reasoning as final response (thinking mode)");
       }
-      result.content = response;
-      result.reasoning = chat_result.reasoning;
+      result.content = std::move(response);
+      const std::string notice = chat_result.notice;
+      const std::string finish_reason = chat_result.finish_reason;
+      const std::string model = chat_result.model;
       // The turn's last word belongs to the conversation with everything it carried --
       // reasoning included -- not as bare content appended by the caller.
-      AppendAssistantTurn(conversation, chat_result);
-      result.notice = chat_result.notice;
-      if (result.notice.empty()) result.notice = StopNotice(chat_result.finish_reason);
+      AppendAssistantTurn(conversation, std::move(chat_result));
+      result.notice = notice;
+      if (result.notice.empty()) result.notice = StopNotice(finish_reason);
       if (result.notice.empty() && result.usage) {
         result.notice = WindowNotice(result.usage->prompt_tokens, context_window_);
       }
-      if (!chat_result.model.empty()) {
-        result.model = chat_result.model;
-        spdlog::debug("Answered by {}", chat_result.model);
+      if (!model.empty()) {
+        result.model = model;
+        spdlog::debug("Answered by {}", model);
       }
       break;
     }
 
-    for (ToolCall& call : chat_result.tool_calls) {
-      if (call.id.empty()) {
-        call.id = "call_" +
-                  std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                  "_" + std::to_string(++next_tool_call_id_);
-      }
+    const auto make_tool_id = [this] {
+      return "call_" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+             std::to_string(++next_tool_call_id_);
+    };
+    for (OutputBlock& block : chat_result.output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool || !block.tool.id.empty()) continue;
+      block.tool.id = make_tool_id();
     }
+    for (ToolCall& call : chat_result.tool_calls) {
+      if (call.id.empty()) call.id = make_tool_id();
+    }
+    calls = chat_result.ToolCalls();
 
-    AppendAssistantTurn(conversation, chat_result);
-    RunToolCalls(conversation, turn, chat_result.tool_calls, result);
+    AppendAssistantTurn(conversation, std::move(chat_result));
+    RunToolCalls(conversation, turn, calls, result);
   }
 
   if (result.content.empty() && result.blocked_tool_calls > 0 &&

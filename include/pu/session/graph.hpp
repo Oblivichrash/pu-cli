@@ -61,16 +61,18 @@ class MessageGraph {
     auto* assistant = std::get_if<AssistantPayload>(&it->second.payload);
     if (assistant == nullptr) return;
 
-    std::vector<ToolCallRecord> unrun;
-    for (ToolCallRecord& call : assistant->tool_calls) {
-      if (call.status == ToolCallStatus::kPending) {
-        call.status = ToolCallStatus::kInterrupted;
-        unrun.push_back(call);
+    std::vector<ToolCall> unrun;
+    for (OutputBlock& block : assistant->output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool ||
+          block.tool_status != OutputToolStatus::kPending) {
+        continue;
       }
+      block.tool_status = OutputToolStatus::kInterrupted;
+      unrun.push_back(block.tool);
     }
     if (unrun.empty()) return;
 
-    for (const ToolCallRecord& call : unrun) {
+    for (const ToolCall& call : unrun) {
       AppendAfterLeaf(ToolPayload{call.id, call.name, TextContent(kCancelledReceipt)});
     }
   }
@@ -137,13 +139,12 @@ class MessageGraph {
       if (it == nodes_.end()) return;
 
       if (auto* assistant = std::get_if<AssistantPayload>(&it->second.payload)) {
-        for (ToolCallRecord& record : assistant->tool_calls) {
-          if (record.id == tool_call_id) {
-            if (record.status == ToolCallStatus::kPending) {
-              record.status = ToolCallStatus::kCompleted;
-            }
-            return;
+        for (OutputBlock& block : assistant->output_blocks) {
+          if (block.kind != OutputBlock::Kind::kTool || block.tool.id != tool_call_id) continue;
+          if (block.tool_status == OutputToolStatus::kPending) {
+            block.tool_status = OutputToolStatus::kCompleted;
           }
+          return;
         }
       }
       id = it->second.parent;

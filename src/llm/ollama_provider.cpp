@@ -74,12 +74,6 @@ std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
 }
 
 void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "error", "message", "done", "done_reason", "model",
-      "prompt_eval_count", "eval_count", "prompt_eval_cached_count",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   if (json::HasKey(j, "error")) {
     const std::string detail = json::ErrorMessage(j);
     if (!detail.empty()) throw std::system_error{llm::errc::provider_refused, "provider error: " + detail};
@@ -121,7 +115,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
             call.arguments = args;
           }
         }
-        AppendToolCall(std::move(call), request);
+        AppendToolCall(std::move(call));
       }
     }
   }
@@ -131,8 +125,6 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.usage->prompt_tokens = json::ValueOrDefault<int>(j, "prompt_eval_count", 0);
     acc_.usage->completion_tokens = json::ValueOrDefault<int>(j, "eval_count", 0);
     acc_.usage->cached_tokens = json::ValueOrDefault<int>(j, "prompt_eval_cached_count", 0);
-
-    acc_.raw_usage = j;
   }
 
   if (json::HasKey(j, "done_reason") && j.at("done_reason").is_string()) {

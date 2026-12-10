@@ -36,17 +36,54 @@ struct ChatMessage {
   std::string role;
   std::vector<ContentBlock> content = {};
   std::string tool_name = "";
-  boost::json::value tool_calls = nullptr;
-  std::vector<ReasoningBlock> reasoning = {};
-  std::vector<OutputBlock> output_blocks = {};
   std::string tool_call_id = "";
+  std::vector<OutputBlock> output_blocks = {};
 
-  std::string Text() const { return JoinedText(content); }
+  std::string Text() const {
+    if (!output_blocks.empty()) {
+      std::string text;
+      for (const OutputBlock& block : output_blocks) {
+        if (block.kind == OutputBlock::Kind::kText) text += block.text;
+      }
+      return text;
+    }
+    return JoinedText(content);
+  }
   void SetText(std::string text) { content = TextContent(std::move(text)); }
 
+  // Provider request views derived from the stored stream. These are helpers,
+  // not extra state: the ordered blocks are the single source of truth.
+  std::vector<ReasoningBlock> ReasoningBlocks() const {
+    std::vector<ReasoningBlock> out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kReasoning) {
+        out.push_back({block.text, block.signature});
+      }
+    }
+    return out;
+  }
+
+  boost::json::array ToolCallsJson() const {
+    boost::json::array out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool) continue;
+      boost::json::object fn;
+      fn["name"] = block.tool.name;
+      fn["arguments"] = block.tool.arguments;
+      boost::json::object call;
+      call["id"] = block.tool.id;
+      call["type"] = "function";
+      call["function"] = std::move(fn);
+      out.push_back(std::move(call));
+    }
+    return out;
+  }
+
   bool HasToolCalls() const {
-    const boost::json::array* calls = tool_calls.if_array();
-    return calls != nullptr && !calls->empty();
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kTool) return true;
+    }
+    return false;
   }
 };
 
@@ -75,18 +112,49 @@ struct ReasoningDelta {
 using ReasoningCallback = std::function<void(ReasoningDelta)>;
 
 struct ChatResult {
-  std::string content;
-  std::vector<ReasoningBlock> reasoning;
   std::vector<OutputBlock> output_blocks;
-  std::vector<ToolCall> tool_calls;
   std::optional<TokenUsage> usage;
-  boost::json::value raw_usage;
-  std::vector<std::string> unread_fields;
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+  // Derived views kept for callers that still read the old shape. Providers
+  // write only `output_blocks`; these are refreshed by the streaming layer.
+  std::string content;
+  std::vector<ReasoningBlock> reasoning;
+  std::vector<ToolCall> tool_calls;
+
   // What the provider had to change to get an answer, said once for the turn.
   std::string notice;
+
+  // Derived views only; the ordered blocks are the single source of truth.
+  std::string Content() const {
+    if (output_blocks.empty()) return content;
+    std::string out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kText) out += block.text;
+    }
+    return out;
+  }
+
+  std::vector<ReasoningBlock> ReasoningBlocks() const {
+    if (output_blocks.empty()) return reasoning;
+    std::vector<ReasoningBlock> out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kReasoning) {
+        out.push_back({block.text, block.signature});
+      }
+    }
+    return out;
+  }
+
+  std::vector<ToolCall> ToolCalls() const {
+    if (output_blocks.empty()) return tool_calls;
+    std::vector<ToolCall> out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
+    }
+    return out;
+  }
 };
 
 struct ChatRequest {
@@ -94,7 +162,6 @@ struct ChatRequest {
   std::span<const ToolDefinition> tools;
   TokenCallback on_content;
   ReasoningCallback on_reasoning;
-  std::function<void(const ToolCall&)> on_tool_call;
   CancelToken cancel_token;
   std::optional<std::string> previous_response_id;
 

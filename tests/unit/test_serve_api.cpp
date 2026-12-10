@@ -30,6 +30,20 @@ using pu::tests::TestHttpClient;
 
 namespace {
 
+pu::OutputBlock ToolBlock(const std::string& id, const std::string& name,
+                          boost::json::value arguments) {
+  pu::ToolCall call;
+  call.id = id;
+  call.name = name;
+  call.arguments = std::move(arguments);
+  return pu::OutputBlock{pu::OutputBlock::Kind::kTool, {}, {}, call,
+                         pu::OutputToolStatus::kPending};
+}
+
+}  // namespace
+
+namespace {
+
 boost::json::value ParseJson(const std::string& s) { return boost::json::parse(s); }
 
 // A failure reads as what was said, then what its code means, so a caller checking the words
@@ -149,20 +163,10 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{
-      boost::json::object{
-          {"id", "call_1"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo hi"}}}}}},
-      boost::json::object{
-          {"id", "call_2"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo there"}}}}}},
-  };
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "echo hi"}}));
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_2", "execute_bash", boost::json::object{{"command", "echo there"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -196,14 +200,8 @@ TEST_CASE("serve API /api/history names a call the turn never ran", "[serve][api
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{
-      boost::json::object{
-          {"id", "call_1"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo hi"}}}}}},
-  };
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "echo hi"}}));
   conversation.Append(assistant);
 
   conversation.SealInterruptedToolCalls();
@@ -225,11 +223,8 @@ TEST_CASE("serve API /api/history keeps a result it cannot parse", "[serve][api]
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{boost::json::object{
-      {"id", "call_1"},
-      {"type", "function"},
-      {"function", boost::json::object{{"name", "execute_bash"},
-                                       {"arguments", boost::json::object{{"command", "ls"}}}}}}};
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "ls"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -257,11 +252,8 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{boost::json::object{
-      {"id", "call_1"},
-      {"type", "function"},
-      {"function", boost::json::object{{"name", "execute_bash"},
-                                       {"arguments", boost::json::object{{"command", "cat log"}}}}}}};
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "cat log"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -810,8 +802,7 @@ TEST_CASE("serve API /api/rewind refuses while a tool call is pending", "[serve]
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file", boost::json::object{}));
   conversation.Append(assistant);
   REQUIRE(conversation.HasPendingToolCalls());
 

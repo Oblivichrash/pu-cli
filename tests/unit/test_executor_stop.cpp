@@ -3,6 +3,7 @@
 
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
+#include "pu/common/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -11,6 +12,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "pu/core/cancel.hpp"
 
 
 using namespace pu;
@@ -118,6 +121,54 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
 
   REQUIRE(counted->executions == 1);
   REQUIRE(result.tool_call_count == 1);
+}
+
+TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in order",
+          "[executor][stop][replay]") {
+  class StreamingLLM : public LLMProvider {
+   public:
+    ChatResult Chat(const ChatRequest& request) override {
+      request.on_reasoning({ReasoningDelta{"first thought", true}});
+      request.on_reasoning({ReasoningDelta{" second thought", true}});
+      request.on_content("partial answer");
+      cancel_->store(true, std::memory_order_release);
+      throw std::system_error{common::errc::cancelled};
+    }
+
+    explicit StreamingLLM(CancelToken cancel) : cancel_(std::move(cancel)) {}
+
+   private:
+    CancelToken cancel_;
+  };
+
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+  auto cancel = std::make_shared<std::atomic<bool>>(false);
+  StreamingLLM model(cancel);
+  std::string streamed;
+
+  Conversation ws;
+  const ExecutionResult result = executor.Execute(
+      "go", ws,
+      {.provider = &model, .toolbox = &toolbox, .content_callback = [&](std::string_view token) {
+         streamed.append(token);
+       }});
+
+  REQUIRE_FALSE(result.has_error);
+  REQUIRE(streamed == "partial answer");
+  const std::vector<ChatMessage> history = ws.History();
+  REQUIRE(history.size() == 2);
+  const std::vector<OutputBlock>& blocks = history.back().output_blocks;
+  REQUIRE(blocks.size() == 3);
+  CHECK(blocks[0].kind == OutputBlock::Kind::kReasoning);
+  CHECK(blocks[0].text == "first thought");
+  CHECK(blocks[1].kind == OutputBlock::Kind::kReasoning);
+  CHECK(blocks[1].text == " second thought");
+  CHECK(blocks[2].kind == OutputBlock::Kind::kText);
+  CHECK(blocks[2].text == "partial answer");
 }
 
 TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {

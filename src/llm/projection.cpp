@@ -142,8 +142,10 @@ boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,
                                   const PayloadLookup& lookup) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
-  const bool has_tool_calls = message.HasToolCalls();
-  const bool has_reasoning = !message.reasoning.empty();
+  const std::vector<ReasoningBlock> reasoning = message.ReasoningBlocks();
+  const boost::json::array tool_calls = message.ToolCallsJson();
+  const bool has_tool_calls = !tool_calls.empty();
+  const bool has_reasoning = !reasoning.empty();
   const bool has_attachments = HasAttachment(message.content);
 
   boost::json::value projected = {{"role", role}};
@@ -181,9 +183,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
     boost::json::value& slot = projected.as_object()[capabilities.reasoning_field];
     if (capabilities.reasoning_carriage == ReasoningCarriage::kText) {
-      slot = ProjectReasoningText(message.reasoning);
+      slot = ProjectReasoningText(reasoning);
     } else {
-      slot = ProjectReasoning(message.reasoning);
+      slot = ProjectReasoning(reasoning);
     }
   }
 
@@ -197,7 +199,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   }
 
   if (has_tool_calls) {
-    projected.as_object()["tool_calls"] = ProjectToolCalls(message.tool_calls, capabilities);
+    projected.as_object()["tool_calls"] = ProjectToolCalls(tool_calls, capabilities);
   }
 
   return projected;
