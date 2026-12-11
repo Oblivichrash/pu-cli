@@ -93,7 +93,10 @@ function groupHistory(history) {
   let reply = null;
 
   const closeReply = () => {
-    if (reply) turns.push(reply);
+    if (reply) {
+      groupActivityBlocks(reply.blocks, true);
+      turns.push(reply);
+    }
     reply = null;
   };
   const currentReply = () => {
@@ -118,19 +121,7 @@ function groupHistory(history) {
       if (fromStore) {
         bubble.blocks.push(fromStore);
       } else {
-        for (const step of stepsFromMessage(msg)) {
-          if (!ACTIVITY_KINDS.has(step.kind)) {
-            bubble.blocks.push(step);
-            continue;
-          }
-          const last = bubble.blocks[bubble.blocks.length - 1];
-          if (last && last.kind === BLOCK_TYPES.ACTIVITY) {
-            last.children.push(step);
-            last.status = step.status === "interrupted" ? "interrupted" : last.status;
-          } else {
-            bubble.blocks.push(newActivityBlock([step], true, false));
-          }
-        }
+        for (const step of stepsFromMessage(msg)) bubble.blocks.push(step);
       }
       if (msg.usage) bubble.usage = msg.usage;
     }

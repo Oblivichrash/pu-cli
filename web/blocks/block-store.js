@@ -29,7 +29,11 @@ function newActivityBlock(children, collapsed, streaming) {
   };
 }
 
-function groupActivityBlocks(blocks) {
+function foldActivityChild(block) {
+  if (block && COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = true;
+}
+
+function groupActivityBlocks(blocks, collapse) {
   const grouped = [];
   let activity = null;
   for (const block of blocks || []) {
@@ -43,7 +47,11 @@ function groupActivityBlocks(blocks) {
       grouped.push(activity);
     }
     activity.children.push(block);
+    if (collapse) foldActivityChild(block);
     if (block.status === "interrupted") activity.status = "interrupted";
+  }
+  for (const block of grouped) {
+    if (block && block.kind === BLOCK_TYPES.ACTIVITY && collapse) block.collapsed = true;
   }
   blocks.splice(0, blocks.length, ...grouped);
   return blocks;
