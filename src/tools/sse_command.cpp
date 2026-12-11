@@ -23,13 +23,13 @@ namespace pu::tools {
 namespace {
 
 constexpr std::array<OptionSpec, 6> kSseOptionSpecs = {{
-    {"url", "the endpoint to read (positional as well)", true},
-    {"header", "a request header, repeatable: --header 'Authorization: Bearer ...'", true},
-    {"post", "ask with POST instead of GET", false},
-    {"body", "request body to send; '-' reads it from stdin", true},
+    {"url", "the endpoint to read (positional as well)", Arity::kOne},
+    {"header", "a request header, repeatable: --header 'Authorization: Bearer ...'", Arity::kMany},
+    {"post", "ask with POST instead of GET", Arity::kNone},
+    {"body", "request body to send; '-' reads it from stdin", Arity::kOne},
     {"format", "text (default), json for one object per event, or raw for the bytes as sent",
-     true},
-    {"quiet", "in the text shape, print only the data without the event and id line", false},
+     Arity::kOne},
+    {"quiet", "in the text shape, print only the data without the event and id line", Arity::kNone},
 }};
 
 }  // namespace

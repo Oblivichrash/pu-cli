@@ -23,7 +23,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
   return std::make_unique<AnthropicProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<AnthropicModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<AnthropicModelLister>(); }
 
 std::vector<std::string> ListingHeaders() {
   return {std::string("anthropic-version: ") + AnthropicProvider::kApiVersion};

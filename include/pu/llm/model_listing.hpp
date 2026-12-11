@@ -29,33 +29,19 @@ inline std::string TencentCatalogUrl(const std::string& address) {
   return origin + "/v3/config";
 }
 
-}  // namespace pu::llm
-
-namespace pu {
-
-class LLMProvider;
-
-struct ListingTarget {
-  std::string url;
-  model::CatalogShape shape;
-};
-
+// Reads one vendor's catalogue: the models it lists, at the shape its route describes.
 class ModelLister {
  public:
   virtual ~ModelLister() = default;
 
   virtual std::vector<model::ModelEntry> ListModels(const std::string& address,
-                                                  const std::string& api_key,
-                                                  http::HttpClient& http) const = 0;
+                                                    const std::string& api_key,
+                                                    http::HttpClient& http) const = 0;
 
   virtual std::optional<model::ListingTarget> Target(const std::string& /*address*/) const {
     return std::nullopt;
   }
 };
-
-}  // namespace pu
-
-namespace pu::llm {
 
 enum class ListingDetail { kIds, kCaps };
 
@@ -67,7 +53,7 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
 
 std::string CapabilityLine(const model::Capabilities& caps);
 
-class OllamaModelLister final : public pu::ModelLister {
+class OllamaModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
@@ -75,7 +61,7 @@ class OllamaModelLister final : public pu::ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-class OpenAIModelLister final : public pu::ModelLister {
+class OpenAIModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
@@ -83,7 +69,7 @@ class OpenAIModelLister final : public pu::ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-class TencentModelLister final : public pu::ModelLister {
+class TencentModelLister final : public ModelLister {
  public:
   explicit TencentModelLister(std::vector<std::string> headers = {});
 
@@ -96,7 +82,7 @@ class TencentModelLister final : public pu::ModelLister {
   std::vector<std::string> headers_;
 };
 
-class AnthropicModelLister final : public pu::ModelLister {
+class AnthropicModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;

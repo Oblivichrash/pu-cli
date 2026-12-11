@@ -318,7 +318,7 @@ std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::stri
 }
 
 std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint) {
-  const std::unique_ptr<pu::ModelLister> lister = endpoint.Route().make_listing();
+  const std::unique_ptr<pu::llm::ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
 }

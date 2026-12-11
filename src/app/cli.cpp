@@ -90,52 +90,52 @@ CommandLine BuildCommandLine() {
   command_hint += ")";
 
   const std::vector<tools::OptionSpec> global_options = {
-      {"help,h", "show help message", false},
-      {"version", "show version and exit", false},
-      {"directory,C", "run as if started in DIR", true},
-      {"command", command_hint.c_str(), true},
+      {"help,h", "show help message", tools::Arity::kNone},
+      {"version", "show version and exit", tools::Arity::kNone},
+      {"directory,C", "run as if started in DIR", tools::Arity::kOne},
+      {"command", command_hint.c_str(), tools::Arity::kOne},
   };
 
   const tools::OptionSpec vendor_option{
-      "vendor", "read this vendor's own address and key instead of the agent's endpoint", true};
+      "vendor", "read this vendor's own address and key instead of the agent's endpoint", tools::Arity::kOne};
   const tools::OptionSpec model_option{
-      "model", "model to use with --vendor; a vendor names an address, not a model", true};
+      "model", "model to use with --vendor; a vendor names an address, not a model", tools::Arity::kOne};
 
   const std::map<std::string, std::vector<tools::OptionSpec>> option_table = {
-      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", false}}},
+      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", tools::Arity::kNone}}},
       {"ask",
-       {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", true},
-        {"image", "a picture to put on the message, repeated for each one", true},
-        {"file", "a file to put on the message, repeated for each one", true},
-        {"show-usage", "print the tokens and price this turn cost, on stderr", false}}},
+       {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", tools::Arity::kOne},
+        {"image", "a picture to put on the message, repeated for each one", tools::Arity::kMany},
+        {"file", "a file to put on the message, repeated for each one", tools::Arity::kMany},
+        {"show-usage", "print the tokens and price this turn cost, on stderr", tools::Arity::kNone}}},
       {"chat",
-       {{"image", "a picture to put on the first message, repeated for each one", true},
-        {"file", "a file to put on the first message, repeated for each one", true}}},
+       {{"image", "a picture to put on the first message, repeated for each one", tools::Arity::kMany},
+        {"file", "a file to put on the first message, repeated for each one", tools::Arity::kMany}}},
       {"delegate",
-       {{"agent", "the agent to ask", true},
-        {"prompt", "the whole question", true},
-        {"show-usage", "print the tokens and price this turn cost, on stderr", false}}},
+       {{"agent", "the agent to ask", tools::Arity::kOne},
+        {"prompt", "the whole question", tools::Arity::kOne},
+        {"show-usage", "print the tokens and price this turn cost, on stderr", tools::Arity::kNone}}},
       {"models",
        {vendor_option, model_option,
         {"detail", "ids (default) for what you can pick, caps for the columns that decide "
                    "between two models",
-         true},
+         tools::Arity::kOne},
         {"entry", "print an agents.json entry for this model id, ready to paste; implies "
                   "--detail entry",
-         true},
-        {"verify", "ask each listed model for one token and report what answered", false}}},
+         tools::Arity::kOne},
+        {"verify", "ask each listed model for one token and report what answered", tools::Arity::kNone}}},
       {"probe",
        {vendor_option, model_option,
-        {"out", "directory the raw stream is written to (default ./provider-probes)", true},
-        {"no-save", "print the summary without writing the raw stream", false},
-        {"listing", "probe the model listing instead of the stream", false}}},
+        {"out", "directory the raw stream is written to (default ./provider-probes)", tools::Arity::kOne},
+        {"no-save", "print the summary without writing the raw stream", tools::Arity::kNone},
+        {"listing", "probe the model listing instead of the stream", tools::Arity::kNone}}},
       {"check",
-       {{"config", "agents.json to read (default: ./.pu/agents.json, then ~/.pu/)", true}}},
+       {{"config", "agents.json to read (default: ./.pu/agents.json, then ~/.pu/)", tools::Arity::kOne}}},
       {"sse", std::vector<tools::OptionSpec>(tools::SseOptionSpecs().begin(),
                                               tools::SseOptionSpecs().end())},
       {"serve",
-       {{"bind", "interface to listen on (default 127.0.0.1)", true},
-        {"port", "port to listen on (default 8080)", true}}},
+       {{"bind", "interface to listen on (default 127.0.0.1)", tools::Arity::kOne},
+        {"port", "port to listen on (default 8080)", tools::Arity::kOne}}},
       {"setup", {}},
   };
 

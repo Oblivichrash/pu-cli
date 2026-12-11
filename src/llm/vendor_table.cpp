@@ -95,7 +95,7 @@ std::vector<std::string> TencentListingHeaders() {
   return headers;
 }
 
-std::unique_ptr<pu::ModelLister> MakeTencentListing() {
+std::unique_ptr<pu::llm::ModelLister> MakeTencentListing() {
   return std::make_unique<TencentModelLister>(TencentListingHeaders());
 }
 

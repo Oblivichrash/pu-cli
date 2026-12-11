@@ -8,27 +8,35 @@
 
 namespace pu::tools {
 
-// One flag: its name, what it does, and whether it takes a value.
+// How many times a flag may appear on one command line: never with a value, once with one,
+// or once per value.
+enum class Arity {
+  kNone,
+  kOne,
+  kMany,
+};
+
+// One flag: its name, what it does, and how many values it takes.
 struct OptionSpec {
   const char* name;
   const char* help;
-  bool takes_value;
+  Arity arity;
 };
 
-// Declares one flag into a description. The repeatable ones are named here
-// rather than at each use, so a flag means the same thing wherever it is
-// declared.
+// Declares one flag into a description. The cardinality is the spec's own fact, so a flag
+// means the same thing wherever it is declared.
 inline void Declare(boost::program_options::options_description& into, const OptionSpec& option) {
-  const std::string name(option.name);
-  if (name == "header" || name == "image" || name == "file") {
-    into.add_options()(option.name, boost::program_options::value<std::vector<std::string>>(),
-                       option.help);
-    return;
-  }
-  if (option.takes_value) {
-    into.add_options()(option.name, boost::program_options::value<std::string>(), option.help);
-  } else {
-    into.add_options()(option.name, option.help);
+  switch (option.arity) {
+    case Arity::kMany:
+      into.add_options()(option.name, boost::program_options::value<std::vector<std::string>>(),
+                         option.help);
+      return;
+    case Arity::kOne:
+      into.add_options()(option.name, boost::program_options::value<std::string>(), option.help);
+      return;
+    case Arity::kNone:
+      into.add_options()(option.name, option.help);
+      return;
   }
 }
 

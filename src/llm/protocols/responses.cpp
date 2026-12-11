@@ -26,7 +26,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
