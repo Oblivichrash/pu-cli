@@ -647,8 +647,13 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "half an answer");
   REQUIRE(ws.History().size() == 2);
-  const std::vector<const OutputBlock*> reasoning =
-      ReasoningOutputBlocks(ws.History()[1].output_blocks);
+  const std::vector<OutputBlock> blocks = ws.History()[1].output_blocks;
+  REQUIRE(blocks.size() == 2);
+  REQUIRE(blocks[0].kind == OutputBlock::Kind::kText);
+  REQUIRE(blocks[0].text == "half an answer");
+  REQUIRE(blocks[1].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(blocks[1].text == "half a thought");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(blocks);
   REQUIRE(reasoning.size() == 1);
   REQUIRE(reasoning[0]->text == "half a thought");
 }
