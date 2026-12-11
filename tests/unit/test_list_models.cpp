@@ -104,6 +104,22 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
   REQUIRE(mock->last_get_url == "https://x.example/v1/models");
 }
 
+TEST_CASE("[list_models] ollama-cloud reads the cloud catalogue with a bearer key",
+          "[list_models]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[{"id":"cloud/one"},{"id":"cloud/two"}]})"};
+  };
+
+  const auto models = llm::ListModels(
+      EndpointOfType(model::VendorId::kOllamaCloud, "https://ollama.com/v1", "cloud-secret"),
+      *mock);
+  REQUIRE(IdsOf(models) == std::vector<std::string>{"cloud/one", "cloud/two"});
+  REQUIRE(mock->last_get_url == "https://ollama.com/v1/models");
+  REQUIRE(mock->last_headers.size() == 1);
+  REQUIRE(mock->last_headers[0] == "Authorization: Bearer cloud-secret");
+}
+
 TEST_CASE("[list_models] a model's own effort levels are what the listing reports",
           "[list_models]") {
   // A vendor that publishes the levels its template renders is the only source of
