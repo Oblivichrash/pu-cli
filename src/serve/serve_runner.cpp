@@ -3,6 +3,7 @@
 
 #include "pu/core/cancel.hpp"
 #include "serve/serve_internal.hpp"
+#include "output_frames.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
@@ -330,34 +331,50 @@ void SessionRunner::RunJob(Job& job) {
   }
 
   const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
-  // The provider owns the text and reasoning boundaries. Each real block it
-  // emits becomes its own UI block; deltas without a boundary continue the
-  // current one. Tools are peers of reasoning and text, never their children.
-  std::string text_block_id;
-  std::string thinking_block_id;
-  const auto end_text = [&] {
-    if (text_block_id.empty()) return;
-    say({{"type", "block_end"}, {"payload", {{"id", text_block_id}}}});
-    text_block_id.clear();
+  // Canonical output events drive live frames in the same order they drive the
+  // stored OutputBlocks. Boundaries and peer order come from the provider, not
+  // from a second state machine in the server.
+  std::string open_block_id;
+  OutputEvent::Kind open_kind = OutputEvent::Kind::kText;
+  const auto end_open = [&] {
+    if (open_block_id.empty()) return;
+    say({{"type", "block_end"}, {"payload", {{"id", open_block_id}}}});
+    open_block_id.clear();
   };
-  const auto end_thinking = [&] {
-    if (thinking_block_id.empty()) return;
-    say({{"type", "block_end"}, {"payload", {{"id", thinking_block_id}}}});
-    thinking_block_id.clear();
+  const auto start_open = [&](OutputEvent::Kind kind, std::string id = {}) {
+    end_open();
+    open_block_id = id.empty() ? session::NewMessageId() : std::move(id);
+    open_kind = kind;
+    OutputBlock marker;
+    marker.id = open_block_id;
+    marker.kind = kind == OutputEvent::Kind::kReasoning ? OutputBlock::Kind::kReasoning
+                                                        : OutputBlock::Kind::kText;
+    say(outputBlockStartFrame(marker));
   };
-  const auto start_text = [&] {
-    if (!text_block_id.empty()) return;
-    end_thinking();
-    text_block_id = session::NewMessageId();
-    say({{"type", "block_start"},
-         {"payload", {{"id", text_block_id}, {"kind", "text"}}}});
+  const auto emit_delta = [&](OutputEvent::Kind kind, std::string_view text) {
+    if (text.empty()) return;
+    if (open_block_id.empty() || open_kind != kind) start_open(kind);
+    say({{"type", "block_delta"},
+         {"payload", {{"id", open_block_id}, {"text", std::string(text)}}}});
   };
-  const auto start_thinking = [&] {
-    end_thinking();
-    end_text();
-    thinking_block_id = session::NewMessageId();
-    say({{"type", "block_start"},
-         {"payload", {{"id", thinking_block_id}, {"kind", "reasoning"}}}});
+  const auto emit_event = [&](const OutputEvent& event) {
+    switch (event.kind) {
+      case OutputEvent::Kind::kText:
+        if (event.starts_block) start_open(OutputEvent::Kind::kText, event.id);
+        emit_delta(OutputEvent::Kind::kText, event.text);
+        break;
+      case OutputEvent::Kind::kReasoning:
+        if (event.starts_block) start_open(OutputEvent::Kind::kReasoning, event.id);
+        emit_delta(OutputEvent::Kind::kReasoning, event.text);
+        break;
+      case OutputEvent::Kind::kToolStart:
+        end_open();
+        say(outputEventToolStartFrame(event));
+        break;
+      case OutputEvent::Kind::kToolEnd:
+        say(outputEventToolEndFrame(event));
+        break;
+    }
   };
 
   {
@@ -365,25 +382,6 @@ void SessionRunner::RunJob(Job& job) {
     cancel_token_ = std::make_shared<std::atomic<bool>>(false);
     cancel_requested_.store(false, std::memory_order_release);
   }
-
-  ToolCallbacks tool_cb;
-  tool_cb.on_start = [&](const std::string& id, const std::string& name,
-                         const boost::json::value& args) {
-    end_text();
-    end_thinking();
-    say({{"type", "tool_start"},
-         {"payload", {{"id", id}, {"name", name}, {"args", args}}}});
-  };
-  tool_cb.on_end = [&](const std::string& id, const std::string& name,
-                       const boost::json::value& args, const std::string& output,
-                       const std::string& error, const boost::json::value& page,
-                       std::int64_t duration_ms) {
-    boost::json::object payload{
-        {"id", id}, {"name", name}, {"args", args}, {"output", output}, {"error", error},
-        {"duration_ms", duration_ms}};
-    if (!page.is_null()) payload["page"] = page;
-    say({{"type", "tool_end"}, {"payload", std::move(payload)}});
-  };
 
   runtime_.EnableApprovalGate();
   runtime_.SetOnApprovalAsk([&](const std::string& command) {
@@ -397,26 +395,9 @@ void SessionRunner::RunJob(Job& job) {
   }
 
   ExecutionResult result = runtime_.ProcessInput(
-      job.text, cancel,
-      [&](ContentDelta delta) {
-        if (delta.text.empty()) return;
-        if (delta.starts_block) end_text();
-        start_text();
-        say({{"type", "block_delta"},
-             {"payload", {{"id", text_block_id}, {"text", std::string(delta.text)}}}});
-      },
-      tool_cb,
-      [&](ReasoningDelta delta) {
-        if (delta.text.empty()) return;
-        if (delta.starts_block) start_thinking();
-        if (thinking_block_id.empty()) start_thinking();
-        say({{"type", "block_delta"},
-             {"payload", {{"id", thinking_block_id}, {"text", std::string(delta.text)}}}});
-      },
-      cancel, std::move(job.attachments));
+      job.text, cancel, emit_event, cancel, std::move(job.attachments));
 
-  end_thinking();
-  end_text();
+  end_open();
 
   const bool page_asked = cancel_requested_.exchange(false, std::memory_order_acq_rel);
   {

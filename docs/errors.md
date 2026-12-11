@@ -155,4 +155,4 @@ A transient provider failure is retried below the turn, not above it, and the st
 delays are in [providers.md](providers.md#retries). What matters here is that the retry
 does not change the exit status: a call that succeeds on the second try is a `0`, and only
 an exhausted retry reaches the `2` above. A mid-stream failure is the known exception —
-content has already been handed to `on_content`, so a retry there would repeat it.
+content has already been handed to `on_output`, so a retry there would repeat it.

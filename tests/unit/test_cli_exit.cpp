@@ -40,13 +40,12 @@ TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in ch
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::Runtime& runtime = harness.RuntimeRef();
   const pu::ExecutionResult as_chat =
-      runtime.ProcessInput("/help", nullptr, nullptr, {}, nullptr, nullptr, {}, /*commands=*/true);
+      runtime.ProcessInput("/help", nullptr, nullptr, nullptr, {}, /*commands=*/true);
   REQUIRE(as_chat.was_command);
   REQUIRE_FALSE(as_chat.has_error);
 
-  const pu::ExecutionResult as_ask = runtime.ProcessInput("/definitely-not-a-command", nullptr,
-                                                          nullptr, {}, nullptr, nullptr, {},
-false);
+  const pu::ExecutionResult as_ask = runtime.ProcessInput("/definitely-not-a-command", nullptr, nullptr,
+                                                          nullptr, {}, false);
   REQUIRE_FALSE(as_ask.was_command);
 }
 

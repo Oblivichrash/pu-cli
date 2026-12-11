@@ -134,7 +134,7 @@ TEST_CASE("OpenAIProtocol full streaming callback", "[openai][streaming]") {
   const std::vector<ChatMessage> history = {message};
 
   std::string accumulated;
-  auto result = harness->Chat(ChatRequest(history, {}, [&](ContentDelta delta) { accumulated += delta.text; }));
+  auto result = harness->Chat(ChatRequest(history, {}, [&](const OutputEvent& event) { accumulated += event.text; }));
 
   REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
@@ -247,7 +247,7 @@ TEST_CASE("OpenAIProtocol tool calling stream", "[openai][tools]") {
   tool.parameters = boost::json::object{};
   std::vector<ToolDefinition> tools = {tool};
 
-  auto result = harness->Chat(ChatRequest(history, tools, [](ContentDelta) {}));
+  auto result = harness->Chat(ChatRequest(history, tools, [](const OutputEvent&) {}));
 
   REQUIRE(result.ToolCalls().size() == 1);
   REQUIRE(result.ToolCalls()[0].id == "call_1");
@@ -637,8 +637,13 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
   std::string streamed;
   std::string content;
   ChatRequest request(history, {});
-  request.on_content = [&](pu::ContentDelta delta) { content += delta.text; };
-  request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
+  request.on_output = [&](const pu::OutputEvent& event) {
+    if (event.kind == pu::OutputEvent::Kind::kReasoning) {
+      streamed += event.text;
+    } else if (event.kind == pu::OutputEvent::Kind::kText) {
+      content += event.text;
+    }
+  };
   auto result = harness->Chat(request);
 
   REQUIRE(streamed == "weighing the options");
@@ -702,7 +707,7 @@ TEST_CASE("OpenAIProtocol does not replay a reply after stream output reached th
   message.SetText("Hi");
   std::vector<ChatMessage> history = {message};
   ChatRequest request(history, {});
-  request.on_content = [&](pu::ContentDelta delta) { content += delta.text; };
+  request.on_output = [&](const pu::OutputEvent& event) { content += event.text; };
 
   try {
     harness->Chat(request);

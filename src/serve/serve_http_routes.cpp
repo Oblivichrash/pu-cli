@@ -5,6 +5,7 @@
 #include <system_error>
 #include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
+#include "output_frames.hpp"
 
 #include <boost/beast.hpp>
 #include <boost/json.hpp>
@@ -403,7 +404,7 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     if (!msg.output_blocks.empty()) {
       boost::json::array blocks;
       for (const OutputBlock& block : msg.output_blocks) {
-        blocks.push_back(OutputBlockToJson(block));
+        blocks.push_back(outputBlockToUi(block));
       }
       item.as_object()["output_blocks"] = std::move(blocks);
     }

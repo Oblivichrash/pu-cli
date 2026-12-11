@@ -26,17 +26,6 @@
 
 namespace pu {
 
-struct ToolCallbacks {
-  std::function<void(const std::string& id, const std::string& name,
-                     const boost::json::value& args)>
-      on_start;
-  std::function<void(const std::string& id, const std::string& name,
-                     const boost::json::value& args, const std::string& output,
-                     const std::string& error, const boost::json::value& page,
-                     std::int64_t duration_ms)>
-      on_end;
-};
-
 enum class TurnOutcome {
   kCompleted,
   kFailed,
@@ -141,9 +130,7 @@ class Executor {
   struct Turn {
     LLMProvider* provider = nullptr;
     Toolbox* toolbox = nullptr;
-    ContentCallback content_callback = nullptr;
-    ToolCallbacks tool_callbacks = {};
-    ReasoningCallback reasoning_callback = nullptr;
+    OutputCallback output_callback = nullptr;
     CancelToken cancel_token = nullptr;
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;

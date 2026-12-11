@@ -244,7 +244,7 @@ void OpenAIProtocol::FinishStream(const ChatRequest& request) {
     const bool has_content = std::any_of(
         acc_.output_blocks.begin(), acc_.output_blocks.end(),
         [](const OutputBlock& block) { return block.kind == OutputBlock::Kind::kText; });
-    if (has_content && !request.on_content) refusal.insert(refusal.begin(), '\n');
+    if (has_content && !request.on_output) refusal.insert(refusal.begin(), '\n');
     AppendContent(std::move(refusal), request);
   }
 }

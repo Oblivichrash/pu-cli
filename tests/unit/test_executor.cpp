@@ -255,8 +255,8 @@ class StoppingLLM : public LLMProvider {
         reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_reasoning && !reasoning_.empty()) {
-      request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.on_output && !reasoning_.empty()) {
+      request.on_output(ReasoningOutputEvent(reasoning_, true));
     }
     ChatResult r;
     if (!content_.empty()) {
@@ -284,8 +284,8 @@ class AbortingLLM : public LLMProvider {
   explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_content) request.on_content(ContentDelta{"half an answer", true});
-    if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.on_output) request.on_output(TextOutputEvent("half an answer", true));
+    if (request.on_output) request.on_output(ReasoningOutputEvent(reasoning_, true));
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
       throw std::system_error(core::make_error_code(core::errc::cancelled));
     }
@@ -371,7 +371,7 @@ class TwoCallLLM : public LLMProvider {
 }  // namespace
 
 TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
-          "[executor][tool_loop][tool_callbacks]") {
+          "[executor][tool_loop][output_events]") {
   Toolbox toolbox;
   auto tracking = std::make_unique<TrackingTool>();
   auto* tracking_ptr = tracking.get();
@@ -400,32 +400,27 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   std::vector<boost::json::value> ended_pages;
   std::vector<std::int64_t> ended_durations_ms;
 
-  ToolCallbacks cb;
-  cb.on_start = [&](const std::string& id, const std::string& name,
-                    const boost::json::value& args) {
-    started_ids.push_back(id);
-    started_names.push_back(name);
-    started_args.push_back(args);
-  };
-  cb.on_end = [&](const std::string& id, const std::string& name,
-                  const boost::json::value& args, const std::string& output,
-                  const std::string& error, const boost::json::value& page,
-                  std::int64_t duration_ms) {
-    ended_ids.push_back(id);
-    ended_names.push_back(name);
-    ended_args.push_back(args);
-    ended_outputs.push_back(output);
-    ended_errors.push_back(error);
-    ended_pages.push_back(page);
-    ended_durations_ms.push_back(duration_ms);
+  OutputCallback output = [&](const OutputEvent& event) {
+    if (event.kind == OutputEvent::Kind::kToolStart) {
+      started_ids.push_back(event.tool.id);
+      started_names.push_back(event.tool.name);
+      started_args.push_back(event.tool.arguments);
+    } else if (event.kind == OutputEvent::Kind::kToolEnd) {
+      ended_ids.push_back(event.tool_id);
+      ended_names.push_back(event.tool_name);
+      ended_args.push_back(event.arguments);
+      ended_outputs.push_back(event.output);
+      ended_errors.push_back(event.error);
+      ended_pages.push_back(event.page);
+      ended_durations_ms.push_back(event.duration_ms);
+    }
   };
 
   Conversation ws;
   ExecutionResult result = executor.Execute("run it", ws,
                                             {.provider = &mock,
                                              .toolbox = &toolbox,
-                                             .content_callback = nullptr,
-                                             .tool_callbacks = cb});
+                                             .output_callback = output});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
@@ -778,9 +773,9 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
       "think", ws,
       {.provider = &provider,
        .toolbox = &toolbox,
-       .content_callback = nullptr,
-       .tool_callbacks = {},
-       .reasoning_callback = [&](ReasoningDelta delta) { streamed += delta.text; }});
+       .output_callback = [&](const OutputEvent& event) {
+         if (event.kind == OutputEvent::Kind::kReasoning) streamed += event.text;
+       }});
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(result.content == "answer");

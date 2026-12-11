@@ -93,21 +93,37 @@ std::vector<std::string> StreamingProvider::Headers() const {
   return headers;
 }
 
+void StreamingProvider::MarkTextStart(const ChatRequest& request) {
+  text_start_pending_ = true;
+  text_start_pending_id_ = uuid::Generate();
+  if (request.on_output) {
+    request.on_output(TextOutputEvent(std::string{}, true, text_start_pending_id_));
+  }
+}
+
 void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request,
                                       bool starts_block) {
   if (text.empty()) return;
 
-  const bool new_block = starts_block || acc_.output_blocks.empty() ||
+  const bool pending = text_start_pending_;
+  const bool new_block = starts_block || pending || acc_.output_blocks.empty() ||
                          acc_.output_blocks.back().kind != OutputBlock::Kind::kText;
+  std::string block_id;
   if (new_block) {
+    block_id = pending ? std::move(text_start_pending_id_) : uuid::Generate();
     acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
+        OutputBlock{block_id, OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
+    block_id = acc_.output_blocks.back().id;
   }
+  text_start_pending_ = false;
+  text_start_pending_id_.clear();
   delivered_this_attempt_ = true;
   delivered_this_turn_ = true;
-  if (request.on_content) request.on_content(ContentDelta{text, new_block});
+  if (request.on_output) {
+    request.on_output(TextOutputEvent(std::string(text), new_block && !pending, block_id));
+  }
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,
@@ -119,19 +135,23 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
   // opens a new one.
   const bool new_block = starts_block || acc_.output_blocks.empty();
 
+  std::string block_id;
   if (acc_.output_blocks.empty() ||
       acc_.output_blocks.back().kind != OutputBlock::Kind::kReasoning || new_block) {
-    acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), std::move(signature), {}, {}});
+    block_id = uuid::Generate();
+    acc_.output_blocks.push_back(OutputBlock{block_id, OutputBlock::Kind::kReasoning,
+                                             std::string(text), std::move(signature), {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
     if (!signature.empty()) acc_.output_blocks.back().signature = std::move(signature);
+    block_id = acc_.output_blocks.back().id;
   }
 
   delivered_this_attempt_ = true;
   delivered_this_turn_ = true;
-  if (request.on_reasoning) {
-    request.on_reasoning(ReasoningDelta{text, new_block});
+  if (request.on_output) {
+    request.on_output(ReasoningOutputEvent(std::string(text), new_block, std::move(signature),
+                                           block_id));
   }
 }
 
@@ -177,6 +197,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   delivered_this_attempt_ = false;
   ResetTurnState();
+  text_start_pending_ = false;
+  text_start_pending_id_.clear();
 
   const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
@@ -225,6 +247,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
     acc_ = Accumulators{};
     ResetTurnState();
+    text_start_pending_ = false;
+    text_start_pending_id_.clear();
     send(WithoutKeys(body, refused_keys_));
   }
 

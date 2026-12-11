@@ -304,9 +304,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 }  // namespace
 
 ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
-                                      ContentCallback content_callback,
-                                      ToolCallbacks tool_callbacks,
-                                      ReasoningCallback reasoning_callback,
+                                      OutputCallback output_callback,
                                       CancelToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
@@ -370,9 +368,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
         executor_->Execute(input, session->Messages(),
                            {.provider = provider.get(),
                             .toolbox = &toolbox_,
-                            .content_callback = content_callback,
-                            .tool_callbacks = tool_callbacks,
-                            .reasoning_callback = reasoning_callback,
+                            .output_callback = output_callback,
                             .cancel_token = cancel_token,
                             .command_stop_token = command_stop_token,
                             .continuation = continuation,

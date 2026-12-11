@@ -27,21 +27,22 @@ function stepsFromMessage(msg) {
   const blocks = Array.isArray(msg.output_blocks) ? msg.output_blocks : [];
   for (const block of blocks) {
     if (!block) continue;
+    const id = block.id || "";
     if (block.kind === BLOCK_TYPES.REASONING && typeof block.text === "string" && block.text) {
-      steps.push(reasoningBlock(block.text));
+      steps.push(reasoningBlock(block.text, id));
     } else if (block.kind === BLOCK_TYPES.TEXT && typeof block.text === "string" && block.text) {
-      steps.push(textBlock(block.text));
+      steps.push(textBlock(block.text, id));
     } else if (block.kind === BLOCK_TYPES.TOOL) {
-      steps.push(toolCallBlock(block.tool || {}, toolStatus(block.status)));
+      steps.push(toolCallBlock(block.tool || {}, toolStatus(block.status), id));
     }
   }
   return steps;
 }
 
-function toolCallBlock(call, status) {
+function toolCallBlock(call, status, blockId) {
   const fn = call.function || call;
   return {
-    id: call.id || newBlockId(BLOCK_TYPES.TOOL),
+    id: blockId || call.id || newBlockId(BLOCK_TYPES.TOOL),
     kind: BLOCK_TYPES.TOOL,
     tool_name: fn.name || "unknown",
     args: parseToolArguments(fn.arguments),
@@ -54,9 +55,9 @@ function toolCallBlock(call, status) {
   };
 }
 
-function reasoningBlock(text) {
+function reasoningBlock(text, id) {
   return {
-    id: newBlockId(BLOCK_TYPES.REASONING),
+    id: id || newBlockId(BLOCK_TYPES.REASONING),
     kind: BLOCK_TYPES.REASONING,
     text,
     children: [],
@@ -66,7 +67,7 @@ function reasoningBlock(text) {
   };
 }
 
-function textBlock(text) {
+function textBlock(text, id) {
   return {
     id: newBlockId(BLOCK_TYPES.TEXT),
     kind: BLOCK_TYPES.TEXT,

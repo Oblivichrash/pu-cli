@@ -70,12 +70,16 @@ class StreamingProvider : public LLMProvider {
   // Deltas with no reported boundary continue the current text block.
   void AppendContent(std::string_view text, const ChatRequest& request,
                      bool starts_block = false);
-  // `starts_block` marks a boundary the provider reported itself (for example
-  // Anthropic's content_block_start). Deltas with no reported boundary continue
-  // the current block.
   void AppendReasoning(std::string_view text, const ChatRequest& request,
                        bool starts_block = false, std::string signature = {});
+  void MarkTextStart(const ChatRequest& request);
   void AppendToolCall(ToolCall call);
+
+  // Set by a provider that reports a text block start before its first delta.
+  // The next AppendContent opens a new stored block even when the first delta
+  // arrives without its own boundary flag.
+  bool text_start_pending_ = false;
+  std::string text_start_pending_id_;
 
   struct Accumulators {
     std::vector<OutputBlock> output_blocks;

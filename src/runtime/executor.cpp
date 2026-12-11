@@ -316,32 +316,46 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
   }
-  request.on_reasoning = [&](ReasoningDelta delta) {
-    if (delta.text.empty()) return;
-    if (partial_blocks_.empty() || delta.starts_block ||
-        partial_blocks_.back().kind != OutputBlock::Kind::kReasoning) {
-      partial_blocks_.push_back(
-          OutputBlock{OutputBlock::Kind::kReasoning, std::string(delta.text), {}, {}, {}});
-    } else {
-      partial_blocks_.back().text.append(delta.text);
-    }
-    if (turn.reasoning_callback) turn.reasoning_callback(delta);
-  };
-  request.on_content = [&](ContentDelta delta) {
-    if (delta.text.empty()) return;
-    result.was_streamed = true;
-    result.content.append(delta.text);
-    if (partial_blocks_.empty() || delta.starts_block ||
-        partial_blocks_.back().kind != OutputBlock::Kind::kText) {
-      partial_blocks_.push_back(
-          OutputBlock{OutputBlock::Kind::kText, std::string(delta.text), {}, {}, {}});
-    } else {
-      partial_blocks_.back().text.append(delta.text);
-    }
-    if (turn.content_callback) {
-      turn.content_callback(delta);
-    } else {
-      std::cout << delta.text << std::flush;
+  request.on_output = [&](const OutputEvent& event) {
+    switch (event.kind) {
+      case OutputEvent::Kind::kText: {
+        if (event.text.empty()) {
+          if (event.starts_block) {
+            partial_blocks_.push_back(
+                OutputBlock{event.id, OutputBlock::Kind::kText, {}, {}, {}});
+            if (turn.output_callback) turn.output_callback(event);
+          }
+          return;
+        }
+        result.was_streamed = true;
+        result.content.append(event.text);
+        if (partial_blocks_.empty() || event.starts_block ||
+            partial_blocks_.back().kind != OutputBlock::Kind::kText) {
+          partial_blocks_.push_back(
+              OutputBlock{event.id, OutputBlock::Kind::kText, event.text, {}, {}, {}});
+        } else {
+          partial_blocks_.back().text.append(event.text);
+        }
+        if (turn.output_callback) turn.output_callback(event);
+        break;
+      }
+      case OutputEvent::Kind::kReasoning: {
+        if (event.text.empty()) return;
+        if (partial_blocks_.empty() || event.starts_block ||
+            partial_blocks_.back().kind != OutputBlock::Kind::kReasoning) {
+          partial_blocks_.push_back(OutputBlock{event.id, OutputBlock::Kind::kReasoning,
+                                                event.text, event.signature, {}, {}});
+        } else {
+          partial_blocks_.back().text.append(event.text);
+          if (!event.signature.empty()) partial_blocks_.back().signature = event.signature;
+        }
+        if (turn.output_callback) turn.output_callback(event);
+        break;
+      }
+      case OutputEvent::Kind::kToolStart:
+      case OutputEvent::Kind::kToolEnd:
+        if (turn.output_callback) turn.output_callback(event);
+        break;
     }
   };
 
@@ -414,8 +428,8 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
     ++result.tool_call_count;
 
-    if (turn.tool_callbacks.on_start) {
-      turn.tool_callbacks.on_start(call.id, call.name, call.arguments);
+    if (turn.output_callback) {
+      turn.output_callback(ToolStartOutputEvent(call));
     }
 
     std::string tool_result;
@@ -443,15 +457,12 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       if (parsed.refusal == agent_tools::Refusal::kNobodyToAsk) ++result.unaskable_tool_calls;
     }
 
-    if (turn.tool_callbacks.on_end) {
+    if (turn.output_callback) {
       const boost::json::value page = parsed.valid ? parsed.page : boost::json::value{};
-      if (parsed.valid) {
-        turn.tool_callbacks.on_end(call.id, call.name, call.arguments, parsed.output, parsed.error,
-                                   page, tool_ms);
-      } else {
-        turn.tool_callbacks.on_end(call.id, call.name, call.arguments, tool_result, "",
-                                   boost::json::value{}, tool_ms);
-      }
+      turn.output_callback(ToolEndOutputEvent(call.id, call.name, call.arguments,
+                                              parsed.valid ? parsed.output : tool_result,
+                                              parsed.valid ? parsed.error : std::string{},
+                                              page, tool_ms));
     }
 
     ChatMessage tool_msg;

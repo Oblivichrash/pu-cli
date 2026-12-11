@@ -231,12 +231,14 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
       R"({"type":"message_stop"})",
   });
 
-  std::vector<pu::ReasoningDelta> deltas;
+  std::vector<pu::OutputEvent> deltas;
   ChatMessage user = Harness::History().front();
   user.SetText("Hi");
   std::vector<ChatMessage> history = {user};
   ChatRequest request(history, {});
-  request.on_reasoning = [&](pu::ReasoningDelta delta) { deltas.push_back(delta); };
+  request.on_output = [&](const pu::OutputEvent& event) {
+    if (event.kind == pu::OutputEvent::Kind::kReasoning) deltas.push_back(event);
+  };
   const ChatResult result = harness->Chat(request);
 
   REQUIRE(deltas.size() == 3);

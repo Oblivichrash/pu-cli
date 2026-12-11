@@ -130,9 +130,9 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   class StreamingLLM : public LLMProvider {
    public:
     ChatResult Chat(const ChatRequest& request) override {
-      request.on_reasoning({ReasoningDelta{"first thought", true}});
-      request.on_reasoning({ReasoningDelta{" second thought", true}});
-      request.on_content({ContentDelta{"partial answer", true}});
+      request.on_output(ReasoningOutputEvent("first thought", true));
+      request.on_output(ReasoningOutputEvent(" second thought", true));
+      request.on_output(TextOutputEvent("partial answer", true));
       cancel_->store(true, std::memory_order_release);
       throw std::system_error{core::errc::cancelled};
     }
@@ -155,8 +155,8 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
       "go", ws,
-      {.provider = &model, .toolbox = &toolbox, .content_callback = [&](ContentDelta delta) {
-         streamed.append(delta.text);
+      {.provider = &model, .toolbox = &toolbox, .output_callback = [&](const OutputEvent& event) {
+         if (event.kind == OutputEvent::Kind::kText) streamed.append(event.text);
        }});
 
   REQUIRE_FALSE(result.has_error);

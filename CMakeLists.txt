@@ -135,6 +135,7 @@ pu_configure_target(pu_runtime)
 
 add_library(pu_serve STATIC
     src/serve/error.cpp
+    src/serve/output_frames.cpp
     src/serve/error_status.cpp
     src/serve/serve_http_routes.cpp
     src/serve/serve_registry.cpp

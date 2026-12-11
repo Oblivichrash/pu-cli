@@ -405,6 +405,61 @@ TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[ser
   CHECK_FALSE(tool_ends[0].at("payload").as_object().contains("parent_id"));
 }
 
+TEST_CASE("An empty provider text boundary opens the next live text block", "[serve][ws]") {
+  class EmptyTextBoundaryEndpoint : public pu::tests::FakeHttpServer {
+   public:
+    EmptyTextBoundaryEndpoint()
+        : FakeHttpServer([](const http::request<http::string_body>& req) {
+            http::response<http::string_body> res;
+            if (req.target() != "/messages" || req.method() != http::verb::post) {
+              res.result(http::status::not_found);
+              res.prepare_payload();
+              return res;
+            }
+            res.result(http::status::ok);
+            res.set(http::field::content_type, "text/event-stream");
+            res.body() =
+                "event: message_start\n"
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                "\"usage\":{\"input_tokens\":1}}}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"first\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"second\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                "event: message_stop\n"
+                "data: {\"type\":\"message_stop\"}\n\n";
+            res.prepare_payload();
+            return res;
+          }) {}
+  };
+
+  EmptyTextBoundaryEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {}, endpoint.Port());
+  Page page(harness.Port());
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  std::vector<std::string> texts;
+  std::vector<std::string> ids;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_delta") continue;
+    const auto& payload = frame.at("payload").as_object();
+    ids.push_back(boost::json::value_to<std::string>(payload.at("id")));
+    texts.push_back(boost::json::value_to<std::string>(payload.at("text")));
+  }
+  REQUIRE(texts == std::vector<std::string>{"first", "second"});
+  REQUIRE(ids.size() == 2);
+  CHECK(ids[0] != ids[1]);
+}
+
 TEST_CASE("Live text blocks follow the provider order across a tool call", "[serve][ws]") {
   TextThenToolEndpoint endpoint;
   pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());

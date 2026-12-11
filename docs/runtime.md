@@ -531,13 +531,11 @@ that says what went wrong is in it.
 ### WebSocket streaming
 
 Chat runs exclusively over the `/ws` WebSocket. A run message is queued to the
-`SessionRunner`, whose single worker starts `ProcessInput`; its `content_callback`
-hands each streamed chunk back through the connection, which queues it and writes it on
-the connection's strand, producing the typewriter effect in the browser. The
-`ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
-`id`. Commands and non-streaming endpoints deliver their full text as a single chunk
-frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
-`web/stream/ws.js`.
+`SessionRunner`, whose single worker starts `ProcessInput`; its `OutputCallback`
+receives one ordered event stream for text, reasoning, and tools. The runner maps those
+events to WebSocket frames in the same order the provider emitted them. Commands and
+non-streaming endpoints deliver their full text as a single chunk frame. The frame schema
+is owned by [web/api.md](web/api.md) and implemented by `web/stream/ws.js`.
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous
 read cannot be woken by closing its socket, so a shutdown would wait on a client that
