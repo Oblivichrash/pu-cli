@@ -7,26 +7,29 @@
 
 #include <string>
 
-#include "pu/app/agent_summary.hpp"
+#include "pu/config/agent_manager.hpp"
+#include "pu/config/agent_summary.hpp"
 #include "pu/core/json.hpp"
 
 namespace {
 
-pu::app::AgentSummary AgentOf(const std::string& name, const std::string& description,
-                              const std::string& vendor, const std::string& model) {
-  pu::app::AgentSummary agent;
-  agent.name = name;
-  agent.description = description;
-  agent.vendor = vendor;
-  agent.model = model;
-  return agent;
+pu::AgentManager AgentManagerOf(const std::string& name, const std::string& description,
+                                const std::string& model) {
+  pu::config::AgentEntry entry;
+  entry.name = name;
+  entry.description = description;
+  entry.endpoint.vendor = pu::model::VendorId::kTencent;
+  entry.endpoint.model = model;
+  pu::AgentManager agents;
+  agents.LoadAgentConfigs({entry});
+  return agents;
 }
 
 }  // namespace
 
-TEST_CASE("The JSON shape is the one the API answers with", "[agents]") {
+TEST_CASE("The JSON shape is the one pu agents --json answers with", "[agents]") {
   const boost::json::value json =
-      pu::app::AgentAsJson(AgentOf("fast", "the cheap one", "tencent", "flash"));
+      pu::config::AgentAsJson(AgentManagerOf("fast", "the cheap one", "flash"));
   REQUIRE(json.is_object());
 
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "name", "") == "fast");
@@ -34,19 +37,19 @@ TEST_CASE("The JSON shape is the one the API answers with", "[agents]") {
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "vendor", "") == "tencent");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "model", "") == "flash");
 
-  const boost::json::value bare = pu::app::AgentAsJson(AgentOf("fast", "", "tencent", "flash"));
+  const boost::json::value bare = pu::config::AgentAsJson(AgentManagerOf("fast", "", "flash"));
   REQUIRE(bare.as_object().contains("description"));
 }
 
 TEST_CASE("The lines say what the agent is and which product answers it", "[agents]") {
   const std::string lines =
-      pu::app::FormatAgent(AgentOf("fast", "the cheap one", "tencent", "flash"));
+      pu::config::FormatAgent(AgentManagerOf("fast", "the cheap one", "flash"));
   REQUIRE(lines.rfind("fast\n", 0) == 0);
   REQUIRE(lines.find("the cheap one") != std::string::npos);
   REQUIRE(lines.find("tencent / flash") != std::string::npos);
 }
 
 TEST_CASE("An empty configuration says so instead of printing nothing", "[agents]") {
-  REQUIRE(pu::app::FormatAgent({}) == "No agent is configured.\n");
-  REQUIRE(pu::app::AgentAsJson({}).is_null());
+  REQUIRE(pu::config::FormatAgent(pu::AgentManager{}) == "No agent is configured.\n");
+  REQUIRE(pu::config::AgentAsJson(pu::AgentManager{}).is_null());
 }

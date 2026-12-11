@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/app/agent_summary.hpp"
+#include "pu/config/agent_summary.hpp"
 
 #include <sstream>
 
@@ -7,22 +7,33 @@
 #include "pu/model/endpoint.hpp"
 #include "pu/model/vendor.hpp"
 
-namespace pu::app {
+namespace pu::config {
+namespace {
 
-AgentSummary SummarizeAgent(const AgentManager& agents) {
-  AgentSummary summary;
+struct AgentView {
+  std::string name;
+  std::string description;
+  std::string vendor;
+  std::string model;
+};
+
+AgentView ViewOf(const AgentManager& agents) {
+  AgentView view;
   const std::vector<std::string> names = agents.AgentNames();
-  if (names.empty()) return summary;
-  summary.name = names.front();
-  if (const config::AgentEntry* entry = agents.AgentConfig(summary.name); entry != nullptr) {
-    summary.description = entry->description;
-    summary.vendor = model::VendorName(entry->endpoint.vendor);
-    summary.model = entry->endpoint.model;
+  if (names.empty()) return view;
+  view.name = names.front();
+  if (const config::AgentEntry* entry = agents.AgentConfig(view.name); entry != nullptr) {
+    view.description = entry->description;
+    view.vendor = model::VendorName(entry->endpoint.vendor);
+    view.model = entry->endpoint.model;
   }
-  return summary;
+  return view;
 }
 
-boost::json::value AgentAsJson(const AgentSummary& agent) {
+}  // namespace
+
+boost::json::value AgentAsJson(const AgentManager& agents) {
+  const AgentView agent = ViewOf(agents);
   if (agent.name.empty()) return nullptr;
   return boost::json::value{{"name", agent.name},
                             {"description", agent.description},
@@ -30,7 +41,8 @@ boost::json::value AgentAsJson(const AgentSummary& agent) {
                             {"model", agent.model}};
 }
 
-std::string FormatAgent(const AgentSummary& agent) {
+std::string FormatAgent(const AgentManager& agents) {
+  const AgentView agent = ViewOf(agents);
   if (agent.name.empty()) return "No agent is configured.\n";
 
   std::ostringstream out;
@@ -44,4 +56,4 @@ std::string FormatAgent(const AgentSummary& agent) {
   return out.str();
 }
 
-}  // namespace pu::app
+}  // namespace pu::config

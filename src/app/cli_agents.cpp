@@ -10,7 +10,7 @@
 #include <iostream>
 #include <string>
 
-#include "pu/app/agent_summary.hpp"
+#include "pu/config/agent_summary.hpp"
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::cli {
@@ -49,11 +49,11 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
 }
 
 int RunAgents(Runtime& runtime, bool as_json) {
-  const app::AgentSummary agent = app::SummarizeAgent(runtime.Agents());
+  const auto& agents = runtime.Agents();
   if (as_json) {
-    std::cout << boost::json::serialize(app::AgentAsJson(agent)) << "\n";
+    std::cout << boost::json::serialize(config::AgentAsJson(agents)) << "\n";
   } else {
-    std::cout << app::FormatAgent(agent);
+    std::cout << config::FormatAgent(agents);
   }
   return status::kOk;
 }
