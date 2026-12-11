@@ -64,7 +64,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
-- Activity groups appear during streaming and fold the same way live and after a refresh. The wrapper is created with the first thinking or tool block and stays open until the turn completes; completing a turn and replaying history then fold it while keeping each child independently folded when expanded.
+- Activity groups fold the same way live and after a refresh. Completing a turn and replaying history now use the same grouping helper, so the wrapper starts folded and each reasoning or tool block inside it stays independently folded when expanded.
 - A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's
   `collapsed` and the page honors it now instead of forcing every collapsible block open, and the
   rendered nodes are reused rather than rebuilt, so a fold the reader made survives the resync.

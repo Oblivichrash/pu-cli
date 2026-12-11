@@ -37,7 +37,6 @@ function removeCurrentAssistantMessage() {
 function applyCurrentFrame(type, payload) {
   if (!PU.currentAssistantEl) return;
   applyBlockFrame(PU.currentAssistantBlocks, type, payload);
-  groupActivityBlocks(PU.currentAssistantBlocks, false);
   updateCurrentAssistantBlocks();
 }
 
@@ -111,7 +110,6 @@ function handleToolEnd(payload) {
 function handleTurnSnapshot(payload) {
   if (!payload || payload.finished) return;
   const blocks = blocksFromSnapshot(payload);
-  groupActivityBlocks(blocks, false);
   if (!PU.currentAssistantEl) {
     if (blocks.length === 0) return;
     PU.currentAssistantBlocks = [];

@@ -29,38 +29,14 @@ function newActivityBlock(children, collapsed, streaming) {
   };
 }
 
-function activityIdFor(block) {
-  if (!block.id) block.id = newBlockId(block.kind || BLOCK_TYPES.TEXT);
-  return `${BLOCK_TYPES.ACTIVITY}-${block.id}`;
-}
-
-function activityIsStreaming(activity) {
-  return (activity.children || []).some((child) =>
-    child && (child.streaming || child.status === "running"));
-}
-
 function foldActivityChild(block) {
   if (block && COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = true;
-}
-
-function foldActivityChildren(activity) {
-  for (const child of activity.children || []) foldActivityChild(child);
 }
 
 function groupActivityBlocks(blocks, collapse) {
   const grouped = [];
   let activity = null;
   for (const block of blocks || []) {
-    if (!block) {
-      activity = null;
-      grouped.push(block);
-      continue;
-    }
-    if (block.kind === BLOCK_TYPES.ACTIVITY) {
-      activity = block;
-      grouped.push(block);
-      continue;
-    }
     if (!ACTIVITY_KINDS.has(block.kind)) {
       activity = null;
       grouped.push(block);
@@ -68,7 +44,6 @@ function groupActivityBlocks(blocks, collapse) {
     }
     if (!activity) {
       activity = newActivityBlock([], false, false);
-      activity.id = activityIdFor(block);
       grouped.push(activity);
     }
     activity.children.push(block);
@@ -76,14 +51,7 @@ function groupActivityBlocks(blocks, collapse) {
     if (block.status === "interrupted") activity.status = "interrupted";
   }
   for (const block of grouped) {
-    if (!block || block.kind !== BLOCK_TYPES.ACTIVITY) continue;
-    block.streaming = activityIsStreaming(block);
-    if (collapse) {
-      foldActivityChildren(block);
-      block.collapsed = true;
-    } else if (block.streaming) {
-      block.collapsed = false;
-    }
+    if (block && block.kind === BLOCK_TYPES.ACTIVITY && collapse) block.collapsed = true;
   }
   blocks.splice(0, blocks.length, ...grouped);
   return blocks;
