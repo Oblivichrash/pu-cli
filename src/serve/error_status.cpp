@@ -24,7 +24,7 @@ unsigned status_for(const std::error_code& code) noexcept {
       code == llm::errc::rate_limited || code == llm::errc::bad_response ||
       code == llm::errc::incomplete_tool_call || code == net::errc::unreachable ||
       code == net::errc::tls_failed || code == mcp::errc::not_connected ||
-      code == mcp::errc::malformed_reply) {
+      code == mcp::errc::malformed_reply || code == mcp::errc::server_refused) {
     return 502;
   }
   if (code == config::errc::invalid_config || code == core::errc::invalid_url) return 500;

@@ -6,6 +6,7 @@
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
+#include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
 
@@ -276,7 +277,7 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
                 pu::http::WriteCallback cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 404: page not found"};
+          throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -306,7 +307,7 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&, pu::http::WriteCallback) {
-    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 404: page not found"};
+    throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
   };
 
   ChatMessage hello;

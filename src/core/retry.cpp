@@ -2,11 +2,14 @@
 #include "pu/core/retry.hpp"
 
 #include "pu/core/error.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/net/error.hpp"
 #include <system_error>
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <thread>
 
 namespace pu::core {
@@ -22,6 +25,35 @@ std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int 
 }
 
 namespace {
+
+// The peer's own word for how long to wait, in the seconds form the header allows. A date
+// is the other form it allows, and parsing a clock here would buy nothing: when the words
+// do not name a wait, the backoff below is the answer. A day is the ceiling, past which a
+// hint stops being a wait and becomes the peer owning the process.
+std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_after) {
+  if (retry_after.empty()) return std::nullopt;
+  const std::size_t first = retry_after.find_first_not_of(" \t");
+  if (first == std::string::npos || retry_after[first] < '0' || retry_after[first] > '9') {
+    return std::nullopt;
+  }
+  const std::size_t digits_end = retry_after.find_first_not_of("0123456789", first);
+  const std::string digits = digits_end == std::string::npos
+                                 ? retry_after.substr(first)
+                                 : retry_after.substr(first, digits_end - first);
+  if (digits_end != std::string::npos &&
+      retry_after.find_first_not_of(" \t", digits_end) != std::string::npos) {
+    return std::nullopt;
+  }
+  long long seconds = 0;
+  try {
+    seconds = std::stoll(digits);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+  constexpr long long kCeiling = 24 * 60 * 60;
+  if (seconds > kCeiling) return std::nullopt;
+  return std::chrono::milliseconds{seconds * 1000};
+}
 
 // Whether a failure is worth repeating. The set is stated here rather than derived, so a
 // reader sees the whole retry posture in one switch and no category has to answer for it.
@@ -44,7 +76,10 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       // the turn ran -- carries its own code and passes straight through. A guard can also
       // stop a retry after output has reached the reader; the original failure stands.
       if (!WorthRepeating(e.code()) || i + 1 >= attempts || (may_retry && !may_retry())) throw;
-      const auto delay = DelayBeforeNextAttempt(policy, i);
+      // The peer's own wait, when it named one, replaces the backoff: it knows its load
+      // better than this doubling does.
+      const std::chrono::milliseconds delay =
+          AskedDelay(http::RetryAfterOf(e)).value_or(DelayBeforeNextAttempt(policy, i));
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);
     }

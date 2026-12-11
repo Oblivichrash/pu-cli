@@ -8,6 +8,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
+#include "pu/core/status_error.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -42,21 +43,6 @@ std::string RefusedSamplingKey(std::string_view message, const std::string& body
     named = std::string(key);
   }
   return named;
-}
-
-// The status a provider named in its own message. Only the hint below reads it, and only to
-// tell a 404 from anything else.
-unsigned StatusIn(std::string_view message) {
-  const std::size_t at = message.find("HTTP error ");
-  if (at == std::string_view::npos) return 0;
-  const std::string_view digits = message.substr(at + 11, 3);
-  if (digits.size() < 3) return 0;
-  unsigned status = 0;
-  for (const char c : digits) {
-    if (c < '0' || c > '9') return 0;
-    status = status * 10 + static_cast<unsigned>(c - '0');
-  }
-  return status;
 }
 
 std::string WithoutKeys(const std::string& body, const std::vector<std::string>& keys) {
@@ -236,7 +222,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
     const std::string key = RefusedSamplingKey(e.what(), body);
     if (key.empty()) {
-      if (const std::string_view hint = StatusHint(StatusIn(e.what())); !hint.empty()) {
+      if (const std::string_view hint = StatusHint(http::StatusOf(e)); !hint.empty()) {
         throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
       }
       throw;

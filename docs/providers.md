@@ -301,10 +301,13 @@ itself.
 | Any other 4xx | no | The same request would be answered the same way |
 | No status at all | only when the transport marks it | A deadline or a dropped connection says nothing about whether the request was valid, which is the transport's judgement to make and not this table's |
 
-The wait before each repeat doubles from 500 ms up to an 8 s ceiling. A `Retry-After` header is
-not read: by the time a failure is caught the response headers are gone, and the hint would
-have to be plumbed out of a stream callback that has already returned. A vendor that wants a
-client to wait states a status this build repeats and lets the backoff run.
+The wait before each repeat doubles from 500 ms up to an 8 s ceiling. A `Retry-After` header
+replaces that wait when the peer named one: the client reads the header where the response is
+parsed and carries it on the [error](errors.md) it throws, so the retry sees the peer's own
+word instead of parsing it out of the message. Only the seconds form is read -- a date names a
+moment, not a wait -- and a hint past a day is treated as having named nothing, past which a
+hint stops being a wait and becomes the peer owning the process. A vendor that wants a client
+to wait states a status this build repeats, and the wait is the one it asked for.
 
 **Retries stop once a reply reaches the reader.** As soon as text, reasoning or a tool call is
 added to the stored output, the turn is no longer repeated: a later failure keeps the error it

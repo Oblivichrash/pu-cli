@@ -5,6 +5,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/mcp/client.hpp"
+#include "pu/mcp/error.hpp"
 #include "mcp/transport.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
@@ -217,7 +218,8 @@ TEST_CASE("An error reply fails the request with what the server said", "[mcp][j
   try {
     future.get();
     FAIL("expected the request to fail");
-  } catch (const std::runtime_error& e) {
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == pu::mcp::errc::server_refused);
     REQUIRE(std::string(e.what()).find("no such method") != std::string::npos);
   }
 }
@@ -240,7 +242,7 @@ TEST_CASE("A write that fails fails the request", "[mcp][jsonrpc]") {
   auto future = rpc.rpc.SendRequest("tools/list");
 
   REQUIRE(future.wait_for(0ms) == std::future_status::ready);
-  REQUIRE_THROWS_AS(future.get(), std::runtime_error);
+  REQUIRE_THROWS_AS(future.get(), std::system_error);
 }
 
 TEST_CASE("Connect shakes hands and lists the tools once", "[mcp][http]") {

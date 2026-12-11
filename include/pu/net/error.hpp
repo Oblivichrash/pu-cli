@@ -12,11 +12,15 @@ namespace pu::net {
 // compares equal to its enumerator and to nothing else: `code == net::errc::timed_out`
 // holds, and no cross-category mapping table exists to keep in step.
 enum class errc {
-  unreachable,
+  unreachable = 1,
   timed_out,
   tls_failed,
   invalid_request,  // a request this layer refuses before it leaves: a scheme, a host
 };
+//
+// The enumerators start at one: zero is what a default-constructed error_code carries,
+// and a failure whose value were zero would read as false wherever a code is tested for
+// truth.
 
 const std::error_category& category() noexcept;
 std::error_code make_error_code(errc e) noexcept;

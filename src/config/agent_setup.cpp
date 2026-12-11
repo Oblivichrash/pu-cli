@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+
+#include "config/os_reason.hpp"
 #include "pu/config/error.hpp"
 #include "pu/core/error.hpp"
 #include <system_error>
@@ -80,12 +82,14 @@ std::string WriteSetupConfig(const SetupChoice& choice, const std::string& works
   const std::string text = RenderSetupConfig(choice);
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out.is_open()) {
-    throw std::system_error{config::errc::invalid_config, "could not write " + path.string()};
+    throw std::system_error{config::errc::invalid_config,
+                            "could not write " + path.string() + OsReason()};
   }
   out << text;
   out.close();
   if (!out) {
-    throw std::system_error{config::errc::invalid_config, "could not write " + path.string()};
+    throw std::system_error{config::errc::invalid_config,
+                            "could not write " + path.string() + OsReason()};
   }
   return path.string();
 }

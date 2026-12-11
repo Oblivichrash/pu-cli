@@ -35,6 +35,17 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
   REQUIRE(pu::core::make_error_code(core_c::cancelled) == core_c::cancelled);
   REQUIRE(pu::core::make_error_code(core_c::invalid_url) == core_c::invalid_url);
 
+  // No failure enumerator is zero: zero is what a default-constructed code carries, and a
+  // failure whose value were zero would read as false wherever a code is tested for truth.
+  REQUIRE(pu::net::make_error_code(net_c::unreachable).value() != 0);
+  REQUIRE(pu::core::make_error_code(core_c::cancelled).value() != 0);
+  REQUIRE(pu::llm::make_error_code(llm_c::provider_refused).value() != 0);
+  REQUIRE(pu::mcp::make_error_code(mcp_c::not_connected).value() != 0);
+  REQUIRE(pu::session::make_error_code(session_c::invalid_value).value() != 0);
+  REQUIRE(pu::serve::make_error_code(serve_c::invalid_body).value() != 0);
+  REQUIRE(pu::config::make_error_code(config_c::invalid_config).value() != 0);
+  REQUIRE(pu::net::make_error_code(net_c::unreachable));
+
   // The categories are distinct, so two modules' codes can never compare equal -- including
   // the same enumerator name raised in two of them.
   REQUIRE(pu::net::make_error_code(net_c::timed_out) != pu::mcp::errc::request_timeout);

@@ -85,6 +85,10 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
+  // The identity the failure had when it was caught, for the boundary that decides what it
+  // meant -- not a second copy of the words. Read it by comparison or by truth: no failure
+  // enumerator is zero, so a code that carries one is true.
+  std::error_code error_code;
   TurnTiming timing;
   int blocked_tool_calls = 0;
   int unaskable_tool_calls = 0;

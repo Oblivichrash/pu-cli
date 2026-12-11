@@ -11,6 +11,8 @@
 #include "pu/core/text.hpp"
 #include "pu/model/vendor.hpp"
 
+#include "config/os_reason.hpp"
+
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -346,10 +348,11 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
   const std::string staged = path + "." + std::to_string(platform::CurrentProcessId()) + ".tmp";
   {
     std::ofstream out(staged, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) throw std::system_error{config::errc::invalid_config, "cannot write " + staged};
+    if (!out.is_open())
+      throw std::system_error{config::errc::invalid_config, "cannot write " + staged + OsReason()};
     out << text;
     out.flush();
-    if (!out) throw std::system_error{config::errc::invalid_config, "cannot write " + staged};
+    if (!out) throw std::system_error{config::errc::invalid_config, "cannot write " + staged + OsReason()};
   }
 #ifdef _WIN32
   if (!::MoveFileExW(std::filesystem::path(staged).wstring().c_str(),
@@ -367,7 +370,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
   std::filesystem::rename(staged, path, ec);
   if (ec) {
     std::filesystem::remove(staged, ec);
-    throw std::system_error{config::errc::invalid_config, "cannot replace " + path};
+    throw std::system_error{config::errc::invalid_config, "cannot replace " + path + ": " + ec.message()};
   }
 #endif
 }
@@ -377,7 +380,8 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   std::string original;
   {
     std::ifstream file(config_path);
-    if (!file.is_open()) throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
+    if (!file.is_open())
+      throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
     original.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
   }
   std::optional<json::value> parsed = json::TryParse(original);
@@ -541,7 +545,9 @@ std::string ResolveAgainst(const std::filesystem::path& dir, const std::string& 
 
 json::value ReadJsonFile(const std::filesystem::path& path) {
   std::ifstream file(path);
-  if (!file.is_open()) throw std::system_error{config::errc::invalid_config, "Configuration file not found: " + path.string()};
+  if (!file.is_open())
+    throw std::system_error{config::errc::invalid_config,
+                            "Configuration file not found: " + path.string() + OsReason()};
   std::ostringstream buffer;
   buffer << file.rdbuf();
   std::optional<json::value> parsed = json::TryParse(buffer.str());
@@ -568,7 +574,8 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
 
   std::ifstream file(path, std::ios::binary);
   if (!file.is_open()) {
-    throw std::system_error{config::errc::invalid_config, "persona file not found for " + entry.name + ": " + path.string()};
+    throw std::system_error{config::errc::invalid_config, "persona file not found for " +
+                                entry.name + ": " + path.string() + OsReason()};
   }
   std::ostringstream text;
   text << file.rdbuf();

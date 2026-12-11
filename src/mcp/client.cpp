@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/mcp/error.hpp"
+#include "pu/mcp/client.hpp"
+
 #include "pu/mcp/error.hpp"
 #include <system_error>
-#include "pu/mcp/client.hpp"
 
 #include "mcp/http_transport.hpp"
 #include "pu/build_config.hpp"
@@ -35,7 +35,8 @@ std::future<boost::json::value> JsonRpcClient::SendRequest(const std::string& me
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = pending_.find(id);
     if (it != pending_.end()) {
-      it->second.set_exception(std::make_exception_ptr(std::runtime_error("Write failed")));
+      it->second.set_exception(std::make_exception_ptr(
+          std::system_error{errc::not_connected, "the transport could not write the request"}));
       pending_.erase(it);
     }
   }
@@ -51,8 +52,10 @@ void JsonRpcClient::OnMessage(const std::string& line) {
       auto it = pending_.find(id);
       if (it != pending_.end()) {
         if (json::HasKey(j, "error")) {
-          it->second.set_exception(
-              std::make_exception_ptr(std::runtime_error(boost::json::serialize(j.at("error")))));
+          // The server refused in its own words: the identity is this build's, the words are
+          // the server's, and neither is flattened into the other.
+          it->second.set_exception(std::make_exception_ptr(std::system_error{
+              errc::server_refused, json::UserFacingError(j.at("error"))}));
         } else {
           it->second.set_value(j);
         }

@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/beast_http_client.hpp"
+#include "pu/core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
@@ -59,9 +60,35 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     const std::string message = e.what();
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
+    // The wire's own facts travel as fields, not as words to parse back out.
+    REQUIRE(pu::http::StatusOf(e) == 400);
+    REQUIRE(std::string(e.what()).find("the provider refused the request") != std::string::npos);
   }
 
   REQUIRE(received.empty());
+}
+
+TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]") {
+  namespace beast_http = boost::beast::http;
+  pu::tests::FakeHttpServer server([](const beast_http::request<beast_http::string_body>&) {
+    beast_http::response<beast_http::string_body> res;
+    res.result(beast_http::status::too_many_requests);
+    res.set(beast_http::field::retry_after, "30");
+    res.body() = R"({"error":"rate limit reached"})";
+    res.prepare_payload();
+    return res;
+  });
+  pu::http::BeastHttpClient client;
+
+  std::string received;
+  try {
+    Post(client, server.Port(), received);
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
+    REQUIRE(pu::http::StatusOf(e) == 429);
+    REQUIRE(e.code() == pu::llm::errc::rate_limited);
+    REQUIRE(pu::http::RetryAfterOf(e) == "30");
+  }
 }
 
 TEST_CASE("A flat error string is reported too", "[http][errors]") {

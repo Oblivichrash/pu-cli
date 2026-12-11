@@ -5,7 +5,10 @@
 #include <sstream>
 #include <string>
 
+#include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
 #include "pu/model/endpoint.hpp"
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
@@ -50,7 +53,16 @@ int StatusForAsk(const ExecutionResult& result) {
   }
   if (result.only_unaskable_calls) return status::kUsage;
   if (result.only_blocked_calls) return status::kSandbox;
-  return result.has_error ? status::kProvider : status::kOk;
+  if (!result.has_error) return status::kOk;
+  // A refusal no retry mends is the invocation's fault, not the provider's: one this build
+  // made before the request left -- an address it cannot read, a scheme it refuses -- and
+  // one the vendor or the protocol cannot carry at all.
+  if (result.error_code == core::errc::invalid_url ||
+      result.error_code == net::errc::invalid_request ||
+      result.error_code == llm::errc::not_supported) {
+    return status::kUsage;
+  }
+  return status::kProvider;
 }
 
 }  // namespace pu::cli::detail

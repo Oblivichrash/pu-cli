@@ -20,6 +20,10 @@ into a process status:
 | `3` | the sandbox refused every tool call the turn made | change the command or the policy |
 | `4` | a person stopped it | neither retry nor fix |
 
+A turn whose code says the ask itself could not be carried -- an address this build refuses
+before sending, a request the vendor or its protocol cannot carry -- is `1`: the provider
+never saw it, and no retry mends it.
+
 A turn the sandbox refused and the model recovered from is `0`: the refusal is advice the
 model read, not the turn's outcome. A refusal whose reason is that no channel could ask for
 approval is `1`, not `3`, because the command is fine and the configuration is not.
@@ -56,17 +60,29 @@ fail visibly returns `std::optional` or `nullptr`. Exceptions are for what canno
 in advance — a body that does not parse, a peer that closes the socket, a provider that
 answers with an error frame.
 
-Every failure this project raises is a `std::system_error`. There is no exception class of
-its own to catch, and the identity of a failure is a `std::error_code` in one category:
+Every failure this project raises is a `std::system_error`, and the identity of a failure is
+a `std::error_code` in one category:
 
 ```cpp
-throw std::system_error{llm::errc::rate_limited, "HTTP 429: rate limit reached"};
 throw std::system_error{config::errc::invalid_config, "agents.json is not JSON"};
 ```
 
-`what()` reads as what was said, then what the code means: `"HTTP 429: rate limit reached: the
-provider is rate limiting"`. A number that belongs in the message goes in the first half; the
+`what()` reads as what was said, then what the code means: `"agents.json is not JSON: the
+configuration is invalid"`. A number that belongs in the message goes in the first half; the
 code's own `message()` only ever says what the failure is.
+
+One failure carries fields beside its code. `pu::http::StatusError` is what the HTTP client
+throws when a peer answers with a status it will not pass on, and it holds what only the wire
+held at the moment of throwing: the status itself, the URL that was asked, the peer's own body,
+and the `Retry-After` it named. The code on it is the ordinary identity -- `rate_limited`,
+`provider_unavailable`, `provider_refused` -- so every boundary that catches
+`std::system_error` reads it as any other failure; a reader that wants a fact asks the field
+instead of parsing the words the fact sits in:
+
+```cpp
+if (const unsigned status = http::StatusOf(e); status == 404) hint_the_model();
+const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named none
+```
 
 ### A category per module
 
@@ -79,11 +95,13 @@ pu::config::errc  invalid_config
 pu::net::errc     unreachable, timed_out, tls_failed, invalid_request
 pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
 pu::serve::errc   invalid_body, no_such_turn, no_active_session
-pu::mcp::errc     not_connected, request_timeout, malformed_reply
+pu::mcp::errc     not_connected, request_timeout, malformed_reply, server_refused
 pu::session::errc invalid_value, state_conflict
 ```
 
-A code compares equal to its enumerator and to nothing else. No category overrides
+A code compares equal to its enumerator and to nothing else -- including a default-constructed
+one, so a failure is never mistaken for "no error" by a test for truth: every enumerator starts
+at one, because zero is what an absent code carries. No category overrides
 `default_error_condition()`: the standard-library default already answers with the code's own
 identity, which is exactly what these categories want, and none of them maps to `std::errc`:
 
