@@ -65,8 +65,13 @@ and a reconnect are recognisably the same page.
 {"type":"usage","payload":{"prompt_tokens":48213,"completion_tokens":312,"total_tokens":48525,"cached_tokens":41000,"duration_ms":1840,"rounds":2,"model":"gpt-4o-mini-2024-07-18","vendor":"openai","timing":{"duration_ms":1840,"round_ms":[820,1010],"tools":[{"id":"call_1","name":"execute_bash","duration_ms":24}]},"total":{"turns":7,"duration_ms":16120,"rounds":11,"prompt_tokens":290144,"completion_tokens":2210,"total_tokens":292354,"cached_tokens":241000,"priced_turns":0}}}
 {"type":"busy","payload":{"text":"This session is already open in another page."}}
 {"type":"done","payload":{"model":"gpt-4o-mini-2024-07-18"}}
-{"type":"error","payload":{"text":"error description"}}
+{"type":"error","payload":{"text":"error description","status":502}}
 ```
+
+`error` carries the coarse HTTP status the failure would answer with at a route -- the
+same mapping `src/serve/error_status.cpp` makes -- and `500` when the failure carries no
+code. A page that wants to tell an upstream refusal from this build's own fault reads the
+number instead of the words.
 
 `usage` carries what the turn that just ended cost; `prompt_tokens` is the context
 that turn ran against, so it grows with the conversation and is what a page can show

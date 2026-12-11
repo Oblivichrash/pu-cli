@@ -339,6 +339,9 @@ TEST_CASE("A turn that throws ends the turn and not the server", "[serve][ws]") 
     return;
   }
   CHECK(FrameType(frames.back()) == "error");
+  // An unreachable provider is the upstream's fault: the frame says so in the status a
+  // route would have answered.
+  CHECK(boost::json::value_to<unsigned>(frames.back().at("payload").at("status")) == 502);
 
   const auto after = harness.Client().GetRaw("/api/session");
   CHECK(after.status == 200);

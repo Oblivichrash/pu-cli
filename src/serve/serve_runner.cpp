@@ -3,6 +3,7 @@
 
 #include "pu/core/cancel.hpp"
 #include "serve/serve_internal.hpp"
+#include "serve/error_status.hpp"
 #include "output_frames.hpp"
 
 #include <boost/json.hpp>
@@ -442,7 +443,11 @@ void SessionRunner::RunJob(Job& job) {
   }
   if (result.has_error) {
     const std::string& text = !result.error_message.empty() ? result.error_message : result.content;
-    say({{"type", "error"}, {"payload", {{"text", text}}}});
+    // The status the failure would answer with at a route, so a reader can tell an
+    // upstream refusal from this build's own fault without parsing the words.
+    const unsigned status =
+        result.error_code ? status_for(result.error_code) : 500;
+    say({{"type", "error"}, {"payload", {{"text", text}, {"status", status}}}});
   } else if (result.model.empty()) {
     say({{"type", "done"}});
   } else {

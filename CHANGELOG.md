@@ -7,6 +7,14 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- A turn the vendor or its protocol cannot carry exits `1`, not `2`: `not_supported` is a refusal no retry mends, like the address refusals beside it.
+- The thinking a turn streams reaches the terminal. With no frame path to forward to, reasoning goes to stderr under a `thinking:` line; stdout keeps the reply alone, so a pipe still reads what was asked for and nothing beside it.
+- The `error` frame a failed turn receives carries `status`, the HTTP status the failure would answer with at a route, so a page can tell an upstream refusal from this build's own fault without parsing the words.
+- A provider refusal carries its facts as fields. `pu::http::StatusError` is what the HTTP client throws for a status it will not pass on: the status, the URL, the peer's own body and the `Retry-After` it named travel on the error beside the code that says what it meant. The layer that told a 404 from anything else by parsing `HTTP error ` out of the message reads the field now, and a `Retry-After` replaces the exponential backoff -- the seconds form, capped at a day, past which the hint stops being a wait.
+- A turn failure keeps the code it was caught with: `ExecutionResult` carries the `error_code`, and the exit status reads it. A request this build refused before it sent -- an address with no scheme, a scheme it does not read -- exits `1`, the invocation's fault, instead of the provider's `2`.
+- An MCP server's error reply is `mcp::errc::server_refused` carrying the server's own message, not an unnamed `std::runtime_error` carrying raw JSON; the serve boundary answers it 502.
+- A flag's cardinality is on the spec (`tools::Arity`), not sniffed from its name inside `tools::Declare`.
+- A config file failure names what the OS said (`cannot write ...: Permission denied`), and the provider's full error body reaches the debug log at the door that threw it.
 - Web sources are grouped by responsibility under `core/`, `blocks/`, `input/`, `shell/` and `stream/`. The scripts stay classic globals in the same load order, and the CMake asset dependency and project-rule test now track nested files.
 - An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
 - Non-final assistant output stays as independent reasoning and tool blocks beside the final text. Each block is open while it streams and folds as soon as it ends, and replayed history applies the same fold; no presentation-only group stands in for them.
@@ -45,6 +53,8 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Removed
 
+- The `pu::ListingTarget` that shadowed `model::ListingTarget` is gone; nothing read it. `ModelLister` and the listers live in `pu::llm`, where everything else in their header already lived.
+- The parser that recovered an HTTP status from the failure's message is gone; the status is a field on the error.
 - The global CLI error map is gone. `ExecutionResult` now carries the exit status of a failed turn, and the frame that owns command setup chooses the status of an escaped failure, so no table reclassifies a module error at a downstream boundary.
 - The `pu_error` library is gone. Each module's category now compiles into the library that raises it: `pu.common` into `pu_base` and `pu.config` into `pu_config`, rather than a shared target that owned errors from neither.
 - `/api/history` no longer derives `content`, `reasoning`, `tool_calls` or `tool_call_status` for assistant turns. `output_blocks` is the one ordered representation, and the page reads it directly with no fallback to the parallel fields.
@@ -64,6 +74,8 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - The `pu::` CMake aliases are gone. None of them was named by a target in this build.
 
 ### Fixed
+
+- The CLI prints the model's text again. The output unification dropped the executor's fallback that wrote text tokens to stdout when no live callback was wired, so `pu ask` and `pu chat` answered with an empty line while the turn itself succeeded; the fallback is back, and the frame path that forwards to a callback is untouched.
 
 - A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's
   `collapsed` and the page honors it now instead of forcing every collapsible block open, and the
