@@ -28,7 +28,6 @@
 #include <mach-o/dyld.h>
 #endif
 
-#include "pu/app/agent_summary.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"

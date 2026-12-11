@@ -34,6 +34,7 @@ endfunction()
 # decided at the process boundary; HTTP status at the serve boundary.
 add_library(pu_base STATIC
     src/common/error.cpp
+    src/config/error.cpp
     src/net/error.cpp
     src/core/beast_http_client.cpp
     src/core/logging.cpp
@@ -83,8 +84,8 @@ target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)
 
 add_library(pu_config STATIC
-    src/config/error.cpp
     src/config/agents.cpp
+    src/config/agent_summary.cpp
     src/config/endpoint_from_agent.cpp
     src/config/agent_setup.cpp
 )
@@ -148,7 +149,6 @@ add_library(pu_cli STATIC
     src/tools/probe_command.cpp
     src/tools/models_command.cpp
     src/tools/sse_command.cpp
-    src/app/agent_summary.cpp
     src/app/ask.cpp
     src/app/cli.cpp
     src/app/cli_agents.cpp

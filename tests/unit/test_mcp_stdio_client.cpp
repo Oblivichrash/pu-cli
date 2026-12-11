@@ -8,7 +8,7 @@
 
 #include "pu/mcp/client.hpp"
 #include "pu/mcp/stdio_transport.hpp"
-#include "tests/mocks/stdio_echo_server.h"
+#include "tests/mocks/stdio_echo_server.hpp"
 
 namespace {
 
