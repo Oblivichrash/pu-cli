@@ -141,7 +141,7 @@ class Executor {
   struct Turn {
     LLMProvider* provider = nullptr;
     Toolbox* toolbox = nullptr;
-    TokenCallback content_callback = nullptr;
+    ContentCallback content_callback = nullptr;
     ToolCallbacks tool_callbacks = {};
     ReasoningCallback reasoning_callback = nullptr;
     CancelToken cancel_token = nullptr;

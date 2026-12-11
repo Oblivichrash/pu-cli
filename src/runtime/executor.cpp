@@ -327,20 +327,21 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     }
     if (turn.reasoning_callback) turn.reasoning_callback(delta);
   };
-  request.on_content = [&](std::string_view token) {
-    if (token.empty()) return;
+  request.on_content = [&](ContentDelta delta) {
+    if (delta.text.empty()) return;
     result.was_streamed = true;
-    result.content.append(token);
-    if (partial_blocks_.empty() || partial_blocks_.back().kind != OutputBlock::Kind::kText) {
+    result.content.append(delta.text);
+    if (partial_blocks_.empty() || delta.starts_block ||
+        partial_blocks_.back().kind != OutputBlock::Kind::kText) {
       partial_blocks_.push_back(
-          OutputBlock{OutputBlock::Kind::kText, std::string(token), {}, {}, {}});
+          OutputBlock{OutputBlock::Kind::kText, std::string(delta.text), {}, {}, {}});
     } else {
-      partial_blocks_.back().text.append(token);
+      partial_blocks_.back().text.append(delta.text);
     }
     if (turn.content_callback) {
-      turn.content_callback(token);
+      turn.content_callback(delta);
     } else {
-      std::cout << token << std::flush;
+      std::cout << delta.text << std::flush;
     }
   };
 

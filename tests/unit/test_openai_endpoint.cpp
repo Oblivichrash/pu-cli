@@ -134,7 +134,7 @@ TEST_CASE("OpenAIProtocol full streaming callback", "[openai][streaming]") {
   const std::vector<ChatMessage> history = {message};
 
   std::string accumulated;
-  auto result = harness->Chat(ChatRequest(history, {}, [&](std::string_view token) { accumulated += token; }));
+  auto result = harness->Chat(ChatRequest(history, {}, [&](ContentDelta delta) { accumulated += delta.text; }));
 
   REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
@@ -247,7 +247,7 @@ TEST_CASE("OpenAIProtocol tool calling stream", "[openai][tools]") {
   tool.parameters = boost::json::object{};
   std::vector<ToolDefinition> tools = {tool};
 
-  auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
+  auto result = harness->Chat(ChatRequest(history, tools, [](ContentDelta) {}));
 
   REQUIRE(result.ToolCalls().size() == 1);
   REQUIRE(result.ToolCalls()[0].id == "call_1");
@@ -637,7 +637,7 @@ TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai
   std::string streamed;
   std::string content;
   ChatRequest request(history, {});
-  request.on_content = [&](std::string_view token) { content += token; };
+  request.on_content = [&](pu::ContentDelta delta) { content += delta.text; };
   request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 
@@ -702,7 +702,7 @@ TEST_CASE("OpenAIProtocol does not replay a reply after stream output reached th
   message.SetText("Hi");
   std::vector<ChatMessage> history = {message};
   ChatRequest request(history, {});
-  request.on_content = [&](std::string_view token) { content += token; };
+  request.on_content = [&](pu::ContentDelta delta) { content += delta.text; };
 
   try {
     harness->Chat(request);

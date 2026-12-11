@@ -241,7 +241,7 @@ void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
   } else if (type == "text") {
     open_ = OpenBlock::kText;
     const std::string first = json::ValueOrDefault<std::string>(block, "text", "");
-    if (!first.empty()) AppendContent(first, request);
+    if (!first.empty()) AppendContent(first, request, /*starts_block=*/true);
   } else {
     open_ = OpenBlock::kOther;
   }

@@ -232,6 +232,63 @@ class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
         }) {}
 };
 
+// A messages endpoint whose first reply writes text and then calls write_file,
+// and whose second reply writes more text. It reproduces the live-order bug:
+// both text spans used to be streamed under one block id, so the second span
+// appeared at the first block's position until the page was refreshed.
+class TextThenToolEndpoint : public pu::tests::FakeHttpServer {
+ public:
+  TextThenToolEndpoint()
+      : FakeHttpServer([calls = std::make_shared<std::atomic<int>>(0)](
+                           const http::request<http::string_body>& req) {
+          http::response<http::string_body> res;
+          if (req.target() != "/messages" || req.method() != http::verb::post) {
+            res.result(http::status::not_found);
+            res.prepare_payload();
+            return res;
+          }
+          res.result(http::status::ok);
+          res.set(http::field::content_type, "text/event-stream");
+          if (calls->fetch_add(1) == 0) {
+            res.body() =
+                "event: message_start\n"
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                "\"usage\":{\"input_tokens\":1}}}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"before\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_02\",\"name\":\"write_file\",\"input\":{}}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"content\\\":\\\"hi\\\"}\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                "event: message_delta\n"
+                "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":57}}\n\n"
+                "event: message_stop\n"
+                "data: {\"type\":\"message_stop\"}\n\n";
+          } else {
+            res.body() =
+                "event: message_start\n"
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                "\"usage\":{\"input_tokens\":1}}}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"after\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                "event: message_stop\n"
+                "data: {\"type\":\"message_stop\"}\n\n";
+          }
+          res.prepare_payload();
+          return res;
+        }) {}
+};
+
 std::vector<boost::json::value> ReasoningStarts(const std::vector<boost::json::value>& frames) {
   std::vector<boost::json::value> starts;
   for (const auto& frame : frames) {
@@ -346,6 +403,65 @@ TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[ser
   const auto tool_ends = ToolFrames(frames, "tool_end");
   REQUIRE(tool_ends.size() == 1);
   CHECK_FALSE(tool_ends[0].at("payload").as_object().contains("parent_id"));
+}
+
+TEST_CASE("Live text blocks follow the provider order across a tool call", "[serve][ws]") {
+  TextThenToolEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
+  Page page(harness.Port());
+
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  REQUIRE_FALSE(frames.empty());
+  INFO("last frame payload: " << boost::json::serialize(frames.back()));
+  REQUIRE(FrameType(frames.back()) == "done");
+
+  // The live frame order, not a by-id concatenation, is what the page renders
+  // while the turn is in flight. Record each text block boundary and delta in
+  // the order the frames arrived.
+  struct TextEvent {
+    std::string type;
+    std::string id;
+    std::string text;
+  };
+  std::vector<TextEvent> events;
+  std::string open_text_id;
+  for (const auto& frame : frames) {
+    const std::string type = FrameType(frame);
+    const boost::json::object* payload = frame.as_object().if_contains("payload") != nullptr
+                                             ? &frame.at("payload").as_object()
+                                             : nullptr;
+    if (type == "block_start" && payload != nullptr &&
+        boost::json::value_to<std::string>(payload->at("kind")) == "text") {
+      open_text_id = boost::json::value_to<std::string>(payload->at("id"));
+      events.push_back({"start", open_text_id, ""});
+    } else if (type == "block_delta" && payload != nullptr && !open_text_id.empty() &&
+               boost::json::value_to<std::string>(payload->at("id")) == open_text_id) {
+      events.push_back({"delta", open_text_id, boost::json::value_to<std::string>(payload->at("text"))});
+    } else if (type == "block_end" && payload != nullptr && !open_text_id.empty() &&
+               boost::json::value_to<std::string>(payload->at("id")) == open_text_id) {
+      events.push_back({"end", open_text_id, ""});
+      open_text_id.clear();
+    } else if (type == "tool_start") {
+      events.push_back({"tool_start", "", ""});
+    } else if (type == "tool_end") {
+      events.push_back({"tool_end", "", ""});
+    }
+  }
+
+  REQUIRE(events.size() == 8);
+  CHECK(events[0].type == "start");
+  CHECK(events[1].type == "delta");
+  CHECK(events[1].text == "before");
+  CHECK(events[2].type == "end");
+  CHECK(events[3].type == "tool_start");
+  CHECK(events[4].type == "tool_end");
+  CHECK(events[5].type == "start");
+  CHECK(events[6].type == "delta");
+  CHECK(events[6].text == "after");
+  CHECK(events[7].type == "end");
+  CHECK(events[0].id != events[5].id);
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {

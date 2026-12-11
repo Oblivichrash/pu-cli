@@ -330,26 +330,31 @@ void SessionRunner::RunJob(Job& job) {
   }
 
   const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
-  const std::string text_block_id = session::NewMessageId();
-  bool text_block_started = false;
-  // The provider owns the reasoning boundaries. Each real reasoning block it
+  // The provider owns the text and reasoning boundaries. Each real block it
   // emits becomes its own UI block; deltas without a boundary continue the
   // current one. Tools are peers of reasoning and text, never their children.
+  std::string text_block_id;
   std::string thinking_block_id;
+  const auto end_text = [&] {
+    if (text_block_id.empty()) return;
+    say({{"type", "block_end"}, {"payload", {{"id", text_block_id}}}});
+    text_block_id.clear();
+  };
   const auto end_thinking = [&] {
     if (thinking_block_id.empty()) return;
     say({{"type", "block_end"}, {"payload", {{"id", thinking_block_id}}}});
     thinking_block_id.clear();
   };
   const auto start_text = [&] {
-    if (text_block_started) return;
+    if (!text_block_id.empty()) return;
     end_thinking();
-    text_block_started = true;
+    text_block_id = session::NewMessageId();
     say({{"type", "block_start"},
          {"payload", {{"id", text_block_id}, {"kind", "text"}}}});
   };
   const auto start_thinking = [&] {
     end_thinking();
+    end_text();
     thinking_block_id = session::NewMessageId();
     say({{"type", "block_start"},
          {"payload", {{"id", thinking_block_id}, {"kind", "reasoning"}}}});
@@ -364,6 +369,8 @@ void SessionRunner::RunJob(Job& job) {
   ToolCallbacks tool_cb;
   tool_cb.on_start = [&](const std::string& id, const std::string& name,
                          const boost::json::value& args) {
+    end_text();
+    end_thinking();
     say({{"type", "tool_start"},
          {"payload", {{"id", id}, {"name", name}, {"args", args}}}});
   };
@@ -391,11 +398,12 @@ void SessionRunner::RunJob(Job& job) {
 
   ExecutionResult result = runtime_.ProcessInput(
       job.text, cancel,
-      [&](std::string_view chunk) {
-        if (chunk.empty()) return;
+      [&](ContentDelta delta) {
+        if (delta.text.empty()) return;
+        if (delta.starts_block) end_text();
         start_text();
         say({{"type", "block_delta"},
-             {"payload", {{"id", text_block_id}, {"text", std::string(chunk)}}}});
+             {"payload", {{"id", text_block_id}, {"text", std::string(delta.text)}}}});
       },
       tool_cb,
       [&](ReasoningDelta delta) {
@@ -408,9 +416,7 @@ void SessionRunner::RunJob(Job& job) {
       cancel, std::move(job.attachments));
 
   end_thinking();
-  if (text_block_started) {
-    say({{"type", "block_end"}, {"payload", {{"id", text_block_id}}}});
-  }
+  end_text();
 
   const bool page_asked = cancel_requested_.exchange(false, std::memory_order_acq_rel);
   {

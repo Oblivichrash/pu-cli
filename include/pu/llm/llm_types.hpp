@@ -212,7 +212,14 @@ struct TokenUsage {
   std::optional<Cost> cost;
 };
 
-using TokenCallback = std::function<void(std::string_view)>;
+// A content delta as the provider emitted it. `starts_block` is true when the
+// provider opens a new text block, so a caller can mirror the model's own block
+// boundaries instead of collapsing every text span into one block.
+struct ContentDelta {
+  std::string_view text;
+  bool starts_block = false;
+};
+using ContentCallback = std::function<void(ContentDelta)>;
 
 // A reasoning delta as the provider emitted it. `starts_block` is true only when
 // the provider opens a new reasoning block, so a caller can mirror the model's
@@ -241,7 +248,7 @@ struct ChatResult {
 struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
-  TokenCallback on_content;
+  ContentCallback on_content;
   ReasoningCallback on_reasoning;
   CancelToken cancel_token;
   std::optional<std::string> previous_response_id;
@@ -253,7 +260,7 @@ struct ChatRequest {
       : history(history_messages), tools(tool_definitions) {}
 
   ChatRequest(std::span<const ChatMessage> history_messages,
-              std::span<const ToolDefinition> tool_definitions, TokenCallback content)
+              std::span<const ToolDefinition> tool_definitions, ContentCallback content)
       : history(history_messages), tools(tool_definitions), on_content(std::move(content)) {}
 };
 

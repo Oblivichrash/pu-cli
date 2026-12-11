@@ -132,7 +132,7 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
     ChatResult Chat(const ChatRequest& request) override {
       request.on_reasoning({ReasoningDelta{"first thought", true}});
       request.on_reasoning({ReasoningDelta{" second thought", true}});
-      request.on_content("partial answer");
+      request.on_content({ContentDelta{"partial answer", true}});
       cancel_->store(true, std::memory_order_release);
       throw std::system_error{core::errc::cancelled};
     }
@@ -155,8 +155,8 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
       "go", ws,
-      {.provider = &model, .toolbox = &toolbox, .content_callback = [&](std::string_view token) {
-         streamed.append(token);
+      {.provider = &model, .toolbox = &toolbox, .content_callback = [&](ContentDelta delta) {
+         streamed.append(delta.text);
        }});
 
   REQUIRE_FALSE(result.has_error);

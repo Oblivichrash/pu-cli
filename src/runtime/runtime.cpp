@@ -304,7 +304,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 }  // namespace
 
 ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
-                                      TokenCallback content_callback,
+                                      ContentCallback content_callback,
                                       ToolCallbacks tool_callbacks,
                                       ReasoningCallback reasoning_callback,
                                       CancelToken command_stop_token,

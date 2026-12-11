@@ -93,10 +93,13 @@ std::vector<std::string> StreamingProvider::Headers() const {
   return headers;
 }
 
-void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request) {
+void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request,
+                                      bool starts_block) {
   if (text.empty()) return;
-  if (acc_.output_blocks.empty() ||
-      acc_.output_blocks.back().kind != OutputBlock::Kind::kText) {
+
+  const bool new_block = starts_block || acc_.output_blocks.empty() ||
+                         acc_.output_blocks.back().kind != OutputBlock::Kind::kText;
+  if (new_block) {
     acc_.output_blocks.push_back(
         OutputBlock{OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
   } else {
@@ -104,7 +107,7 @@ void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& 
   }
   delivered_this_attempt_ = true;
   delivered_this_turn_ = true;
-  if (request.on_content) request.on_content(text);
+  if (request.on_content) request.on_content(ContentDelta{text, new_block});
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,

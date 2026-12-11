@@ -52,7 +52,7 @@ class Runtime {
 
   ExecutionResult ProcessInput(
       const std::string& input, CancelToken cancel_token = nullptr,
-      TokenCallback content_callback = nullptr,
+      ContentCallback content_callback = nullptr,
       ToolCallbacks tool_callbacks = {},
       ReasoningCallback reasoning_callback = nullptr,
       CancelToken command_stop_token = nullptr,

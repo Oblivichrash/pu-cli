@@ -93,8 +93,8 @@ TEST_CASE("OllamaProvider full streaming callback", "[ollama][streaming]") {
   message.role = "user";
   message.SetText("Hi");
   const std::vector<ChatMessage> history = {message};
-  auto result = harness->Chat(ChatRequest(history, {}, [&](std::string_view token) {
-    accumulated += token;
+  auto result = harness->Chat(ChatRequest(history, {}, [&](ContentDelta delta) {
+    accumulated += delta.text;
   }));
 
   REQUIRE(result.Content() == "Hello world");
@@ -209,7 +209,7 @@ TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
   tool.parameters = boost::json::object{};
   std::vector<ToolDefinition> tools = {tool};
 
-  auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
+  auto result = harness->Chat(ChatRequest(history, tools, [](ContentDelta) {}));
 
   REQUIRE(result.ToolCalls().size() == 1);
   REQUIRE(result.ToolCalls()[0].name == "execute_bash");
@@ -404,7 +404,7 @@ TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama
   message.SetText("think");
   const std::vector<ChatMessage> history = {message};
   ChatRequest request(history, {});
-  request.on_content = [&](std::string_view token) { content += token; };
+  request.on_content = [&](ContentDelta delta) { content += delta.text; };
   request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 

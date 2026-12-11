@@ -16,7 +16,7 @@ constexpr int kProbeMaxTokens = 1;
 
 ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   ChatRequest request(history, {});
-  request.on_content = [](std::string_view) {};
+  request.on_content = [](ContentDelta) {};
   return request;
 }
 

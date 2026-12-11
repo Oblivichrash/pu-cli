@@ -284,7 +284,7 @@ class AbortingLLM : public LLMProvider {
   explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_content) request.on_content("half an answer");
+    if (request.on_content) request.on_content(ContentDelta{"half an answer", true});
     if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
       throw std::system_error(core::make_error_code(core::errc::cancelled));
