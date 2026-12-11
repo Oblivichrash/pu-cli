@@ -312,6 +312,15 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   request.history = history;
   request.tools = tools;
   request.cancel_token = turn.cancel_token;
+  // Whether the thinking this turn streamed is mid-line on stderr, for a reader no frame
+  // path is forwarding to.
+  bool reasoning_open = false;
+  const auto close_reasoning = [&] {
+    if (reasoning_open) {
+      std::cerr << "\n";
+      reasoning_open = false;
+    }
+  };
   if (turn.continuation != nullptr && !turn.continuation->response_id.empty() &&
       turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
@@ -336,7 +345,14 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
         } else {
           partial_blocks_.back().text.append(event.text);
         }
-        if (turn.output_callback) turn.output_callback(event);
+        // A turn nobody is watching live still owes its words to the reader: the frame path
+        // forwards, and a CLI with no callback writes them as they arrive.
+        if (turn.output_callback) {
+          turn.output_callback(event);
+        } else {
+          close_reasoning();
+          std::cout << event.text << std::flush;
+        }
         break;
       }
       case OutputEvent::Kind::kReasoning: {
@@ -349,7 +365,17 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
           partial_blocks_.back().text.append(event.text);
           if (!event.signature.empty()) partial_blocks_.back().signature = event.signature;
         }
-        if (turn.output_callback) turn.output_callback(event);
+        if (turn.output_callback) {
+          turn.output_callback(event);
+        } else {
+          // The thinking goes beside the answer, on stderr: stdout carries what was asked
+          // for, and a pipe reads the reply alone.
+          if (!reasoning_open) {
+            std::cerr << "\nthinking:\n";
+            reasoning_open = true;
+          }
+          std::cerr << event.text << std::flush;
+        }
         break;
       }
       case OutputEvent::Kind::kToolStart:
@@ -390,22 +416,27 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                                                   " " + chat_result.usage->cost->unit
                                             : std::string("reported none"));
     }
+    close_reasoning();
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
     const bool cancelled = turn.cancel_token &&
                            turn.cancel_token->load(std::memory_order_acquire);
     if (cancelled || e.code() == core::errc::cancelled) {
+      close_reasoning();
       spdlog::debug("Request stopped by the caller: {}", e.what());
       return {.reply = {}, .outcome = ProviderOutcome::kStopped};
     }
     if (platform::ShutdownRequested()) {
+      close_reasoning();
       spdlog::debug("Request abandoned as the process shut down: {}", e.what());
       return {.reply = {}, .outcome = ProviderOutcome::kAbandoned};
     }
     result.has_error = true;
+    result.error_code = e.code();
     result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
                                                     : "Request failed: " + std::string(e.what());
+    close_reasoning();
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }

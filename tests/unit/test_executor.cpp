@@ -18,7 +18,9 @@ using Catch::Approx;
 
 #include <atomic>
 #include <functional>
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -623,6 +625,34 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 
   REQUIRE(ws.History().size() == 1);
   REQUIRE(ws.History()[0].role == "user");
+}
+
+TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
+          "[executor][stream]") {
+  const bool was_set = platform::ShutdownRequested();
+  platform::ShutdownToken()->store(false, std::memory_order_release);
+
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  StoppingLLM provider("pong", "stop", "", "the user wants one word");
+  Conversation ws;
+
+  std::ostringstream thinking;
+  std::streambuf* carried = std::cerr.rdbuf(thinking.rdbuf());
+  const ExecutionResult result =
+      executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+  std::cerr.rdbuf(carried);
+
+  REQUIRE(result.content == "pong");
+  // The thinking went to stderr, under a line of its own; stdout keeps the reply alone.
+  REQUIRE(thinking.str().find("\nthinking:\n") != std::string::npos);
+  REQUIRE(thinking.str().find("the user wants one word") != std::string::npos);
+
+  platform::ShutdownToken()->store(was_set, std::memory_order_release);
 }
 
 TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {

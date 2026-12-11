@@ -5,11 +5,18 @@
 
 #include <boost/json.hpp>
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 #include "pu/app/cli.hpp"
+#include "app/cli_output.hpp"
+#include "app/cli_status.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
@@ -32,6 +39,43 @@ TEST_CASE("A provider that could not be reached exits 2", "[cli][exit]") {
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::Runtime one_shot;
   REQUIRE(pu::cli::RunAsk("hello", one_shot) == 2);
+}
+
+TEST_CASE("A request this build refuses before it sends exits 1", "[cli][exit]") {
+  pu::tests::ServeHarness harness;
+  // An address with no scheme is refused by the URL reader before anything leaves: the
+  // invocation is what is wrong, so no retry can help, and the exit says so.
+  pu::tests::WriteAgentsFile(harness.Home(), kClosedPort, "ollama", "", "", 0, "", {},
+                             "not an address at all");
+
+  pu::tests::ScopedWorkingDir in_workspace(harness.Home());
+  pu::Runtime one_shot;
+  REQUIRE(pu::cli::RunAsk("hello", one_shot) == 1);
+}
+
+TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
+          "[cli][exit]") {
+  const bool was_set = pu::platform::ShutdownRequested();
+  pu::platform::ShutdownToken()->store(false, std::memory_order_release);
+
+  pu::ExecutionResult result;
+  result.has_error = true;
+
+  result.error_code = pu::llm::make_error_code(pu::llm::errc::provider_refused);
+  CHECK(pu::cli::detail::StatusForAsk(result) == 2);
+  result.error_code = pu::net::make_error_code(pu::net::errc::unreachable);
+  CHECK(pu::cli::detail::StatusForAsk(result) == 2);
+
+  // An address this build refuses before sending, and a turn the vendor or its protocol
+  // cannot carry: the same request would fail the same way again.
+  result.error_code = pu::core::make_error_code(pu::core::errc::invalid_url);
+  CHECK(pu::cli::detail::StatusForAsk(result) == 1);
+  result.error_code = pu::net::make_error_code(pu::net::errc::invalid_request);
+  CHECK(pu::cli::detail::StatusForAsk(result) == 1);
+  result.error_code = pu::llm::make_error_code(pu::llm::errc::not_supported);
+  CHECK(pu::cli::detail::StatusForAsk(result) == 1);
+
+  pu::platform::ShutdownToken()->store(was_set, std::memory_order_release);
 }
 
 TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in chat",
