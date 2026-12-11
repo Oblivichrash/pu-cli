@@ -57,9 +57,12 @@ and their entry point.
 `pu::serve::RunServer`. The whole server lives under `src/serve/`.
 
 `web/` is the page the server mounts, served straight from the directory the server
-resolved, so adding a module means adding the file and its `<script>` tag and nothing
-else. A target that names a directory, or is not there, is a `404` rather than a read of
-the directory. Its module split is described in [web/ui.md](web/ui.md).
+resolved. Scripts are grouped into `core/`, `blocks/`, `input/`, `shell/` and `stream/`
+by responsibility; the directories are a map, not a module system, and the load order in
+`web/index.html` stays the dependency order. Adding a module means adding the file, its
+`<script>` tag, and making it visible to the recursive CMake asset dependency and the
+page-rule test. A target that names a directory, or is not there, is a `404` rather than a
+read of the directory. Its module split is described in [web/ui.md](web/ui.md).
 
 ## The libraries
 

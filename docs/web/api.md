@@ -16,9 +16,8 @@ workspaces at once means one server per directory; the workspace can name its po
 "serve": { "bind": "127.0.0.1", "port": 8087 }
 ```
 
-Each running server records itself in `$HOME/.pu/serve.json` so the page can list the
-machine's servers by workspace, and why that is a file of pids rather than a setting is
-under [The servers](#the-servers).
+The page takes the workspace label from `/api/session`; it does not keep a separate
+server list or read a local registry file.
 
 > **Warning** — the server has no authentication and no origin checks, so
 > anyone who can reach the port can read the session history and run the active
@@ -28,8 +27,9 @@ under [The servers](#the-servers).
 
 Each message carries an **edit** link that steps back to before that turn; sending
 the text again replaces it. See `/rewind` in the [commands.md](../commands.md).
-The front-end is plain scripts with no build step — [ui.md](ui.md) owns the modules
-and the load-order rule that keeps them that way. Under the composer the page shows the
+The front-end is plain scripts with no build step, served from `web/` including its
+subdirectories — [ui.md](ui.md) owns the modules and the load-order rule that keeps them
+that way. Under the composer the page shows the
 context the last reply ran against, from
 the counts the provider returned, and how much of the model's window that is when the
 endpoint states one. An endpoint that states none leaves the bar empty and the count alone,

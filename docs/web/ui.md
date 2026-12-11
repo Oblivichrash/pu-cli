@@ -7,50 +7,49 @@ document owns what the page itself is.
 ## Browser modules
 
 The page is plain scripts with no build step, so the load order in `web/index.html` *is*
-the dependency order and every module's entry points are globals. `web/state.js` runs
-first and owns the one mutable object, `PU`: the socket, the origin it talks to, the
-streaming flags, the assistant message being written, the chain length, and the composer's
-elements. Every other module reads and writes `PU` rather than keeping a copy, so a fact
-has exactly one home and no module has to be told about another's.
+the dependency order and every module's entry points are globals. The first script is
+`web/input/approval.js`; `web/core/state.js` owns the one mutable object, `PU`: the socket,
+the origin it talks to, the streaming flags, the assistant message being written, the chain
+length, and the composer's elements. Every other module reads and writes `PU` rather than
+keeping a copy, so a fact has exactly one home and no module has to be told about another's.
 
-`PU.self` is the one address every request and the socket are built from, and it is never
+`PU.self` is the address every request and the socket are built from, and it is never
 unknown: a page was served by a server, so `origin` starts as the address that served this
-document. It also carries the `name` and `port` the server reports for itself, which is what
-the header draws. Switching servers writes all three together through `setSelf`, so the page
-cannot label one server's transcript with another's name.
+document. `/api/session` supplies the workspace name shown in the header, so a page never
+keeps a second copy of the machine's server list.
 
-`PU.others` is the separate fact the switcher needs: the other servers on this machine, and
-The name comes from the server that answers. Keeping it local is what stops a
-page whose server list is unavailable — every page reached over the network — from losing its
-own name.
+The files are grouped by responsibility under `web/`, but the directories are only a
+map: the browser sees classic scripts sharing one global scope. Moving a file means updating
+`web/index.html` without changing the order; the CMake asset dependency and the page-rule
+test also read the tree, so a new module has to be visible to both.
 
 | File | Owns |
 | :--- | :--- |
-| `web/state.js` | The `PU` object, the page's own identity and the list of siblings, the writers for both (`setSelf`, `setOthers`, `siblingOrigin`), the connection dot's state |
-| `web/api.js` | The page's one way out: `fetchJson`/`postJson` over `PU.self.origin`, and `ApiError`, which keeps the status a refusal arrived with. A caller that cannot tell `403` from a dropped connection cannot say which happened |
-| `web/block-thinking.js`, `web/block-tool.js` | The block custom elements and their own drawing |
-| `web/blocks.js` | The block kinds, and which kind a tool call is drawn as |
-| `web/block-node.js` | Picking the element a block type becomes, and the folding a block shares |
-| `web/message.js` | The frame around a message: role label, container, the press a reader makes on one — a user turn goes back into the composer to be edited, an assistant turn goes to the clipboard — and the guards that keep that press from firing on a link, a tool card, or a passage the reader has selected. A press that acted silently would look like nothing happened, so a copy with no text to copy says so in a system message |
-| `web/attachment.js` | What a message carries besides its words, drawn under them: `renderAttachments`, with `picture` for what a browser can show and `fileChip` — a name and a size — for what it cannot, since a broken image reads as a bug rather than as a file nobody can draw. The bytes are not in the transcript: a block names a pager buffer and `/api/attachment` is the one place that answers with them, which keeps a four-megabyte reply from being fetched and re-parsed on every reload |
-| `web/attach-input.js` | The three ways a message gains a file — paste, drop, the paperclip — all ending in `addFile`, so the one place that uploads is the one place a change to the upload looks at. The bytes go up as they arrive and the `run` frame carries only the ids the server handed back: a turn's frame stays as small as its words. What may be chosen is `refreshAttachCapabilities`, which reads `/api/capabilities` and sets both the filter `attachableType` applies and the picker's `accept`: the vendor says what it carries, and a list kept here would be a second copy of the vendor table. An answer that has not arrived yet lets everything through, because the turn is where a vendor refuses what it cannot carry and a page guessing first is the opinion that gets it wrong |
-| `web/voice-input.js` | Dictation, as the fourth way in and the only one that produces words: the page records a clip, `POST /api/transcribe` turns it into text, and that text goes into the field, so the sentence then travels the same path a typed one does and no frame, block kind, or stored byte changes. The recording is dropped; the model never sees it. Recording is done here rather than by the browser's `SpeechRecognition` because that one is cloud-backed in Chrome and Edge, and a page attached to a local server has no business sending the reader's voice elsewhere. `MediaRecorder` is not used either — it yields webm/opus, and the server reads wav, mp3 or flac — so the page assembles 16 kHz mono PCM and writes the RIFF header itself. Where the endpoint has no audio model the button is removed rather than left broken |
-| `web/transcript.js` | The assistant message in flight, block patching, the chunk handlers |
-| `web/approval.js` | The card parked above the composer while a tool call waits for an answer |
-| `web/panel.js` | What the page draws from the server's answer: the vendor and the model as two separate readings in the status bar (two, because they are two choices side by side, and a press on one must not be read as a press on the other), the tool list, and the usage reading. Tooltips carry the protocol and address on the vendor, catalogue status, summary, capabilities, context source and credits on the model, and this turn's figures plus the conversation's total on usage. A tooltip reports and never instructs: nothing says where to change a value, because the sheet and `/thinking` are both ways in and a hover is not the place to name one. The thinking reading is drawn but hidden -- the level is a word the model answers, not a decision the status line helps with |
-| `web/notice.js` | The strip above the composer |
-| `web/history.js` | Folding stored messages back into the bubbles a reader saw |
-| `web/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |
-| `web/session.js` | The REST calls: session, history, thinking, agents, endpoint writes, rewind, and the model catalogue. A catalogue is read once per vendor and protocol, a failure is remembered rather than retried on every redraw, and the route the page asks about is the one the configure dialog would save |
-| `web/vendor.js` | The configuration sheet's endpoint half: which vendor and protocol answer, the address it is reached at, which model answers, and how — temperature, thinking, max tokens, top P, seed, context window. The sheet fills from what is in force on every open, and one Save writes all of it through `POST /api/endpoint`; it closes only when the server took the answers, because a sheet that closed on a refusal would leave the reader believing a change that was never made |
-| `web/config.js` | The configuration sheet: everything the reader writes rather than reads, opened from the gear in the header. It holds the endpoint half, the session settings that are not a model's (the sandbox, the forbidden patterns, the approval list) and the tool list. It is a `<dialog>`, so the focus trap and Escape come from the browser |
-| `web/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
+| `web/core/state.js` | The `PU` object, the connection dot's state, and the small shared tables derived from server answers |
+| `web/core/api.js` | The page's one way out: `fetchJson`/`postJson` over `PU.self.origin`, and `ApiError`, which keeps the status a refusal arrived with. A caller that cannot tell `403` from a dropped connection cannot say which happened |
+| `web/blocks/block-thinking.js`, `web/blocks/block-tool.js` | The block custom elements and their own drawing |
+| `web/blocks/blocks.js` | The block kinds, and which kind a tool call is drawn as |
+| `web/blocks/block-node.js` | Picking the element a block type becomes, and the folding a block shares |
+| `web/blocks/message.js` | The frame around a message: role label, container, the press a reader makes on one — a user turn goes back into the composer to be edited, an assistant turn goes to the clipboard — and the guards that keep that press from firing on a link, a tool card, or a passage the reader has selected. A press that acted silently would look like nothing happened, so a copy with no text to copy says so in a system message |
+| `web/blocks/attachment.js` | What a message carries besides its words, drawn under them: `renderAttachments`, with `picture` for what a browser can show and `fileChip` — a name and a size — for what it cannot, since a broken image reads as a bug rather than as a file nobody can draw. The bytes are not in the transcript: a block names a pager buffer and `/api/attachment` is the one place that answers with them, which keeps a four-megabyte reply from being fetched and re-parsed on every reload |
+| `web/input/attach-input.js` | The three ways a message gains a file — paste, drop, the paperclip — all ending in `addFile`, so the one place that uploads is the one place a change to the upload looks at. The bytes go up as they arrive and the `run` frame carries only the ids the server handed back: a turn's frame stays as small as its words. What may be chosen is `refreshAttachCapabilities`, which reads `/api/capabilities` and sets both the filter `attachableType` applies and the picker's `accept`: the vendor says what it carries, and a list kept here would be a second copy of the vendor table. An answer that has not arrived yet lets everything through, because the turn is where a vendor refuses what it cannot carry and a page guessing first is the opinion that gets it wrong |
+| `web/input/voice-input.js` | Dictation, as the fourth way in and the only one that produces words: the page records a clip, `POST /api/transcribe` turns it into text, and that text goes into the field, so the sentence then travels the same path a typed one does and no frame, block kind, or stored byte changes. The recording is dropped; the model never sees it. Recording is done here rather than by the browser's `SpeechRecognition` because that one is cloud-backed in Chrome and Edge, and a page attached to a local server has no business sending the reader's voice elsewhere. `MediaRecorder` is not used either — it yields webm/opus, and the server reads wav, mp3 or flac — so the page assembles 16 kHz mono PCM and sends it itself. Where the endpoint has no audio model the button is removed rather than left broken |
+| `web/stream/transcript.js` | The assistant message in flight, block patching, the chunk handlers |
+| `web/input/approval.js` | The card above the composer while a tool call waits for an answer |
+| `web/shell/panel.js` | What the page draws from the server's answer: the vendor and the model as two separate readings in the status bar (two, because they are two choices side by side, and a press on one must not be read as a press on the other), the tool list, and the usage reading. Tooltips carry the protocol and address on the vendor, catalogue status, summary, capabilities, context source and credits on the model, and this turn's figures plus the conversation's total on usage. A tooltip reports and never instructs: nothing says where to change a value, because the sheet and `/thinking` are both ways in and a hover is not the place to name one. The thinking reading is drawn but hidden -- the level is a word the model answers, not a decision the status line helps with |
+| `web/core/notice.js` | The strip above the composer |
+| `web/blocks/history.js` | Folding stored messages back into the bubbles a reader saw |
+| `web/stream/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |
+| `web/shell/session.js` | The REST calls: session, history, thinking, agents, endpoint writes, rewind, and the model catalogue. A catalogue is read once per vendor and protocol, a failure is remembered rather than retried on every redraw, and the route the page asks about is the one the configure dialog would save |
+| `web/shell/vendor.js` | The configuration sheet's endpoint half: which vendor and protocol answer, the address it is reached at, which model answers, and how — temperature, thinking, max tokens, top P, seed, context window. The sheet fills from what is in force on every open, and one Save writes all of it through `POST /api/endpoint`; it closes only when the server took the answers, because a sheet that closed on a refusal would leave the reader believing a change that was never made |
+| `web/shell/config.js` | The configuration sheet: everything the reader writes rather than reads, opened from the gear in the header. It holds the endpoint half, the session settings that are not a model's (the sandbox, the forbidden patterns, the approval list) and the tool list. It is a `<dialog>`, so the focus trap and Escape come from the browser |
+| `web/input/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
 | `web/app.js` | The element lookups and the start-up order, and nothing else |
 
 A transcript block and its element are separate things: the block is plain data (`id`,
 `kind`, `text`, `children`, `collapsed`, …) and the element is a custom element that
 draws itself from it on connect. `sync(block)` is the only way in, so a patch and a
-first paint take the same path, and the coalesced re-render in `transcript.js` only
+first paint take the same path, and the coalesced re-render in `web/stream/transcript.js` only
 has to decide *which* blocks bear re-reading rather than how to draw them.
 
 **One button, one mark.** The send control is an SVG mark inside a filled accent circle in the
@@ -102,8 +101,8 @@ one block per reasoning block the provider emitted: a new provider block opens a
 sibling, its deltas append to that block, and it is neither merged with nor split
 into other blocks. Tool calls are peers of reasoning and text, not children of a
 thinking block: the model emits them as separate output items, and the page draws
-them where they arrived. `transcript.js` builds this shape from the event stream and
-`history.js` rebuilds the same order from stored messages, so a replayed history and
+them where they arrived. `web/stream/transcript.js` builds this shape from the event stream and
+`web/blocks/history.js` rebuilds the same order from stored messages, so a replayed history and
 a live stream are one form: both read `output_blocks`, stored by C++ as the canonical
 assistant stream, and a replayed tool card prefers its block's own `status`
 (`pending`, `completed`, `interrupted`). Blocks are reconciled by id, so a delta

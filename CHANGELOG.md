@@ -7,6 +7,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- Web sources are grouped by responsibility under `core/`, `blocks/`, `input/`, `shell/` and `stream/`. The scripts stay classic globals in the same load order, and the CMake asset dependency and project-rule test now track nested files.
 - An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
 - Non-final assistant output is folded into a Web-only activity section beside the final text. Reasoning and tool calls stay independent peers inside it: a block is open while it streams and folds as soon as it ends, the section starts folded when the turn completes, and replayed history starts folded.
 - Elapsed time is now execution metadata beside output: each turn records monotonic total duration in usage, the CLI prints it with `--show-usage`, tool cards show their own duration, and live usage frames carry per-round and per-tool splits.

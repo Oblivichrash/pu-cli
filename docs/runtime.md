@@ -37,13 +37,8 @@ environment, or the workspace's own `serve` block names:
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
    server mounts the static `web/` UI and registers the HTTP routes.
 2. The port it bound is read back from the acceptor rather than taken from the request,
-   so a server started on port `0` still knows where to find itself, and it writes that
-   address into `$HOME/.pu/serve.json` along with the directory it serves and its pid.
-   That file is how the page names the machine's servers; a record whose process is gone
-   is dropped on the next read, and the entry is deleted when the server stops. The read
-   and the write happen under a lock file beside it, because two servers started together
-   would otherwise each read the list before the other had written and the second write
-   would erase the first.
+   so a server started on port `0` still knows its own address. `/api/session` reports
+   the bound port and the workspace label to the page; there is no local server registry.
 3. An Asio `io_context` drives the `tcp::acceptor` on its own thread, with
    `reuse_address` set before the bind so a restart can take a port a just-closed
    server left connections in `TIME_WAIT` on.
@@ -542,7 +537,7 @@ the connection's strand, producing the typewriter effect in the browser. The
 `ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
 `id`. Commands and non-streaming endpoints deliver their full text as a single chunk
 frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
-`web/ws.js`.
+`web/stream/ws.js`.
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous
 read cannot be woken by closing its socket, so a shutdown would wait on a client that

@@ -7,14 +7,14 @@ around.
 
 ## What no test catches
 
-- **The browser modules are not executed by any test.** Nothing in `web/` is parsed or run by
-  `ctest`: this repository has no JavaScript runtime in its toolchain, so a change there is
-  checked by reading it and by testing the protocol form it consumes, not by running it. What is
-  covered is the contract underneath — a serve-stack test asserts the `page` envelope a
-  replayed turn receives — and what is not is everything above it: a syntax error, a renamed
-  function or a wrong DOM selector ships. The field names a module reads can be traced to their
-  writer in `src/`, which is what caught the mismatches so far, but a reader doing that trace
-  is the entire gate.
+- **The browser modules are not executed by any test.** `ctest` checks the source rules — every
+  script in the tree has a tag, the tags resolve, the order keeps `app.js` last, relative links
+  in documents resolve — but this repository has no JavaScript runtime in its toolchain, so a
+  change is not parsed or run by the suite. What is covered underneath is the contract: a
+  serve-stack test asserts the `page` envelope a replayed turn receives. What is not is a syntax
+  error, a renamed function or a wrong DOM selector reaching a browser. The field names a module
+  reads can be traced to their writer in `src/`, which is what caught the mismatches so far, but
+  a reader doing that trace is the gate above source-level rules.
 - **Nothing checks that the C library symbols in a static archive are unique.** Two
   translation units in `pu_llm` defined `VendorName`, `ParseVendorId` and four others
   identically. GNU ld resolves that silently; MSVC reports `LNK2005` and links nothing. The
