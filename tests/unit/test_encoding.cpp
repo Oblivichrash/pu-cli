@@ -247,9 +247,10 @@ TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
   const std::error_code refused = pu::net::make_error_code(pu::net::errc::unreachable);
   REQUIRE(refused == pu::net::errc::unreachable);
 
-  // A std::system_error reads as what was said, then what the code means.
+  // A std::system_error reads as what was said, then what the code means. The code is
+  // built explicitly so this assertion does not depend on a library's enum conversion.
   try {
-    throw std::system_error{pu::net::errc::unreachable, "connect"};
+    throw std::system_error{pu::net::make_error_code(pu::net::errc::unreachable), "connect"};
   } catch (const std::system_error& e) {
     REQUIRE(std::string(e.what()) == "connect: the provider could not be reached");
   }
