@@ -2,9 +2,10 @@
 #pragma once
 
 #include "pu/core/cancel.hpp"
-#include <memory>
+#include <chrono>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,8 +20,33 @@
 
 namespace pu {
 
+struct DelegationRequest {
+  std::string agent;
+  std::filesystem::path dir;
+  std::string prompt;
+  CancelToken cancel_token;
+  std::chrono::milliseconds timeout{0};
+};
+
+struct DelegationReply {
+  std::string answer;
+  std::string error;
+  std::optional<Cost> cost;
+  int prompt_tokens = 0;
+  int completion_tokens = 0;
+  int cached_tokens = 0;
+  int turns = 0;
+  bool stopped = false;
+};
+
+using Delegation = DelegationRequest;
+using DelegationResult = DelegationReply;
+
 struct ToolContext {
+  using Delegate = std::function<DelegationResult(const Delegation&)>;
+
   const config::SecurityPolicy* security = nullptr;
+  Delegate delegate;
 
   struct Control {
     CancelToken stop_token;

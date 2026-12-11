@@ -26,10 +26,10 @@ struct SseOptions {
 };
 
 // The flags `pu sse` takes, named once so help and parsing read the same list.
-std::span<const OptionSpec> SseOptionSpecs();
-
 // Reads what was parsed into the options. The URL may come from the flag or
 // from the word that follows the command. A usage error is answered by name.
+std::span<const OptionSpec> SseOptionSpecs();
+
 std::optional<int> ReadSseOptions(const boost::program_options::variables_map& vm,
                                   SseOptions& options, std::string_view positional_url,
                                   std::string_view program);

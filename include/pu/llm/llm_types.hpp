@@ -16,9 +16,166 @@
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/content.hpp"
-#include "pu/llm/output_block.hpp"
 
 namespace pu {
+
+
+enum class OutputToolStatus {
+  kPending,
+  kCompleted,
+  kInterrupted,
+};
+
+inline constexpr const char* kOutputToolStatusPending = "pending";
+inline constexpr const char* kOutputToolStatusCompleted = "completed";
+inline constexpr const char* kOutputToolStatusInterrupted = "interrupted";
+
+inline const char* OutputToolStatusName(OutputToolStatus status) {
+  switch (status) {
+    case OutputToolStatus::kCompleted:
+      return kOutputToolStatusCompleted;
+    case OutputToolStatus::kInterrupted:
+      return kOutputToolStatusInterrupted;
+    case OutputToolStatus::kPending:
+      return kOutputToolStatusPending;
+  }
+  return kOutputToolStatusPending;
+}
+
+inline OutputToolStatus OutputToolStatusFromName(std::string_view name) {
+  if (name == kOutputToolStatusCompleted) return OutputToolStatus::kCompleted;
+  if (name == kOutputToolStatusInterrupted) return OutputToolStatus::kInterrupted;
+  return OutputToolStatus::kPending;
+}
+
+// One item in the model's output stream, in the order it was emitted. Text,
+// reasoning and tool calls are peers here: a tool call is not a child of the
+// reasoning that preceded it. This is the stored and replayed form of a model
+// reply; provider request views are derived from it when a route needs them.
+struct OutputBlock {
+  enum class Kind { kText, kReasoning, kTool };
+  Kind kind = Kind::kText;
+  std::string text;
+  // Anthropic returns a signature with a thinking block and requires it back
+  // verbatim on later turns. It belongs to this block, not to a parallel list.
+  std::string signature;
+  ToolCall tool;
+  OutputToolStatus tool_status = OutputToolStatus::kPending;
+};
+
+inline constexpr const char* kOutputTextBlockName = "text";
+inline constexpr const char* kOutputReasoningBlockName = "reasoning";
+inline constexpr const char* kOutputToolBlockName = "tool";
+
+inline const char* OutputBlockKindName(OutputBlock::Kind kind) {
+  switch (kind) {
+    case OutputBlock::Kind::kReasoning:
+      return kOutputReasoningBlockName;
+    case OutputBlock::Kind::kTool:
+      return kOutputToolBlockName;
+    case OutputBlock::Kind::kText:
+      return kOutputTextBlockName;
+  }
+  return kOutputTextBlockName;
+}
+
+inline OutputBlock::Kind OutputBlockKindFromName(std::string_view name) {
+  if (name == kOutputReasoningBlockName) return OutputBlock::Kind::kReasoning;
+  if (name == kOutputToolBlockName) return OutputBlock::Kind::kTool;
+  return OutputBlock::Kind::kText;
+}
+
+template <typename Blocks>
+std::vector<const OutputBlock*> ReasoningOutputBlocks(const Blocks& blocks) {
+  std::vector<const OutputBlock*> out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kReasoning) out.push_back(&block);
+  }
+  return out;
+}
+
+inline boost::json::value ToolCallToOutputJson(const ToolCall& call) {
+  return boost::json::value{
+      {"id", call.id},
+      {"name", call.name},
+      {"arguments", call.arguments},
+  };
+}
+
+inline ToolCall ToolCallFromOutputJson(const boost::json::value& value) {
+  ToolCall call;
+  call.id = json::ValueOrDefault<std::string>(value, "id", "");
+  call.name = json::ValueOrDefault<std::string>(value, "name", "");
+  call.arguments = json::ValueOrDefault<boost::json::value>(value, "arguments", boost::json::object{});
+  return call;
+}
+
+inline boost::json::value OutputBlockToJson(const OutputBlock& block) {
+  boost::json::object out{{"kind", OutputBlockKindName(block.kind)}};
+  if (block.kind == OutputBlock::Kind::kTool) {
+    out["tool"] = ToolCallToOutputJson(block.tool);
+    out["status"] = OutputToolStatusName(block.tool_status);
+  } else {
+    out["text"] = block.text;
+    if (block.kind == OutputBlock::Kind::kReasoning && !block.signature.empty()) {
+      out["signature"] = block.signature;
+    }
+  }
+  return out;
+}
+
+inline std::string ConcatText(const std::vector<OutputBlock>& blocks) {
+  std::string out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kText) out += block.text;
+  }
+  return out;
+}
+
+inline bool HasToolCalls(const std::vector<OutputBlock>& blocks) {
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kTool) return true;
+  }
+  return false;
+}
+
+inline std::vector<ToolCall> ToolCallsOf(const std::vector<OutputBlock>& blocks) {
+  std::vector<ToolCall> out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
+  }
+  return out;
+}
+
+inline boost::json::array ProjectToolCallsJson(const std::vector<OutputBlock>& blocks) {
+  boost::json::array out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind != OutputBlock::Kind::kTool) continue;
+    boost::json::object fn;
+    fn["name"] = block.tool.name;
+    fn["arguments"] = block.tool.arguments;
+    boost::json::object call;
+    call["id"] = block.tool.id;
+    call["type"] = "function";
+    call["function"] = std::move(fn);
+    out.push_back(std::move(call));
+  }
+  return out;
+}
+
+inline OutputBlock OutputBlockFromJson(const boost::json::value& value) {
+  OutputBlock block;
+  block.kind = OutputBlockKindFromName(
+      json::ValueOrDefault<std::string>(value, "kind", kOutputTextBlockName));
+  block.text = json::ValueOrDefault<std::string>(value, "text", "");
+  block.signature = json::ValueOrDefault<std::string>(value, "signature", "");
+  if (block.kind == OutputBlock::Kind::kTool && json::HasKey(value, "tool")) {
+    block.tool = ToolCallFromOutputJson(value.at("tool"));
+    block.tool_status = OutputToolStatusFromName(
+        json::ValueOrDefault<std::string>(value, "status", kOutputToolStatusPending));
+  }
+  return block;
+}
 
 inline constexpr const char* kUserRole = "user";
 inline constexpr const char* kAssistantRole = "assistant";
@@ -35,41 +192,11 @@ struct ChatMessage {
   std::vector<OutputBlock> output_blocks = {};
 
   std::string Text() const {
-    if (role == kAssistantRole) {
-      std::string text;
-      for (const OutputBlock& block : output_blocks) {
-        if (block.kind == OutputBlock::Kind::kText) text += block.text;
-      }
-      return text;
-    }
+    if (role == kAssistantRole) return ConcatText(output_blocks);
     return JoinedText(content);
   }
   void SetText(std::string text) { content = TextContent(std::move(text)); }
 
-  // Provider request views derived from the stored stream. These are helpers,
-  // not extra state: the ordered blocks are the single source of truth.
-  boost::json::array ToolCallsJson() const {
-    boost::json::array out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind != OutputBlock::Kind::kTool) continue;
-      boost::json::object fn;
-      fn["name"] = block.tool.name;
-      fn["arguments"] = block.tool.arguments;
-      boost::json::object call;
-      call["id"] = block.tool.id;
-      call["type"] = "function";
-      call["function"] = std::move(fn);
-      out.push_back(std::move(call));
-    }
-    return out;
-  }
-
-  bool HasToolCalls() const {
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kTool) return true;
-    }
-    return false;
-  }
 };
 
 struct Cost {
@@ -107,21 +234,8 @@ struct ChatResult {
   std::string notice;
 
   // Derived views only; the ordered blocks are the single source of truth.
-  std::string Content() const {
-    std::string out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kText) out += block.text;
-    }
-    return out;
-  }
-
-  std::vector<ToolCall> ToolCalls() const {
-    std::vector<ToolCall> out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
-    }
-    return out;
-  }
+  std::string Content() const { return ConcatText(output_blocks); }
+  std::vector<ToolCall> ToolCalls() const { return ToolCallsOf(output_blocks); }
 };
 
 struct ChatRequest {

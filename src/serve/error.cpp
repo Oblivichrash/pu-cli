@@ -15,10 +15,6 @@ struct category_impl final : std::error_category {
     switch (static_cast<errc>(v)) {
       case errc::invalid_body:
         return "the body is not the shape this route reads";
-      case errc::unknown_protocol:
-        return "the protocol is not one this build carries";
-      case errc::unknown_vendor:
-        return "the vendor is not one this build carries";
       case errc::no_such_turn:
         return "the session never had that turn";
       case errc::no_active_session:

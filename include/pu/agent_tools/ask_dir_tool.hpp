@@ -9,7 +9,6 @@
 
 
 #include "pu/paging/paging.hpp"
-#include "pu/agent_tools/delegation.hpp"
 #include "pu/agent_tools/tool.hpp"
 
 namespace pu::agent_tools {

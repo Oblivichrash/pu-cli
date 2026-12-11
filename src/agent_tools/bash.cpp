@@ -4,7 +4,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/core/process.hpp"
-#include "pu/agent_tools/policy.hpp"
+#include "agent_tools/policy.hpp"
 
 #include <algorithm>
 #include <string>

@@ -5,8 +5,8 @@
 
 namespace pu::net {
 
-// What this project knows about a connection that the rest of it does not need to know: a
-// socket that would not open, a budget that ran out, a certificate that did not verify.
+// What failed below the protocol: a socket that would not open, a budget that ran out, a
+// certificate that did not verify, or a request this client refuses before it leaves.
 //
 // The category answers default_error_condition() with the code's own identity, so a code
 // compares equal to its enumerator and to nothing else: `code == net::errc::timed_out`
@@ -15,8 +15,6 @@ enum class errc {
   unreachable,
   timed_out,
   tls_failed,
-  refused,          // an HTTP status the endpoint answered, not a socket failure
-  bad_response,     // a body this protocol has no shape for
   invalid_request,  // a request this layer refuses before it leaves: a scheme, a host
 };
 

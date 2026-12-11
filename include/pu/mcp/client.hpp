@@ -12,9 +12,10 @@
 
 #include "pu/config/mcp_server.hpp"
 #include "pu/core/tool_types.hpp"
-#include "pu/mcp/transport.hpp"
 
 namespace pu::mcp {
+
+class Transport;
 
 class JsonRpcClient {
  public:

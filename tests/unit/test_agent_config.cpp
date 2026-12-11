@@ -10,7 +10,7 @@
 #include "pu/core/logging.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/retry.hpp"
 
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/net/error.hpp"
 #include <system_error>

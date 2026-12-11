@@ -4,11 +4,11 @@
 #include <system_error>
 #include "pu/mcp/client.hpp"
 
-#include "pu/mcp/http_transport.hpp"
+#include "mcp/http_transport.hpp"
 #include "pu/build_config.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/mcp/stdio_transport.hpp"
+#include "mcp/stdio_transport.hpp"
 
 #include <spdlog/spdlog.h>
 

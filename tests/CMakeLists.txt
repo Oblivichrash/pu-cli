@@ -80,6 +80,7 @@ add_executable(pu_tests
 
 target_include_directories(pu_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/tests
 )
 pu_configure_target(pu_tests)

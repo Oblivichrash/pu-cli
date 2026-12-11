@@ -155,6 +155,7 @@ class Executor {
 
   std::string BuildStaticSystemContext() const;
   void AddToolSpending(ExecutionResult& result) const;
+  void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 
  private:
   ExecutionResult RunToolLoop(Conversation& conversation, const Turn& turn);
@@ -195,6 +196,7 @@ class Executor {
   std::function<bool()> stop_check_;
 
   ToolContext::Control control_;
+  ToolContext::Delegate delegate_;
   ToolContext::Approval approval_;
 
   struct StaticEnvInfo {

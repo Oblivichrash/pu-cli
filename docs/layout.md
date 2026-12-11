@@ -54,10 +54,10 @@ built against `Tool` and registered in a `Toolbox`. `tools/` (`src/tools/` and
 `include/pu/tools/`) holds the bodies of the commands a human or a shell invokes; `app/` owns
 their flags and their entry point.
 
-The `include/pu/` tree mirrors `src/` with three standing exceptions: `include/pu/http/` is
-header-only, so it has no `src/http/`; `include/pu/llm/protocol_spec.hpp` is the family-level
-header for the files in `src/llm/protocols/`; and `include/pu/paging/origin.hpp` has its
-implementation in `src/paging/paging.cpp`.
+The `include/pu/` tree contains public interfaces only. Implementation-only headers live under
+their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header
+for `src/llm/protocols/`, and `include/pu/paging/origin.hpp` has its implementation in
+`src/paging/paging.cpp`.
 
 `src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls
 `pu::serve::RunServer`. The whole server lives under `src/serve/`.
@@ -144,13 +144,11 @@ the split both were declared next to their consumers, which made `agent_tools/` 
 `config/` depending on `mcp/`: a cycle that pulled the whole transport layer into any
 header naming a `Tool`.
 
-### The one link that goes the other way
+### Delegation
 
-`pu_agent_tools` calls `RunDelegatedTurn`, declared in `agent_tools/delegation.hpp` and defined in
-`runtime.cpp`, so a tool states a question and the layer that can answer one supplies the answer.
-Without that call `ask_dir` would have to construct a `Runtime`, which is the one upward dependency
-the tools would otherwise carry. No header under `tools/` appears in that picture: the commands sit
-above `pu_cli`'s own libraries and are reached only by the four executables.
+`ask_dir` asks through `ToolContext::delegate`, a callback supplied by `Executor` and bound to
+`Runtime::Delegate`. The tool states a question; the layer that can answer one supplies the answer.
+No implementation-only header declared by a lower layer is implemented by a higher layer.
 
 ## Gates, protocols and providers
 

@@ -48,8 +48,8 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
     if (msg.role != "tool") continue;
     bool answered = false;
     for (const ChatMessage& call : messages) {
-      if (!call.HasToolCalls()) continue;
-      for (const auto& tc : call.ToolCallsJson()) {
+      if (!pu::HasToolCalls(call.output_blocks)) continue;
+      for (const auto& tc : pu::ProjectToolCallsJson(call.output_blocks)) {
         if (boost::json::value_to<std::string>(tc.at("id")) == msg.tool_call_id) answered = true;
       }
     }
@@ -57,8 +57,8 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
     REQUIRE(answered);
   }
   for (const ChatMessage& call : messages) {
-    if (!call.HasToolCalls()) continue;
-    for (const auto& tc : call.ToolCallsJson()) {
+    if (!pu::HasToolCalls(call.output_blocks)) continue;
+    for (const auto& tc : pu::ProjectToolCallsJson(call.output_blocks)) {
       const std::string id = boost::json::value_to<std::string>(tc.at("id"));
       bool answered = false;
       for (const ChatMessage& msg : messages) {
@@ -161,10 +161,10 @@ TEST_CASE("Tool calls and receipts survive the request view", "[request]") {
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, {});
 
   REQUIRE(messages.size() == 2);
-  REQUIRE(messages[0].HasToolCalls());
+  REQUIRE(pu::HasToolCalls(messages[0].output_blocks));
   REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(messages[0].output_blocks)) ==
           "because");
-  REQUIRE(messages[0].ToolCallsJson()[0].at("function").at("arguments").at("path") == ".");
+  REQUIRE(pu::ProjectToolCallsJson(messages[0].output_blocks)[0].at("function").at("arguments").at("path") == ".");
   REQUIRE(messages[1].role == "tool");
   REQUIRE(messages[1].tool_name == "ls");
   REQUIRE(messages[1].tool_call_id == "call_1");
@@ -203,7 +203,7 @@ TEST_CASE("Every stored node reaches the model, with its tool receipt", "[reques
 
   bool call_followed_by_receipt = false;
   for (std::size_t i = 0; i + 1 < messages.size(); ++i) {
-    if (messages[i].HasToolCalls() && messages[i + 1].role == "tool" &&
+    if (pu::HasToolCalls(messages[i].output_blocks) && messages[i + 1].role == "tool" &&
         messages[i + 1].tool_call_id == "call_1") {
       call_followed_by_receipt = true;
     }

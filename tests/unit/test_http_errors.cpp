@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/serve/error_status.hpp"
-#include "pu/common/error.hpp"
+#include "serve/error_status.hpp"
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
@@ -228,7 +228,7 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::incomplete_tool_call, "truncated"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
-  REQUIRE(StatusFor(std::system_error{pu::common::errc::sandbox_refused, "refused"}) == 403);
+  REQUIRE(StatusFor(std::system_error{pu::core::errc::sandbox_refused, "refused"}) == 403);
 
   // A failure that is not a system_error carries no code and no category to read, so the
   // route answers 500 for it rather than guessing which half of the table it belongs to.

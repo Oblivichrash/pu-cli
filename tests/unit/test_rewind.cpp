@@ -122,7 +122,7 @@ TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call 
     }
   }
   REQUIRE(receipts == 2);
-  REQUIRE(history[1].ToolCallsJson().size() == 2);
+  REQUIRE(pu::ProjectToolCallsJson(history[1].output_blocks).size() == 2);
   REQUIRE(history[2].role == kToolRole);
   REQUIRE(history[3].role == kToolRole);
 }

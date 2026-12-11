@@ -5,6 +5,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/mcp/client.hpp"
+#include "mcp/transport.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <boost/beast.hpp>

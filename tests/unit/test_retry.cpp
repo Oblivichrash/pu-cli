@@ -2,7 +2,7 @@
 
 #include "pu/core/retry.hpp"
 
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
@@ -46,7 +46,7 @@ TEST_CASE("The retry set says which failures are worth repeating", "[retry]") {
   REQUIRE_FALSE(make_error_code(net::errc::timed_out) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(pu::config::errc::invalid_config) == llm::errc::rate_limited);
-  REQUIRE_FALSE(make_error_code(pu::common::errc::cancelled) == net::errc::timed_out);
+  REQUIRE_FALSE(make_error_code(pu::core::errc::cancelled) == net::errc::timed_out);
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {

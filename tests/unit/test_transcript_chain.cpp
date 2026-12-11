@@ -58,7 +58,7 @@ TEST_CASE("A turn that ran a tool is three stored nodes, and the page folds it i
   const std::vector<pu::ChatMessage> history = conversation.History();
   REQUIRE(history.size() == 3);
   REQUIRE(history[0].Text() == "list the files");
-  REQUIRE(history[1].HasToolCalls());
+  REQUIRE(pu::HasToolCalls(history[1].output_blocks));
   REQUIRE(history[2].role == pu::kToolRole);
   REQUIRE(history[2].tool_call_id == kCallId);
 }

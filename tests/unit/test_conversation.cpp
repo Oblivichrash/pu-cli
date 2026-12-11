@@ -78,8 +78,8 @@ TEST_CASE("Tool calls round-trip as a JSON array", "[conversation]") {
   REQUIRE(restored != nullptr);
   auto h = restored->History();
   REQUIRE(h.size() == 1);
-  REQUIRE(h[0].HasToolCalls());
-  REQUIRE(h[0].ToolCallsJson()[0].at("id") == "call_1");
+  REQUIRE(pu::HasToolCalls(h[0].output_blocks));
+  REQUIRE(pu::ProjectToolCallsJson(h[0].output_blocks)[0].at("id") == "call_1");
   REQUIRE(restored->HasPendingToolCalls());
 }
 

@@ -19,10 +19,6 @@ struct category_impl final : std::error_category {
         return "the provider did not answer in time";
       case errc::tls_failed:
         return "the TLS handshake or certificate failed";
-      case errc::refused:
-        return "the provider refused the request";
-      case errc::bad_response:
-        return "the provider answered something this protocol has no shape for";
       case errc::invalid_request:
         return "the request is not one this client will send";
     }

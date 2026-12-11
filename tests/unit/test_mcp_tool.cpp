@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/runtime/mcp_tool.hpp"
+#include "runtime/mcp_tool.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>

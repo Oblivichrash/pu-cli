@@ -6,7 +6,6 @@
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
 #include "pu/paging/paging.hpp"
-#include "pu/agent_tools/delegation.hpp"
 
 #include <boost/json.hpp>
 
@@ -37,17 +36,28 @@ bool Inside(const std::filesystem::path& base, const std::filesystem::path& targ
 
 namespace {
 
+std::string targetLabel(const Delegation& request) {
+  return request.dir.empty() ? request.agent : request.dir.string();
+}
+
+std::string NoDelegate(const std::string& target, const std::string& agent) {
+  const std::string what = agent.empty() ? target : agent;
+  return "'" + what + "' configures no agent: it has no .pu/agents.json. Write one with "
+         "write_file, in the shape of this workspace's own .pu/agents.json ({\"name\": "
+         "\"<name>\", \"endpoint\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+}
+
 void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
   if (ctx.spent == nullptr) return;
-  ctx.spent->prompt_tokens += result.usage.prompt_tokens;
-  ctx.spent->completion_tokens += result.usage.completion_tokens;
-  ctx.spent->cached_tokens += result.usage.cached_tokens;
-  ctx.spent->turns += result.usage.turns;
-  if (result.usage.cost) {
+  ctx.spent->prompt_tokens += result.prompt_tokens;
+  ctx.spent->completion_tokens += result.completion_tokens;
+  ctx.spent->cached_tokens += result.cached_tokens;
+  ctx.spent->turns += result.turns;
+  if (result.cost) {
     if (!ctx.spent->cost) {
-      ctx.spent->cost = result.usage.cost;
-    } else if (ctx.spent->cost->unit == result.usage.cost->unit) {
-      ctx.spent->cost->amount += result.usage.cost->amount;
+      ctx.spent->cost = result.cost;
+    } else if (ctx.spent->cost->unit == result.cost->unit) {
+      ctx.spent->cost->amount += result.cost->amount;
     } else {
       ctx.spent->cost.reset();
     }
@@ -149,7 +159,8 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   if (named != allowed_.end()) {
     request.agent = ask;
     request.dir = root_ / ask;
-    const DelegationResult result = RunDelegatedTurn(request);
+    if (!ctx.delegate) return MakeRefusal(NoDelegate(targetLabel(request), request.agent), true);
+    const DelegationResult result = ctx.delegate(request);
     if (!result.error.empty()) return MakeRefusal(result.error, true);
     return Answer(request.dir.string(), prompt, result, ctx);
   }
@@ -181,7 +192,8 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   }
   request.dir = target;
 
-  const DelegationResult result = RunDelegatedTurn(request);
+  if (!ctx.delegate) return MakeRefusal(NoDelegate(targetLabel(request), request.agent), true);
+  const DelegationResult result = ctx.delegate(request);
   if (!result.error.empty()) return MakeRefusal(result.error, true);
   return Answer(target.string(), prompt, result, ctx);
 }

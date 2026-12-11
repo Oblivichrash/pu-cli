@@ -2,7 +2,7 @@
 #include "pu/app/cli.hpp"
 #include "pu/serve/serve_runner.hpp"
 
-#include "pu/app/cli_setup.hpp"
+#include "app/cli_setup.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/logging.hpp"

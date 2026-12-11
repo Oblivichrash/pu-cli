@@ -3,7 +3,7 @@
 #pragma once
 
 #include "pu/core/cancel.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"

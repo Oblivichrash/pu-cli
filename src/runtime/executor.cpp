@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancel.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
@@ -287,6 +287,7 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
 
   tool_ctx.approval = approval_asks_ ? &approval_ : nullptr;
   tool_ctx.spent = &spent_by_tools_;
+  tool_ctx.delegate = delegate_;
 
   return tool_ctx;
 }
@@ -379,7 +380,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
     const bool cancelled = turn.cancel_token &&
                            turn.cancel_token->load(std::memory_order_acquire);
-    if (cancelled || e.code() == common::errc::cancelled) {
+    if (cancelled || e.code() == core::errc::cancelled) {
       spdlog::debug("Request stopped by the caller: {}", e.what());
       return {.reply = {}, .outcome = ProviderOutcome::kStopped};
     }

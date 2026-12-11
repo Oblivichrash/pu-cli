@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/http/error.hpp"
+#include "pu/core/error.hpp"
 #include <system_error>
 #include <algorithm>
 #include <cctype>
@@ -16,12 +16,12 @@ class Url {
  public:
   static Url Parse(std::string_view text) {
     const std::size_t scheme_end = text.find("://");
-    if (scheme_end == std::string_view::npos) throw std::system_error{errc::invalid_url, "Invalid URL: " + std::string(text)};
+    if (scheme_end == std::string_view::npos) throw std::system_error{core::errc::invalid_url, "Invalid URL: " + std::string(text)};
 
     Url url;
     url.scheme_ = Lower(text.substr(0, scheme_end));
     if (url.scheme_ != "http" && url.scheme_ != "https") {
-      throw std::system_error{errc::invalid_url, "Invalid URL scheme: " + url.scheme_};
+      throw std::system_error{core::errc::invalid_url, "Invalid URL scheme: " + url.scheme_};
     }
 
     const std::size_t authority_begin = scheme_end + 3;
@@ -30,14 +30,14 @@ class Url {
         authority_begin,
         authority_end == std::string_view::npos ? std::string_view::npos
                                                 : authority_end - authority_begin);
-    if (authority.empty()) throw std::system_error{errc::invalid_url, "Invalid URL: " + std::string(text)};
+    if (authority.empty()) throw std::system_error{core::errc::invalid_url, "Invalid URL: " + std::string(text)};
 
     if (authority.front() == '[') {
       const std::size_t close = authority.find(']');
-      if (close == std::string_view::npos) throw std::system_error{errc::invalid_url, "Invalid URL: " + std::string(text)};
+      if (close == std::string_view::npos) throw std::system_error{core::errc::invalid_url, "Invalid URL: " + std::string(text)};
       url.host_ = std::string(authority.substr(0, close + 1));
       if (close + 1 < authority.size()) {
-        if (authority[close + 1] != ':') throw std::system_error{errc::invalid_url, "Invalid URL: " + std::string(text)};
+        if (authority[close + 1] != ':') throw std::system_error{core::errc::invalid_url, "Invalid URL: " + std::string(text)};
         url.port_ = std::string(authority.substr(close + 2));
       }
     } else {
@@ -45,8 +45,8 @@ class Url {
       url.host_ = std::string(authority.substr(0, colon));
       if (colon != std::string_view::npos) url.port_ = std::string(authority.substr(colon + 1));
     }
-    if (url.host_.empty()) throw std::system_error{errc::invalid_url, "Invalid URL: " + std::string(text)};
-    if (!url.port_.empty() && !Digits(url.port_)) throw std::system_error{errc::invalid_url, "Invalid URL port: " + url.port_};
+    if (url.host_.empty()) throw std::system_error{core::errc::invalid_url, "Invalid URL: " + std::string(text)};
+    if (!url.port_.empty() && !Digits(url.port_)) throw std::system_error{core::errc::invalid_url, "Invalid URL port: " + url.port_};
     if (url.port_.empty()) url.port_ = url.scheme_ == "https" ? "443" : "80";
 
     url.target_ = authority_end == std::string_view::npos

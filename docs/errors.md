@@ -74,12 +74,11 @@ Each module owns its errc and its category beside the code that raises it, so a 
 identity is the (category, value) pair and every module names what only it can name:
 
 ```
-pu::common::errc  cancelled, interrupted, sandbox_refused   (the process's, not a layer's)
+pu::core::errc    cancelled, interrupted, invalid_url, sandbox_refused
 pu::config::errc  invalid_config
-pu::http::errc    invalid_url
-pu::net::errc     unreachable, timed_out, tls_failed, refused, bad_response, invalid_request
+pu::net::errc     unreachable, timed_out, tls_failed, invalid_request
 pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
-pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn, no_active_session
+pu::serve::errc   invalid_body, no_such_turn, no_active_session
 pu::mcp::errc     not_connected, request_timeout, malformed_reply
 pu::session::errc invalid_value, state_conflict
 ```

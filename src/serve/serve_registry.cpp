@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/serve/serve_registry.hpp"
+#include "serve/serve_registry.hpp"
 
 #include <filesystem>
 #include <string>

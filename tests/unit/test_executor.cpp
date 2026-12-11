@@ -3,7 +3,7 @@
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
 
@@ -287,7 +287,7 @@ class AbortingLLM : public LLMProvider {
     if (request.on_content) request.on_content("half an answer");
     if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
-      throw std::system_error(common::make_error_code(common::errc::cancelled));
+      throw std::system_error(core::make_error_code(core::errc::cancelled));
     }
     return {};
   }
@@ -739,8 +739,8 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
   bool stored_call = false;
   bool stored_answer = false;
   for (const auto& msg : ws.History()) {
-    if (msg.role == "assistant" && msg.HasToolCalls()) {
-      for (const auto& tc : msg.ToolCallsJson()) {
+    if (msg.role == "assistant" && pu::HasToolCalls(msg.output_blocks)) {
+      for (const auto& tc : pu::ProjectToolCallsJson(msg.output_blocks)) {
         if (tc.at("id") == "call_1") stored_call = true;
       }
     }
@@ -815,7 +815,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
   REQUIRE(messages[0].role == "system");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[2].role == "assistant");
-  REQUIRE(messages[2].HasToolCalls());
+  REQUIRE(pu::HasToolCalls(messages[2].output_blocks));
   REQUIRE(messages[3].role == "tool");
   REQUIRE(messages[3].tool_call_id == "call_1");
   REQUIRE(messages[4].role == "tool");

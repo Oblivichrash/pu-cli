@@ -137,6 +137,24 @@ TEST_CASE("every unit test source is registered with pu_tests", "[rules][tests]"
   CHECK(missing.empty());
 }
 
+TEST_CASE("implementation-only headers do not live under include/pu", "[rules][layout]") {
+  const fs::path include = kSourceDir / "include" / "pu";
+  const fs::path src = kSourceDir / "src";
+  std::vector<std::string> shadowed;
+  for (const auto& entry : fs::recursive_directory_iterator(include)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".hpp") continue;
+    const std::string relative = entry.path().lexically_relative(include).generic_string();
+    const fs::path implementation = src / relative;
+    if (fs::exists(implementation)) shadowed.push_back(relative);
+  }
+  INFO("headers present in both include/pu and src: " << [&] {
+    std::string joined;
+    for (const std::string& name : shadowed) joined += name + " ";
+    return joined;
+  }());
+  CHECK(shadowed.empty());
+}
+
 TEST_CASE("every document is named by the index or by a document that links to it",
           "[rules][docs]") {
   const fs::path docs = kSourceDir / "docs";

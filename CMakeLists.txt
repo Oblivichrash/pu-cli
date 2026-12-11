@@ -33,7 +33,7 @@ endfunction()
 # Each module owns its errc and category beside the code that raises it. CLI exit status is
 # decided at the process boundary; HTTP status at the serve boundary.
 add_library(pu_base STATIC
-    src/common/error.cpp
+    src/core/error.cpp
     src/config/error.cpp
     src/net/error.cpp
     src/core/beast_http_client.cpp

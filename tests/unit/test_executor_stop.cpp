@@ -3,7 +3,7 @@
 
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -134,7 +134,7 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
       request.on_reasoning({ReasoningDelta{" second thought", true}});
       request.on_content("partial answer");
       cancel_->store(true, std::memory_order_release);
-      throw std::system_error{common::errc::cancelled};
+      throw std::system_error{core::errc::cancelled};
     }
 
     explicit StreamingLLM(CancelToken cancel) : cancel_(std::move(cancel)) {}

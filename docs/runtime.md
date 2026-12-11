@@ -493,7 +493,7 @@ handshake and lists tools.
 **How MCP and `agent_tools` meet.** The two libraries are siblings with no edge between
 them: `pu_agent_tools` states what a turn may call and `pu_mcp` states how a server is
 reached, and neither has a reason to know the other exists. The join is
-`runtime::McpTool` ([`mcp_tool.hpp`](../include/pu/runtime/mcp_tool.hpp)), a `Tool` whose
+`runtime::McpTool` ([`mcp_tool.hpp`](../src/runtime/mcp_tool.hpp)), a `Tool` whose
 body is one `CallTool` — written as a member of either library, that library would link the
 other for no reason but this file. `RegisterMcpTools()` wraps each `ToolDefinition` from
 `ListTools()` in an `McpTool` and registers it in the same `Toolbox` as `bash` and

@@ -5,9 +5,9 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
-#include "pu/core/url.hpp"
+#include "core/url.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/net/error.hpp"
 #include <system_error>
 
@@ -111,10 +111,10 @@ void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
 
 void BeastHttpClient::CheckCancel(CancelToken token) const {
   if (token && token->load(std::memory_order_acquire)) {
-    throw std::system_error{common::errc::cancelled, "the request was cancelled"};
+    throw std::system_error{core::errc::cancelled, "the request was cancelled"};
   }
   if (interrupt_checker_ && interrupt_checker_()) {
-    throw std::system_error{common::errc::interrupted, "a signal interrupted the request"};
+    throw std::system_error{core::errc::interrupted, "a signal interrupted the request"};
   }
 }
 
@@ -161,9 +161,9 @@ std::error_code TranslateNetCode(const beast::error_code& ec) {
     case std::errc::not_connected:
       return pu::net::errc::unreachable;
     case std::errc::operation_canceled:
-      return pu::common::errc::cancelled;
+      return pu::core::errc::cancelled;
     case std::errc::interrupted:
-      return pu::common::errc::interrupted;
+      return pu::core::errc::interrupted;
     default:
       return pu::net::errc::unreachable;
   }
@@ -481,7 +481,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
                                          cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
+      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -501,7 +501,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
                                            cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
+      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();

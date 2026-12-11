@@ -133,8 +133,8 @@ boost::json::value ProjectMessage(const ChatMessage& message,
                                   const PayloadLookup& lookup) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
   const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(message.output_blocks);
-  const boost::json::array tool_calls = message.ToolCallsJson();
-  const bool has_tool_calls = !tool_calls.empty();
+  const boost::json::array tool_calls = ProjectToolCallsJson(message.output_blocks);
+  const bool has_tool_calls = HasToolCalls(message.output_blocks);
   const bool has_reasoning = !reasoning.empty();
   const bool has_attachments = HasAttachment(message.content);
 

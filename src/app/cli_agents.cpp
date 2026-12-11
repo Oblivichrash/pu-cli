@@ -38,10 +38,10 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
   }
   std::cout << result.answer << "\n";
   if (show_usage) {
-    std::cerr << "usage: " << result.usage.turns << " turn(s), " << result.usage.prompt_tokens
-              << " prompt tokens, " << result.usage.completion_tokens << " completion tokens";
-    if (result.usage.cost) {
-      std::cerr << ", " << result.usage.cost->amount << " " << result.usage.cost->unit;
+    std::cerr << "usage: " << result.turns << " turn(s), " << result.prompt_tokens
+              << " prompt tokens, " << result.completion_tokens << " completion tokens";
+    if (result.cost) {
+      std::cerr << ", " << result.cost->amount << " " << result.cost->unit;
     }
     std::cerr << "\n";
   }

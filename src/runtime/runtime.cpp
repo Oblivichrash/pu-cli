@@ -30,7 +30,7 @@
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/agent_tools/bash.hpp"
 #include "pu/agent_tools/write_file.hpp"
-#include "pu/runtime/mcp_tool.hpp"
+#include "runtime/mcp_tool.hpp"
 
 namespace pu {
 namespace {
@@ -141,6 +141,9 @@ void Runtime::Initialize(const std::string& config_path) {
   command_router_ = std::make_unique<CommandRouter>(*this);
 
   executor_ = std::make_unique<Executor>();
+  executor_->SetDelegate([this](const DelegationRequest& request) {
+    return Delegate(request);
+  });
   executor_->SetStopCheck([this] { return StopRequested(); });
   http_client_ = std::make_shared<pu::http::BeastHttpClient>();
 
@@ -445,7 +448,14 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
 
     const ExecutionResult answered =
         child.ProcessInput(request.prompt, request.cancel_token);
-    if (const auto session = child.DefaultSession()) result.usage = session->Usage().Total();
+    if (const auto session = child.DefaultSession()) {
+      const session::SessionUsageTotal usage = session->Usage().Total();
+      result.prompt_tokens = usage.prompt_tokens;
+      result.completion_tokens = usage.completion_tokens;
+      result.cached_tokens = usage.cached_tokens;
+      result.turns = usage.turns;
+      result.cost = usage.cost;
+    }
     child.Shutdown();
 
     result.stopped = request.cancel_token && request.cancel_token->load(std::memory_order_acquire);
@@ -485,11 +495,6 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
     result.error = std::string("could not ask '") + target.string() + "': " + e.what();
     return result;
   }
-}
-
-DelegationResult RunDelegatedTurn(const Delegation& request) {
-  Runtime runtime;  // The turn runs a whole runtime of its own, which is what reads the files.
-  return runtime.Delegate(request);
 }
 
 void Runtime::SetDefaultAgent(const std::string& agent_name) {

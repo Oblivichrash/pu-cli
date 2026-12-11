@@ -3,7 +3,7 @@
 #include "pu/config/error.hpp"
 #include "pu/serve/error.hpp"
 #include <system_error>
-#include "pu/serve/error_status.hpp"
+#include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/beast.hpp>
@@ -29,7 +29,7 @@
 #endif
 
 #include "pu/config/agents.hpp"
-#include "pu/serve/serve_registry.hpp"
+#include "serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 
@@ -539,12 +539,12 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
-      throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+      throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
                            std::string(model::ProtocolNamesList())};
     }
     const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
     if (!parsed) {
-      throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+      throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
                            std::string(model::ProtocolNamesList())};
     }
     const model::Protocol protocol = *parsed;
@@ -610,18 +610,18 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
   if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
   const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
   if (!id) {
-    throw std::system_error{errc::unknown_vendor, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
+    throw std::system_error{errc::invalid_body, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
   }
   const std::string address = AddressFromBody(body);
   model::Endpoint next = call.runtime.CurrentEndpoint();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
-    throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+    throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
                          std::string(model::ProtocolNamesList())};
   }
   const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
   if (!parsed) {
-    throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+    throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
                          std::string(model::ProtocolNamesList())};
   }
   const model::Protocol protocol = *parsed;

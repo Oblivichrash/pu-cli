@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
@@ -15,7 +15,7 @@
 #include "pu/core/platform.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
-#include "pu/mcp/stdio_transport.hpp"
+#include "mcp/stdio_transport.hpp"
 #include "pu/agent_tools/tool.hpp"
 
 #include <boost/json.hpp>
