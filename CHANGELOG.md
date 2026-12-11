@@ -9,11 +9,11 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 - Web sources are grouped by responsibility under `core/`, `blocks/`, `input/`, `shell/` and `stream/`. The scripts stay classic globals in the same load order, and the CMake asset dependency and project-rule test now track nested files.
 - An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
-- Non-final assistant output is folded into a Web-only activity section beside the final text. Reasoning and tool calls stay independent peers inside it: a block is open while it streams and folds as soon as it ends, the section starts folded when the turn completes, and replayed history starts folded.
+- Non-final assistant output stays as independent reasoning and tool blocks beside the final text. Each block is open while it streams and folds as soon as it ends, and replayed history applies the same fold; no presentation-only group stands in for them.
 - Elapsed time is now execution metadata beside output: each turn records monotonic total duration in usage, the CLI prints it with `--show-usage`, tool cards show their own duration, and live usage frames carry per-round and per-tool splits.
 - Usage records the vendor's own `total_tokens` where it reported one, and a finished turn carries its actual vendor and model so the page measures the prompt against the window that answered it.
 - `/api/history` carries `output_blocks` as the one assistant output representation; the page reads each block's kind, text or tool, signature and status directly.
-- The page uses the canonical block kinds with no fallback aliases or group renderer; activity is a presentation-only wrapper built from the real reasoning, text and tool blocks.
+- The page uses the canonical block kinds with no fallback aliases or group renderer.
 - An assistant `ChatMessage` reads its text only from `output_blocks`; `content` remains the body for user, system and tool messages.
 - Reasoning uses reasoning `OutputBlock`s directly instead of a parallel `ReasoningBlock` view; request echoing and thinking-mode fallback read the stored block stream.
 - Tool argument and result previews no longer create their own scroll area. Long tool output scrolls with the transcript instead of trapping the wheel in a nested preview.
@@ -49,6 +49,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 - The `pu_error` library is gone. Each module's category now compiles into the library that raises it: `pu.common` into `pu_base` and `pu.config` into `pu_config`, rather than a shared target that owned errors from neither.
 - `/api/history` no longer derives `content`, `reasoning`, `tool_calls` or `tool_call_status` for assistant turns. `output_blocks` is the one ordered representation, and the page reads it directly with no fallback to the parallel fields.
 - Step-based thinking folding and its indented step rows are gone. A long run of thinking blocks shows each block as the provider emitted it; no render-time `N steps ›` row stands in for them.
+- The Web-only activity wrapper and its `2 thinking · 1 tool` summary are gone. Thinking and tool blocks stay independent peers and fold on their own.
 - The `default_error_condition()` override is gone from every error category. It repeated the
   standard-library default word for word — the code's own identity — so a category now carries
   only what it actually says: its name and its words.
@@ -64,7 +65,6 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Fixed
 
-- Activity groups fold the same way live and after a refresh. Completing a turn now re-renders the grouped blocks once, so the folded activity section appears without a page reload; replayed history uses the same grouping helper.
 - A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's
   `collapsed` and the page honors it now instead of forcing every collapsible block open, and the
   rendered nodes are reused rather than rebuilt, so a fold the reader made survives the resync.

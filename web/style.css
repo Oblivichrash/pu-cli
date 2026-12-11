@@ -1123,31 +1123,8 @@ dialog:not([open]) { display: none; }
 }
 
 .block-thinking .block-children,
-.block-tool .block-children,
-.block-activity .activity-children { display: flex; flex-direction: column; gap: 6px; }
+.block-tool .block-children { display: flex; flex-direction: column; gap: 6px; }
 
-.block-activity {
-  display: block;
-  margin: 4px 0;
-}
-.block-activity > .block-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 0;
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--ink-light);
-  user-select: none;
-}
-.activity-summary {
-  color: var(--ink-light);
-}
-.block-activity > .block-body {
-  padding-left: 10px;
-  border-left: 1px solid var(--border);
-}
 .reasoning-text {
   margin: 0;
   font-size: 13px;

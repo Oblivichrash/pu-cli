@@ -18,45 +18,6 @@ function findBlock(blocks, id) {
   return null;
 }
 
-function newActivityBlock(children, collapsed, streaming) {
-  return {
-    id: newBlockId(BLOCK_TYPES.ACTIVITY),
-    kind: BLOCK_TYPES.ACTIVITY,
-    children,
-    status: children.some((child) => child && child.status === "interrupted") ? "interrupted" : "done",
-    streaming: Boolean(streaming),
-    collapsed: Boolean(collapsed),
-  };
-}
-
-function foldActivityChild(block) {
-  if (block && COLLAPSIBLE_KINDS.has(block.kind)) block.collapsed = true;
-}
-
-function groupActivityBlocks(blocks, collapse) {
-  const grouped = [];
-  let activity = null;
-  for (const block of blocks || []) {
-    if (!ACTIVITY_KINDS.has(block.kind)) {
-      activity = null;
-      grouped.push(block);
-      continue;
-    }
-    if (!activity) {
-      activity = newActivityBlock([], false, false);
-      grouped.push(activity);
-    }
-    activity.children.push(block);
-    if (collapse) foldActivityChild(block);
-    if (block.status === "interrupted") activity.status = "interrupted";
-  }
-  for (const block of grouped) {
-    if (block && block.kind === BLOCK_TYPES.ACTIVITY && collapse) block.collapsed = true;
-  }
-  blocks.splice(0, blocks.length, ...grouped);
-  return blocks;
-}
-
 function applyBlockFrame(blocks, type, payload) {
   const body = payload || {};
   if (type === "block_start") {

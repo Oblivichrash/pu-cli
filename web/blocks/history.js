@@ -93,10 +93,7 @@ function groupHistory(history) {
   let reply = null;
 
   const closeReply = () => {
-    if (reply) {
-      groupActivityBlocks(reply.blocks, true);
-      turns.push(reply);
-    }
+    if (reply) turns.push(reply);
     reply = null;
   };
   const currentReply = () => {
