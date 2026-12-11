@@ -7,6 +7,7 @@
 #include <iterator>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +23,25 @@ std::string ReadFile(const fs::path& path) {
   INFO("reading " << path.lexically_relative(kSourceDir).string());
   if (!file.is_open()) return {};
   return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+std::vector<std::string> CmakeSources(const std::string& text) {
+  std::vector<std::string> sources;
+  std::istringstream input(text);
+  std::string line;
+  while (std::getline(input, line)) {
+    const std::size_t comment = line.find('#');
+    if (comment != std::string::npos) line.erase(comment);
+    std::size_t begin = 0;
+    while ((begin = line.find("unit/", begin)) != std::string::npos) {
+      std::string source = line.substr(begin);
+      const std::size_t end = source.find_first_of(" \t\r\n\"')");
+      if (end != std::string::npos) source.erase(end);
+      if (!source.empty()) sources.push_back(source);
+      begin += 5;
+    }
+  }
+  return sources;
 }
 
 std::vector<std::string> ScriptSources(const std::string& html) {
@@ -85,6 +105,36 @@ TEST_CASE("the page loads every module it ships and ships every module it loads"
         std::find(order.rbegin(), order.rend(), std::string("app.js")) - order.rbegin());
   }();
   CHECK(position == 0);
+}
+
+TEST_CASE("every unit test source is registered with pu_tests", "[rules][tests]") {
+  const fs::path tests = kSourceDir / "tests";
+  std::vector<fs::path> sources;
+  for (const auto& entry : fs::directory_iterator(tests / "unit")) {
+    if (!entry.is_regular_file() || entry.path().filename().string().rfind("test_", 0) != 0 ||
+        entry.path().extension() != ".cpp") {
+      continue;
+    }
+    sources.push_back(entry.path());
+  }
+  REQUIRE_FALSE(sources.empty());
+
+  const std::string cmake = ReadFile(tests / "CMakeLists.txt");
+  const std::vector<std::string> registered = CmakeSources(cmake);
+  std::vector<std::string> missing;
+  for (const fs::path& path : sources) {
+    const std::string name = "unit/" + path.filename().string();
+    if (std::find(registered.begin(), registered.end(), name) == registered.end()) {
+      missing.push_back(name);
+    }
+  }
+
+  INFO("unregistered test sources: " << [&] {
+    std::string joined;
+    for (const std::string& name : missing) joined += name + " ";
+    return joined;
+  }());
+  CHECK(missing.empty());
 }
 
 TEST_CASE("every document is named by the index or by a document that links to it",
