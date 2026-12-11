@@ -38,6 +38,7 @@ const PU = {
   endpointProtocolShown: "",
   endpointModelShown: "",
   modelTyped: false,
+  modelLoadSeq: 0,
   endpointAddressShown: "",
   endpointParamsShown: {
     temperature: null,

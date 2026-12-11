@@ -10,7 +10,10 @@ function settingsFill() {
   if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
   if (addressInput) addressInput.value = PU.endpointAddressShown || "";
   setEndpointError("");
-  fillModelChoices(PU.modelsShown || [], PU.endpointModelShown || "");
+  const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
+  const shownProtocol = PU.protocolShown || vendorDefaultProtocol(shownVendor);
+  const cached = modelCatalogueFor(shownVendor, shownProtocol);
+  fillModelChoices(cached ? cached.models : [], PU.endpointModelShown || "", "", false);
   const numbers = {
     "md-temperature": PU.endpointParamsShown.temperature,
     "md-max-tokens": PU.endpointParamsShown.max_tokens,
@@ -32,8 +35,7 @@ function settingsFill() {
     thinking.value = known.includes(named) ? named : "auto";
   }
   modelError("");
-  const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
-  loadModelsFor(shownVendor, PU.protocolShown || vendorDefaultProtocol(shownVendor));
+  loadModelsFor(shownVendor, shownProtocol);
 }
 
 function fieldValue(id) {
@@ -48,11 +50,12 @@ function showNumber(value) {
   return String(Math.round(n * 1e6) / 1e6);
 }
 
-function fillModelChoices(models, current, error) {
+function fillModelChoices(models, current, error, loading) {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const menuField = document.getElementById("md-name-field");
   const typedField = document.getElementById("md-typed-field");
+  const loadingEl = document.getElementById("md-loading");
   if (!menu) return;
   const known = (models || []).slice();
   const shown = current === undefined ? PU.endpointModelShown || "" : current;
@@ -60,6 +63,7 @@ function fillModelChoices(models, current, error) {
   if (shown && !known.some((m) => m.id === shown)) known.unshift({id: shown});
 
   PU.modelTyped = empty;
+  if (loadingEl) loadingEl.hidden = !loading;
   menu.textContent = "";
   if (menuField) menuField.hidden = empty;
   if (typedField) typedField.hidden = !empty;
@@ -67,8 +71,10 @@ function fillModelChoices(models, current, error) {
     if (typed) typed.value = shown;
     if (error) {
       modelError("The catalogue could not be read (" + error + "). Name a model this vendor serves.");
-    } else if (shown) {
+    } else if (!loading && shown) {
       modelError("This account's catalogue is empty; the name in force is offered until you name another.");
+    } else if (!loading) {
+      modelError("");
     }
     return;
   }

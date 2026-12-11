@@ -200,15 +200,21 @@ function modelQueryRoute(vendor) {
 async function loadModelsFor(vendor, protocol) {
   if (!vendor) return null;
   const route = protocol || vendorDefaultProtocol(vendor);
+  const loadSeq = ++PU.modelLoadSeq;
+  const { vendorSelect } = PU.composer;
+  const shownAtStart = vendorSelect ? vendorSelect.value : PU.vendorShown;
+  if (vendor === shownAtStart && route === modelQueryRoute(vendor)) {
+    fillModelChoices([], PU.endpointModelShown || "", "", true);
+  }
   const entry = await requestCatalogue(vendor, route);
   if (!entry) return null;
   pumpCatalogue();
-  const { vendorSelect } = PU.composer;
   const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
   if (vendor !== shownVendor) return entry;
   if (route !== modelQueryRoute(vendor)) return entry;
+  if (loadSeq !== PU.modelLoadSeq) return entry;
   renderModels(entry.models, PU.endpointModelShown, entry.error);
-  fillModelChoices(entry.models, offeredModel(entry), entry.error);
+  fillModelChoices(entry.models, offeredModel(entry), entry.error, false);
   return entry;
 }
 
