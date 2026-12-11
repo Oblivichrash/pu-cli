@@ -5,11 +5,85 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ## Unreleased
 
+### Changed
+
+- Web sources are grouped by responsibility under `core/`, `blocks/`, `input/`, `shell/` and `stream/`. The scripts stay classic globals in the same load order, and the CMake asset dependency and project-rule test now track nested files.
+- An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
+- Non-final assistant output stays as independent reasoning and tool blocks beside the final text. Each block is open while it streams and folds as soon as it ends, and replayed history applies the same fold; no presentation-only group stands in for them.
+- Elapsed time is now execution metadata beside output: each turn records monotonic total duration in usage, the CLI prints it with `--show-usage`, tool cards show their own duration, and live usage frames carry per-round and per-tool splits.
+- Usage records the vendor's own `total_tokens` where it reported one, and a finished turn carries its actual vendor and model so the page measures the prompt against the window that answered it.
+- `/api/history` carries `output_blocks` as the one assistant output representation; the page reads each block's kind, text or tool, signature and status directly.
+- The page uses the canonical block kinds with no fallback aliases or group renderer.
+- An assistant `ChatMessage` reads its text only from `output_blocks`; `content` remains the body for user, system and tool messages.
+- Reasoning uses reasoning `OutputBlock`s directly instead of a parallel `ReasoningBlock` view; request echoing and thinking-mode fallback read the stored block stream.
+- Tool argument and result previews no longer create their own scroll area. Long tool output scrolls with the transcript instead of trapping the wheel in a nested preview.
+- Assistant nodes no longer carry a derived on-disk `content` beside `output_blocks`, and `ChatResult` no longer caches text, reasoning or tool calls beside the ordered blocks. Both were write-only copies of blocks that were already stored.
+- The session schema is `12` because the old parallel assistant fields are gone. A session written by an older build is kept as a `.bak` and a fresh conversation starts, rather than being half-read into the new shape.
+- Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.
+- The dead mid-turn note channel is gone: a note written into an assistant turn split that turn on replay, so a refresh showed it after the reasoning, and the frame was never sent by the page. Approval notes stay on the command they qualify: a stopped command carries its note in its result, and a refusal keeps it in `error`.
+- A collapsed thinking block shows only its label and status. The trailing-line summary followed the stream and was a second copy of text one click away; expanding the block shows the full reasoning.
+- The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.
+- The pager is compiled into `pu_session` and the serve registry into `pu_serve`. Both had one consumer, so neither is a library any more; the live server list now lives beside the server it describes.
+- A route no longer copies the protocol it names. The path it is reached at, the provider that answers it and the probe body it takes are read from the protocol, so a route cannot answer with another protocol's shape.
+- CMake 3.30 is the floor. CMake 4 removed the `FindBoost` module, so `find_package(Boost)` needs the policy that 3.30 sets; on CMake 4 the old floor warned and, where Boost ships no config package, failed to configure at all.
+- The build asks for C++23 per target and compiles as strict ISO C++23: no GNU extensions, and the language level travels with the target that needs it.
+- The test targets carry the same warning flags as the rest of the build, and the whole build is warning-free: an aggregate that a case fills in part says what the rest of its members are, so a missing initializer is a warning rather than a silent default.
+- `model/` and `llm/` are one library, `pu_llm`. The vendor rows name the provider factories and the factories need the endpoint, so the two directories were one layer wearing two targets, and the split made the linker carry a cycle.
+- A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one vendor's word into another's, because which words exist is the vendor's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a vendor does not know comes back as its own refusal.
+- `default` is now `auto`, and a file that names `auto` writes no `thinking` key at all, because a level that is not asked for is an absence rather than a word.
+- `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
+- A `messages` endpoint takes a token budget, not a level: it names `thinking_budget` and nothing else, because that api has no word for how hard to think. The budget goes on the wire unchanged, so nothing here decides what a level is worth.
+- A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
+- A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
+- A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
+- The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A vendor that reads a key and has none is refused before the request leaves, naming the variable.
+- Switching the endpoint takes the key of the vendor it names. A turn that reached a vendor with the key of another was answered `401`.
+- The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
+
+- A document's relative links are checked by the suite now: a link that does not resolve from the
+  file that carries it, or one that escapes the repository, fails `test_project_rules`.
+
+### Removed
+
+- The global CLI error map is gone. `ExecutionResult` now carries the exit status of a failed turn, and the frame that owns command setup chooses the status of an escaped failure, so no table reclassifies a module error at a downstream boundary.
+- The `pu_error` library is gone. Each module's category now compiles into the library that raises it: `pu.common` into `pu_base` and `pu.config` into `pu_config`, rather than a shared target that owned errors from neither.
+- `/api/history` no longer derives `content`, `reasoning`, `tool_calls` or `tool_call_status` for assistant turns. `output_blocks` is the one ordered representation, and the page reads it directly with no fallback to the parallel fields.
+- Step-based thinking folding and its indented step rows are gone. A long run of thinking blocks shows each block as the provider emitted it; no render-time `N steps ›` row stands in for them.
+- The Web-only activity wrapper and its `2 thinking · 1 tool` summary are gone. Thinking and tool blocks stay independent peers and fold on their own.
+- The `default_error_condition()` override is gone from every error category. It repeated the
+  standard-library default word for word — the code's own identity — so a category now carries
+  only what it actually says: its name and its words.
+- `include/pu/core/base.hpp` is gone. It held the exception hierarchy, the cancellation flag and the uuid generator under one name that said none of them; each has a header of its own now, and a file says what it needs.
+- The page directory is found in three places, not eight. The build copies the page beside the executable and the install puts it under the prefix, so those two are where it is; the guesses that a workspace somewhere else could answer are gone.
+
+- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; there is one now, in `include/pu/error/exit_code.hpp`, which every command stands on.
+- The forwarding layer under the `pu` command is gone: `pu::cli::RunSse` and `pu::cli::FormatSseEvent` only called the ones in `pu::tools`, and the entry to copy for `pu models` was read in a file of its own rather than where it is used.
+
+- `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
+- `api_key` is no longer a field of the endpoint. A file that names one is refused, and the refusal names the variable to set.
+- The `pu::` CMake aliases are gone. None of them was named by a target in this build.
+
+### Fixed
+
+- A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's
+  `collapsed` and the page honors it now instead of forcing every collapsible block open, and the
+  rendered nodes are reused rather than rebuilt, so a fold the reader made survives the resync.
+- A streamed reply is no longer replayed after output has reached the reader. A late failure now ends that turn with its original error instead of duplicating text, reasoning or a tool call; retries only happen before any output is visible.
+- Finished tool blocks fold as soon as their result arrives, and expanded tool output stays within the message width rather than widening the page.
+- `net::errc::invalid_request` has words now. The enumerator was named without a `message()` case,
+  so the one refusal it covers — a plaintext request this client will not send — printed as
+  "an unknown failure", and the switch warned.
+- `pu-sse URL` reads the URL the way the page says it does. The command refused a positional URL and told the reader to pass one, and the flags it takes were written out twice: once for `pu sse` and once for the binary beside it, which is how the two came to disagree. The command owns its flags now, and both front-ends read them from there.
+
+- A model that refuses a sampling key no longer ends the turn. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value; the turn is now replayed without the key the refusal named, and the reader is told which key and why. A refusal that names no key, or two, is still a refusal.
+- The status bar's thinking reading is gone. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
+- The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
+
 ## 0.7.4
 
 ### Breaking
 
-- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [protocol-contract.md](docs/protocol-contract.md).
+- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [configuration.md](docs/configuration.md#endpoint-and-protocol-contract).
 - `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the vendor default instead of leaving absence as a runtime state.
 
 ### Added

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/llm/responses_provider.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
@@ -38,10 +40,10 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     std::string payload = block.HasPayload() ? block.data : std::string();
     if (payload.empty() && lookup) payload = lookup(block);
     if (payload.empty()) {
-      throw RequestRefused("the attachment '" +
+      throw std::system_error{llm::errc::not_supported, "the attachment '" +
                            (block.name.empty() ? block.media_type : block.name) +
                            "' is no longer in the store, so this turn cannot send it. Run the "
-                           "command that read it again, or start a new conversation");
+                           "command that read it again, or start a new conversation"};
     }
     items.push_back(boost::json::value{
         {"type", "message"},
@@ -53,24 +55,18 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
     });
   }
 
-  if (message.HasToolCalls()) {
-    for (const boost::json::value& call : message.tool_calls.as_array()) {
-      if (!json::HasKey(call, "function") || !call.at("function").is_object()) continue;
-      const boost::json::value& function = call.at("function");
-      const std::string arguments =
-          json::ValueOrDefault<boost::json::value>(function, "arguments", boost::json::object{})
-                  .is_string()
-              ? boost::json::value_to<std::string>(
-                    json::ValueOrDefault<boost::json::value>(function, "arguments", ""))
-              : boost::json::serialize(
-                    json::ValueOrDefault<boost::json::value>(function, "arguments", "{}"));
-      items.push_back(boost::json::value{
-          {"type", "function_call"},
-          {"call_id", json::ValueOrDefault<std::string>(call, "id", "")},
-          {"name", json::ValueOrDefault<std::string>(function, "name", "")},
-          {"arguments", arguments},
-      });
-    }
+  for (const OutputBlock& block : message.output_blocks) {
+    if (block.kind != OutputBlock::Kind::kTool) continue;
+    const boost::json::value& arguments = block.tool.arguments;
+    const std::string encoded = arguments.is_string()
+                                    ? boost::json::value_to<std::string>(arguments)
+                                    : boost::json::serialize(arguments);
+    items.push_back(boost::json::value{
+        {"type", "function_call"},
+        {"call_id", block.tool.id},
+        {"name", block.tool.name},
+        {"arguments", encoded},
+    });
   }
 }
 
@@ -105,8 +101,8 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
 
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
-  if (config_.thinking != ThinkingLevel::kServerDefault) {
-    req.as_object()["reasoning"] = boost::json::value{{"effort", ThinkingLevelName(config_.thinking)}};
+  if (config_.thinking != "auto") {
+    req.as_object()["reasoning"] = boost::json::value{{"effort", config_.thinking}};
   }
 
   std::string instructions;
@@ -155,6 +151,7 @@ void ResponsesProvider::ResetTurnState() {
   open_ = OpenItem::kNone;
   open_call_ = OpenCall{};
   done_calls_.clear();
+  reasoning_part_open_ = false;
 }
 
 void ResponsesProvider::ParseData(std::string_view event, std::string_view data,
@@ -170,11 +167,6 @@ void ResponsesProvider::ParseData(std::string_view event, std::string_view data,
 }
 
 void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "type", "item", "item_id", "delta", "response", "output_index", "sequence_number",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   const std::string type = json::ValueOrDefault<std::string>(j, "type", "");
   if (type == "error" || type == "response.failed") {
     const boost::json::value& source =
@@ -182,18 +174,23 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
             ? json::ValueOrDefault<boost::json::value>(j.at("response"), "error", j)
             : j;
     const std::string detail = json::ErrorMessage(source);
-    throw GenericError("provider error: " + (detail.empty() ? boost::json::serialize(j) : detail));
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
   if (type == "response.output_item.added") {
     HandleOutputItemAdded(j);
   } else if (type == "response.output_item.done") {
-    HandleOutputItemDone(j, request);
+    HandleOutputItemDone(j);
   } else if (type == "response.output_text.delta") {
     HandleTextDelta(j, request);
   } else if (type.starts_with("response.reasoning")) {
     if (type == "response.reasoning_summary_text.delta") {
-      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request);
+      const bool starts_block = !reasoning_part_open_;
+      reasoning_part_open_ = true;
+      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
+    } else if (type == "response.reasoning_summary_part.added" ||
+               type == "response.reasoning_summary_part.done") {
+      reasoning_part_open_ = false;
     }
   } else if (type == "response.completed") {
     HandleCompleted(j);
@@ -215,8 +212,7 @@ void ResponsesProvider::HandleOutputItemAdded(const boost::json::value& j) {
   }
 }
 
-void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
-                                             const ChatRequest& request) {
+void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j) {
   if (!json::HasKey(j, "item") || !j.at("item").is_object()) return;
   const boost::json::value& item = j.at("item");
   if (json::ValueOrDefault<std::string>(item, "type", "") != "function_call") {
@@ -234,13 +230,13 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j,
       call.arguments = std::move(*parsed);
     } else {
       if (acc_.finish_reason == "max_output_tokens") {
-        throw GenericError("tool call '" + call.name + "' was cut off by the output token cap");
+        throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + call.name + "' was cut off by the output token cap"};
       }
       call.arguments = arguments;
     }
   }
   done_calls_.push_back(call.id);
-  AppendToolCall(std::move(call), request);
+  AppendToolCall(std::move(call));
   open_ = OpenItem::kNone;
 }
 
@@ -279,7 +275,6 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
                                                         "cached_tokens", 0);
     }
     acc_.usage = counted;
-    acc_.raw_usage = usage;
 
     if (const model::Billing& billing = config_.billing;
         billing.kind == model::BillingKind::kReported && !billing.field.empty()) {
@@ -299,8 +294,6 @@ void ResponsesProvider::CloseOpenItem(const ChatRequest& request) {
 }
 
 void ResponsesProvider::FinishStream(const ChatRequest& request) {
-  CloseOpenItem(request);
-
   const std::string open_id =
       open_call_.call_id.empty() ? open_call_.id : open_call_.call_id;
   if (open_ == OpenItem::kFunctionCall && !open_call_.name.empty() &&
@@ -308,10 +301,9 @@ void ResponsesProvider::FinishStream(const ChatRequest& request) {
     ToolCall call;
     call.id = open_id;
     call.name = open_call_.name;
-    AppendToolCall(std::move(call), request);
+    AppendToolCall(std::move(call));
   }
-  open_ = OpenItem::kNone;
-  open_call_ = OpenCall{};
+  CloseOpenItem(request);
 }
 
 }  // namespace pu

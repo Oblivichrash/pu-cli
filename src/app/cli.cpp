@@ -22,6 +22,7 @@
 #include "pu/llm/field_capture.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
+#include "pu/tools/sse_command.hpp"
 
 #include "app/cli_output.hpp"
 
@@ -35,19 +36,16 @@ int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
     const int status = body();
     runtime.Shutdown();
     return status;
-  } catch (const std::exception& e) {
+  } catch (const std::system_error& e) {
     std::cerr << e.what() << "\n";
+    // Every command in this frame has finished initializing before its body runs. A failure
+    // that escapes here is therefore the configuration this frame was asked to load or a
+    // failure with no call site to own it; neither is the provider's to answer for.
     return static_cast<int>(ExitCode::kUsage);
   }
 }
 
 CommandLine BuildCommandLine() {
-  struct OptionSpec {
-    const char* name;
-    const char* help;
-    bool takes_value;
-  };
-
   struct CommandSpec {
     const char* name;
     const char* summary;
@@ -90,19 +88,19 @@ CommandLine BuildCommandLine() {
   }
   command_hint += ")";
 
-  const std::vector<OptionSpec> global_options = {
+  const std::vector<tools::OptionSpec> global_options = {
       {"help,h", "show help message", false},
       {"version", "show version and exit", false},
       {"directory,C", "run as if started in DIR", true},
       {"command", command_hint.c_str(), true},
   };
 
-  const OptionSpec vendor_option{
+  const tools::OptionSpec vendor_option{
       "vendor", "read this vendor's own address and key instead of the agent's endpoint", true};
-  const OptionSpec model_option{
+  const tools::OptionSpec model_option{
       "model", "model to use with --vendor; a vendor names an address, not a model", true};
 
-  const std::map<std::string, std::vector<OptionSpec>> option_table = {
+  const std::map<std::string, std::vector<tools::OptionSpec>> option_table = {
       {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", false}}},
       {"ask",
        {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", true},
@@ -132,14 +130,8 @@ CommandLine BuildCommandLine() {
         {"listing", "probe the model listing instead of the stream", false}}},
       {"check",
        {{"config", "agents.json to read (default: ./.pu/agents.json, then ~/.pu/)", true}}},
-      {"sse",
-       {{"url", "the endpoint to read (positional as well)", true},
-        {"header", "a request header, repeatable: --header 'Authorization: Bearer ...'", true},
-        {"post", "ask with POST instead of GET", false},
-        {"body", "request body to send; '-' reads it from stdin", true},
-        {"format", "text (default), json for one object per event, or raw for the bytes as sent",
-         true},
-        {"quiet", "in the text shape, print only the data without the event and id line", false}}},
+      {"sse", std::vector<tools::OptionSpec>(tools::SseOptionSpecs().begin(),
+                                              tools::SseOptionSpecs().end())},
       {"serve",
        {{"bind", "interface to listen on (default 127.0.0.1)", true},
         {"port", "port to listen on (default 8080)", true}}},
@@ -148,29 +140,16 @@ CommandLine BuildCommandLine() {
 
   CommandLine line;
 
-  auto declare = [](boost::program_options::options_description& into,
-                    const OptionSpec& option) {
-    const std::string name(option.name);
-    if (name == "header" || name == "image" || name == "file") {
-      into.add_options()(option.name,
-                         boost::program_options::value<std::vector<std::string>>(),
-                         option.help);
-      return;
-    }
-    if (option.takes_value) {
-      into.add_options()(option.name, boost::program_options::value<std::string>(), option.help);
-    } else {
-      into.add_options()(option.name, option.help);
-    }
-  };
+  const auto declare = [](boost::program_options::options_description& into,
+                           const tools::OptionSpec& option) { tools::Declare(into, option); };
 
-  for (const OptionSpec& option : global_options) declare(line.all, option);
+  for (const tools::OptionSpec& option : global_options) declare(line.all, option);
 
   std::set<std::string> declared;
-  for (const OptionSpec& option : global_options) declared.insert(option.name);
+  for (const tools::OptionSpec& option : global_options) declared.insert(option.name);
   for (const auto& [command, options] : option_table) {
     (void)command;
-    for (const OptionSpec& option : options) {
+    for (const tools::OptionSpec& option : options) {
       if (declared.count(option.name) > 0) continue;
       declare(line.all, option);
       declared.insert(option.name);
@@ -195,14 +174,14 @@ CommandLine BuildCommandLine() {
   };
 
   std::vector<std::string> shared_names;
-  for (const OptionSpec& option : global_options) {
+  for (const tools::OptionSpec& option : global_options) {
     const std::string name = long_name_of(option.name);
     if (name != "command" && name != "help") shared_names.push_back(name);
   }
 
   for (const auto& [command, options] : option_table) {
     std::vector<std::string> names = shared_names;
-    for (const OptionSpec& option : options) names.push_back(long_name_of(option.name));
+    for (const tools::OptionSpec& option : options) names.push_back(long_name_of(option.name));
     auto [it, inserted] =
         line.per_command.try_emplace(command, boost::program_options::options_description{
                                                   "Global options"});

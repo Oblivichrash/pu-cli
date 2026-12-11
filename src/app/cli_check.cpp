@@ -41,17 +41,14 @@ void WarnIgnoredKeys(const boost::json::object& object, const std::set<std::stri
   }
 }
 
-std::string ApiKeyState(const model::Endpoint& endpoint, const boost::json::value& raw_endpoint,
-                        std::vector<std::string>& warnings) {
-  if (!endpoint.api_key) return "(none)";
-  if (endpoint.api_key->empty()) {
-    const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "api_key", "");
-    const std::string detail =
-        declared.empty() ? std::string() : " (declared as " + declared + "; is the variable set?)";
-    warnings.push_back("api_key in this endpoint resolves to empty" + detail);
-    return "(empty)";
+std::string ApiKeyState(const model::Endpoint& endpoint, std::vector<std::string>& warnings) {
+  const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
+  if (!endpoint.api_key) {
+    if (model::VendorKeyRequired(endpoint.vendor)) warnings.push_back(env_name + " is not set");
+    return "(from " + env_name + ": not set)";
   }
-  return "(set, " + std::to_string(endpoint.api_key->size()) + " characters)";
+  return "(from " + env_name + ": set, " + std::to_string(endpoint.api_key->size()) +
+         " characters)";
 }
 
 std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& workspace,
@@ -84,17 +81,13 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
   }
   out << "\n";
   out << "  model        " << entry.endpoint.model << "\n";
-  if (raw_agent != nullptr && raw_agent->contains("endpoint")) {
-    out << "  api_key      " << ApiKeyState(entry.endpoint, raw_agent->at("endpoint"), warnings)
-        << "\n";
-  } else {
-    out << "  api_key      "
-        << (entry.endpoint.api_key ? "(set, " + std::to_string(entry.endpoint.api_key->size()) +
-                                        " characters)"
-                                  : "(none)")
-        << "\n";
+  out << "  api_key      " << ApiKeyState(entry.endpoint, warnings) << "\n";
+  if (const std::string level = entry.endpoint.Thinking(); !level.empty()) {
+    out << "  thinking     " << level << "\n";
   }
-  out << "  thinking     " << ThinkingLevelName(entry.endpoint.thinking) << "\n";
+  if (const int budget = entry.endpoint.ThinkingBudget(); budget > 0) {
+    out << "  budget       " << budget << "\n";
+  }
   if (entry.endpoint.max_tokens) {
     out << "  max_tokens   " << *entry.endpoint.max_tokens << "\n";
   }

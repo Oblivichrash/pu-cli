@@ -17,6 +17,8 @@
 #include "pu/app/cli.hpp"
 #include "pu/session/session.hpp"
 
+#include "tests/mocks/test_helpers.hpp"
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -92,17 +94,19 @@ TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]"
   REQUIRE(capture.text().find("sandbox      " + printed.string()) != std::string::npos);
 }
 
-TEST_CASE("An api key that expanded to nothing is called out", "[check]") {
+TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m","api_key":"${PU_CHECK_UNSET_VARIABLE}"}})");
+      R"({"name":"a","endpoint":{"vendor": "tencent", "protocol": "chat-completions","address":"http://h:1","model":"m"}})");
+
+  pu::tests::ScopedEnvVar env("TENCENT_API_KEY", "");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
 
   const std::string out = capture.text();
-  REQUIRE(out.find("api_key      (empty)") != std::string::npos);
-  REQUIRE(out.find("PU_CHECK_UNSET_VARIABLE") != std::string::npos);
+  REQUIRE(out.find("api_key      (from TENCENT_API_KEY: not set)") != std::string::npos);
+  REQUIRE(out.find("TENCENT_API_KEY is not set") != std::string::npos);
 }
 
 TEST_CASE("A field this build ignores is reported, and is not a failure", "[check]") {
@@ -125,7 +129,7 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
     "name": "a",
       "description": "d",
       "endpoint": {
-        "vendor": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m", "api_key": "k",
+        "vendor": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m",
         "temperature": 0.2, "system_prompt": "s", "max_tokens": 16,
         "thinking": "low", "context_window": 4096
       },

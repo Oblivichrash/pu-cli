@@ -5,9 +5,7 @@ find_package(Catch2 3 REQUIRED)
 add_executable(pu_echo_server mocks/echo_server_main.cpp)
 target_include_directories(pu_echo_server PRIVATE ${CMAKE_SOURCE_DIR}/tests/mocks)
 target_link_libraries(pu_echo_server PRIVATE Boost::json)
-if(MSVC)
-    target_compile_options(pu_echo_server PRIVATE /utf-8)
-endif()
+pu_configure_target(pu_echo_server)
 
 add_executable(pu_tests
     unit/test_main.cpp
@@ -37,6 +35,7 @@ add_executable(pu_tests
     unit/test_conversation.cpp
     unit/test_delegation.cpp
     unit/test_encoding.cpp
+    unit/test_error.cpp
     unit/test_executor.cpp
     unit/test_executor_stop.cpp
     unit/test_graph.cpp
@@ -66,8 +65,8 @@ add_executable(pu_tests
     unit/test_rewind.cpp
     unit/test_retry.cpp
     unit/test_run.cpp
+    unit/test_sampling_refusal.cpp
     unit/test_serve_api.cpp
-    unit/test_serve_registry.cpp
     unit/test_serve_usage.cpp
     unit/test_serve_ws.cpp
     unit/test_session_schema.cpp
@@ -81,10 +80,9 @@ add_executable(pu_tests
 
 target_include_directories(pu_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/include
-    ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/tests
 )
+pu_configure_target(pu_tests)
 
 # Read from the source tree rather than copied, so the fixture a test names stays the file it
 # was taken from.
@@ -128,7 +126,7 @@ else()
         file(MAKE_DIRECTORY "${shard_dir}")
         add_test(
             NAME pu_tests_shard_${shard}
-            COMMAND pu_tests --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
+            COMMAND pu_tests --order lex --shard-count ${PU_TEST_SHARD_COUNT} --shard-index ${shard}
         )
         set_tests_properties(pu_tests_shard_${shard} PROPERTIES
             ENVIRONMENT "TMPDIR=${shard_dir}"

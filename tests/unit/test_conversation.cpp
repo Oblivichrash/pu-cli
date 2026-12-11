@@ -66,8 +66,12 @@ TEST_CASE("Tool calls round-trip as a JSON array", "[conversation]") {
   ChatMessage asst;
   asst.id = 1;
   asst.role = "assistant";
-  asst.tool_calls =
-      boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{"path":"."}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  asst.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   t.Append(asst);
 
   auto restored = Conversation::Deserialize(t.Serialize());
@@ -75,7 +79,7 @@ TEST_CASE("Tool calls round-trip as a JSON array", "[conversation]") {
   auto h = restored->History();
   REQUIRE(h.size() == 1);
   REQUIRE(h[0].HasToolCalls());
-  REQUIRE(h[0].tool_calls.as_array()[0].at("id") == "call_1");
+  REQUIRE(h[0].ToolCallsJson()[0].at("id") == "call_1");
   REQUIRE(restored->HasPendingToolCalls());
 }
 
@@ -83,8 +87,12 @@ TEST_CASE("A tool result clears the pending tool call", "[conversation]") {
   Conversation t;
   ChatMessage asst;
   asst.role = "assistant";
-  asst.tool_calls =
-      boost::json::parse(R"([{"id":"call_1","function":{"name":"ls","arguments":{}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::object{};
+  asst.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   t.Append(asst);
   REQUIRE(t.HasPendingToolCalls());
 
@@ -112,10 +120,14 @@ TEST_CASE("Serialization is stable across repeated round trips", "[conversation]
 
   ChatMessage asst;
   asst.role = "assistant";
-  asst.SetText("checking");
-  asst.reasoning.push_back(ReasoningBlock{"because", {}, nullptr});
-  asst.tool_calls =
-      boost::json::parse(R"([{"id":"call_9","function":{"name":"ls","arguments":{"path":"."}}}])");
+  asst.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, "checking", {}, {}, {}});
+  asst.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}});
+  ToolCall call;
+  call.id = "call_9";
+  call.name = "ls";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  asst.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   t.Append(asst);
 
   ChatMessage tool;

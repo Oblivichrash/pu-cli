@@ -52,18 +52,22 @@ TEST_CASE("Endpoint leaves the token cap unset until it is asked for", "[config]
 }
 
 TEST_CASE("OllamaProvider sends a thinking level as top-level think", "[ollama]") {
-  const auto body_for = [](ThinkingLevel level) {
+  const auto body_for = [](const std::string& level) {
     auto config = LocalConfig();
     config.thinking = level;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello");
   };
 
-  REQUIRE(body_for(ThinkingLevel::kNone).at("think") == false);
-  REQUIRE(body_for(ThinkingLevel::kLow).at("think") == "low");
-  REQUIRE(body_for(ThinkingLevel::kHigh).at("think") == "high");
+  REQUIRE(body_for("none").at("think") == false);
+  REQUIRE(body_for("low").at("think") == "low");
+  REQUIRE(body_for("high").at("think") == "high");
+  REQUIRE(body_for("minimal").at("think") == "minimal");
+  REQUIRE(body_for("xhigh").at("think") == "xhigh");
+  REQUIRE(body_for("max").at("think") == "max");
+  REQUIRE(body_for("ultra").at("think") == "ultra");
 
-  const auto undecided = body_for(ThinkingLevel::kServerDefault);
+  const auto undecided = body_for("auto");
   REQUIRE_FALSE(undecided.as_object().contains("think"));
 }
 
@@ -93,7 +97,7 @@ TEST_CASE("OllamaProvider full streaming callback", "[ollama][streaming]") {
     accumulated += token;
   }));
 
-  REQUIRE(result.content == "Hello world");
+  REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
 }
 
@@ -113,9 +117,10 @@ TEST_CASE("OllamaProvider joins consecutive thinking deltas into one block", "[o
 
   auto result = harness.Send();
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning.front().text == "Let me think.");
-  REQUIRE(result.content == "done");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning.front()->text == "Let me think.");
+  REQUIRE(result.Content() == "done");
 }
 
 TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage]") {
@@ -137,46 +142,6 @@ TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 21);
   REQUIRE(result.usage->completion_tokens == 9);
-
-  REQUIRE(result.raw_usage.as_object().contains("total_duration"));
-  REQUIRE(result.raw_usage.at("eval_duration") == 789);
-}
-
-TEST_CASE("OllamaProvider keeps a count it does not name", "[ollama][usage]") {
-  Harness harness(LocalConfig());
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
-    std::string chunk =
-        R"({"message":{"content":"hi"}})"
-        "\n"
-        R"({"message":{"content":""},"done":true,"prompt_eval_count":21,"eval_count":9,"a_count_from_the_future":7})"
-        "\n";
-    cb(chunk.data(), chunk.size());
-  };
-
-  auto result = harness.Send();
-
-  REQUIRE(result.raw_usage.at("a_count_from_the_future") == 7);
-}
-
-TEST_CASE("OllamaProvider names the fields on a captured frame that nothing reads",
-          "[ollama][usage][fixture]") {
-  Harness harness(LocalConfig("gpt-oss:120b", "https://ollama.com"));
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("ollama-thinking.ndjson");
-    cb(const_cast<char*>(chunk.data()), chunk.size());
-  };
-
-  auto result = harness.Send();
-
-  REQUIRE(result.usage->cached_tokens == 48);
-
-  REQUIRE(result.unread_fields == std::vector<std::string>{"created_at"});
 }
 
 TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
@@ -191,7 +156,7 @@ TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
 
   auto result = harness.Send();
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "gpt-oss:120b");
   REQUIRE(result.usage.has_value());
@@ -216,7 +181,7 @@ TEST_CASE("OllamaProvider ignores a blank line in the stream", "[ollama][streami
 
   auto result = harness.Send();
 
-  REQUIRE(result.content == "hi");
+  REQUIRE(result.Content() == "hi");
 }
 
 TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
@@ -246,8 +211,8 @@ TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
 
   auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "execute_bash");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "execute_bash");
 }
 
 TEST_CASE("OllamaProvider passes tool_call_id for tool messages", "[ollama][tools]") {
@@ -273,8 +238,12 @@ TEST_CASE("OllamaProvider keeps tool call names and arguments", "[ollama][tools]
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"ls","arguments":{"path":"."}}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   std::vector<ChatMessage> history = {assistant};
 
   ToolDefinition tool;
@@ -295,8 +264,12 @@ TEST_CASE("OllamaProvider decodes arguments sent as a JSON string", "[ollama][to
 
   ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","function":{"name":"ls","arguments":"{\"path\":\".\"}"}}])");
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "ls";
+  call.arguments = boost::json::value(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
   std::vector<ChatMessage> history = {assistant};
 
   ToolDefinition tool;
@@ -324,7 +297,7 @@ TEST_CASE("OllamaProvider reports why the reply stopped", "[ollama][streaming]")
 
   auto result = harness.Send("write a lot");
 
-  REQUIRE(result.content == "half");
+  REQUIRE(result.Content() == "half");
   REQUIRE(result.finish_reason == "length");
 }
 
@@ -342,8 +315,9 @@ TEST_CASE("OllamaProvider keeps the reasoning a thinking model reports", "[ollam
 
   auto result = harness.Send("think about it");
 
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
-  REQUIRE(result.content.empty());
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
+  REQUIRE(result.Content().empty());
 }
 
 TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a new block",
@@ -364,8 +338,9 @@ TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a ne
 
   auto result = harness.Send("think");
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning[0].text == "weighingdone");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "weighingdone");
 }
 
 TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][error]") {
@@ -430,10 +405,11 @@ TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama
   const std::vector<ChatMessage> history = {message};
   ChatRequest request(history, {});
   request.on_content = [&](std::string_view token) { content += token; };
-  request.on_reasoning = [&](std::string_view token) { streamed += token; };
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
 }

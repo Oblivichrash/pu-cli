@@ -13,7 +13,6 @@ struct SetupChoice {
   model::Protocol protocol = model::Protocol::kChatCompletions;
   std::string address;
   std::string model;
-  std::string api_key;
   std::string agent_name = "default";
 };
 

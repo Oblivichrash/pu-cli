@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <cstddef>
 #include <string>
 #include <string_view>
 
-#include "pu/core/base.hpp"
+
 
 namespace pu::core {
 

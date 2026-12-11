@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/session/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/serve/error.hpp"
+#include <system_error>
+#include "pu/serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
 
 #include <boost/beast.hpp>
@@ -14,6 +19,7 @@
 #include <condition_variable>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #ifdef _WIN32
@@ -24,11 +30,12 @@
 
 #include "pu/app/agent_summary.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/config/serve_registry.hpp"
+#include "pu/serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
+#include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
@@ -71,11 +78,8 @@ void SendError(http::response<http::string_body>& res, unsigned status, std::str
   SendJson(res, status, boost::json::object{{"success", false}, {"error", std::string(message)}});
 }
 
-unsigned ErrorStatus(const std::exception& e) {
-  if (dynamic_cast<const NotFound*>(&e) != nullptr) return 404;
-  if (dynamic_cast<const GenericError*>(&e) != nullptr) return 500;
-  if (dynamic_cast<const RuntimeError*>(&e) != nullptr) return 400;
-  return 500;
+unsigned ErrorStatus(const std::system_error& e) {
+  return status_for(e.code());
 }
 
 void SendRefusal(http::response<http::string_body>& res, Admission admission,
@@ -89,39 +93,35 @@ void SendRefusal(http::response<http::string_body>& res, Admission admission,
   }
 }
 
-const char* ViewStatus(session::ToolCallStatus status) {
-  switch (status) {
-    case session::ToolCallStatus::kCompleted:
-      return "done";
-    case session::ToolCallStatus::kInterrupted:
-      return "interrupted";
-    case session::ToolCallStatus::kPending:
-      return "pending";
-  }
-  return "pending";
-}
-
 boost::json::value ParseBody(const http::request<http::string_body>& req) {
   if (req.body().empty()) return boost::json::object{};
   try {
     return boost::json::parse(req.body());
   } catch (const boost::system::system_error&) {
-    throw RequestRefused("Invalid JSON");
+    throw std::system_error{errc::invalid_body, "Invalid JSON"};
   }
 }
 
 void RequireString(const boost::json::value& body, std::string_view key) {
   if (!json::HasKey(body, key) || !body.at(key).is_string()) {
-    throw RequestRefused("Missing or invalid '" + std::string(key) + "'");
+    throw std::system_error{errc::invalid_body, "Missing or invalid '" + std::string(key) + "'"};
   }
 }
 
 bool IsPageFile(std::string_view target) {
   if (target == "/") return true;
   const std::filesystem::path relative{std::string(target.substr(1))};
-  if (relative.empty() || relative.has_parent_path() || relative.has_root_path()) return false;
+  if (relative.empty() || relative.has_root_path()) return false;
+  const std::filesystem::path base = std::filesystem::path(GetWebDir());
+  // Walk the segments so a ".." anywhere escapes the page directory, while a
+  // plain subdirectory like vendor/ still serves.
+  std::filesystem::path resolved = base;
+  for (const std::filesystem::path& part : relative) {
+    if (part == "..") return false;
+    resolved /= part;
+  }
   std::error_code ec;
-  return std::filesystem::is_regular_file(std::filesystem::path(GetWebDir()) / relative, ec);
+  return std::filesystem::is_regular_file(resolved, ec);
 }
 
 }  // namespace
@@ -165,16 +165,14 @@ const std::string& GetWebDir() {
       dir = env;
       return dir;
     }
+    // The build copies the page beside the executable and the install puts it
+    // under the prefix, so those two are where it is. A workspace somewhere
+    // else must not hide it.
     std::vector<std::filesystem::path> candidates;
     if (const std::filesystem::path exe_dir = ExecutableDir(); !exe_dir.empty()) {
       candidates.push_back(exe_dir / "web");
-      candidates.push_back(exe_dir / ".." / "web");
       candidates.push_back(exe_dir / ".." / "share" / "pu" / "web");
     }
-    candidates.push_back("./web");
-    candidates.push_back("../share/pu/web");
-    candidates.push_back("/usr/share/pu/web");
-    candidates.push_back("/usr/local/share/pu/web");
     for (const auto& d : candidates) {
       if (std::filesystem::exists(d) && std::filesystem::is_directory(d)) {
         dir = d.string();
@@ -279,7 +277,7 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
     res.prepare_payload();
     return;
   }
-  if (req.body().empty()) throw RequestRefused("No audio arrived");
+  if (req.body().empty()) throw std::system_error{errc::invalid_body, "No audio arrived"};
 
   if (req.body().size() > runtime.Pager().PayloadBound(type)) {
     res.result(http::status::payload_too_large);
@@ -303,11 +301,8 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
   try {
     transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
                                  type, language);
-  } catch (const llm::TranscriptionUnavailable& e) {
-    SendError(res, 501, e.what());
-    return;
-  } catch (const llm::TranscriptionRefused& e) {
-    SendError(res, 502, e.what());
+  } catch (const std::system_error& e) {
+    SendError(res, ErrorStatus(e), e.what());
     return;
   }
 
@@ -346,21 +341,21 @@ boost::json::array SettingsArray(Runtime& runtime);
 boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   Runtime& runtime = call.runtime;
   auto session = runtime.DefaultSession();
-  if (!session) throw GenericError("No active session");
+  if (!session) throw std::system_error{errc::no_active_session, "No active session"};
 
   const model::Endpoint endpoint = runtime.CurrentEndpoint();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
   body["vendor"] = model::VendorName(endpoint.vendor);
   body["endpoint_model"] = endpoint.model;
-  body["endpoint_host"] = endpoint.address;
+  body["endpoint_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = ThinkingLevelName(endpoint.thinking);
+  body["thinking"] = endpoint.Thinking();
   if (const auto override_level = runtime.ThinkingOverride()) {
-    body["thinking_override"] = ThinkingLevelName(*override_level);
+    body["thinking_override"] = *override_level;
   }
   body["server"] = boost::json::object{
-      {"name", config::WorkspaceLabel(runtime.WorkspaceRoot().string())},
+      {"name", serve::WorkspaceLabel(runtime.WorkspaceRoot().string())},
       {"port", call.port},
   };
   body["settings"] = SettingsArray(runtime);
@@ -388,9 +383,9 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     boost::json::value item = {
         {"id", msg.id},
         {"role", msg.role},
-        {"content", msg.Text()},
         {"timestamp", msg.timestamp},
     };
+    if (msg.role != "assistant") item.as_object()["content"] = msg.Text();
     for (const ContentBlock& block : msg.content) {
       if (block.IsText()) continue;
       boost::json::array& attached =
@@ -404,21 +399,14 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
           {"source", block.source},
       });
     }
-    if (msg.HasToolCalls()) {
-      item.as_object()["tool_calls"] = msg.tool_calls;
-
-      if (const auto* assistant = std::get_if<session::AssistantPayload>(&node.payload)) {
-        boost::json::array statuses;
-        for (const session::ToolCallRecord& record : assistant->tool_calls) {
-          statuses.push_back(ViewStatus(record.status));
-        }
-        item.as_object()["tool_call_status"] = std::move(statuses);
-      }
-    }
     if (!msg.tool_call_id.empty()) item.as_object()["tool_call_id"] = msg.tool_call_id;
     if (!msg.tool_name.empty()) item.as_object()["tool_name"] = msg.tool_name;
-    if (!msg.reasoning.empty()) {
-      item.as_object()["reasoning"] = llm::ProjectReasoning(msg.reasoning);
+    if (!msg.output_blocks.empty()) {
+      boost::json::array blocks;
+      for (const OutputBlock& block : msg.output_blocks) {
+        blocks.push_back(OutputBlockToJson(block));
+      }
+      item.as_object()["output_blocks"] = std::move(blocks);
     }
 
     if (msg.role == kToolRole) {
@@ -452,9 +440,8 @@ boost::json::value EndpointAsJson(Call& call) {
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.thinking == ThinkingLevel::kServerDefault
-                         ? std::string("auto")
-                         : std::string(ThinkingLevelName(current.thinking));
+  body["thinking"] = current.Thinking();
+  for (const auto& [key, value] : current.route_values) body[key] = value;
   return body;
 }
 
@@ -553,17 +540,17 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
-      throw RequestRefused("Missing 'protocol'; name one of " +
-                           std::string(model::ProtocolNamesList()));
+      throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+                           std::string(model::ProtocolNamesList())};
     }
     const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
     if (!parsed) {
-      throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
-                           std::string(model::ProtocolNamesList()));
+      throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+                           std::string(model::ProtocolNamesList())};
     }
     const model::Protocol protocol = *parsed;
     protocol_answered = std::string(model::ProtocolName(protocol));
-    const std::string default_address = model::DefaultHostFor(vendor->id, protocol);
+    const std::string default_address = model::DefaultAddressFor(vendor->id, protocol);
     model::Endpoint endpoint;
     endpoint.vendor = vendor->id;
     endpoint.protocol = protocol;
@@ -582,7 +569,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
             {"images", entry.caps.supports_images},
             {"reasoning", entry.caps.supports_reasoning},
             {"only_reasoning", entry.caps.only_reasoning},
-            {"effort", entry.caps.default_effort},
+            {"efforts", boost::json::value_from(entry.caps.efforts)},
             {"max_input_tokens", entry.caps.max_input_tokens},
             {"credits", entry.caps.credits},
         };
@@ -604,15 +591,15 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
   if (!json::HasKey(body, field)) return {};
   const boost::json::value& raw = body.at(field);
   if (raw.is_null()) return {};
-  if (!raw.is_string()) throw RequestRefused(std::string("'") + field + "' must be a string");
+  if (!raw.is_string()) throw std::system_error{errc::invalid_body, std::string("'") + field + "' must be a string"};
   const std::string address = boost::json::value_to<std::string>(raw);
   if (address.empty()) return {};
   if (address.find("${") != std::string::npos) return address;
   if (address.find_first_of(" \t\r\n") != std::string::npos) {
-    throw RequestRefused(std::string("'") + field + "' must not contain spaces");
+    throw std::system_error{errc::invalid_body, std::string("'") + field + "' must not contain spaces"};
   }
   if (address.rfind("http://", 0) != 0 && address.rfind("https://", 0) != 0) {
-    throw RequestRefused(std::string("'") + field + "' must start with http:// or https://");
+    throw std::system_error{errc::invalid_body, std::string("'") + field + "' must start with http:// or https://"};
   }
   return address;
 }
@@ -620,32 +607,32 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
 boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& body) {
   const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
-  if (vendor.empty()) throw RequestRefused("Missing 'vendor'");
-  if (model.empty()) throw RequestRefused("Missing 'model'");
+  if (vendor.empty()) throw std::system_error{errc::invalid_body, "Missing 'vendor'"};
+  if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
   const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
   if (!id) {
-    throw RequestRefused("Unknown vendor: " + vendor + "; name one of " + model::VendorNames());
+    throw std::system_error{errc::unknown_vendor, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
   }
   const std::string address = AddressFromBody(body);
   model::Endpoint next = call.runtime.CurrentEndpoint();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
-    throw RequestRefused("Missing 'protocol'; name one of " +
-                         std::string(model::ProtocolNamesList()));
+    throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+                         std::string(model::ProtocolNamesList())};
   }
   const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
   if (!parsed) {
-    throw RequestRefused("Unknown protocol: " + protocol_name + "; name one of " +
-                         std::string(model::ProtocolNamesList()));
+    throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+                         std::string(model::ProtocolNamesList())};
   }
   const model::Protocol protocol = *parsed;
   const bool route_changed = next.vendor != *id || next.protocol != protocol;
   if (route_changed) {
-    next.address = address.empty() ? model::DefaultHostFor(*id, protocol) : address;
+    next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
     next.address = address;
   } else if (json::HasKey(body, "address")) {
-    next.address = model::DefaultHostFor(*id, protocol);
+    next.address = model::DefaultAddressFor(*id, protocol);
   }
   next.vendor = *id;
   next.protocol = protocol;
@@ -659,11 +646,11 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       return;
     }
     if (const std::optional<std::int64_t> want = json::OptionalOrDefault<std::int64_t>(body, name)) {
-      if (!acceptable(*want)) throw RequestRefused((std::string("'") + name + "' ") + std::string(message));
+      if (!acceptable(*want)) throw std::system_error{errc::invalid_body, (std::string("'") + name + "' ") + std::string(message)};
       set(static_cast<int>(*want));
       return;
     }
-    throw RequestRefused((std::string("'") + name + "' must be a number"));
+    throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   const auto read_float = [&body](std::string_view key, std::string_view message,
                                   auto acceptable, auto set) {
@@ -674,11 +661,11 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       return;
     }
     if (const std::optional<double> want = json::OptionalOrDefault<double>(body, name)) {
-      if (!acceptable(*want)) throw RequestRefused((std::string("'") + name + "' ") + std::string(message));
+      if (!acceptable(*want)) throw std::system_error{errc::invalid_body, (std::string("'") + name + "' ") + std::string(message)};
       set(static_cast<float>(*want));
       return;
     }
-    throw RequestRefused((std::string("'") + name + "' must be a number"));
+    throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
       "temperature", "must be between 0 and 2",
@@ -710,45 +697,43 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  if (json::HasKey(body, "thinking")) {
-    const boost::json::value& raw = body.at("thinking");
-    if (raw.is_null()) {
-      next.thinking = ThinkingLevel::kServerDefault;
-    } else if (raw.is_string()) {
-      const std::string name = boost::json::value_to<std::string>(raw);
-      if (name == "auto" || name == "default" || name.empty()) {
-        next.thinking = ThinkingLevel::kServerDefault;
-      } else {
-        const ThinkingLevel level = ParseThinkingLevel(name);
-        if (level == ThinkingLevel::kServerDefault) {
-          throw RequestRefused("'thinking' must be one of: auto, none, low, medium, high");
-        }
-        next.thinking = level;
-      }
-    } else {
-      throw RequestRefused("'thinking' must be a string");
+  // A key this route does not name is refused here rather than kept and
+  // ignored: a value in the file that means nothing is a failure to state, not a
+  // default to fall back on.
+  next.route_values.clear();
+  for (const std::string_view key : next.Route().keys) {
+    if (!json::HasKey(body, key)) continue;
+    const boost::json::value& raw = body.at(key);
+    if (raw.is_null()) continue;
+    next.route_values[std::string(key)] = raw;
+  }
+  if (json::HasKey(body, "api_key")) {
+    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +
+                          std::string(model::ApiKeyEnvFor(next.vendor))};
+  }
+  for (const auto& [key, value] : body.as_object()) {
+    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+        key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "seed" || key == "stop" || key == "response_schema" ||
+        key == "context_window" || key.rfind("transcription_", 0) == 0) {
+      continue;
+    }
+    if (!model::RouteNamesKey(next, key)) {
+      throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' does not belong to " +
+                           std::string(model::VendorName(next.vendor)) + " " +
+                           std::string(model::ProtocolName(next.protocol)) + "; it carries " +
+                           model::RouteKeyList(next)};
     }
   }
   call.runtime.SwitchEndpoint(next);
   return EndpointAsJson(call);
 }
 
-boost::json::value HandleApiServers(Call&, const boost::json::value&) {
-  boost::json::array servers;
-  for (const config::ServeRecord& record :
-       config::OthersAmong(config::LiveServeRecords(), platform::CurrentProcessId())) {
-    servers.push_back(boost::json::object{
-        {"name", config::WorkspaceLabel(record.directory)},
-        {"port", record.port},
-    });
-  }
-  return servers;
-}
 
 boost::json::value HandleApiRewind(Call& call, const boost::json::value& body) {
   const int turn = json::ValueOrDefault<int>(body, "turn", 0);
-  if (turn < 1) throw RequestRefused("Missing or invalid 'turn'");
-  if (!call.runtime.RewindBefore(static_cast<size_t>(turn))) throw RequestRefused("No such turn");
+  if (turn < 1) throw std::system_error{errc::invalid_body, "Missing or invalid 'turn'"};
+  if (!call.runtime.RewindBefore(static_cast<size_t>(turn))) throw std::system_error{errc::no_such_turn, "No such turn"};
   return boost::json::object{};
 }
 
@@ -802,7 +787,6 @@ constexpr Route kRoutes[] = {
     {"/api/settings", http::verb::get, &HandleApiSettings, "", Audience::kAnyone, 200, false},
     {"/api/settings", http::verb::post, &HandleApiSetSetting, "", Audience::kAnyone, 200, true},
     {"/api/settings/reset", http::verb::post, &HandleApiResetSettings, "", Audience::kAnyone, 200, false},
-    {"/api/servers", http::verb::get, &HandleApiServers, "servers", Audience::kLoopback, 200, false},
 };
 
 boost::json::value Wrap(std::string_view key, boost::json::value result) {
@@ -881,7 +865,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
     }
     try {
       TranscribeAudio(runtime, req, res);
-    } catch (const std::exception& e) {
+    } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
     }
     return;
@@ -902,7 +886,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       const boost::json::value body = route.has_body ? ParseBody(req) : boost::json::value{};
       std::lock_guard<std::mutex> session_lock(io_mutex);
       SendJson(res, route.status, Wrap(route.key, route.handler(call, body)));
-    } catch (const std::exception& e) {
+    } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
     }
     return;

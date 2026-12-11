@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/mcp/error.hpp"
+#include "pu/mcp/error.hpp"
+#include <system_error>
 #include "pu/mcp/client.hpp"
 
 #include "pu/mcp/http_transport.hpp"
 #include "pu/build_config.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/mcp/stdio_transport.hpp"
 
@@ -135,13 +138,13 @@ bool McpClient::Handshake() {
 boost::json::value McpClient::SendRequest(const std::string& method,
                                           const boost::json::value& params, int timeout_ms) {
   if (!pimpl_->rpc) {
-    throw GenericError("MCP client not connected");
+    throw std::system_error{errc::not_connected, "the MCP client is not connected"};
   }
   const int budget_ms = timeout_ms > 0 ? timeout_ms : pimpl_->config.timeout_ms;
   auto future = pimpl_->rpc->SendRequest(method, params);
   auto status = future.wait_for(std::chrono::milliseconds(budget_ms));
   if (status == std::future_status::timeout) {
-    throw GenericError("MCP request timeout");
+    throw std::system_error{errc::request_timeout, "the MCP server did not answer in time"};
   }
   return future.get();
 }
@@ -167,7 +170,9 @@ std::vector<ToolDefinition> McpClient::ListTools() {
     pimpl_->cached_tools = defs;
     return defs;
   }
-  throw GenericError("MCP server '" + pimpl_->config.name + "' answered tools/list without a tool list");
+  throw std::system_error{errc::malformed_reply,
+                          "MCP server '" + pimpl_->config.name +
+                              "' answered tools/list without a tool list"};
 }
 
 std::string McpClient::CallTool(const std::string& name, const boost::json::value& arguments) {

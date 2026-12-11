@@ -2,9 +2,11 @@
 
 #include "pu/llm/anthropic_provider.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
+
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -29,6 +31,20 @@ AnthropicProvider::Config RemoteConfig() {
 
 void PlayFixture(MockHttpClient& mock, const std::string& name) {
   const std::string chunk = ReadFixture(name);
+  mock.simulate_response = [chunk](const std::string&, const std::string&,
+                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+}
+
+void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
+  std::string chunk;
+  for (const std::string& event : events) {
+    const auto j = boost::json::parse(event);
+    const std::string type = boost::json::value_to<std::string>(j.at("type"));
+    chunk += "event: " + type + "\n";
+    chunk += "data: " + event + "\n\n";
+  }
   mock.simulate_response = [chunk](const std::string&, const std::string&,
                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
     cb(const_cast<char*>(chunk.data()), chunk.size());
@@ -136,7 +152,7 @@ TEST_CASE("AnthropicProvider reads a text reply from its block events", "[anthro
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.content == "The capital of France is Paris.");
+  REQUIRE(result.Content() == "The capital of France is Paris.");
   REQUIRE(result.finish_reason == "end_turn");
   REQUIRE(result.model == "claude-sonnet-4-20250514");
   REQUIRE(result.usage.has_value());
@@ -152,11 +168,11 @@ TEST_CASE("AnthropicProvider accumulates a tool call from input_json_delta", "[a
   const ChatResult result = harness.Send();
 
   REQUIRE(result.finish_reason == "tool_use");
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls.front().id == "toolu_01");
-  REQUIRE(result.tool_calls.front().name == "read_file");
-  REQUIRE(result.tool_calls.front().arguments.is_object());
-  REQUIRE(result.tool_calls.front().arguments.at("path") == "main.cpp");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls().front().id == "toolu_01");
+  REQUIRE(result.ToolCalls().front().name == "read_file");
+  REQUIRE(result.ToolCalls().front().arguments.is_object());
+  REQUIRE(result.ToolCalls().front().arguments.at("path") == "main.cpp");
 }
 
 TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthropic][fixture]") {
@@ -165,9 +181,94 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
 
   const ChatResult result = harness.Send();
 
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning.front().text == "Let me check the file.");
-  REQUIRE(result.reasoning.front().signature == "EqQBCgIYAhIM");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning.front()->text == "Let me check the file.");
+  REQUIRE(reasoning.front()->signature == "EqQBCgIYAhIM");
+}
+
+TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with its signature",
+          "[anthropic][replay]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First."}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Answer."}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"content_block_start","index":2,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":2,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_delta","index":2,"delta":{"type":"signature_delta","signature":"sig-2"}})",
+      R"({"type":"content_block_stop","index":2})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(result.output_blocks.size() == 3);
+  CHECK(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
+  CHECK(result.output_blocks[0].text == "First.");
+  CHECK(result.output_blocks[0].signature == "sig-1");
+  CHECK(result.output_blocks[1].kind == OutputBlock::Kind::kText);
+  CHECK(result.output_blocks[1].text == "Answer.");
+  CHECK(result.output_blocks[2].kind == OutputBlock::Kind::kReasoning);
+  CHECK(result.output_blocks[2].text == "Second.");
+  CHECK(result.output_blocks[2].signature == "sig-2");
+}
+
+TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First. "}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"still first."}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"message_stop"})",
+  });
+
+  std::vector<pu::ReasoningDelta> deltas;
+  ChatMessage user = Harness::History().front();
+  user.SetText("Hi");
+  std::vector<ChatMessage> history = {user};
+  ChatRequest request(history, {});
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { deltas.push_back(delta); };
+  const ChatResult result = harness->Chat(request);
+
+  REQUIRE(deltas.size() == 3);
+  CHECK(deltas[0].starts_block);
+  CHECK_FALSE(deltas[1].starts_block);
+  CHECK(deltas[2].starts_block);
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 2);
+  CHECK(reasoning[0]->text == "First. still first.");
+  CHECK(reasoning[1]->text == "Second.");
+}
+
+TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[anthropic]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"First."}})",
+      R"({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Second."}})",
+      R"({"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-2"}})",
+      R"({"type":"content_block_stop","index":1})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 2);
+  CHECK(reasoning[0]->signature == "sig-1");
+  CHECK(reasoning[1]->signature == "sig-2");
 }
 
 TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {
@@ -182,13 +283,13 @@ TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anth
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
-  REQUIRE_THROWS_AS(harness.Send(), GenericError);
+  REQUIRE_THROWS_AS(harness.Send(), std::system_error);
 }
 
 TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic]") {
   AnthropicProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
-  config.thinking = ThinkingLevel::kMedium;
+  config.thinking_budget = 4096;
 
   Harness harness(std::move(config));
   const auto body = harness.BodyOf("Hello");
@@ -196,6 +297,21 @@ TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic
   REQUIRE_FALSE(body.as_object().contains("temperature"));
   REQUIRE(body.at("thinking").at("type") == "enabled");
   REQUIRE(body.at("thinking").at("budget_tokens") == 4096);
+}
+
+TEST_CASE("AnthropicProvider sends the budget it is given, unchanged", "[anthropic]") {
+  // The api takes an amount, not a rung, so nothing here decides what a level is
+  // worth: 3000 is three thousand tokens of thinking, whatever a level would say.
+  const auto budget_for = [](int budget) {
+    AnthropicProvider::Config config = RemoteConfig();
+    config.thinking_budget = budget;
+    Harness harness(std::move(config));
+    return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
+  };
+
+  CHECK(budget_for(1) == 1);
+  CHECK(budget_for(3000) == 3000);
+  CHECK(budget_for(64000) == 64000);
 }
 
 TEST_CASE("AnthropicProvider sends temperature when thinking is not on", "[anthropic]") {

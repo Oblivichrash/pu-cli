@@ -7,19 +7,16 @@ around.
 
 ## What no test catches
 
-- **The browser modules are not executed by any test.** Nothing in `web/` is parsed or run by
-  `ctest`: this repository has no JavaScript runtime in its toolchain, so a change there is
-  checked by reading it and by testing the protocol form it consumes, not by running it. What is
-  covered is the contract underneath — a serve-stack test asserts the `page` envelope a
-  replayed turn receives — and what is not is everything above it: a syntax error, a renamed
-  function or a wrong DOM selector ships. The field names a module reads can be traced to their
-  writer in `src/`, which is what caught the mismatches so far, but a reader doing that trace
-  is the entire gate.
-- **The transcript fold is checked by running the page's own JavaScript only where `node`
-  exists.** Without it the same case file runs against a second implementation in Python,
-  which catches a case that has drifted but not a page that no longer runs.
+- **The browser modules are not executed by any test.** `ctest` checks the source rules — every
+  script in the tree has a tag, the tags resolve, the order keeps `app.js` last, relative links
+  in documents resolve — but this repository has no JavaScript runtime in its toolchain, so a
+  change is not parsed or run by the suite. What is covered underneath is the contract: a
+  serve-stack test asserts the `page` envelope a replayed turn receives. What is not is a syntax
+  error, a renamed function or a wrong DOM selector reaching a browser. The field names a module
+  reads can be traced to their writer in `src/`, which is what caught the mismatches so far, but
+  a reader doing that trace is the gate above source-level rules.
 - **Nothing checks that the C library symbols in a static archive are unique.** Two
-  translation units in `pu_model` defined `VendorName`, `ParseVendorId` and four others
+  translation units in `pu_llm` defined `VendorName`, `ParseVendorId` and four others
   identically. GNU ld resolves that silently; MSVC reports `LNK2005` and links nothing. The
   local gate could not have seen it, and until CI ran on Windows nothing did.
 
@@ -78,15 +75,3 @@ The three entries below are all consequences of one decision: a delegated turn i
   group, which stops the same command on Linux and macOS.
 - **Environment probing can come up empty.** An absent `uname` on POSIX yields nothing, and a
   failed Windows kernel API falls back to `"unknown"`.
-
-## The serve registry
-
-- **A server is named by its pid, not by a claim.** A server that is killed
-  rather than stopped leaves its line behind, and a pid the operating system later hands to an
-  unrelated process reads as a live server until that process exits, so the page can list a
-  workspace nothing is serving. Nothing acts on a record beyond drawing it: a wrong row costs a
-  wrong name, not a message sent to the wrong place.
-- **Two smaller limits come with it.** A machine with no `HOME` gets no list, since there is
-  nowhere machine-wide to write it and every workspace's file is the wrong place; and a lock
-  that is never released costs the few milliseconds the writer waits before it writes anyway
-  rather than costs the server.

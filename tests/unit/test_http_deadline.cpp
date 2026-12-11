@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/asio.hpp>
@@ -70,7 +72,7 @@ TEST_CASE("A read from an address that never answers comes back instead of hangi
                             .read_idle = std::chrono::milliseconds(50)});
 
   const auto start = std::chrono::steady_clock::now();
-  REQUIRE_THROWS_AS(client.Get(server.Url() + "/models", {}), pu::HttpError);
+  REQUIRE_THROWS_AS(client.Get(server.Url() + "/models", {}), std::system_error);
   const auto elapsed = std::chrono::steady_clock::now() - start;
 
   CHECK(elapsed < std::chrono::seconds(2));

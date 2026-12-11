@@ -2,6 +2,7 @@
 #pragma once
 
 
+#include "pu/core/cancel.hpp"
 #include <functional>
 #include <optional>
 #include <span>
@@ -11,62 +12,18 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/content.hpp"
+#include "pu/llm/output_block.hpp"
 
 namespace pu {
-
-enum class ThinkingLevel {
-  kServerDefault,
-  kNone,
-  kLow,
-  kMedium,
-  kHigh,
-};
-
-inline const char* ThinkingLevelName(ThinkingLevel level) {
-  switch (level) {
-    case ThinkingLevel::kNone:
-      return "none";
-    case ThinkingLevel::kLow:
-      return "low";
-    case ThinkingLevel::kMedium:
-      return "medium";
-    case ThinkingLevel::kHigh:
-      return "high";
-    case ThinkingLevel::kServerDefault:
-      break;
-  }
-  return "default";
-}
-
-inline ThinkingLevel ParseThinkingLevel(const std::string& name) {
-  if (name == "none") return ThinkingLevel::kNone;
-  if (name == "low") return ThinkingLevel::kLow;
-  if (name == "medium") return ThinkingLevel::kMedium;
-  if (name == "high") return ThinkingLevel::kHigh;
-  return ThinkingLevel::kServerDefault;
-}
-
-inline ThinkingLevel ReadThinkingLevel(const boost::json::value& j) {
-  if (json::HasKey(j, "thinking") && j.at("thinking").is_string()) {
-    return ParseThinkingLevel(boost::json::value_to<std::string>(j.at("thinking")));
-  }
-  return ThinkingLevel::kServerDefault;
-}
 
 inline constexpr const char* kUserRole = "user";
 inline constexpr const char* kAssistantRole = "assistant";
 inline constexpr const char* kSystemRole = "system";
 inline constexpr const char* kToolRole = "tool";
-
-struct ReasoningBlock {
-  std::string text;
-  std::string signature;
-  boost::json::value raw;
-};
 
 struct ChatMessage {
   int id = 0;
@@ -74,16 +31,44 @@ struct ChatMessage {
   std::string role;
   std::vector<ContentBlock> content = {};
   std::string tool_name = "";
-  boost::json::value tool_calls = nullptr;
-  std::vector<ReasoningBlock> reasoning = {};
   std::string tool_call_id = "";
+  std::vector<OutputBlock> output_blocks = {};
 
-  std::string Text() const { return JoinedText(content); }
+  std::string Text() const {
+    if (role == kAssistantRole) {
+      std::string text;
+      for (const OutputBlock& block : output_blocks) {
+        if (block.kind == OutputBlock::Kind::kText) text += block.text;
+      }
+      return text;
+    }
+    return JoinedText(content);
+  }
   void SetText(std::string text) { content = TextContent(std::move(text)); }
 
+  // Provider request views derived from the stored stream. These are helpers,
+  // not extra state: the ordered blocks are the single source of truth.
+  boost::json::array ToolCallsJson() const {
+    boost::json::array out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool) continue;
+      boost::json::object fn;
+      fn["name"] = block.tool.name;
+      fn["arguments"] = block.tool.arguments;
+      boost::json::object call;
+      call["id"] = block.tool.id;
+      call["type"] = "function";
+      call["function"] = std::move(fn);
+      out.push_back(std::move(call));
+    }
+    return out;
+  }
+
   bool HasToolCalls() const {
-    const boost::json::array* calls = tool_calls.if_array();
-    return calls != nullptr && !calls->empty();
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kTool) return true;
+    }
+    return false;
   }
 };
 
@@ -102,24 +87,48 @@ struct TokenUsage {
 
 using TokenCallback = std::function<void(std::string_view)>;
 
+// A reasoning delta as the provider emitted it. `starts_block` is true only when
+// the provider opens a new reasoning block, so a caller can mirror the model's
+// own block boundaries without guessing from text or tool calls.
+struct ReasoningDelta {
+  std::string_view text;
+  bool starts_block = false;
+};
+using ReasoningCallback = std::function<void(ReasoningDelta)>;
+
 struct ChatResult {
-  std::string content;
-  std::vector<ReasoningBlock> reasoning;
-  std::vector<ToolCall> tool_calls;
+  std::vector<OutputBlock> output_blocks;
   std::optional<TokenUsage> usage;
-  boost::json::value raw_usage;
-  std::vector<std::string> unread_fields;
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+
+  // What the provider had to change to get an answer, said once for the turn.
+  std::string notice;
+
+  // Derived views only; the ordered blocks are the single source of truth.
+  std::string Content() const {
+    std::string out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kText) out += block.text;
+    }
+    return out;
+  }
+
+  std::vector<ToolCall> ToolCalls() const {
+    std::vector<ToolCall> out;
+    for (const OutputBlock& block : output_blocks) {
+      if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
+    }
+    return out;
+  }
 };
 
 struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
   TokenCallback on_content;
-  TokenCallback on_reasoning;
-  std::function<void(const ToolCall&)> on_tool_call;
+  ReasoningCallback on_reasoning;
   CancelToken cancel_token;
   std::optional<std::string> previous_response_id;
 

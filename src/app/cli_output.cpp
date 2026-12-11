@@ -19,19 +19,23 @@ void PrintNotice(const ExecutionResult& result) {
 }
 
 void PrintUsage(const ExecutionResult& result) {
-  if (!result.usage) return;
-  const TokenUsage& usage = *result.usage;
+  if (!result.usage && result.timing.total_ms == 0) return;
 
   std::ostringstream line;
-  line << "usage: " << usage.prompt_tokens << " prompt, " << usage.completion_tokens
-       << " completion";
-  if (usage.cached_tokens > 0) line << ", " << usage.cached_tokens << " cached";
-  if (usage.total_tokens > 0) line << ", " << usage.total_tokens << " total";
-  if (usage.cost) {
-    line << ", " << usage.cost->amount;
-    if (!usage.cost->unit.empty()) line << " " << usage.cost->unit;
+  line << "usage:";
+  if (result.usage) {
+    const TokenUsage& usage = *result.usage;
+    line << " " << usage.prompt_tokens << " prompt, " << usage.completion_tokens
+         << " completion";
+    if (usage.cached_tokens > 0) line << ", " << usage.cached_tokens << " cached";
+    if (usage.total_tokens > 0) line << ", " << usage.total_tokens << " total";
+    if (usage.cost) {
+      line << ", " << usage.cost->amount;
+      if (!usage.cost->unit.empty()) line << " " << usage.cost->unit;
+    }
   }
   if (result.rounds > 1) line << " over " << result.rounds << " provider calls";
+  if (result.timing.total_ms > 0) line << ", " << result.timing.total_ms << " ms";
   std::cerr << line.str() << "\n";
 }
 
@@ -45,7 +49,7 @@ ExitCode ExitCodeForAsk(const ExecutionResult& result) {
   if (result.only_unaskable_calls) return ExitCode::kUsage;
   if (result.only_blocked_calls) return ExitCode::kSandbox;
   if (!result.has_error) return ExitCode::kOk;
-  return ExitCode::kProvider;
+  return result.exit_code;
 }
 
 }  // namespace pu::cli::detail

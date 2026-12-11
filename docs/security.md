@@ -19,7 +19,6 @@ answers in the route table — a row without an audience does not compile:
 
 | Audience | Routes | Narrowed by |
 | --- | --- | --- |
-| `loopback` | `/api/servers` | The address the request arrived from. The answer is a fact about this machine — a list of what it serves — so a caller from anywhere else gets `403` |
 | `anyone` | The rest | Nothing beyond the bind address |
 
 The reason this is a column rather than a check inside the dispatcher is that a check in the
@@ -54,14 +53,15 @@ the user's file.
 
 - HTTPS requests verify the certificate chain and the requested hostname, and send SNI for DNS hosts.
 - Plaintext HTTP is accepted only on loopback. A remote `http://` URL is refused at the transport, before any key or prompt is sent.
-- `api_key` is sent as `Authorization: Bearer` and is not written to the session file.
+- The key is the vendor's own environment variable. It is sent as `Authorization: Bearer` and
+  is written to no file, the session included.
 - `${ENV}` in `agents.json` reads an environment variable at load, so a key can stay out of
   the file. An unset variable expands to an empty string rather than failing the load, which
   is worth knowing before it reaches a provider as a blank key — see
   [configuration.md](configuration.md#agentsjson).
 - No prompt takes a key. `/endpoint` refuses a fourth argument rather than adopt an endpoint
   with a key typed at the chat prompt, because that prompt is echo'd into the scrollback,
-  into the terminal's own history, and into anything that captures a screen. A keyed
-  endpoint is named in `agents.json`.
+  into the terminal's own history, and into anything that captures a screen. The key is the
+  vendor's own environment variable, so no file holds one either.
 - A stored session holds the conversation, which is whatever was said to the model. It does
   not hold the key that was used to reach it.

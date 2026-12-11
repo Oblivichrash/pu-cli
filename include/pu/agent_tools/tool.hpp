@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <memory>
 #include <filesystem>
 #include <functional>
@@ -11,7 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/config/security_policy.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -23,8 +24,6 @@ struct ToolContext {
 
   struct Control {
     CancelToken stop_token;
-    std::string note;  // the user's own words, carried in the stopped result
-    std::function<void(std::string)> on_note;  // an approval's words, back to the model
   };
   const Control* control = nullptr;
 

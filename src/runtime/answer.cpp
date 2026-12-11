@@ -5,7 +5,6 @@
 #include <string>
 #include <utility>
 
-#include "pu/core/text.hpp"
 
 namespace pu::runtime {
 
@@ -22,7 +21,7 @@ void PrintAnswer(const ExecutionResult& result, std::ostream& out) {
 
 void PrintFailure(const ExecutionResult& result, std::ostream& err) {
   if (!result.has_error) return;
-  err << text::ReadableError(result.error_message) << "\n";
+  err << result.error_message << "\n";
 }
 
 }  // namespace pu::runtime

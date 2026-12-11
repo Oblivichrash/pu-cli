@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-#include "pu/app/cli.hpp"
+#include "pu/serve/serve_runner.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -260,9 +260,10 @@ class FakeEndpoint : public FakeHttpServer {
  public:
   explicit FakeEndpoint(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
 
-  static void ReportUsage(int prompt_tokens, int completion_tokens) {
+  static void ReportUsage(int prompt_tokens, int completion_tokens, int total_tokens = 0) {
     prompt_tokens_.store(prompt_tokens, std::memory_order_relaxed);
     completion_tokens_.store(completion_tokens, std::memory_order_relaxed);
+    total_tokens_.store(total_tokens, std::memory_order_relaxed);
   }
 
  private:
@@ -273,7 +274,8 @@ class FakeEndpoint : public FakeHttpServer {
       res.set(http::field::content_type, "application/json");
       res.body() = R"({"message":{"content":"OK"}}
 {"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) + R"(}
+                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
+                   R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(}
 )";
     } else if (req.target() == "/api/tags" && req.method() == http::verb::get) {
       res.result(http::status::ok);
@@ -288,6 +290,7 @@ class FakeEndpoint : public FakeHttpServer {
 
   static inline std::atomic<int> prompt_tokens_{1234};
   static inline std::atomic<int> completion_tokens_{56};
+  static inline std::atomic<int> total_tokens_{0};
 };
 
 inline boost::json::value JsonStr(const std::string& s) {
@@ -312,6 +315,8 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
       model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
   endpoint["address"] = JsonStr("http://127.0.0.1:" + std::to_string(endpoint_port));
   endpoint["model"] = JsonStr("test-model");
+  // A messages endpoint thinks only through a budget, so the fixture names one.
+  if (endpoint["protocol"] == "messages") endpoint["thinking_budget"] = 8192;
 
   boost::json::object security;
   security["sandbox_root"] = JsonStr(".");
@@ -484,6 +489,7 @@ class ServeHarness {
     env_ = std::make_unique<ScopedEnvironment>(ScopedEnvironment::Entries{
         {"HOME", home_.string()},
         {"PU_HOME", data_home_.string()},
+        {"ANTHROPIC_API_KEY", "test-key"},
     });
 
     dead_port_ = std::make_unique<ReservedDeadPort>();
@@ -497,7 +503,7 @@ class ServeHarness {
 
     port_ = FindFreePort();
     server_thread_ =
-        std::thread([this] { cli::RunServe(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
+        std::thread([this] { serve::RunServer(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
     if (WaitForPort(kServeHost, port_, 15000)) return;
     Stop();
     FAIL("the server never took the port FindFreePort named");
@@ -505,7 +511,8 @@ class ServeHarness {
 
   explicit ServeHarness(const std::string& vendor = "ollama", int endpoint_delay_ms = 0,
                         std::optional<McpServer> mcp = std::nullopt,
-                        std::vector<std::string> tools = {}) {
+                        std::vector<std::string> tools = {},
+                        std::optional<int> endpoint_port = std::nullopt) {
     static std::atomic<int> seq{0};
     std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
                       "_" + std::to_string(seq.fetch_add(1));
@@ -517,11 +524,13 @@ class ServeHarness {
     env_ = std::make_unique<ScopedEnvironment>(ScopedEnvironment::Entries{
         {"HOME", home_.string()},
         {"PU_HOME", data_home_.string()},
+        {"ANTHROPIC_API_KEY", "test-key"},
     });
 
-    endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
+    if (!endpoint_port) endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
+    const int upstream_port = endpoint_port ? *endpoint_port : endpoint_->Port();
 
-    WriteAgentsFile(home_, endpoint_->Port(), vendor, mcp ? mcp->name : "",
+    WriteAgentsFile(home_, upstream_port, vendor, mcp ? mcp->name : "",
                     mcp ? mcp->url : "", mcp ? mcp->timeout_ms : 0, "", tools);
     {
       std::ifstream written(home_ / ".pu" / "agents.json", std::ios::binary);
@@ -546,7 +555,7 @@ class ServeHarness {
       REQUIRE(port_ > 0);
 
       server_thread_ =
-          std::thread([this] { cli::RunServe(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
+          std::thread([this] { serve::RunServer(kServeHost, static_cast<std::uint16_t>(port_), *runtime_); });
 
       if (WaitForPort(kServeHost, port_, 15000)) return;
       Stop();

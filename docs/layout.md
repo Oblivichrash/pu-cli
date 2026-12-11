@@ -1,7 +1,7 @@
 # Layout
 
 Where a file goes, which library it links, and which direction an `#include` may point.
-The protocol and endpoint contract is stated in [protocol-contract.md](protocol-contract.md).
+The endpoint and protocol contract is stated in [configuration.md](configuration.md#endpoint-and-protocol-contract).
 These are the three facts a contributor needs before writing the first line of a new
 module.
 
@@ -32,77 +32,72 @@ The tree is layered bottom-up: `core/` holds dependency-free base utilities, the
 modules sit beside it, and the orchestration layer lives in `runtime/`.
 
 ```
-include/pu/                  src/
-├── agent_tools/             ├── agent_tools/          # Toolbox, the tools themselves
-├── app/                     ├── app/                  # main, CLI parsing
-├── config/                  ├── config/               # agents.json, the endpoint model, the vendors
-├── core/                    ├── core/                 # logging, platform, HTTP client, running a command
-├── llm/                     ├── llm/                  # protocols, providers, streaming parser
-├── mcp/                     ├── mcp/                  # transports, JSON-RPC client
-├── paging/                  ├── paging/               # the buffers a session can still read
-├── runtime/                 ├── runtime/              # runtime, executor, command router
-│   ├── command_router.hpp   ├── serve/                # `pu serve`: listener, REST routes, WebSocket
-│   ├── executor.hpp         ├── session/              # Session, Conversation, message graph
-│   └── runtime.hpp          └── tools/                # the commands `pu` ships: probe, models, sse
-├── session/
-└── tools/
+src/
+├── agent_tools/          # Toolbox, the tools the model invokes
+├── app/                  # main, CLI parsing and the commands the shell invokes
+├── config/               # agents.json, the endpoint model, the vendors
+├── core/                 # logging, platform, HTTP client, running a command
+├── llm/                  # protocols, providers, streaming parser
+│   └── protocols/        # one file per wire
+├── mcp/                  # transports, JSON-RPC client
+├── model/                # the endpoint, the vendor, the route
+├── paging/               # the buffers a session can still read
+├── runtime/              # runtime, executor, command router
+├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
+├── session/              # Session, Conversation, message graph, pager
+└── tools/                # the command bodies: probe, models, sse
 ```
 
 Two directories are called `tools`, and the distinction is who calls them. `agent_tools/`
 holds the tools the model invokes: classes built against `Tool` and registered in a `Toolbox`.
-`tools/` holds the commands a human or a shell invokes: `pu-probe`, `pu-models`, `pu-sse`,
-plus their shared CLI entry point.
+`tools/` holds the bodies of the commands a human or a shell invokes; `app/` owns their flags
+and their entry point.
 
-A header lives in its module's directory; `include/pu/runtime/` holds `Runtime`, `Executor`
-and `CommandRouter`.
-
-`serve/` keeps `serve_internal.hpp` in `src/serve/`: `src/app/cli_serve.cpp` is its only
-reader outside the module. There is one listener per process, so no public header is needed.
+`src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls
+`pu::serve::RunServer`. The whole server lives under `src/serve/`.
 
 `web/` is the page the server mounts, served straight from the directory the server
-resolved, so adding a module means adding the file and its `<script>` tag and nothing
-else. A target that names a directory, or is not there, is a `404` rather than a read of
-the directory. Its module split is described in [web/ui.md](web/ui.md).
+resolved. Scripts are grouped into `core/`, `blocks/`, `input/`, `shell/` and `stream/`
+by responsibility; the directories are a map, not a module system, and the load order in
+`web/index.html` stays the dependency order. Adding a module means adding the file, its
+`<script>` tag, and making it visible to the recursive CMake asset dependency and the
+page-rule test. A target that names a directory, or is not there, is a `404` rather than a
+read of the directory. Its module split is described in [web/ui.md](web/ui.md).
 
 ## The libraries
 
 The build is static libraries, one per layer, each linking only the ones below it. It
-branches rather than forming a single chain, and the branches are the point: a library
-that does not need a session does not link one.
+branches where two independent consumers need it — `pu_agent_tools` and `pu_mcp`, for
+example — but a library with one consumer is compiled into that consumer rather than
+kept as a target of its own.
 
 ```
-                          pu_cli
-                 ┌────────────┼───────────────┐
-           pu_serve     pu_sse_impl   pu_probe, pu_models
-              │             │
-          pu_runtime   pu_base (the same one drawn at the bottom)
-         ┌────┴────┐
- pu_agent_tools  pu_mcp
-         │         │
-     pu_session ───┘
-     ┌────┴─────┐
- pu_config  pu_paging
-     └────┬─────┘
-      pu_model
+            pu_cli
+              │
+           pu_serve
+              │
+          pu_runtime
+          ┌────┴────┐
+   pu_agent_tools  pu_mcp
+          │         │
+      pu_session ───┘
+          │
+      pu_config
           │
        pu_llm
           │
-    pu_base
+       pu_base
 ```
 
-`pu_probe` and `pu_models` hang off `pu_config` without touching `pu_session`, which is
-why they are drawn as edges in the table below rather than in the picture. `pu_sse_impl`
-sits alone above `pu_base` and below `pu_cli`: it holds the bodies of the commands
-`pu` ships, which both `pu` and the standalone binaries run.
-
-`pu_paging` links `pu_base` directly and `pu_session` links it beside `pu_config`,
-which is why the bottom of the picture is a join rather than a single trunk.
+The command bodies for `probe`, `models` and `sse` are compiled into `pu_cli`; they are not
+libraries of their own. `pu_cli` is the one top layer, and the `pu` executable is its only
+entry point: there is no second binary that reaches a layer below it.
 
 `pu_base` is the bottom and holds only what has no dependencies of its own: logging,
 platform, the process runner, the event parser and the HTTP client. A file in it is
-linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_sse_impl`
-rather than at the bottom — the bottom would give `pu_llm` and `pu_paging` a formatting
-they have no use for.
+linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_cli`
+rather than at the bottom — the bottom would give `pu_llm` a formatting it has no use
+for.
 
 Read as edges rather than as a picture — from `CMakeLists.txt`:
 
@@ -110,40 +105,23 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 |---|---|
 | `pu_base` | nothing (the bottom) |
 | `pu_llm` | `pu_base` |
-| `pu_model` | `pu_llm` |
-| `pu_paging` | `pu_base` |
-| `pu_config` | `pu_model` |
-| `pu_probe` | `pu_config` |
-| `pu_models` | `pu_config` |
-| `pu_session` | `pu_config`, `pu_paging` |
+| `pu_config` | `pu_llm` |
+| `pu_session` | `pu_config` (and compiles `src/paging/`) |
 | `pu_mcp` | `pu_config` |
 | `pu_agent_tools` | `pu_session` |
 | `pu_runtime` | `pu_agent_tools`, `pu_mcp` |
 | `pu_serve` | `pu_runtime` |
-| `pu_sse_impl` | `pu_base` |
-| `pu_cli` | `pu_serve`, `pu_sse_impl`, `pu_probe`, `pu_models` |
-
-`pu_base` (logging, platform, process, SSE, the HTTP client) is the bottom and
-`pu_cli` is the top, holding only the command layer. The `pu` executable links
-`pu_cli`, and so do `pu-sse`, `pu-probe` and `pu-models` at their own levels — the
-three side-tools are separate executables rather than subcommands spawned back into the
-same binary. The split is what makes the layering a fact the linker checks rather than a
-habit the includes happen to keep: a module that reaches upwards fails to link, and the
-failure names the symbol.
+| `pu_cli` | `pu_serve` |
 
 `pu_config` answers what `agents.json` says — the agent table and the list of servers a
 turn may reach — and with the provider-reading layers carved out it no longer reaches a
-provider at all. It also holds the one rule for how a session-free tool picks a vendor,
-because that rule is a reading of the table rather than of a turn, and the two binaries
-that read a provider without a session would otherwise each carry their own answer to the
-same question.
+provider at all. It also holds the one rule for how a session-free command picks a vendor,
+because that rule is a reading of the table rather than of a turn.
 
-`pu_probe` and `pu_models` are layers of their own because each reads a provider: one
-capture and two reports from the probe, one catalogue and the entry it would write from
-the models layer, and no session, transcript or pager in sight in either. They sit beside
-`pu_config` rather than above it, because neither needs to know what a turn is — and they
-are siblings, so a helper both of them want belongs in `pu_config`, not in one of the
-two.
+`probe` and `models` read a provider without a session: one capture and two reports from
+the probe, one catalogue and the entry it would write from the models layer. Their bodies
+sit in `src/tools/` and their flags in `src/app/`; keeping them in `pu_cli` is what removes a
+second entry point without moving their code to a layer that would have to know about a turn.
 
 ## Dependency direction
 
@@ -162,12 +140,10 @@ header naming a `Tool`.
 ### The one link that goes the other way
 
 `pu_agent_tools` calls `RunDelegatedTurn`, declared in `agent_tools/delegation.hpp` and defined in
-`runtime.cpp`, so `pu_agent_tools` links a weak fallback that answers "no turn can run here" and
-`pu_runtime` links the definition that replaces it. A tool states a question; the layer
-that can answer one supplies the answer. Without that seam `ask_dir` would have to
-construct a `Runtime`, which is the one upward dependency the tools would otherwise carry.
-No header under `tools/` appears in that picture: the commands sit above `pu_cli`'s own
-libraries and are reached only by the four executables.
+`runtime.cpp`, so a tool states a question and the layer that can answer one supplies the answer.
+Without that call `ask_dir` would have to construct a `Runtime`, which is the one upward dependency
+the tools would otherwise carry. No header under `tools/` appears in that picture: the commands sit
+above `pu_cli`'s own libraries and are reached only by the four executables.
 
 ## Gates, protocols and providers
 
@@ -178,18 +154,21 @@ Three facts about a vendor that look alike are three different things: a **proto
 `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`,
 and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A
 fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so
-`protocols` is an array of `RouteSpec` — a protocol, its default address and endpoint path, the
-four makers that differ per protocol, and the product facts that ride a specific route:
-`billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint
-it may have to send, `static_headers` and `per_turn_headers`. Every vendor lives in
+`protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it
+answers with, and the product facts that ride a specific route: `billing`,
+`transcription_path`, `attachments`, and the two halves of a client fingerprint it may
+have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the
+provider that answers it and the probe body it takes are the protocol's, and a route reads
+them from the protocol rather than copying them: a route that copied them could disagree
+with the protocol it names. Every vendor lives in
 `src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the
 mapping from the endpoint config to its protocol's config, and those mappings are only
 readable as a set — side by side, a field one vendor fills and another drops is visible,
-and in one file per vendor it is not. `MakeOpenAIProvider` and `MakeOllamaProvider` share
-`FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
+and in one file per vendor it is not. The makers share `FillProtocolConfig`, which is why
+the Ollama mapping cannot drift from the OpenAI one.
 The rows that take everything their protocol offers are written through `ListedRoute`, which
-spells the shape's makers out once, so a maker added to `RouteSpec` reaches every such
-row rather than the ones a tired hand remembered. The three that differ — `openai` with
+spells the catalogue out once, so a maker added to `RouteSpec` reaches every such row
+rather than the ones a tired hand remembered. The three that differ — `openai` with
 its second route, `tencent` with three protocols and its own makers, `llamacpp` with a
 transcription path — stay written out where the difference is.
 
@@ -200,11 +179,11 @@ true for a product whose requests must carry `static_headers` or `per_turn_heade
 which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not
 name, and it is refused at load rather than fallen back from.
 
-The table is written where the factories it names are visible — above `model`, in `llm` —
-and the reader below lives in `model`. A program therefore installs the table once, from
-its own entry point, with `model::InstallVendorTable()`: `main.cpp` and the test runner
-both do, and a lookup made before that falls back to the one `llm` wrote, so the install
-is an optimisation of the direction rather than a trap.
+The table and the readers live in one library. `model/` holds the endpoint, the vendor and
+the route; `llm/` holds the providers and the rows that name them. The rows need the
+factories and the factories need the endpoint, so the two directories are one layer and
+`pu_llm` is the target that holds both. A program reads the table without installing
+anything: `model::Vendors()` answers from the one table there is.
 
 Billing follows the same split. What a call costs is read in the protocol layer, through
 `ResponseShape`: one vendor names the field `credit`, another names nothing at all, and
@@ -218,11 +197,10 @@ rather than defaulted, so an endpoint never reaches an address its author did no
 field is what a stored config carries; `EndpointTypeName()` / `ParseEndpointType()` are
 gone, and one parser resolves the name.
 
-A protocol stays what it was — the implementation of how a vendor talks. `openai` is
-split into `llm/openai_protocol.{hpp,cpp}` (the protocol format) and `OpenAIProvider` (that
-protocol at one address with one set of headers), because a change to the SSE parse and a
-change to a vendor's headers are different changes; `ollama` keeps protocol and provider
-in one class. `anthropic` is a third protocol rather than a variant of `openai`: the text
+A protocol stays what it was — the implementation of how a vendor talks. `openai` and
+`ollama` each keep their protocol and provider in one class; a change to the SSE parse and a
+change to a vendor's headers are therefore separate facts, one in the protocol and one in
+the route table. `anthropic` is a third protocol rather than a variant of `openai`: the text
 arrives as a list of content blocks rather than one string, the frame type is named by the
 SSE `event:` field rather than a field inside the JSON, the system prompt is a request
 field rather than a message, and the key travels in `x-api-key` rather than a bearer.

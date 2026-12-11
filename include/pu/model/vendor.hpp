@@ -73,10 +73,7 @@ std::string_view ProtocolNamesList();
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
-  std::string_view endpoint_path;
-  std::string (*make_probe_body)(const Endpoint&, std::string_view prompt);
-  std::unique_ptr<pu::LLMProvider> (*make_provider)(const Endpoint&,
-                                                    std::shared_ptr<pu::http::HttpClient>);
+  // The catalogue is the product's, so a route may answer with another one.
   std::unique_ptr<pu::ModelLister> (*make_listing)();
   std::vector<std::string> (*listing_headers)();
   std::string_view transcription_path;
@@ -84,9 +81,19 @@ struct RouteSpec {
   std::span<const std::string_view> static_headers{};
   std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
   Billing billing{};
+  // The keys this route reads from agents.json's endpoint object. A key a route
+  // does not name is refused rather than ignored, so a value cannot sit in the
+  // file meaning nothing. The vocabulary of a level is not here: which words a
+  // model answers is the model's own answer, read from its catalogue.
+  std::span<const std::string_view> keys{};
 };
 
-std::string DefaultHostFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
+// The levels a model says its own chat template renders, highest-alias only.
+// The vocabulary is the vendor's, so it is read from the catalogue rather than
+// kept as a second list here that would drift from it.
+std::vector<std::string> RouteEffortNames(VendorId id, Protocol protocol);
+
+std::string DefaultAddressFor(VendorId id, std::optional<Protocol> protocol = std::nullopt);
 
 std::string_view VendorTranscriptionPath(VendorId id);
 
@@ -115,8 +122,6 @@ struct Vendor {
   std::span<const RouteSpec> routes;
 };
 
-void InstallVendorTable();
-
 std::span<const Vendor> Vendors();
 
 const Vendor* FindVendor(std::string_view name);
@@ -125,6 +130,9 @@ const Vendor& VendorForId(VendorId id);
 
 const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol);
 
+// A route the vendor's row does not list, assembled from the protocol's own
+// shape. There is one assembled copy per vendor and protocol, so two vendors
+// asking for the same protocol do not share a row.
 const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol);
 
 inline const RouteSpec& DefaultRoute(VendorId id) { return RouteSpecFor(id, std::nullopt); }

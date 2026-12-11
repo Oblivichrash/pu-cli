@@ -47,12 +47,12 @@ TEST_CASE("[capabilities] a tencent entry carries what the address says about it
   REQUIRE_FALSE(models[0].caps.supports_images);
   REQUIRE(models[0].caps.supports_reasoning);
   REQUIRE(models[0].caps.only_reasoning);
-  REQUIRE(models[0].caps.default_effort == "medium");
+  REQUIRE(models[0].caps.efforts.empty());
   REQUIRE(models[0].caps.max_input_tokens == 200000);
 
   REQUIRE(models[1].id == "glm-5.3");
   REQUIRE(models[1].caps.supports_images);
-  REQUIRE(models[1].caps.default_effort == "high");
+  REQUIRE(models[1].caps.efforts.empty());
   REQUIRE(models[1].caps.max_input_tokens == 1000000);
 }
 
@@ -71,7 +71,7 @@ TEST_CASE("[capabilities] a listing naming only an id reports no capability",
   REQUIRE(models[0].id == "plain");
   REQUIRE_FALSE(models[0].caps.supports_tools);
   REQUIRE_FALSE(models[0].caps.only_reasoning);
-  REQUIRE(models[0].caps.default_effort.empty());
+  REQUIRE(models[0].caps.efforts.empty());
   REQUIRE(models[0].caps.max_input_tokens == 0);
 }
 

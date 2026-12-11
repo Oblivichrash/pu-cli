@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/cancel.hpp"
 #include "pu/runtime/executor.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/platform.hpp"
+#include "pu/common/error.hpp"
 #include "pu/session/message.hpp"
 #include "pu/agent_tools/tool.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
@@ -147,8 +152,14 @@ class MockLLM : public LLMProvider {
 
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ChatResult r;
-    r.content = content_;
-    r.tool_calls = calls_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
+    for (ToolCall& call : calls_) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, {}});
+    }
     if (fire_calls_once_) calls_.clear();
     if (per_round_credit_ > 0.0) {
       TokenUsage usage;
@@ -180,7 +191,10 @@ class OfferingLLM : public LLMProvider {
 
   ChatResult Chat(const ChatRequest& request) override {
     ChatResult r;
-    r.content = content_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
 
     offered.clear();
     bool wanted_is_offered = false;
@@ -194,7 +208,8 @@ class OfferingLLM : public LLMProvider {
       ToolCall call;
       call.name = wanted_;
       call.arguments = boost::json::object{};
-      r.tool_calls = {call};
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
     }
     return r;
   }
@@ -210,7 +225,7 @@ class OfferingLLM : public LLMProvider {
 class FailingLLM : public LLMProvider {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
-    throw pu::HttpError("HTTP error 400: maximum context length is 4096 tokens");
+    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   }
 };
 
@@ -219,7 +234,8 @@ class CapturingLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) override {
     history_.assign(request.history.begin(), request.history.end());
     ChatResult r;
-    r.content = "done";
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
     return r;
   }
 
@@ -239,12 +255,20 @@ class StoppingLLM : public LLMProvider {
         reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_reasoning && !reasoning_.empty()) request.on_reasoning(reasoning_);
+    if (request.on_reasoning && !reasoning_.empty()) {
+      request.on_reasoning(ReasoningDelta{reasoning_, true});
+    }
     ChatResult r;
-    r.content = content_;
+    if (!content_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, content_, {}, {}, {}});
+    }
     r.finish_reason = finish_reason_;
     r.model = model_;
-    if (!reasoning_.empty()) r.reasoning.push_back(ReasoningBlock{reasoning_, {}, nullptr});
+    if (!reasoning_.empty()) {
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kReasoning, reasoning_, {}, {}, {}});
+    }
     return r;
   }
 
@@ -252,6 +276,23 @@ class StoppingLLM : public LLMProvider {
   std::string content_;
   std::string finish_reason_;
   std::string model_;
+  std::string reasoning_;
+};
+
+class AbortingLLM : public LLMProvider {
+ public:
+  explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
+
+  ChatResult Chat(const ChatRequest& request) override {
+    if (request.on_content) request.on_content("half an answer");
+    if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
+      throw std::system_error(common::make_error_code(common::errc::cancelled));
+    }
+    return {};
+  }
+
+ private:
   std::string reasoning_;
 };
 
@@ -299,7 +340,8 @@ class TwoCallLLM : public LLMProvider {
     if (asked_) {
       second_round_.assign(request.history.begin(), request.history.end());
       ChatResult r;
-      r.content = "done";
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       return r;
     }
     asked_ = true;
@@ -312,7 +354,10 @@ class TwoCallLLM : public LLMProvider {
     second.id = "call_2";
     second.name = "noting_tool";
     second.arguments = boost::json::object{};
-    r.tool_calls = {first, second};
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(first), {}});
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(second), {}});
     return r;
   }
 
@@ -321,25 +366,6 @@ class TwoCallLLM : public LLMProvider {
  private:
   bool asked_ = false;
   std::vector<ChatMessage> second_round_;
-};
-
-class NotingTool : public Tool {
- public:
-  NotingTool(Executor* executor, std::string note)
-      : executor_(executor), note_(std::move(note)) {}
-  std::string Name() const override { return "noting_tool"; }
-  std::string Description() const override { return "raises the note"; }
-  boost::json::value ParametersSchema() const override {
-    return boost::json::object{{"type", "object"}};
-  }
-  std::string Execute(const boost::json::value& /*args*/, ToolContext& /*ctx*/) override {
-    if (executor_ != nullptr) executor_->SetUserNote(note_);
-    return R"({"success":true,"blocked":false,"output":"ran","error":"","exit_code":0})";
-  }
-
- private:
-  Executor* executor_;
-  std::string note_;
 };
 
 }  // namespace
@@ -372,6 +398,7 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   std::vector<std::string> ended_outputs;
   std::vector<std::string> ended_errors;
   std::vector<boost::json::value> ended_pages;
+  std::vector<std::int64_t> ended_durations_ms;
 
   ToolCallbacks cb;
   cb.on_start = [&](const std::string& id, const std::string& name,
@@ -382,13 +409,15 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   };
   cb.on_end = [&](const std::string& id, const std::string& name,
                   const boost::json::value& args, const std::string& output,
-                  const std::string& error, const boost::json::value& page) {
+                  const std::string& error, const boost::json::value& page,
+                  std::int64_t duration_ms) {
     ended_ids.push_back(id);
     ended_names.push_back(name);
     ended_args.push_back(args);
     ended_outputs.push_back(output);
     ended_errors.push_back(error);
     ended_pages.push_back(page);
+    ended_durations_ms.push_back(duration_ms);
   };
 
   Conversation ws;
@@ -400,6 +429,9 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
+  REQUIRE(result.timing.total_ms >= 0);
+  REQUIRE(result.timing.round_ms.size() == static_cast<std::size_t>(result.rounds));
+  REQUIRE(result.timing.tools.size() == 1);
   REQUIRE(tracking_ptr->executions == 1);
 
   REQUIRE(started_ids.size() == 1);
@@ -419,6 +451,8 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   REQUIRE(ended_outputs[0] == "ran");
   REQUIRE(ended_errors[0].empty());
   REQUIRE(ended_pages[0].is_null());
+  REQUIRE(ended_durations_ms.size() == 1);
+  REQUIRE(ended_durations_ms[0] >= 0);
 
   bool found_paired_tool_msg = false;
   for (const auto& msg : ws.History()) {
@@ -596,6 +630,34 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
   REQUIRE(ws.History()[0].role == "user");
 }
 
+TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  AbortingLLM provider("half a thought");
+  const CancelToken withdrawn = std::make_shared<std::atomic<bool>>(true);
+
+  Conversation ws;
+  const ExecutionResult result = executor.Execute(
+      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = withdrawn});
+
+  REQUIRE_FALSE(result.has_error);
+  REQUIRE(result.content == "half an answer");
+  REQUIRE(ws.History().size() == 2);
+  const std::vector<OutputBlock> blocks = ws.History()[1].output_blocks;
+  REQUIRE(blocks.size() == 2);
+  REQUIRE(blocks[0].kind == OutputBlock::Kind::kText);
+  REQUIRE(blocks[0].text == "half an answer");
+  REQUIRE(blocks[1].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(blocks[1].text == "half a thought");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "half a thought");
+}
+
 TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor][tool_loop]") {
   platform::ShutdownToken()->store(false, std::memory_order_release);
 
@@ -678,7 +740,7 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
   bool stored_answer = false;
   for (const auto& msg : ws.History()) {
     if (msg.role == "assistant" && msg.HasToolCalls()) {
-      for (const auto& tc : msg.tool_calls.as_array()) {
+      for (const auto& tc : msg.ToolCallsJson()) {
         if (tc.at("id") == "call_1") stored_call = true;
       }
     }
@@ -718,21 +780,25 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
        .toolbox = &toolbox,
        .content_callback = nullptr,
        .tool_callbacks = {},
-       .reasoning_callback = [&](std::string_view token) { streamed += token; }});
+       .reasoning_callback = [&](ReasoningDelta delta) { streamed += delta.text; }});
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(result.content == "answer");
 }
 
-TEST_CASE("A note raised mid-turn lands after every receipt of the round",
-          "[executor][tool_loop][note]") {
+// A mid-turn user message would split the stored assistant turn on replay:
+// the page treats every user message as a new turn, so anything said between
+// the tool calls would appear after the reasoning once the page reloads.
+// Keep the turn contiguous: user, assistant, tools, assistant.
+TEST_CASE("A tool round keeps one user message and one reply",
+          "[executor][tool_loop][replay]") {
   Toolbox toolbox;
   Executor executor;
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
-  auto noting = std::make_unique<NotingTool>(&executor, "stopped: wrong file");
+  auto noting = std::make_unique<TrackingTool>("noting_tool");
   toolbox.RegisterTool(std::move(noting));
 
   TwoCallLLM provider;
@@ -745,7 +811,8 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(result.content == "done");
 
   const std::vector<ChatMessage>& messages = provider.second_round();
-  REQUIRE(messages.size() == 6);
+  REQUIRE(messages.size() == 5);
+  REQUIRE(messages[0].role == "system");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[2].role == "assistant");
   REQUIRE(messages[2].HasToolCalls());
@@ -753,19 +820,19 @@ TEST_CASE("A note raised mid-turn lands after every receipt of the round",
   REQUIRE(messages[3].tool_call_id == "call_1");
   REQUIRE(messages[4].role == "tool");
   REQUIRE(messages[4].tool_call_id == "call_2");
-  REQUIRE(messages[5].role == "user");
-  REQUIRE(messages[5].Text().find("stopped: wrong file") != std::string::npos);
+  // The old code appended a user note after the receipts; it is gone.
+  for (const ChatMessage& msg : messages) {
+    REQUIRE(msg.Text().find("stopped: wrong file") == std::string::npos);
+  }
 
   const std::vector<ChatMessage> stored = ws.History();
-  REQUIRE(stored.size() == 6);
+  REQUIRE(stored.size() == 5);
   REQUIRE(stored[0].role == "user");
   REQUIRE(stored[1].role == "assistant");
   REQUIRE(stored[2].role == "tool");
   REQUIRE(stored[3].role == "tool");
-  REQUIRE(stored[4].role == "user");
-  REQUIRE(stored[4].Text().find("stopped: wrong file") != std::string::npos);
-  REQUIRE(stored[5].role == "assistant");
-  REQUIRE(stored[5].Text() == "done");
+  REQUIRE(stored[4].role == "assistant");
+  REQUIRE(stored[4].Text() == "done");
 }
 
 class RefusingTool : public Tool {

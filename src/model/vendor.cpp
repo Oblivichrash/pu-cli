@@ -42,7 +42,7 @@ std::string_view ProtocolNamesList() {
   return list;
 }
 
-std::string DefaultHostFor(VendorId id, std::optional<Protocol> protocol) {
+std::string DefaultAddressFor(VendorId id, std::optional<Protocol> protocol) {
   return std::string(RouteSpecFor(id, protocol).default_address);
 }
 

@@ -241,8 +241,12 @@ void StdioTransport::Stop() {
   if (process_handle_ != INVALID_HANDLE_VALUE) {
     DWORD wait_result = WaitForSingleObject(process_handle_, 3000);
     if (wait_result == WAIT_TIMEOUT) {
-      spdlog::warn("MCP process did not exit within 3s; terminating");
+      spdlog::warn("MCP process did not exit after its pipes closed; terminating");
       TerminateProcess(process_handle_, 1);
+      wait_result = WaitForSingleObject(process_handle_, 3000);
+      if (wait_result == WAIT_TIMEOUT) {
+        spdlog::warn("MCP process did not exit after TerminateProcess");
+      }
     }
     CloseHandle(process_handle_);
     process_handle_ = INVALID_HANDLE_VALUE;
@@ -321,6 +325,8 @@ bool StdioTransport::Start(MessageCallback on_message) {
 }
 
 void StdioTransport::Stop() {
+  const pid_t child = pid_;
+  pid_ = -1;
   running_ = false;
 
   if (stdin_fd_ != -1) {
@@ -334,23 +340,35 @@ void StdioTransport::Stop() {
     stdout_fd_ = -1;
   }
 
-  if (pid_ > 0) {
-    kill(pid_, SIGTERM);
-    for (int i = 0; i < kReapAttempts; ++i) {
-      const pid_t reaped = waitpid(pid_, nullptr, WNOHANG);
-      if (reaped == pid_ || (reaped == -1 && errno != EINTR)) {
-        pid_ = -1;
-        break;
-      }
-      ::usleep(kReapWaitMs * 1000);
+  if (child <= 0) return;
+
+  for (int i = 0; i < kReapAttempts; ++i) {
+    const pid_t reaped = waitpid(child, nullptr, WNOHANG);
+    if (reaped == child) return;
+    if (reaped == -1) {
+      if (errno == EINTR) continue;
+      if (errno == ECHILD) return;
+      break;
     }
-    if (pid_ > 0) {
-      spdlog::warn("MCP server {} ignored SIGTERM; killing it", pid_);
-      kill(pid_, SIGKILL);
-      waitpid(pid_, nullptr, 0);
-      pid_ = -1;
-    }
+    ::usleep(kReapWaitMs * 1000);
   }
+
+  spdlog::warn("MCP server {} did not close on stdin; terminating it", child);
+  kill(child, SIGTERM);
+  for (int i = 0; i < kReapAttempts; ++i) {
+    const pid_t reaped = waitpid(child, nullptr, WNOHANG);
+    if (reaped == child) return;
+    if (reaped == -1) {
+      if (errno == EINTR) continue;
+      if (errno == ECHILD) return;
+      break;
+    }
+    ::usleep(kReapWaitMs * 1000);
+  }
+
+  spdlog::warn("MCP server {} ignored SIGTERM; killing it", child);
+  kill(child, SIGKILL);
+  while (waitpid(child, nullptr, 0) == -1 && errno == EINTR) {}
 }
 
 void StdioTransport::ReaderLoop() {

@@ -28,7 +28,7 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   caps.supports_images = true;
   caps.supports_reasoning = true;
   caps.only_reasoning = true;
-  caps.default_effort = "high";
+  caps.efforts = {"none", "minimal", "low", "medium", "high", "xhigh", "max"};
   caps.max_input_tokens = 200000;
   caps.credits = "x0.17 credits";
 
@@ -41,7 +41,8 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   REQUIRE(rendered.find("images") != std::string::npos);
   REQUIRE(rendered.find("reasoning") != std::string::npos);
   REQUIRE(rendered.find("only-reasoning") != std::string::npos);
-  REQUIRE(rendered.find("effort=high") != std::string::npos);
+  REQUIRE(rendered.find("levels=none, minimal, low, medium, high, xhigh, max") !=
+          std::string::npos);
   REQUIRE(rendered.find("max-in=200000") != std::string::npos);
   REQUIRE(rendered.find("x0.17 credits") != std::string::npos);
 }

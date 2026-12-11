@@ -27,7 +27,7 @@ class ResponsesProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+    std::string thinking = "auto";
     llm::RequestStyle request_style;
     model::Billing billing;
   };
@@ -48,7 +48,7 @@ class ResponsesProvider : public StreamingProvider {
  private:
   void HandleEvent(const boost::json::value& j, const ChatRequest& request);
   void HandleOutputItemAdded(const boost::json::value& j);
-  void HandleOutputItemDone(const boost::json::value& j, const ChatRequest& request);
+  void HandleOutputItemDone(const boost::json::value& j);
   void HandleTextDelta(const boost::json::value& j, const ChatRequest& request);
   void HandleCompleted(const boost::json::value& j);
   void CloseOpenItem(const ChatRequest& request);
@@ -66,6 +66,7 @@ class ResponsesProvider : public StreamingProvider {
   OpenItem open_ = OpenItem::kNone;
   OpenCall open_call_;
   std::vector<std::string> done_calls_;
+  bool reasoning_part_open_ = false;
 };
 
 }  // namespace pu

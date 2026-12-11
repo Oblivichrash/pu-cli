@@ -1,23 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/llm/openai_provider.hpp"
+#include "pu/llm/openai_protocol.hpp"
 #include "pu/llm/projection.hpp"
 #include "tests/mocks/provider_harness.hpp"
-#include "pu/core/base.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>
 #include "pu/core/json.hpp"
+
+#include <chrono>
 
 using namespace pu;
 using namespace pu::tests;
 
 namespace {
 
-using Harness = ProviderHarness<OpenAIProvider, OpenAIProvider::Config>;
+using Harness = ProviderHarness<OpenAIProtocol, OpenAIProtocol::Config>;
 
-OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
+core::RetryPolicy ImmediatePolicy(int attempts = 3) {
+  core::RetryPolicy policy;
+  policy.max_attempts = attempts;
+  policy.initial_delay = std::chrono::milliseconds{0};
+  policy.max_delay = std::chrono::milliseconds{0};
+  return policy;
+}
+
+OpenAIProtocol::Config RemoteConfig(const char* model = "gpt-4o-mini",
                                     const char* address = "https://api.openai.com/v1") {
-  OpenAIProvider::Config config;
+  OpenAIProtocol::Config config;
   config.model = model;
   config.address = address;
   config.api_key = "test-key";
@@ -26,7 +39,7 @@ OpenAIProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
 
 }  // namespace
 
-TEST_CASE("OpenAIProvider uses the configured endpoint path", "[openai]") {
+TEST_CASE("OpenAIProtocol uses the configured endpoint path", "[openai]") {
   auto config = RemoteConfig();
   config.endpoint_path = "/custom/chat";
 
@@ -36,7 +49,7 @@ TEST_CASE("OpenAIProvider uses the configured endpoint path", "[openai]") {
   REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/custom/chat");
 }
 
-TEST_CASE("OpenAIProvider request building", "[openai]") {
+TEST_CASE("OpenAIProtocol request building", "[openai]") {
   auto config = RemoteConfig();
   config.temperature = 0.7f;
 
@@ -55,7 +68,7 @@ TEST_CASE("OpenAIProvider request building", "[openai]") {
   REQUIRE(has_auth);
 }
 
-TEST_CASE("OpenAIProvider sends the token cap only when one is configured", "[openai]") {
+TEST_CASE("OpenAIProtocol sends the token cap only when one is configured", "[openai]") {
   const auto body_for = [](std::optional<int> cap) {
     auto config = RemoteConfig();
     config.max_tokens = cap;
@@ -67,7 +80,7 @@ TEST_CASE("OpenAIProvider sends the token cap only when one is configured", "[op
   REQUIRE(body_for(4096).at("max_tokens") == 4096);
 }
 
-TEST_CASE("OpenAIProvider does not send Authorization header when api_key is empty", "[openai]") {
+TEST_CASE("OpenAIProtocol does not send Authorization header when api_key is empty", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
   config.api_key = "";
 
@@ -81,7 +94,7 @@ TEST_CASE("OpenAIProvider does not send Authorization header when api_key is emp
   REQUIRE_FALSE(has_auth);
 }
 
-TEST_CASE("OpenAIProvider sends the extra headers a vendor asks for", "[openai]") {
+TEST_CASE("OpenAIProtocol sends the extra headers a vendor asks for", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
   config.request_style.static_headers.push_back("X-Domain: example.invalid");
 
@@ -95,7 +108,7 @@ TEST_CASE("OpenAIProvider sends the extra headers a vendor asks for", "[openai]"
   REQUIRE(has_domain);
 }
 
-TEST_CASE("OpenAIProvider full streaming callback", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol full streaming callback", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
   config.api_key = "test-key";
 
@@ -123,11 +136,11 @@ TEST_CASE("OpenAIProvider full streaming callback", "[openai][streaming]") {
   std::string accumulated;
   auto result = harness->Chat(ChatRequest(history, {}, [&](std::string_view token) { accumulated += token; }));
 
-  REQUIRE(result.content == "Hello world");
+  REQUIRE(result.Content() == "Hello world");
   REQUIRE_FALSE(result.usage.has_value());
 }
 
-TEST_CASE("OpenAIProvider asks for token usage and reports it", "[openai][usage]") {
+TEST_CASE("OpenAIProtocol asks for token usage and reports it", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -158,7 +171,7 @@ TEST_CASE("OpenAIProvider asks for token usage and reports it", "[openai][usage]
   REQUIRE(result.usage->completion_tokens == 7);
 }
 
-TEST_CASE("OpenAIProvider reads the counts it models from a real vendor response",
+TEST_CASE("OpenAIProtocol reads the counts it models from a real vendor response",
           "[openai][usage][fixture]") {
   auto config = RemoteConfig("deepseek-v4-flash");
 
@@ -178,7 +191,7 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real vendor response
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "deepseek-v4-flash");
   REQUIRE(result.usage.has_value());
@@ -186,36 +199,9 @@ TEST_CASE("OpenAIProvider reads the counts it models from a real vendor response
   REQUIRE(result.usage->completion_tokens == 2);
   REQUIRE(result.usage->total_tokens == 549558);
   REQUIRE(result.usage->cached_tokens == 549376);
-
-  REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
-  REQUIRE(json::HasKey(result.raw_usage, "prompt_tokens_details"));
-  REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 180);
 }
 
-TEST_CASE("OpenAIProvider names the fields on a captured frame that nothing reads",
-          "[openai][usage][fixture]") {
-  auto config = RemoteConfig("deepseek-chat");
-
-  Harness harness(std::move(config));
-
-  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
-    const std::string chunk = ReadFixture("deepseek-chat.sse");
-    cb(const_cast<char*>(chunk.data()), chunk.size());
-  };
-
-  ChatMessage message;
-  message.id = 1;
-  message.timestamp = "now";
-  message.role = "user";
-  message.SetText("Hi");
-  std::vector<ChatMessage> history = {message};
-  auto result = harness->Chat(ChatRequest(history, {}));
-
-  REQUIRE(result.unread_fields == std::vector<std::string>{"system_fingerprint"});
-}
-
-TEST_CASE("OpenAIProvider handles HTTP errors", "[openai][error]") {
+TEST_CASE("OpenAIProtocol handles HTTP errors", "[openai][error]") {
   auto config = RemoteConfig("gpt-4o-mini");
   config.api_key = "invalid-key";
 
@@ -223,7 +209,7 @@ TEST_CASE("OpenAIProvider handles HTTP errors", "[openai][error]") {
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, pu::http::WriteCallback) {
-    throw pu::HttpError("HTTP error 401: Unauthorized");
+    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 401: Unauthorized"};
   };
 
   ChatMessage message;
@@ -232,10 +218,10 @@ TEST_CASE("OpenAIProvider handles HTTP errors", "[openai][error]") {
   message.role = "user";
   message.SetText("Hi");
   std::vector<ChatMessage> history = {message};
-  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), pu::HttpError);
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
 }
 
-TEST_CASE("OpenAIProvider tool calling stream", "[openai][tools]") {
+TEST_CASE("OpenAIProtocol tool calling stream", "[openai][tools]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -263,15 +249,17 @@ TEST_CASE("OpenAIProvider tool calling stream", "[openai][tools]") {
 
   auto result = harness->Chat(ChatRequest(history, tools, [](std::string_view) {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].id == "call_1");
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].id == "call_1");
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
-TEST_CASE("OpenAIProvider disables thinking with the marker the none level sends", "[openai]") {
+TEST_CASE("OpenAIProtocol turns thinking off with the level the api names", "[openai]") {
+  // DeepSeek reads a top-level none and stops reasoning; the extra_body marker
+  // this used to send was accepted and inert there, so thinking went on anyway.
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = ThinkingLevel::kNone;
+  config.thinking = "none";
 
   Harness harness(std::move(config));
 
@@ -284,14 +272,14 @@ TEST_CASE("OpenAIProvider disables thinking with the marker the none level sends
   harness->Chat(ChatRequest(history, {}));
 
   auto body = harness.Body();
-  REQUIRE(json::HasKey(body, "extra_body"));
-  REQUIRE(body.at("extra_body").at("thinking").at("type") == "disabled");
+  REQUIRE(body.at("reasoning_effort") == "none");
+  REQUIRE_FALSE(json::HasKey(body, "extra_body"));
 }
 
-TEST_CASE("OpenAIProvider sends nothing about thinking for the absent level", "[openai]") {
+TEST_CASE("OpenAIProtocol sends nothing about thinking for the absent level", "[openai]") {
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = ThinkingLevel::kServerDefault;
+  config.thinking = "auto";
 
   Harness harness(std::move(config));
 
@@ -308,9 +296,8 @@ TEST_CASE("OpenAIProvider sends nothing about thinking for the absent level", "[
   REQUIRE_FALSE(json::HasKey(body, "reasoning_effort"));
 }
 
-TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") {
-  for (const ThinkingLevel level :
-       {ThinkingLevel::kLow, ThinkingLevel::kMedium, ThinkingLevel::kHigh}) {
+TEST_CASE("OpenAIProtocol sends a named level as reasoning_effort", "[openai]") {
+  for (const std::string& level : {std::string("low"), std::string("medium"), std::string("high")}) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
     config.thinking = level;
@@ -326,12 +313,41 @@ TEST_CASE("OpenAIProvider sends a named level as reasoning_effort", "[openai]") 
     harness->Chat(ChatRequest(history, {}));
 
     auto body = harness.Body();
-    REQUIRE(body.at("reasoning_effort") == ThinkingLevelName(level));
+    REQUIRE(boost::json::value_to<std::string>(body.at("reasoning_effort")) == level);
     REQUIRE_FALSE(json::HasKey(body, "extra_body"));
   }
 }
 
-TEST_CASE("OpenAIProvider reports why the reply stopped", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol sends each level as itself, not as a neighbour", "[openai]") {
+  const auto effort_for = [](const std::string& level) {
+    auto config = RemoteConfig("o4-mini");
+    config.api_key = "test-key";
+    config.thinking = level;
+
+    Harness harness(std::move(config));
+
+    ChatMessage message;
+    message.id = 1;
+    message.timestamp = "now";
+    message.role = "user";
+    message.SetText("think hard");
+    const std::vector<ChatMessage> history = {message};
+    harness->Chat(ChatRequest(history, {}));
+
+    return json::ValueOrDefault<std::string>(harness.Body(), "reasoning_effort", "");
+  };
+
+  CHECK(effort_for("none") == "none");
+  CHECK(effort_for("minimal") == "minimal");
+  CHECK(effort_for("low") == "low");
+  CHECK(effort_for("medium") == "medium");
+  CHECK(effort_for("high") == "high");
+  CHECK(effort_for("xhigh") == "xhigh");
+  CHECK(effort_for("max") == "max");
+  CHECK(effort_for("ultra") == "ultra");
+}
+
+TEST_CASE("OpenAIProtocol reports why the reply stopped", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -354,11 +370,11 @@ TEST_CASE("OpenAIProvider reports why the reply stopped", "[openai][streaming]")
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "half");
+  REQUIRE(result.Content() == "half");
   REQUIRE(result.finish_reason == "length");
 }
 
-TEST_CASE("OpenAIProvider raises an error sent inside the stream", "[openai][error]") {
+TEST_CASE("OpenAIProtocol raises an error sent inside the stream", "[openai][error]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -385,7 +401,7 @@ TEST_CASE("OpenAIProvider raises an error sent inside the stream", "[openai][err
   }
 }
 
-TEST_CASE("OpenAIProvider keeps a refusal as the reply", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol keeps a refusal as the reply", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -406,10 +422,10 @@ TEST_CASE("OpenAIProvider keeps a refusal as the reply", "[openai][streaming]") 
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "I cannot help with that");
+  REQUIRE(result.Content() == "I cannot help with that");
 }
 
-TEST_CASE("OpenAIProvider keeps a refusal that arrives beside content", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol keeps a refusal that arrives beside content", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -433,10 +449,10 @@ TEST_CASE("OpenAIProvider keeps a refusal that arrives beside content", "[openai
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "Here is the answer\nI cannot help with that");
+  REQUIRE(result.Content() == "Here is the answer\nI cannot help with that");
 }
 
-TEST_CASE("OpenAIProvider keeps tool calls from a stream that ends without its sentinel",
+TEST_CASE("OpenAIProtocol keeps tool calls from a stream that ends without its sentinel",
           "[openai][tools]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
@@ -458,11 +474,11 @@ TEST_CASE("OpenAIProvider keeps tool calls from a stream that ends without its s
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
-TEST_CASE("OpenAIProvider rejects a tool call the token cap cut short", "[openai][tools]") {
+TEST_CASE("OpenAIProtocol rejects a tool call the token cap cut short", "[openai][tools]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -483,10 +499,10 @@ TEST_CASE("OpenAIProvider rejects a tool call the token cap cut short", "[openai
   message.role = "user";
   message.SetText("write");
   std::vector<ChatMessage> history = {message};
-  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), pu::GenericError);
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
 }
 
-TEST_CASE("OpenAIProvider keeps a tool call whose arguments are not JSON", "[openai][tools]") {
+TEST_CASE("OpenAIProtocol keeps a tool call whose arguments are not JSON", "[openai][tools]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -509,11 +525,11 @@ TEST_CASE("OpenAIProvider keeps a tool call whose arguments are not JSON", "[ope
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].name == "exec");
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].name == "exec");
 }
 
-TEST_CASE("OpenAIProvider keeps a tool call that arrives without an index", "[openai][tools]") {
+TEST_CASE("OpenAIProtocol keeps a tool call that arrives without an index", "[openai][tools]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -535,12 +551,12 @@ TEST_CASE("OpenAIProvider keeps a tool call that arrives without an index", "[op
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.tool_calls.size() == 1);
-  REQUIRE(result.tool_calls[0].id == "call_7");
-  REQUIRE(result.tool_calls[0].arguments.is_object());
+  REQUIRE(result.ToolCalls().size() == 1);
+  REQUIRE(result.ToolCalls()[0].id == "call_7");
+  REQUIRE(result.ToolCalls()[0].arguments.is_object());
 }
 
-TEST_CASE("OpenAIProvider reads a frame that carries message instead of delta",
+TEST_CASE("OpenAIProtocol reads a frame that carries message instead of delta",
           "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
@@ -562,11 +578,11 @@ TEST_CASE("OpenAIProvider reads a frame that carries message instead of delta",
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "the whole answer");
+  REQUIRE(result.Content() == "the whole answer");
   REQUIRE(result.finish_reason == "stop");
 }
 
-TEST_CASE("OpenAIProvider reports the model that answered", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol reports the model that answered", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
   config.model = "gpt-4o-mini";  // what was asked for
 
@@ -594,7 +610,7 @@ TEST_CASE("OpenAIProvider reports the model that answered", "[openai][streaming]
   REQUIRE(result.model == "gpt-4o-mini-2024-07-18");
 }
 
-TEST_CASE("OpenAIProvider hands reasoning to the caller as it arrives", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol hands reasoning to the caller as it arrives", "[openai][streaming]") {
   auto config = RemoteConfig("deepseek-reasoner");
 
   Harness harness(std::move(config));
@@ -622,15 +638,85 @@ TEST_CASE("OpenAIProvider hands reasoning to the caller as it arrives", "[openai
   std::string content;
   ChatRequest request(history, {});
   request.on_content = [&](std::string_view token) { content += token; };
-  request.on_reasoning = [&](std::string_view token) { streamed += token; };
+  request.on_reasoning = [&](pu::ReasoningDelta delta) { streamed += delta.text; };
   auto result = harness->Chat(request);
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(content == "answer");
-  REQUIRE(llm::ProjectReasoningText(result.reasoning) == "weighing the options");
+  REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
+          "weighing the options");
 }
 
-TEST_CASE("OpenAIProvider assembles one payload split over several data lines",
+TEST_CASE("OpenAIProtocol still retries a failure before any stream output",
+          "[openai][streaming]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+
+  Harness harness(std::move(config));
+  harness.Underlying().SetRetryPolicy(ImmediatePolicy());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) {
+      throw std::system_error{pu::llm::errc::provider_unavailable, "early failure"};
+    }
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"answer"}}]})"
+                        "\n\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(calls == 2);
+  REQUIRE(result.Content() == "answer");
+}
+
+TEST_CASE("OpenAIProtocol does not replay a reply after stream output reached the reader",
+          "[openai][streaming]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+
+  Harness harness(std::move(config));
+  harness.Underlying().SetRetryPolicy(ImmediatePolicy());
+
+  int calls = 0;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) {
+      std::string chunk = R"(data: {"choices":[{"delta":{"content":"half"}}]})"
+                          "\n\n";
+      cb(chunk.data(), chunk.size());
+      throw std::system_error{pu::llm::errc::provider_unavailable, "late failure"};
+    }
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"again"}}]})"
+                        "\n\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  std::string content;
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  ChatRequest request(history, {});
+  request.on_content = [&](std::string_view token) { content += token; };
+
+  try {
+    harness->Chat(request);
+    FAIL("expected the failure to be raised");
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == pu::llm::errc::provider_unavailable);
+    REQUIRE(std::string(e.what()).find("late failure") != std::string::npos);
+  }
+
+  REQUIRE(calls == 1);
+  REQUIRE(content == "half");
+}
+
+TEST_CASE("OpenAIProtocol assembles one payload split over several data lines",
           "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
@@ -654,10 +740,10 @@ TEST_CASE("OpenAIProvider assembles one payload split over several data lines",
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "split answer");
+  REQUIRE(result.Content() == "split answer");
 }
 
-TEST_CASE("OpenAIProvider reads a data field with no space", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol reads a data field with no space", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -678,10 +764,10 @@ TEST_CASE("OpenAIProvider reads a data field with no space", "[openai][streaming
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "bare");
+  REQUIRE(result.Content() == "bare");
 }
 
-TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol ignores the fields that name an event", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -707,10 +793,10 @@ TEST_CASE("OpenAIProvider ignores the fields that name an event", "[openai][stre
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "ok");
+  REQUIRE(result.Content() == "ok");
 }
 
-TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
+TEST_CASE("OpenAIProtocol reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
   config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
 
@@ -741,10 +827,9 @@ TEST_CASE("OpenAIProvider reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cost.has_value());
   REQUIRE(result.usage->cost->amount == 0.05);
   REQUIRE(result.usage->cost->unit == "credits");
-  REQUIRE(json::HasKey(result.raw_usage, "completion_tokens_details"));
 }
 
-TEST_CASE("OpenAIProvider reads a cached prompt the vendor names at the top level",
+TEST_CASE("OpenAIProtocol reads a cached prompt the vendor names at the top level",
           "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
@@ -769,7 +854,6 @@ TEST_CASE("OpenAIProvider reads a cached prompt the vendor names at the top leve
 
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->cached_tokens == 96);
-  REQUIRE(result.raw_usage.at("prompt_cache_miss_tokens") == 4);
 }
 
 TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]") {
@@ -803,9 +887,10 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "hi");
-  REQUIRE(result.reasoning.size() == 1);
-  REQUIRE(result.reasoning[0].text == "why");
+  REQUIRE(result.Content() == "hi");
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(result.output_blocks);
+  REQUIRE(reasoning.size() == 1);
+  REQUIRE(reasoning[0]->text == "why");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 7);
   REQUIRE(result.usage->completion_tokens == 2);
@@ -841,7 +926,7 @@ TEST_CASE("The default shape reads a captured DeepSeek stream", "[openai][usage]
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "pong");
+  REQUIRE(result.Content() == "pong");
   REQUIRE(result.finish_reason == "stop");
   REQUIRE(result.model == "deepseek-flash");
   REQUIRE(result.usage.has_value());
@@ -851,7 +936,7 @@ TEST_CASE("The default shape reads a captured DeepSeek stream", "[openai][usage]
   REQUIRE(result.usage->cached_tokens == 0);
 }
 
-TEST_CASE("OpenAIProvider reads the reply from one completion only", "[openai][streaming]") {
+TEST_CASE("OpenAIProtocol reads the reply from one completion only", "[openai][streaming]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
   Harness harness(std::move(config));
@@ -873,7 +958,7 @@ TEST_CASE("OpenAIProvider reads the reply from one completion only", "[openai][s
   std::vector<ChatMessage> history = {message};
   auto result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "asked");
+  REQUIRE(result.Content() == "asked");
   REQUIRE(result.finish_reason == "stop");
 }
 
@@ -900,7 +985,7 @@ TEST_CASE("[openai] a reply that never carries finish_reason is reported, not as
   std::vector<ChatMessage> history = {message};
   const ChatResult result = harness->Chat(ChatRequest(history, {}));
 
-  REQUIRE(result.content == "hi");
+  REQUIRE(result.Content() == "hi");
   REQUIRE(result.finish_reason.empty());
 }
 

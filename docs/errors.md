@@ -7,8 +7,11 @@ of for a while, where nobody reading for an exit status would find it.
 
 ## What a command exits with, and what it prints
 
-Every subcommand answers with the same five statuses (`include/pu/app/cli.hpp`), separated
-by what a caller should do next rather than by which layer failed:
+Every subcommand answers with the same five statuses (`include/pu/error/exit_code.hpp`), separated
+by what a caller should do next rather than by which layer failed. Exit status is owned by the
+boundary that prints the result: the CLI reads it from `ExecutionResult` or chooses it where a
+failure escapes, and the serve boundary maps module errors to HTTP statuses in `src/serve/error_status.cpp`.
+No central table translates `std::error_code` into a process status:
 
 | Code | Meaning | The caller's next move |
 | --- | --- | --- |
@@ -54,19 +57,58 @@ fail visibly returns `std::optional` or `nullptr`. Exceptions are for what canno
 in advance — a body that does not parse, a peer that closes the socket, a provider that
 answers with an error frame.
 
-All non-recoverable runtime errors derive from one base class:
+Every failure this project raises is a `std::system_error`. There is no exception class of
+its own to catch, and the identity of a failure is a `std::error_code` in one category:
+
+```cpp
+throw std::system_error{llm::errc::rate_limited, "HTTP 429: rate limit reached"};
+throw std::system_error{config::errc::invalid_config, "agents.json is not JSON"};
+```
+
+`what()` reads as what was said, then what the code means: `"HTTP 429: rate limit reached: the
+provider is rate limiting"`. A number that belongs in the message goes in the first half; the
+code's own `message()` only ever says what the failure is.
+
+### A category per module
+
+Each module owns its errc and its category beside the code that raises it, so a failure's
+identity is the (category, value) pair and every module names what only it can name:
 
 ```
-pu::RuntimeError : std::runtime_error
-  ├── pu::RequestRefused        (the state cannot serve a well-formed request)
-  └── pu::Error                 (the request or the configuration is wrong)
-        └── pu::HttpError       (HttpClient failures)
+pu::common::errc  cancelled, interrupted, sandbox_refused   (the process's, not a layer's)
+pu::config::errc  invalid_config
+pu::http::errc    invalid_url
+pu::net::errc     unreachable, timed_out, tls_failed, refused, bad_response, invalid_request
+pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
+pu::serve::errc   invalid_body, unknown_protocol, unknown_vendor, no_such_turn, no_active_session
+pu::mcp::errc     not_connected, request_timeout, malformed_reply
+pu::session::errc invalid_value, state_conflict
 ```
 
-`pu::RequestRefused` sits beside `Error` rather than under it: `pu serve` answers a refusal
-with `400` and an `Error` with `500`, so deriving one from the other would report a
-caller's mistake as a fault of this process. The status a route chooses, and the body that
-carries it, are in [web/api.md](web/api.md).
+A code compares equal to its enumerator and to nothing else. No category overrides
+`default_error_condition()`: the standard-library default already answers with the code's own
+identity, which is exactly what these categories want, and none of them maps to `std::errc`:
+
+```cpp
+if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them
+```
+
+There is no mapping to `std::errc` and no predicate layer between the code and the decision
+about it: the coarse decisions belong to the boundary that makes them. A failed turn carries its
+CLI exit status on `ExecutionResult`; a failure escaping command setup answers `kUsage` at the
+process boundary. The HTTP status is a serve-boundary decision in `pu/serve/error_status.cpp`;
+retry belongs to the provider call site, not to `core`. A new enumerator is added with the code
+that raises it and with the case at each boundary that can see it; the compiler points at the
+switches when the enumerators are read there.
+
+### Codes from other categories
+
+A foreign code — an asio or filesystem error — never crosses a boundary as it is, because its
+category is not ours and no switch of ours would name it. The door is the call site that
+called into the library: `beast_http_client.cpp` reads a beast/asio code into `pu::net` (or
+`pu::common`, for a cancellation) before it throws, and `json::parse`'s refusal is converted
+to `config::errc` or `serve::errc` where the parse is attempted. No global translator exists;
+a library added later is translated at the call sites that reach it.
 
 ## Where a catch is allowed
 
@@ -85,6 +127,10 @@ A failure that cannot be converted is raised, not answered with a plausible-look
 value: a `tools/list` that fails is not a server with no tools, so `McpClient::ListTools`
 throws and `Runtime::RebuildToolbox` skips that server the way it skips one that never
 connected.
+
+The process boundary catches `std::system_error` and reads `e.code()`; a second catch for
+`std::exception` is the answer to a failure this build does not name — a defect, not a
+condition — and it prints and exits rather than guessing which status the failure deserved.
 
 ## An absent file is not a failure
 

@@ -29,7 +29,8 @@ class AnthropicProvider : public StreamingProvider {
     int max_tokens = 8192;
     std::optional<float> top_p;
     std::vector<std::string> stop;
-    ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+    std::string thinking = "auto";
+    std::optional<int> thinking_budget;
   };
 
   explicit AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
@@ -51,7 +52,7 @@ class AnthropicProvider : public StreamingProvider {
   void HandleContentBlockStart(const boost::json::value& j, const ChatRequest& request);
   void HandleContentBlockDelta(const boost::json::value& j, const ChatRequest& request);
   void HandleMessageDelta(const boost::json::value& j);
-  void CloseOpenBlock(const ChatRequest& request);
+  void CloseOpenBlock();
 
   Config config_;
 
@@ -65,6 +66,7 @@ class AnthropicProvider : public StreamingProvider {
   OpenBlock open_ = OpenBlock::kNone;
   OpenToolUse open_tool_;
   std::string pending_signature_;
+  bool thinking_started_ = false;
 };
 
 }  // namespace pu

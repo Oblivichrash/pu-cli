@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/llm/openai_protocol.hpp"
 
 #include "pu/llm/projection.hpp"
 #include "pu/core/platform.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
+
+#include <algorithm>
 
 namespace pu {
 
@@ -68,11 +72,8 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
     };
   }
 
-  if (config_.thinking == ThinkingLevel::kNone) {
-    boost::json::value extra_body = {{"thinking", {{"type", "disabled"}}}};
-    req.as_object()["extra_body"] = extra_body;
-  } else if (config_.thinking != ThinkingLevel::kServerDefault) {
-    req.as_object()["reasoning_effort"] = ThinkingLevelName(config_.thinking);
+  if (config_.thinking != "auto") {
+    req.as_object()["reasoning_effort"] = config_.thinking;
   }
 
   req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());
@@ -92,13 +93,8 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
 }
 
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "error", "choices", "usage", "model", "done", "id", "object", "created",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   if (json::HasKey(j, "error")) {
-    throw GenericError("provider error: " + StreamErrorDetail(j.at("error")));
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
 
   bool is_final = false;
@@ -136,7 +132,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
         const std::string_view reasoning_field = config_.shape.reasoning_field;
         if (!reasoning_field.empty() && json::HasKey(*piece, reasoning_field) &&
             piece->at(reasoning_field).is_string()) {
-          AppendReasoning(boost::json::value_to<std::string>(piece->at(reasoning_field)), request);
+          // Chat-completions reasoning fields are plain streaming text with no
+          // boundary marker, so they stay in one block for the whole reply.
+          AppendReasoning(boost::json::value_to<std::string>(piece->at(reasoning_field)), request,
+                          false);
         }
 
         if (json::HasKey(*piece, "tool_calls") && piece->at("tool_calls").is_array()) {
@@ -195,17 +194,16 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
       }
     }
     acc_.usage = counted;
-    acc_.raw_usage = usage;
   }
 
   if (json::HasKey(j, "model") && j.at("model").is_string()) {
     acc_.response_model = boost::json::value_to<std::string>(j.at("model"));
   }
 
-  if (is_final) FlushPendingToolCalls(request);
+  if (is_final) FlushPendingToolCalls();
 }
 
-void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
+void OpenAIProtocol::FlushPendingToolCalls() {
   for (ToolCallAccumulator& acc : pending_tools_) {
     ToolCall call;
     call.id = acc.id;
@@ -215,12 +213,12 @@ void OpenAIProtocol::FlushPendingToolCalls(const ChatRequest& request) {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "length") {
-          throw GenericError("tool call '" + acc.name + "' was cut off by the output token cap");
+          throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
         call.arguments = acc.arguments;
       }
     }
-    AppendToolCall(std::move(call), request);
+    AppendToolCall(std::move(call));
   }
   pending_tools_.clear();
 }
@@ -239,11 +237,15 @@ void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
 }
 
 void OpenAIProtocol::FinishStream(const ChatRequest& request) {
-  FlushPendingToolCalls(request);
+  FlushPendingToolCalls();
 
   if (!refusal_.empty()) {
-    if (!acc_.content.empty()) acc_.content += "\n";
-    acc_.content += std::move(refusal_);
+    std::string refusal = std::move(refusal_);
+    const bool has_content = std::any_of(
+        acc_.output_blocks.begin(), acc_.output_blocks.end(),
+        [](const OutputBlock& block) { return block.kind == OutputBlock::Kind::kText; });
+    if (has_content && !request.on_content) refusal.insert(refusal.begin(), '\n');
+    AppendContent(std::move(refusal), request);
   }
 }
 

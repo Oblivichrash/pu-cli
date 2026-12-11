@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/llm/model_listing.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 
@@ -43,22 +45,6 @@ int IntField(const boost::json::object& object, const std::string& name) {
   return value != nullptr && value->is_int64() ? static_cast<int>(value->as_int64()) : 0;
 }
 
-model::Capabilities ReadCapabilities(const boost::json::object& entry, const model::CatalogShape& shape) {
-  model::Capabilities caps;
-  caps.supports_tools = BoolField(entry, shape.supports_tools);
-  caps.supports_images = BoolField(entry, shape.supports_images);
-  caps.supports_reasoning = BoolField(entry, shape.supports_reasoning);
-  caps.only_reasoning = BoolField(entry, shape.only_reasoning);
-  caps.max_input_tokens = IntField(entry, shape.max_input_tokens);
-  caps.credits = StringField(entry, shape.credits);
-
-  if (const boost::json::value* parent = Field(entry, shape.effort_parent);
-      parent != nullptr && parent->is_object()) {
-    caps.default_effort = StringField(parent->as_object(), shape.effort_field);
-  }
-  return caps;
-}
-
 std::vector<std::string> ReadStrings(const boost::json::value& array) {
   if (!array.is_array()) return {};
   std::vector<std::string> values;
@@ -68,13 +54,29 @@ std::vector<std::string> ReadStrings(const boost::json::value& array) {
   return values;
 }
 
+model::Capabilities ReadCapabilities(const boost::json::object& entry, const model::CatalogShape& shape) {
+  model::Capabilities caps;
+  caps.supports_tools = BoolField(entry, shape.supports_tools);
+  caps.supports_images = BoolField(entry, shape.supports_images);
+  caps.supports_reasoning = BoolField(entry, shape.supports_reasoning);
+  caps.only_reasoning = BoolField(entry, shape.only_reasoning);
+  caps.max_input_tokens = IntField(entry, shape.max_input_tokens);
+  caps.credits = StringField(entry, shape.credits);
+
+  if (const boost::json::value* efforts = Field(entry, shape.efforts_key);
+      efforts != nullptr) {
+    caps.efforts = ReadStrings(*efforts);
+  }
+  return caps;
+}
+
 boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
                                 const std::vector<std::string>& headers) {
   const std::string body = http.Get(url, headers).body;
   if (body.empty()) return nullptr;
   std::optional<boost::json::value> parsed = json::TryParse(body);
   if (!parsed) {
-    throw GenericError("Model listing from " + url + " does not parse as JSON");
+    throw std::system_error{llm::errc::bad_response, "Model listing from " + url + " does not parse as JSON"};
   }
   return std::move(*parsed);
 }
@@ -106,8 +108,8 @@ std::optional<boost::json::array> ContainerOr(const boost::json::value& parsed,
       if (it->value().is_null()) return boost::json::array{};
     }
   }
-  throw GenericError("Model listing from " + std::string(url) + " carries no \"" + key +
-                     "\" array; its top-level keys were: " + TopLevelKeys(parsed));
+  throw std::system_error{llm::errc::bad_response, "Model listing from " + std::string(url) + " carries no \"" + key +
+                     "\" array; its top-level keys were: " + TopLevelKeys(parsed)};
 }
 
 void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
@@ -151,7 +153,7 @@ std::vector<std::string> UnreadKeys(const model::CatalogShape& shape,
   for (const std::string* key : {&shape.container, &shape.id_key, &shape.nested,
                                  &shape.supports_tools, &shape.supports_images,
                                  &shape.supports_reasoning, &shape.only_reasoning,
-                                 &shape.effort_parent, &shape.effort_field,
+                                 &shape.efforts_key,
                                  &shape.max_input_tokens, &shape.context_window,
                                  &shape.credits}) {
     if (!key->empty()) read.insert(*key);
@@ -208,8 +210,8 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
     }
   }
   if (payload == nullptr) {
-    throw GenericError("Model listing from " + url + " carries no \"data\" object; its top-level "
-                       "keys were: " + TopLevelKeys(parsed));
+    throw std::system_error{llm::errc::bad_response, "Model listing from " + url + " carries no \"data\" object; its top-level "
+                       "keys were: " + TopLevelKeys(parsed)};
   }
 
   std::vector<model::ModelEntry> models;
@@ -276,6 +278,7 @@ const model::CatalogShape& OpenAIShape() {
       .path = "/models",
       .container = "data",
       .id_key = "id",
+      .efforts_key = "reasoning_effort_levels",
       .context_window = "context_window",
   };
   return shape;
@@ -290,8 +293,6 @@ const model::CatalogShape& TencentCatalogShape() {
       .supports_images = "supportsImages",
       .supports_reasoning = "supportsReasoning",
       .only_reasoning = "onlyReasoning",
-      .effort_parent = "reasoning",
-      .effort_field = "effort",
       .max_input_tokens = "maxInputTokens",
       .credits = "credits",
   };
@@ -380,9 +381,9 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   flag(caps.supports_images, "images");
   flag(caps.supports_reasoning, "reasoning");
   flag(caps.only_reasoning, "only-reasoning");
-  if (!caps.default_effort.empty()) {
+  if (!caps.efforts.empty()) {
     if (line.tellp() > 0) line << " ";
-    line << "effort=" << caps.default_effort;
+    line << "levels=" << text::Join(caps.efforts);
   }
   if (caps.max_input_tokens > 0) {
     if (line.tellp() > 0) line << " ";

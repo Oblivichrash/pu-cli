@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/uuid.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/session/message.hpp"
 #include "pu/core/text.hpp"
-#include "pu/core/base.hpp"
+
 
 #include <set>
 #include <string>
@@ -55,22 +56,27 @@ TEST_CASE("Each role payload is distinguishable by type", "[context][message]") 
 
 TEST_CASE("A tool call starts pending and a completed one no longer blocks", "[context][message]") {
   session::AssistantPayload assistant;
-  assistant.content = TextContent("let me check");
-  assistant.reasoning.push_back(session::Reasoning{"weighing", R"(sig-1)", nullptr});
-  assistant.tool_calls.push_back(
-      session::ToolCallRecord{"call_1", "read_file", boost::json::object{}});
+  assistant.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, "let me check", {}, {}, {}});
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kReasoning, "weighing", R"(sig-1)", {}, {}});
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "read_file";
+  call.arguments = boost::json::object{};
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
 
   const session::MessageNode node = session::MakeNode(std::move(assistant));
 
   REQUIRE(session::HasUnfinishedToolCalls(node));
   const auto& payload = std::get<session::AssistantPayload>(node.payload);
-  REQUIRE(payload.reasoning.size() == 1);
-  REQUIRE(payload.reasoning[0].text == "weighing");
-  REQUIRE(payload.reasoning[0].signature == "sig-1");
+  REQUIRE(payload.output_blocks.size() == 3);
+  REQUIRE(payload.output_blocks[1].text == "weighing");
+  REQUIRE(payload.output_blocks[1].signature == "sig-1");
 
   session::AssistantPayload done;
-  done.tool_calls.push_back(session::ToolCallRecord{"call_1", "read_file", boost::json::object{},
-                                                    session::ToolCallStatus::kCompleted});
+  done.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kCompleted});
   const session::MessageNode finished = session::MakeNode(std::move(done));
 
   REQUIRE_FALSE(session::HasUnfinishedToolCalls(finished));
@@ -78,14 +84,18 @@ TEST_CASE("A tool call starts pending and a completed one no longer blocks", "[c
 
 TEST_CASE("Tool call arguments keep their JSON shape", "[context][message]") {
   session::AssistantPayload assistant;
-  assistant.tool_calls.push_back(
-      session::ToolCallRecord{"call_1", "read_file", boost::json::parse(R"({"path":"."})")});
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "read_file";
+  call.arguments = boost::json::parse(R"({"path":"."})");
+  assistant.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
 
   const session::MessageNode node = session::MakeNode(std::move(assistant));
 
-  const auto& record = std::get<session::AssistantPayload>(node.payload).tool_calls.at(0);
-  REQUIRE(record.arguments.is_object());
-  REQUIRE(record.arguments.at("path") == ".");
+  const auto& block = std::get<session::AssistantPayload>(node.payload).output_blocks.at(0);
+  REQUIRE(block.tool.arguments.is_object());
+  REQUIRE(block.tool.arguments.at("path") == ".");
 }
 
 TEST_CASE("Only a tool payload responds to a tool call", "[context][message]") {
@@ -120,18 +130,19 @@ TEST_CASE("The shared UUID generator meets the v4 contract", "[context][message]
 
 TEST_CASE("A tool call keeps its id, name, and arguments through the JSON shape",
           "[context][message]") {
-  session::ToolCallRecord record{"call_1", "read_file", boost::json::parse(R"({"path":"."})")};
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "read_file";
+  call.arguments = boost::json::parse(R"({"path":"."})");
 
-  const session::ToolCallRecord as_object =
-      session::ToolCallFromJson(session::ToolCallToJson(record));
+  const ToolCall as_object = ToolCallFromOutputJson(ToolCallToOutputJson(call));
   REQUIRE(as_object.id == "call_1");
   REQUIRE(as_object.name == "read_file");
   REQUIRE(as_object.arguments.is_object());
   REQUIRE(as_object.arguments.at("path") == ".");
 
-  record.arguments = boost::json::value(R"({"path":"."})");
-  const session::ToolCallRecord as_string =
-      session::ToolCallFromJson(session::ToolCallToJson(record));
+  call.arguments = boost::json::value(R"({"path":"."})");
+  const ToolCall as_string = ToolCallFromOutputJson(ToolCallToOutputJson(call));
   REQUIRE(as_string.arguments.is_string());
   REQUIRE(boost::json::value_to<std::string>(as_string.arguments) == R"({"path":"."})");
 }

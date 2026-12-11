@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/app/cli.hpp"
+#include "pu/serve/serve_runner.hpp"
 
 #include "pu/app/cli_setup.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
 #include "pu/core/logging.hpp"
+#include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"
 #include "pu/model/vendor.hpp"
@@ -74,7 +76,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
   } catch (const po::error& e) {
     std::cerr << "Error: " << e.what() << "\n\n" << line.HelpFor(named_command) << "\n";
-    return 1;
+    return static_cast<int>(pu::cli::ExitCode::kUsage);
   }
 
   if (vm.count("version")) {
@@ -154,7 +156,7 @@ int RunCommandLine(int argc, char* argv[]) {
       std::cerr << "\nWrote " << written << "\n\n";
     } catch (const std::exception& e) {
       std::cerr << "Could not write the configuration: " << e.what() << "\n";
-      return 1;
+      return static_cast<int>(pu::cli::ExitCode::kUsage);
     }
   }
 
@@ -230,37 +232,12 @@ int RunCommandLine(int argc, char* argv[]) {
 
     if (cmd == "sse") {
       pu::cli::SseOptions options;
-      options.url = OptionOr(vm, "url", vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "");
-      if (options.url.empty()) {
-        return usage_error("no URL to read");
-      }
-      if (vm.count("header") > 0) {
-        options.headers = vm["header"].as<std::vector<std::string>>();
-      }
-      if (vm.count("body") > 0) {
-        const std::string given = vm["body"].as<std::string>();
-        if (given == "-") {
-          std::ostringstream body;
-          body << std::cin.rdbuf();
-          options.body = body.str();
-        } else {
-          options.body = given;
-        }
-      }
-      options.method = vm.count("post") > 0 ? pu::http::HttpMethod::kPost
-                                            : pu::http::HttpMethod::kGet;
-      const std::string format = OptionOr(vm, "format", "text");
-      if (format == "json") {
-        options.format = pu::cli::SseFormat::kJson;
-      } else if (format == "raw") {
-        options.format = pu::cli::SseFormat::kRaw;
-      } else if (format != "text") {
-        return usage_error("--format is text, json or raw, not '" + format + "'");
-      }
-      options.quiet = vm.count("quiet") > 0;
+      const std::optional<int> refused = pu::tools::ReadSseOptions(
+          vm, options, vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "", "pu sse");
+      if (refused.has_value()) return *refused;
 
-      return pu::cli::WithInitializedRuntime(runtime,
-                                             [&] { return pu::cli::RunSse(options, runtime.Http()); });
+      pu::http::BeastHttpClient http;
+      return static_cast<int>(pu::tools::RunSse(options, http));
     }
 
     if (cmd == "check") {
@@ -299,13 +276,18 @@ int RunCommandLine(int argc, char* argv[]) {
       const auto listen = pu::config::ResolveListenOptions(
           OptionalOption(vm, "bind"), OptionalOption(vm, "port"), EnvOr("PU_SERVE_BIND"),
           EnvOr("PU_SERVE_PORT"), pu::config::FindServeOptions());
-      return pu::cli::RunServe(listen.bind, listen.port, runtime);
+      return pu::serve::RunServer(listen.bind, listen.port, runtime);
     }
 
     std::cerr << "Unknown command: " << cmd << "\n\n" << all << "\n";
     return 1;
+  } catch (const std::system_error& e) {
+    std::cerr << e.what() << '\n';
+    return static_cast<int>(pu::cli::ExitCode::kUsage);
   } catch (const std::exception& e) {
-    std::cerr << "Fatal error: " << e.what() << '\n';
+    // A failure with no code is a defect, not a condition any caller chose. The five exit
+    // statuses are for failures this build names; this one reaches the process unnamed.
+    std::cerr << e.what() << '\n';
     return 1;
   }
 }

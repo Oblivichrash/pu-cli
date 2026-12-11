@@ -19,9 +19,9 @@ bool Says(const std::string& text, const std::string& words) {
 
 }  // namespace
 
-TEST_CASE("a delegated directory needs agents.json, not the old agents directory", "[delegation]") {
-  const fs::path root = pu::tests::UniqueTempPath("pu_delegation_legacy_agents");
-  fs::create_directories(root / ".pu" / "agents");
+TEST_CASE("a delegated directory needs agents.json", "[delegation]") {
+  const fs::path root = pu::tests::UniqueTempPath("pu_delegation_no_table");
+  fs::create_directories(root);
 
   pu::Runtime runtime;
   runtime.SetWorkspaceRoot(root);

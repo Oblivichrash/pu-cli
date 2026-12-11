@@ -2,6 +2,8 @@
 #include "pu/llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 
@@ -75,8 +77,8 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
   std::string_view route = cfg.transcription_path;
   if (route.empty() && !dedicated) route = model::VendorTranscriptionPath(cfg.vendor);
   if (route.empty()) {
-    throw TranscriptionUnavailable("the vendor " + std::string(model::VendorName(cfg.vendor)) +
-                                   " has no transcription route");
+    throw std::system_error{errc::not_supported, "the vendor " + std::string(model::VendorName(cfg.vendor)) +
+                                          " has no transcription route"};
   }
   if (audio.empty()) return {};
 
@@ -102,14 +104,19 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
                       nullptr);
 
   if (status == 501) {
-    throw TranscriptionRefused(
-        answer.empty() ? std::string("the server has no audio model loaded")
-                       : std::string(text::Trim(std::string_view(answer))));
+    throw std::system_error{errc::not_supported,
+                            answer.empty()
+                                ? std::string("the server has no audio model loaded")
+                                : std::string(text::Trim(std::string_view(answer)))};
   }
   if (status < 200 || status >= 300) {
     const std::string reason =
         answer.empty() ? "the server answered " + std::to_string(status) : answer;
-    throw TranscriptionRefused(std::string(text::Trim(std::string_view(reason))));
+    const std::error_code kind =
+        status == 408 || status == 429 ? std::error_code(errc::rate_limited)
+        : status >= 500                ? std::error_code(errc::provider_unavailable)
+                                       : std::error_code(errc::provider_refused);
+    throw std::system_error{kind, std::string(text::Trim(std::string_view(reason)))};
   }
 
   const std::string transcript = ReadTranscript(answer);

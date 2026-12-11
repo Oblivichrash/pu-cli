@@ -50,14 +50,15 @@ class OpenAIProtocol : public StreamingProvider {
     std::optional<int> seed;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    ThinkingLevel thinking = ThinkingLevel::kServerDefault;
+    std::string thinking = "auto";
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
     model::Billing billing;
   };
 
+  explicit OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
+
  protected:
-  OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
   std::string LogTag() const override { return "OpenAI"; }
 
   std::string BuildRequest(const ChatRequest& request) const override;
@@ -68,7 +69,7 @@ class OpenAIProtocol : public StreamingProvider {
 
  private:
   void HandleJsonToken(const boost::json::value& j, const ChatRequest& request);
-  void FlushPendingToolCalls(const ChatRequest& request);
+  void FlushPendingToolCalls();
 
   Config config_;
 

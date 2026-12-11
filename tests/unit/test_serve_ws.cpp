@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <optional>
 #include <string>
 #include <thread>
@@ -91,23 +92,25 @@ class Page {
   websocket::stream<beast::tcp_stream> ws_;
 };
 
-std::string ReplyText(const std::vector<boost::json::value>& frames) {
-  std::string text;
-  for (const auto& frame : frames) {
-    const boost::json::object& payload = frame.at("payload").as_object();
-    if (!payload.contains("text")) continue;
-    text = boost::json::value_to<std::string>(payload.at("text"));
-  }
-  return text;
-}
 
-std::string ChunkText(const std::vector<boost::json::value>& frames) {
-  std::string text;
+std::string BodyText(const std::vector<boost::json::value>& frames) {
+  std::map<std::string, bool> is_text;
   for (const auto& frame : frames) {
-    if (FrameType(frame) == "chunk") {
-      text += boost::json::value_to<std::string>(frame.at("payload").at("text"));
-    }
+    if (FrameType(frame) != "block_start") continue;
+    const boost::json::object& payload = frame.at("payload").as_object();
+    const std::string id = boost::json::value_to<std::string>(payload.at("id"));
+    is_text[id] = boost::json::value_to<std::string>(payload.at("kind")) == "text";
   }
+  std::map<std::string, std::string> text_by_id;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_delta") continue;
+    const boost::json::object& payload = frame.at("payload").as_object();
+    const std::string id = boost::json::value_to<std::string>(payload.at("id"));
+    if (!is_text[id]) continue;
+    text_by_id[id] += boost::json::value_to<std::string>(payload.at("text"));
+  }
+  std::string text;
+  for (const auto& [id, part] : text_by_id) text += part;
   return text;
 }
 
@@ -129,6 +132,134 @@ void RequireOnlyTheQuestion(const boost::json::value& history, const std::string
   REQUIRE(history.as_array().size() == 1);
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("role")) == "user");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("content")) == question);
+}
+
+// A messages endpoint whose only reply is two consecutive thinking blocks followed
+// by answer text. It lets a WebSocket test check that the page sees exactly the
+// boundaries the provider emitted.
+class TwoReasoningBlocksEndpoint : public pu::tests::FakeHttpServer {
+ public:
+  TwoReasoningBlocksEndpoint()
+      : FakeHttpServer([](const http::request<http::string_body>& req) {
+          http::response<http::string_body> res;
+          if (req.target() == "/messages" && req.method() == http::verb::post) {
+            res.result(http::status::ok);
+            res.set(http::field::content_type, "text/event-stream");
+            res.body() =
+                "event: message_start\n"
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                "\"usage\":{\"input_tokens\":1}}}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"first\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"second\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                "event: content_block_start\n"
+                "data: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                "event: content_block_delta\n"
+                "data: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\n"
+                "event: content_block_stop\n"
+                "data: {\"type\":\"content_block_stop\",\"index\":2}\n\n"
+                "event: message_stop\n"
+                "data: {\"type\":\"message_stop\"}\n\n";
+          } else {
+            res.result(http::status::not_found);
+          }
+          res.prepare_payload();
+          return res;
+        }) {}
+};
+
+// A messages endpoint that thinks and then calls write_file in its first reply,
+// then answers with plain text. It lets a WebSocket test check that a tool drawn
+// from tool_end alone is still a top-level peer of the reasoning block.
+class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
+ public:
+  ThinkingThenToolEndpoint()
+      : FakeHttpServer([calls = std::make_shared<std::atomic<int>>(0)](
+                           const http::request<http::string_body>& req) {
+          http::response<http::string_body> res;
+          if (req.target() == "/messages" && req.method() == http::verb::post) {
+            res.result(http::status::ok);
+            res.set(http::field::content_type, "text/event-stream");
+            if (calls->fetch_add(1) == 0) {
+              res.body() =
+                  "event: message_start\n"
+                  "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                  "\"usage\":{\"input_tokens\":1}}}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"writing\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"write_file\",\"input\":{}}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"content\\\":\\\"hi\\\"}\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+                  "event: message_delta\n"
+                  "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":57}}\n\n"
+                  "event: message_stop\n"
+                  "data: {\"type\":\"message_stop\"}\n\n";
+            } else {
+              res.body() =
+                  "event: message_start\n"
+                  "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-20250514\","
+                  "\"usage\":{\"input_tokens\":1}}}\n\n"
+                  "event: content_block_start\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+                  "event: content_block_delta\n"
+                  "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\n"
+                  "event: content_block_stop\n"
+                  "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+                  "event: message_stop\n"
+                  "data: {\"type\":\"message_stop\"}\n\n";
+            }
+          } else {
+            res.result(http::status::not_found);
+          }
+          res.prepare_payload();
+          return res;
+        }) {}
+};
+
+std::vector<boost::json::value> ReasoningStarts(const std::vector<boost::json::value>& frames) {
+  std::vector<boost::json::value> starts;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_start") continue;
+    if (boost::json::value_to<std::string>(frame.at("payload").at("kind")) == "reasoning") starts.push_back(frame);
+  }
+  return starts;
+}
+
+std::vector<boost::json::value> ToolFrames(const std::vector<boost::json::value>& frames,
+                                           const std::string& type) {
+  std::vector<boost::json::value> result;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) == type) result.push_back(frame);
+  }
+  return result;
+}
+
+std::string ReasoningText(const std::vector<boost::json::value>& frames,
+                          const std::string& block_id) {
+  std::string text;
+  for (const auto& frame : frames) {
+    if (FrameType(frame) != "block_delta") continue;
+    const auto& payload = frame.at("payload").as_object();
+    if (boost::json::value_to<std::string>(payload.at("id")) != block_id) continue;
+    text += boost::json::value_to<std::string>(payload.at("text"));
+  }
+  return text;
 }
 
 }  // namespace
@@ -170,11 +301,55 @@ TEST_CASE("A run streams the answer and ends with done", "[serve][ws]") {
   REQUIRE_FALSE(frames.empty());
   REQUIRE(FrameType(frames.back()) == "done");
 
-  REQUIRE(ChunkText(frames) == "OK");
+  REQUIRE(BodyText(frames) == "OK");
+}
+
+TEST_CASE("Consecutive provider thinking blocks become separate page blocks", "[serve][ws]") {
+  TwoReasoningBlocksEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {}, endpoint.Port());
+  Page page(harness.Port());
+
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  REQUIRE_FALSE(frames.empty());
+  INFO("last frame payload: " << boost::json::serialize(frames.back()));
+  REQUIRE(FrameType(frames.back()) == "done");
+  REQUIRE(BodyText(frames) == "OK");
+
+  const auto starts = ReasoningStarts(frames);
+  REQUIRE(starts.size() == 2);
+  const std::string first_id = boost::json::value_to<std::string>(starts[0].at("payload").at("id"));
+  const std::string second_id = boost::json::value_to<std::string>(starts[1].at("payload").at("id"));
+  REQUIRE(first_id != second_id);
+  CHECK(ReasoningText(frames, first_id) == "first");
+  CHECK(ReasoningText(frames, second_id) == "second");
+}
+
+TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[serve][ws]") {
+  ThinkingThenToolEndpoint endpoint;
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
+  Page page(harness.Port());
+
+  page.Run("hello");
+  const auto frames = page.ReadUntilEnd(10000);
+
+  REQUIRE_FALSE(frames.empty());
+  INFO("last frame payload: " << boost::json::serialize(frames.back()));
+  REQUIRE(FrameType(frames.back()) == "done");
+  REQUIRE(BodyText(frames) == "OK");
+
+  const auto tool_starts = ToolFrames(frames, "tool_start");
+  REQUIRE(tool_starts.size() == 1);
+  CHECK_FALSE(tool_starts[0].at("payload").as_object().contains("parent_id"));
+
+  const auto tool_ends = ToolFrames(frames, "tool_end");
+  REQUIRE(tool_ends.size() == 1);
+  CHECK_FALSE(tool_ends[0].at("payload").as_object().contains("parent_id"));
 }
 
 TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
-  pu::tests::FakeEndpoint::ReportUsage(4242, 77);
+  pu::tests::FakeEndpoint::ReportUsage(4242, 77, 4319);
   pu::tests::ServeHarness harness;
 
   Page page(harness.Port());
@@ -187,6 +362,7 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   REQUIRE(usage != frames.end());
   REQUIRE(usage->at("payload").at("prompt_tokens").as_int64() == 4242);
   REQUIRE(usage->at("payload").at("completion_tokens").as_int64() == 77);
+  REQUIRE(usage->at("payload").at("total_tokens").as_int64() == 4319);
 
   REQUIRE(FrameType(frames.back()) == "done");
   REQUIRE(FrameType(*(usage + 1)) == "done");
@@ -195,7 +371,7 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
 }
 
 TEST_CASE("The frame a finished turn sends carries the total it is part of", "[serve][ws][usage]") {
-  pu::tests::FakeEndpoint::ReportUsage(1000, 100);
+  pu::tests::FakeEndpoint::ReportUsage(1000, 100, 1100);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 
@@ -210,6 +386,8 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   REQUIRE(first_payload.as_object().contains("total"));
   CHECK(first_payload.at("total").at("turns").as_int64() == 1);
   CHECK(first_payload.at("total").at("prompt_tokens").as_int64() == 1000);
+  CHECK(first_payload.at("total").at("completion_tokens").as_int64() == 100);
+  CHECK(first_payload.at("total").at("total_tokens").as_int64() == 1100);
 
   page.Run("second");
   const auto second = page.ReadUntilEnd(10000);
@@ -221,13 +399,14 @@ TEST_CASE("The frame a finished turn sends carries the total it is part of", "[s
   const boost::json::value& second_payload = second_usage->at("payload");
   CHECK(second_payload.at("total").at("turns").as_int64() == 2);
   CHECK(second_payload.at("total").at("prompt_tokens").as_int64() == 2000);
+  CHECK(second_payload.at("total").at("total_tokens").as_int64() == 2200);
 
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
 
 TEST_CASE("A turn is written the same way whether it just ended or is replayed",
           "[serve][ws][usage]") {
-  pu::tests::FakeEndpoint::ReportUsage(3000, 120);
+  pu::tests::FakeEndpoint::ReportUsage(3000, 120, 3120);
   pu::tests::ServeHarness harness;
   Page page(harness.Port());
 
@@ -329,7 +508,7 @@ TEST_CASE("A page that reopens its socket mid-turn keeps reading the turn", "[se
   CHECK_FALSE(boost::json::value_to<std::string>(carried.at("turn_id")).empty());
   CHECK_FALSE(carried.at("finished").as_bool());
   CHECK_FALSE(carried.if_contains("text"));
-  CHECK(ChunkText(frames) == "OK");
+  CHECK(BodyText(frames) == "OK");
   REQUIRE(FrameType(frames.back()) == "done");
 }
 
@@ -365,5 +544,8 @@ TEST_CASE("A cancel ends the turn with done and keeps what already arrived", "[s
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("role")) == "user");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[0].at("content")) == "hello");
   REQUIRE(boost::json::value_to<std::string>(history.as_array()[1].at("role")) == "assistant");
-  REQUIRE(boost::json::value_to<std::string>(history.as_array()[1].at("content")) == "OK");
+  const auto& blocks = history.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(boost::json::value_to<std::string>(blocks.at(0).at("kind")) == "text");
+  REQUIRE(boost::json::value_to<std::string>(blocks.at(0).at("text")) == "OK");
 }

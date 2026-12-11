@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/session/error.hpp"
+#include <system_error>
 #include "pu/session/session.hpp"
 
 #include <algorithm>
 
 #include <memory>
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/http_client.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
@@ -27,16 +29,7 @@ namespace {
 session::MessagePayload ToPayload(const ChatMessage& msg) {
   if (msg.role == kAssistantRole) {
     session::AssistantPayload assistant;
-    assistant.content = msg.content;
-    for (const ReasoningBlock& block : msg.reasoning) {
-      assistant.reasoning.push_back(
-          session::Reasoning{block.text, block.signature, block.raw});
-    }
-    if (msg.tool_calls.is_array()) {
-      for (const boost::json::value& call : msg.tool_calls.as_array()) {
-        assistant.tool_calls.push_back(session::ToolCallFromJson(call));
-      }
-    }
+    assistant.output_blocks = msg.output_blocks;
     return assistant;
   }
 
@@ -63,8 +56,9 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
 ChatMessage Normalized(const ChatMessage& msg) {
   bool valid = text::IsValidUtf8(msg.Text()) && text::IsValidUtf8(msg.tool_name) &&
                text::IsValidUtf8(msg.tool_call_id);
-  for (const ReasoningBlock& block : msg.reasoning) {
-    if (!text::IsValidUtf8(block.text)) valid = false;
+  for (const OutputBlock& block : msg.output_blocks) {
+    if (!text::IsValidUtf8(block.text) || !text::IsValidUtf8(block.signature)) valid = false;
+    if (!text::IsValidUtf8(block.tool.id) || !text::IsValidUtf8(block.tool.name)) valid = false;
   }
   if (valid) return msg;
 
@@ -77,7 +71,12 @@ ChatMessage Normalized(const ChatMessage& msg) {
   }
   clean.tool_name = text::SanitizeUtf8(msg.tool_name);
   clean.tool_call_id = text::SanitizeUtf8(msg.tool_call_id);
-  for (ReasoningBlock& block : clean.reasoning) block.text = text::SanitizeUtf8(block.text);
+  for (OutputBlock& block : clean.output_blocks) {
+    block.text = text::SanitizeUtf8(block.text);
+    block.signature = text::SanitizeUtf8(block.signature);
+    block.tool.id = text::SanitizeUtf8(block.tool.id);
+    block.tool.name = text::SanitizeUtf8(block.tool.name);
+  }
   return clean;
 }
 
@@ -99,7 +98,12 @@ void Conversation::Append(const std::string& role, const std::string& content) {
   ChatMessage msg;
   msg.timestamp = CurrentTimestamp();
   msg.role = role;
-  msg.SetText(content);
+  if (role == kAssistantRole) {
+    msg.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, content, {}, {}, {}});
+  } else {
+    msg.SetText(content);
+  }
   Append(msg);
 }
 
@@ -109,9 +113,9 @@ std::vector<ChatMessage> Conversation::History() const {
     const ChatMessage rendered = session::RenderMessage(*node, static_cast<int>(history.size()) + 1);
     if (rendered.role == kToolRole && !rendered.tool_call_id.empty() &&
         !std::any_of(history.begin(), history.end(), [&](const ChatMessage& earlier) {
-          if (!earlier.HasToolCalls()) return false;
-          for (const boost::json::value& call : earlier.tool_calls.as_array()) {
-            if (json::ValueOrDefault<std::string>(call, "id", "") == rendered.tool_call_id) {
+          for (const OutputBlock& block : earlier.output_blocks) {
+            if (block.kind == OutputBlock::Kind::kTool &&
+                block.tool.id == rendered.tool_call_id) {
               return true;
             }
           }
@@ -126,9 +130,9 @@ std::vector<ChatMessage> Conversation::History() const {
 
 bool Conversation::RewindBefore(size_t turn) {
   if (HasPendingToolCalls()) {
-    throw RequestRefused(
+    throw std::system_error{session::errc::state_conflict,
         "Cannot rewind while tool calls are pending. "
-        "Please let the current tool finish or /clear.");
+        "Please let the current tool finish or /clear."};
   }
   const std::vector<const session::MessageNode*> chain = graph_.Chain();
   if (turn < 1 || turn > chain.size()) return false;
@@ -165,9 +169,9 @@ Session::Session(std::shared_ptr<Conversation> conversation, const SessionSpec& 
 
 void Session::SetAgent(const std::string& agent_name) {
   if (HasPendingToolCalls()) {
-    throw RequestRefused(
+    throw std::system_error{session::errc::state_conflict,
         "Cannot switch agent while tool calls are pending. "
-        "Please let the current tool finish or /clear.");
+        "Please let the current tool finish or /clear."};
   }
   spec_.agent_name = agent_name;
 }

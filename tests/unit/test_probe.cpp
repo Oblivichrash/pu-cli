@@ -150,7 +150,8 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
 TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
-    return pu::http::Response{200, R"({"data":[{"id":"m"}]})"};
+    return pu::http::Response{
+        200, R"({"data":[{"id":"m","reasoning_effort_levels":["low","high"]}]})"};
   };
 
   const llm::ListingReport report = llm::ProbeListing(

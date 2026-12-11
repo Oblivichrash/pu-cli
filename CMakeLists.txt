@@ -1,8 +1,5 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.30)
 project(pu-cli VERSION 0.7.4 LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(spdlog REQUIRED)
 find_package(Boost 1.83 REQUIRED COMPONENTS json program_options)
@@ -15,9 +12,11 @@ configure_file(
 )
 
 function(pu_configure_target target)
-    target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_include_directories(${target} PUBLIC ${PROJECT_SOURCE_DIR}/include)
+    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     target_include_directories(${target} PRIVATE ${PU_GENERATED_INCLUDE_DIR})
+    target_compile_features(${target} PUBLIC cxx_std_23)
+    set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
 
     if(MSVC)
         target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -31,7 +30,11 @@ function(pu_configure_target target)
     endif()
 endfunction()
 
+# Each module owns its errc and category beside the code that raises it. CLI exit status is
+# decided at the process boundary; HTTP status at the serve boundary.
 add_library(pu_base STATIC
+    src/common/error.cpp
+    src/net/error.cpp
     src/core/beast_http_client.cpp
     src/core/logging.cpp
     src/core/platform.cpp
@@ -52,15 +55,10 @@ if(WIN32)
 endif()
 pu_configure_target(pu_base)
 
-# `pu sse` and `pu-sse` share this body. It sits above `pu_base` so the base library does not
-# depend on how one command formats output.
-add_library(pu_sse_impl STATIC
-    src/tools/sse_command.cpp
-)
-target_link_libraries(pu_sse_impl PUBLIC pu_base)
-pu_configure_target(pu_sse_impl)
-
 add_library(pu_llm STATIC
+    src/llm/error.cpp
+    src/model/endpoint.cpp
+    src/model/vendor.cpp
     src/llm/anthropic_provider.cpp
     src/llm/content.cpp
     src/llm/field_capture.cpp
@@ -70,7 +68,6 @@ add_library(pu_llm STATIC
     src/llm/model_listing.cpp
     src/llm/ollama_provider.cpp
     src/llm/openai_protocol.cpp
-    src/llm/openai_provider.cpp
     src/llm/projection.cpp
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
@@ -84,72 +81,40 @@ add_library(pu_llm STATIC
 )
 target_link_libraries(pu_llm PUBLIC pu_base)
 pu_configure_target(pu_llm)
-add_library(pu::llm ALIAS pu_llm)
-
-add_library(pu_model STATIC
-    src/model/endpoint.cpp
-    src/model/vendor.cpp
-)
-target_link_libraries(pu_model PUBLIC pu_llm)
-pu_configure_target(pu_model)
-add_library(pu::model ALIAS pu_model)
 
 add_library(pu_config STATIC
+    src/config/error.cpp
     src/config/agents.cpp
     src/config/endpoint_from_agent.cpp
-    src/config/serve_registry.cpp
     src/config/agent_setup.cpp
 )
-target_link_libraries(pu_config PUBLIC pu_model)
+target_link_libraries(pu_config PUBLIC pu_llm)
 pu_configure_target(pu_config)
-add_library(pu::config ALIAS pu_config)
-
-# `pu probe` and the standalone `pu-probe` share this one implementation.
-add_library(pu_probe STATIC
-    src/tools/probe_command.cpp
-)
-target_link_libraries(pu_probe PUBLIC pu_config)
-pu_configure_target(pu_probe)
-
-# `pu models` and the standalone `pu-models` share this one implementation.
-add_library(pu_models STATIC
-    src/tools/agents_source.cpp
-    src/tools/models_command.cpp
-)
-target_link_libraries(pu_models PUBLIC pu_config)
-pu_configure_target(pu_models)
-
-add_library(pu_paging STATIC
-    src/paging/paging.cpp
-)
-target_link_libraries(pu_paging PUBLIC pu_base)
-pu_configure_target(pu_paging)
-add_library(pu::paging ALIAS pu_paging)
 
 add_library(pu_session STATIC
+    src/session/error.cpp
     src/session/graph.cpp
     src/session/request.cpp
     src/session/session.cpp
     src/session/settings.cpp
     src/session/usage.cpp
+    src/paging/paging.cpp
 )
-target_link_libraries(pu_session PUBLIC pu_config pu_paging)
+target_link_libraries(pu_session PUBLIC pu_config)
 pu_configure_target(pu_session)
-add_library(pu::session ALIAS pu_session)
 
 add_library(pu_mcp STATIC
+    src/mcp/error.cpp
     src/mcp/client.cpp
     src/mcp/http_transport.cpp
     src/mcp/stdio_transport.cpp
 )
 target_link_libraries(pu_mcp PUBLIC pu_config)
 pu_configure_target(pu_mcp)
-add_library(pu::mcp ALIAS pu_mcp)
 
 add_library(pu_agent_tools STATIC
     src/agent_tools/ask_dir_tool.cpp
     src/agent_tools/bash.cpp
-    src/agent_tools/delegation.cpp
     src/agent_tools/policy.cpp
     src/agent_tools/read_file.cpp
     src/agent_tools/toolbox.cpp
@@ -157,7 +122,6 @@ add_library(pu_agent_tools STATIC
 )
 target_link_libraries(pu_agent_tools PUBLIC pu_session)
 pu_configure_target(pu_agent_tools)
-add_library(pu::agent_tools ALIAS pu_agent_tools)
 
 add_library(pu_runtime STATIC
     src/runtime/answer.cpp
@@ -167,18 +131,23 @@ add_library(pu_runtime STATIC
 )
 target_link_libraries(pu_runtime PUBLIC pu_agent_tools pu_mcp)
 pu_configure_target(pu_runtime)
-add_library(pu::runtime ALIAS pu_runtime)
 
 add_library(pu_serve STATIC
+    src/serve/error.cpp
+    src/serve/error_status.cpp
     src/serve/serve_http_routes.cpp
+    src/serve/serve_registry.cpp
+    src/serve/serve_server.cpp
     src/serve/serve_runner.cpp
     src/serve/serve_websocket.cpp
 )
 target_link_libraries(pu_serve PUBLIC pu_runtime)
 pu_configure_target(pu_serve)
-add_library(pu::serve ALIAS pu_serve)
 
 add_library(pu_cli STATIC
+    src/tools/probe_command.cpp
+    src/tools/models_command.cpp
+    src/tools/sse_command.cpp
     src/app/agent_summary.cpp
     src/app/ask.cpp
     src/app/cli.cpp
@@ -186,17 +155,12 @@ add_library(pu_cli STATIC
     src/app/cli_check.cpp
     src/app/cli_dispatch.cpp
     src/app/cli_output.cpp
-    src/app/cli_serve.cpp
-    src/app/cli_sse.cpp
     src/app/cli_models.cpp
     src/app/cli_probe.cpp
     src/app/cli_setup.cpp
 )
 target_link_libraries(pu_cli PUBLIC
-    pu_sse_impl
     pu_serve
-    pu_probe
-    pu_models
     Boost::program_options
 )
 pu_configure_target(pu_cli)
@@ -207,26 +171,6 @@ add_executable(pu
 target_link_libraries(pu PRIVATE pu_cli)
 pu_configure_target(pu)
 
-add_executable(pu-sse
-    src/tools/sse_main.cpp
-)
-target_link_libraries(pu-sse PRIVATE pu_sse_impl Boost::program_options)
-pu_configure_target(pu-sse)
-add_executable(pu::sse ALIAS pu-sse)
-
-add_executable(pu-probe
-    src/tools/probe_main.cpp
-)
-target_link_libraries(pu-probe PRIVATE pu_probe Boost::program_options)
-pu_configure_target(pu-probe)
-add_executable(pu::probe ALIAS pu-probe)
-
-add_executable(pu-models
-    src/tools/models_main.cpp
-)
-target_link_libraries(pu-models PRIVATE pu_models Boost::program_options)
-pu_configure_target(pu-models)
-
 # The page is found relative to the executable, so a build tree without a sibling web/ serves
 # nothing.
 #
@@ -234,8 +178,9 @@ pu_configure_target(pu-models)
 # build again left the old file being served with every source green -- a page that is not the
 # one in the tree, and no build output saying so. The files are listed as inputs of a target of
 # their own, so touching one makes the copy run whether or not anything was compiled.
-file(GLOB PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
+file(GLOB_RECURSE PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
 add_custom_target(pu-web-assets ALL
+    COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:pu>/web
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/web
             $<TARGET_FILE_DIR:pu>/web
@@ -252,7 +197,7 @@ if(BUILD_TESTS)
 endif()
 
 include(GNUInstallDirs)
-install(TARGETS pu pu-sse pu-probe pu-models RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS pu RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(WIN32)
     # A packaged Windows binary needs its DLLs beside it: spdlog and Boost are on PATH for a
     # build tree, not for a layout that was unzipped.

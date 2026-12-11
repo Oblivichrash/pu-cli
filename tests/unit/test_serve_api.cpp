@@ -19,6 +19,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -29,7 +30,28 @@ using pu::tests::TestHttpClient;
 
 namespace {
 
+pu::OutputBlock ToolBlock(const std::string& id, const std::string& name,
+                          boost::json::value arguments) {
+  pu::ToolCall call;
+  call.id = id;
+  call.name = name;
+  call.arguments = std::move(arguments);
+  return pu::OutputBlock{pu::OutputBlock::Kind::kTool, {}, {}, call,
+                         pu::OutputToolStatus::kPending};
+}
+
+}  // namespace
+
+namespace {
+
 boost::json::value ParseJson(const std::string& s) { return boost::json::parse(s); }
+
+// A failure reads as what was said, then what its code means, so a caller checking the words
+// looks at the front of the string.
+bool StartsWith(const boost::json::value& said, std::string_view opening) {
+  const std::string text = boost::json::value_to<std::string>(said);
+  return text.starts_with(opening);
+}
 
 boost::json::value HistoryOf(TestHttpClient& client) {
   return ParseJson(client.Get("/api/history")).at("messages");
@@ -68,6 +90,8 @@ TEST_CASE("serve API /api/session", "[serve][api]") {
   REQUIRE(j.at("agent_name") == "chat");
   REQUIRE(j.at("vendor") == "ollama");
   REQUIRE(j.at("endpoint_model") == "test-model");
+  REQUIRE(j.as_object().if_contains("endpoint_address") != nullptr);
+  REQUIRE_FALSE(boost::json::value_to<std::string>(j.at("endpoint_address")).empty());
 }
 
 TEST_CASE("serve API /api/session says how much context the model holds", "[serve][api]") {
@@ -139,20 +163,10 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{
-      boost::json::object{
-          {"id", "call_1"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo hi"}}}}}},
-      boost::json::object{
-          {"id", "call_2"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo there"}}}}}},
-  };
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "echo hi"}}));
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_2", "execute_bash", boost::json::object{{"command", "echo there"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -167,8 +181,12 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
   REQUIRE(j.as_array().size() == 3);
 
   const boost::json::value& call_turn = j.as_array()[1];
-  REQUIRE(call_turn.at("tool_calls").as_array().size() == 2);
-  REQUIRE(call_turn.at("tool_call_status") == boost::json::array{"done", "pending"});
+  const boost::json::array& blocks = call_turn.at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 2);
+  REQUIRE(blocks[0].at("status") == "completed");
+  REQUIRE(blocks[1].at("status") == "pending");
+  REQUIRE_FALSE(call_turn.as_object().contains("tool_calls"));
+  REQUIRE_FALSE(call_turn.as_object().contains("tool_call_status"));
 
   const boost::json::value& result_turn = j.as_array()[2];
   REQUIRE(result_turn.at("output") == "hi\n");
@@ -186,21 +204,17 @@ TEST_CASE("serve API /api/history names a call the turn never ran", "[serve][api
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{
-      boost::json::object{
-          {"id", "call_1"},
-          {"type", "function"},
-          {"function",
-           boost::json::object{{"name", "execute_bash"},
-                               {"arguments", boost::json::object{{"command", "echo hi"}}}}}},
-  };
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "echo hi"}}));
   conversation.Append(assistant);
 
   conversation.SealInterruptedToolCalls();
 
   auto j = HistoryOf(client);
   REQUIRE(j.as_array().size() == 3);
-  REQUIRE(j.as_array()[1].at("tool_call_status") == boost::json::array{"interrupted"});
+  const boost::json::array& blocks = j.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(blocks[0].at("status") == "interrupted");
   REQUIRE(j.as_array()[2].at("role") == "tool");
 }
 
@@ -215,11 +229,8 @@ TEST_CASE("serve API /api/history keeps a result it cannot parse", "[serve][api]
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{boost::json::object{
-      {"id", "call_1"},
-      {"type", "function"},
-      {"function", boost::json::object{{"name", "execute_bash"},
-                                       {"arguments", boost::json::object{{"command", "ls"}}}}}}};
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "ls"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -247,11 +258,8 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::array{boost::json::object{
-      {"id", "call_1"},
-      {"type", "function"},
-      {"function", boost::json::object{{"name", "execute_bash"},
-                                       {"arguments", boost::json::object{{"command", "cat log"}}}}}}};
+  assistant.output_blocks.push_back(ToolBlock(
+      "call_1", "execute_bash", boost::json::object{{"command", "cat log"}}));
   conversation.Append(assistant);
 
   pu::ChatMessage receipt;
@@ -369,7 +377,8 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
 
   CHECK(res.status != 501);
-  CHECK(res.status == 500);
+  // A dictation address nothing is listening on is the other end's fault, not this process's.
+  CHECK(res.status == 502);
   CHECK(res.body.find("connect") != std::string::npos);
   CHECK(harness.EndpointRequests() == 0);
 }
@@ -410,32 +419,52 @@ TEST_CASE("serve API /api/endpoint writes auto as the word the loader reads", "[
   REQUIRE(res.status == 200);
   const boost::json::value written = EndpointInFile(harness.Home());
   REQUIRE(written.is_object());
-  CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "default");
+  // "auto" is the absence of a level, so the file names none at all.
+  CHECK_FALSE(written.as_object().contains("thinking"));
   CHECK(boost::json::value_to<std::string>(
       ParseJson(res.body).at("endpoint").at("thinking")) == "auto");
 }
 
-TEST_CASE("serve API /api/endpoint refuses a thinking level it does not know", "[serve][api]") {
+TEST_CASE("serve API /api/endpoint keeps the word it was given, and writes it", "[serve][api]") {
+  // Whether a word means anything is the vendor's answer, not this API's: an
+  // unknown one is kept as written and refused by whoever reads it.
   ServeHarness harness;
   auto client = harness.Client();
-  const boost::json::value before_file = EndpointInFile(harness.Home());
-  REQUIRE(before_file.is_object());
-  const std::string before =
-      before_file.as_object().contains("thinking")
-          ? boost::json::value_to<std::string>(before_file.at("thinking"))
-          : std::string("default");
+
+  REQUIRE(client
+              .PostFull("/api/endpoint",
+                        boost::json::object{{"vendor", "deepseek"},
+                                            {"protocol", "chat-completions"},
+                                            {"model", "test-model"},
+                                            {"thinking", "loud"}})
+              .status == 200);
+  const boost::json::value written = EndpointInFile(harness.Home());
+  REQUIRE(written.is_object());
+  CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "loud");
+}
+
+TEST_CASE("serve API /api/endpoint refuses a thinking budget where no budget exists",
+          "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
 
   const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
-                      {"protocol", "ollama-native"},
+                                                                       {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
-                                                                       {"thinking", "loud"}});
+                                                                       {"thinking_budget", 4096}});
   CHECK(res.status != 200);
-  const boost::json::value after = EndpointInFile(harness.Home());
-  REQUIRE(after.is_object());
-  const std::string now = after.as_object().contains("thinking")
-                              ? boost::json::value_to<std::string>(after.at("thinking"))
-                              : std::string("default");
-  CHECK(now == before);
+}
+
+TEST_CASE("serve API /api/endpoint refuses a thinking level on a messages endpoint",
+          "[serve][api]") {
+  ServeHarness harness("anthropic");
+  auto client = harness.Client();
+
+  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "anthropic"},
+                                                                       {"protocol", "messages"},
+                                                                       {"model", "test-model"},
+                                                                       {"thinking", "high"}});
+  CHECK(res.status != 200);
 }
 
 TEST_CASE("serve API /api/endpoint writes a typed address into the agent file", "[serve][api]") {
@@ -484,9 +513,9 @@ TEST_CASE("serve API /api/endpoint emptied address returns the vendor's default"
   const boost::json::value& endpoint = EndpointInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOllama));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
 }
 
 TEST_CASE("serve API /api/endpoint refuses an address that is not a destination", "[serve][api]") {
@@ -501,7 +530,7 @@ TEST_CASE("serve API /api/endpoint refuses an address that is not a destination"
                                                         {"model", "test-model"},
                                                         {"address", "127.0.0.1:11434"}});
   CHECK(bare.status == 400);
-  CHECK(ParseJson(bare.body).at("error") == "'address' must start with http:// or https://");
+  CHECK(StartsWith(ParseJson(bare.body).at("error"), "'address' must start with http:// or https://"));
 
   const auto spaced = client.PostFull("/api/endpoint",
                                       boost::json::object{{"vendor", "ollama"},
@@ -532,7 +561,7 @@ TEST_CASE("serve API /api/endpoint keeps no address across a vendor change", "[s
   CHECK(boost::json::value_to<std::string>(endpoint.at("vendor")) == "openai");
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) != "http://10.0.0.7:11434");
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/vendors lists every vendor this build carries", "[serve][api]") {
@@ -582,7 +611,7 @@ TEST_CASE("serve API /api/vendors says what each vendor's address is",
   }
   const auto& openai = routes.at("openai").as_array().front().as_object();
   CHECK(boost::json::value_to<std::string>(openai.at("address")) ==
-        pu::model::DefaultHostFor(pu::model::VendorId::kOpenAI));
+        pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that is none",
@@ -597,7 +626,7 @@ TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that
   REQUIRE(res.status == 400);
   const std::string error = boost::json::value_to<std::string>(ParseJson(res.body).at("error"));
   CHECK(error.find("Unknown vendor: gpt") != std::string::npos);
-  for (const std::string& name : {"ollama", "openai", "deepseek", "anthropic"}) {
+  for (const std::string_view name : {"ollama", "openai", "deepseek", "anthropic"}) {
     CHECK(error.find(name) != std::string::npos);
   }
   CHECK(boost::json::value_to<std::string>(
@@ -631,7 +660,7 @@ TEST_CASE("serve API /api/settings names every setting and where it came from",
 
 TEST_CASE("serve API /api/settings accepts a value and reports it as the session's",
           "[serve][api]") {
-  ServeHarness harness("openai");
+  ServeHarness harness("deepseek");
   auto client = harness.Client();
 
   auto set_j = ParseJson(client.Post("/api/settings",
@@ -655,7 +684,7 @@ TEST_CASE("serve API /api/settings accepts a value and reports it as the session
       ParseJson(client.Post("/api/settings", boost::json::object{{"name", "thinking"}}));
   REQUIRE(cleared.at("success") == true);
   const auto back = ParseJson(client.Get("/api/session"));
-  REQUIRE(back.at("thinking") == "default");
+  REQUIRE(back.at("thinking") == "auto");
   REQUIRE_FALSE(back.as_object().count("thinking_override") == 1);
 }
 
@@ -722,7 +751,7 @@ TEST_CASE("serve API invalid JSON returns 400", "[serve][api]") {
   REQUIRE(res.status == 400);
   auto j = ParseJson(res.body);
   REQUIRE(j.at("success") == false);
-  REQUIRE(j.at("error") == "Invalid JSON");
+  REQUIRE(StartsWith(j.at("error"), "Invalid JSON"));
 }
 
 TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
@@ -742,7 +771,10 @@ TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
 
   auto history = HistoryOf(client);
   REQUIRE(history.as_array().size() == 2);
-  REQUIRE(history.as_array()[1].at("content") == "two");
+  const boost::json::array& blocks = history.as_array()[1].at("output_blocks").as_array();
+  REQUIRE(blocks.size() == 1);
+  REQUIRE(blocks[0].at("kind") == "text");
+  REQUIRE(blocks[0].at("text") == "two");
 }
 
 TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api]") {
@@ -755,15 +787,15 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto missing = client.PostFull("/api/rewind", boost::json::object{});
   REQUIRE(missing.status == 400);
-  REQUIRE(ParseJson(missing.body).at("error") == "Missing or invalid 'turn'");
+  REQUIRE(StartsWith(ParseJson(missing.body).at("error"), "Missing or invalid 'turn'"));
 
   auto past_end = client.PostFull("/api/rewind", boost::json::object{{"turn", 9}});
   REQUIRE(past_end.status == 400);
-  REQUIRE(ParseJson(past_end.body).at("error") == "No such turn");
+  REQUIRE(StartsWith(ParseJson(past_end.body).at("error"), "No such turn"));
 
   auto malformed = client.PostRaw("/api/rewind", "not json");
   REQUIRE(malformed.status == 400);
-  REQUIRE(ParseJson(malformed.body).at("error") == "Invalid JSON");
+  REQUIRE(StartsWith(ParseJson(malformed.body).at("error"), "Invalid JSON"));
 
   REQUIRE(HistoryOf(client).as_array().size() == 1);
 }
@@ -779,8 +811,7 @@ TEST_CASE("serve API /api/rewind refuses while a tool call is pending", "[serve]
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
-  assistant.tool_calls = boost::json::parse(
-      R"([{"id":"call_1","type":"function","function":{"name":"read_file","arguments":{}}}])");
+  assistant.output_blocks.push_back(ToolBlock("call_1", "read_file", boost::json::object{}));
   conversation.Append(assistant);
   REQUIRE(conversation.HasPendingToolCalls());
 
@@ -795,7 +826,7 @@ TEST_CASE("every route states the audience it answers, and none of them silently
   const auto routes = pu::serve::detail::HttpRoutes();
   REQUIRE_FALSE(routes.empty());
 
-  const std::set<std::string> kLoopbackOnly{"/api/servers"};
+  const std::set<std::string> kLoopbackOnly;
 
   for (const pu::serve::detail::Route& route : routes) {
     const std::string target{route.target};
@@ -822,21 +853,6 @@ TEST_CASE("an audience admits a caller by the two questions it can fail", "[serv
   CHECK(Admit(Audience::kLoopback, "") == Admission::kNotFromHere);
 }
 
-TEST_CASE("serve API /api/servers lists the others and not this one", "[serve][api]") {
-  ServeHarness harness;
-  auto client = harness.Client();
-
-  const auto body = ParseJson(client.Get("/api/servers"));
-  REQUIRE(body.at("success") == true);
-  const auto& servers = body.at("servers").as_array();
-
-  for (const boost::json::value& entry : servers) {
-    const boost::json::object& row = entry.as_object();
-    CHECK(boost::json::value_to<int>(row.at("port")) != harness.Port());
-    CHECK(row.contains("name"));
-    CHECK_FALSE(row.contains("directory"));
-  }
-}
 
 TEST_CASE("serve page files are mounted and served from the web directory", "[serve][page]") {
   const fs::path web = fs::temp_directory_path() / "pu_serve_web_fixture";

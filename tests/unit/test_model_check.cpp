@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <initializer_list>
@@ -8,7 +11,7 @@
 #include "pu/llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/model/endpoint.hpp"
-#include "pu/core/base.hpp"
+
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -73,7 +76,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
                                      const std::vector<std::string>&,
                                      pu::http::WriteCallback write_cb) {
     ++calls;
-    if (calls == 1) throw pu::HttpError("HTTP error 400: Model unavailable");
+    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
@@ -113,13 +116,13 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
 
   model::ModelEntry needs_level{"glm-5.1", {}};
   needs_level.caps.only_reasoning = true;
-  needs_level.caps.default_effort = "medium";
+  needs_level.caps.efforts = {"low", "medium", "high"};
 
-  for (const ThinkingLevel level : {ThinkingLevel::kServerDefault, ThinkingLevel::kNone}) {
+  for (const std::string& level : {std::string("auto"), std::string("none")}) {
     calls = 0;
     model::Endpoint cfg =
         EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
-    cfg.thinking = level;
+    cfg.route_values["thinking"] = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
 
@@ -127,7 +130,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
     REQUIRE(checks[0].model == "glm-5.1");
     REQUIRE_FALSE(checks[0].answered);
     REQUIRE(checks[0].detail.find("reasoning level") != std::string::npos);
-    REQUIRE(checks[0].detail.find("medium") != std::string::npos);
+    REQUIRE(checks[0].detail.find("low, medium, high") != std::string::npos);
     REQUIRE(checks[1].answered);
     REQUIRE(calls == 1);
   }
@@ -140,7 +143,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
 
   model::Endpoint cfg =
       EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
-  cfg.thinking = ThinkingLevel::kMedium;
+  cfg.route_values["thinking"] = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};
   needs_level.caps.only_reasoning = true;

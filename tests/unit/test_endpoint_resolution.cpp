@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_approx.hpp>
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/json.hpp>
@@ -66,16 +68,71 @@ class EndpointSourceFixture {
 
 TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]") {
   model::Endpoint cfg;
-  cfg.vendor = model::VendorId::kOpenAI;
+  cfg.vendor = model::VendorId::kDeepSeek;
+  cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
-  cfg.thinking = ThinkingLevel::kHigh;
+  cfg.route_values["thinking"] = "high";
 
   const model::Endpoint read =
       boost::json::value_to<model::Endpoint>(boost::json::value_from(cfg));
 
-  REQUIRE(read.thinking == ThinkingLevel::kHigh);
+  REQUIRE(read.Thinking() == "high");
   REQUIRE(read.model == "test-model");
+}
+
+TEST_CASE("A key the route does not name is refused when the endpoint is read",
+          "[endpoint]") {
+  boost::json::value raw = {
+      {"vendor", "anthropic"},
+      {"protocol", "messages"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking", "high"},
+  };
+
+  const auto refusal = [](const boost::json::value& endpoint) {
+    try {
+      boost::json::value_to<model::Endpoint>(endpoint);
+    } catch (const std::system_error& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+
+  REQUIRE(refusal(raw).starts_with(
+      "'endpoint.thinking' does not belong to anthropic messages; it carries thinking_budget"));
+
+  raw = {
+      {"vendor", "deepseek"},
+      {"protocol", "chat-completions"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking_budget", 4096},
+  };
+
+  REQUIRE(refusal(raw).starts_with(
+      "'endpoint.thinking_budget' does not belong to deepseek chat-completions; "
+      "it carries thinking"));
+}
+
+TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") {
+  // Which words exist is the model's answer, read from its catalogue; the route
+  // has no list of its own to check against, so the file's word is kept as written.
+  boost::json::value raw = {
+      {"vendor", "openai"},
+      {"protocol", "chat-completions"},
+      {"address", "http://127.0.0.1:1"},
+      {"model", "test-model"},
+      {"thinking", "ultra"},
+  };
+
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "ultra");
+
+  // A word this build has never heard of is not a reason to forget the word: the
+  // vendor is the one that answers it, and the file keeps what its author wrote.
+  raw.as_object()["thinking"] = "made-up-word";
+  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "made-up-word");
 }
 
 TEST_CASE("An endpoint keeps its type through a round trip", "[endpoint]") {
@@ -97,7 +154,7 @@ TEST_CASE("A stored endpoint naming a vendor this build has not got is refused",
   const boost::json::value stored = {
       {"vendor", "some-vendor"}, {"address", "https://example.invalid/v1"}, {"model", "test-model"}};
 
-  REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), pu::GenericError);
+  REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
 }
 
 TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted", "[endpoint]") {
@@ -106,7 +163,7 @@ TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted",
         boost::json::value{{"type", "openai"}, {"address", "https://example.invalid/v1"},
                            {"model", "test-model"}},
         boost::json::value{{"vendor", ""}, {"model", "test-model"}}}) {
-    REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), pu::GenericError);
+    REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
   }
 }
 
@@ -135,7 +192,7 @@ TEST_CASE("A session spec carries only the agent and the thinking override", "[e
   REQUIRE(restored.has_value());
   REQUIRE(restored->agent_name == "chat");
   REQUIRE(restored->overrides.at("thinking") == "low");
-  REQUIRE(restored->ThinkingOverride() == ThinkingLevel::kLow);
+  REQUIRE(restored->ThinkingOverride() == "low");
 }
 
 TEST_CASE("Editing agents.json is enough to change the endpoint", "[endpoint]") {
@@ -175,6 +232,24 @@ TEST_CASE("Switching the endpoint keeps the agent and the tooling", "[endpoint]"
   REQUIRE(runtime.DefaultSession() != nullptr);
   REQUIRE(runtime.DefaultSession()->Spec().agent_name == "chat");
   REQUIRE(runtime.Agents().AgentNames() == names_before);
+}
+
+TEST_CASE("Switching the endpoint takes the key of the vendor it names", "[endpoint]") {
+  EndpointSourceFixture fixture;
+  ScopedWorkingDir in_workspace(fixture.root());
+  ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
+  ScopedEnvVar tencent("TENCENT_API_KEY", "the-tencent-key");
+
+  Runtime runtime;
+  runtime.Initialize();
+  REQUIRE(runtime.CurrentEndpoint().api_key == "the-openai-key");
+
+  model::Endpoint replacement = runtime.CurrentEndpoint();
+  replacement.vendor = model::VendorId::kTencent;
+  replacement.protocol = model::Protocol::kChatCompletions;
+  runtime.SwitchEndpoint(replacement);
+
+  REQUIRE(runtime.CurrentEndpoint().api_key == "the-tencent-key");
 }
 
 TEST_CASE("A session this build cannot read is kept, not overwritten", "[endpoint]") {
@@ -217,7 +292,7 @@ TEST_CASE("A vendor name is one product, and the table answers for all of them",
     const std::optional<model::VendorId> id = model::ParseVendorId(name);
     REQUIRE(id.has_value());
     REQUIRE(std::string(model::VendorName(*id)) == name);
-    REQUIRE_FALSE(model::DefaultHostFor(*id).empty());
+    REQUIRE_FALSE(model::DefaultAddressFor(*id).empty());
   }
 }
 
@@ -228,23 +303,23 @@ TEST_CASE("A product names its routes, and only some have more than one", "[endp
     for (const model::RouteSpec& variant : vendor.routes) {
       REQUIRE(model::CarriesProtocol(vendor.id, variant.protocol));
       REQUIRE_FALSE(variant.default_address.empty());
-      REQUIRE_FALSE(variant.endpoint_path.empty());
+      REQUIRE_FALSE(llm::ShapeOf(variant).endpoint_path.empty());
       REQUIRE(std::string(model::ProtocolName(variant.protocol)) ==
               std::string(model::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
     }
-    REQUIRE(model::DefaultHostFor(vendor.id) == vendor.routes.front().default_address);
+    REQUIRE(model::DefaultAddressFor(vendor.id) == vendor.routes.front().default_address);
   }
 }
 
 TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[endpoint]") {
   REQUIRE(model::Vendors().size() == 8);
   REQUIRE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kChatCompletions));
-  REQUIRE(model::DefaultHostFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
           "https://copilot.tencent.com/v2");
   REQUIRE(model::CarriesProtocol(model::VendorId::kOpenAI, model::Protocol::kResponses));
   REQUIRE(model::CarriesProtocol(model::VendorId::kNim, model::Protocol::kResponses));
-  REQUIRE(model::DefaultHostFor(model::VendorId::kNim, model::Protocol::kResponses) ==
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kNim, model::Protocol::kResponses) ==
           "https://integrate.api.nvidia.com/v1");
 }
 
@@ -253,14 +328,14 @@ TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
   const model::RouteSpec& derived =
       model::EffectiveRoute(model::VendorId::kOllama, model::Protocol::kMessages);
   REQUIRE(derived.protocol == model::Protocol::kMessages);
-  REQUIRE(derived.endpoint_path == "/messages");
+  REQUIRE(llm::ShapeOf(derived).endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_address.empty());
 
   REQUIRE_FALSE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kResponses));
   const model::RouteSpec& derived_responses =
       model::EffectiveRoute(model::VendorId::kTencent, model::Protocol::kResponses);
   REQUIRE(derived_responses.protocol == model::Protocol::kResponses);
-  REQUIRE(derived_responses.endpoint_path == "/responses");
+  REQUIRE(llm::ShapeOf(derived_responses).endpoint_path == "/responses");
 }
 
 TEST_CASE("Naming a vendor reaches it without an agents.json entry", "[endpoint]") {
@@ -276,7 +351,7 @@ TEST_CASE("Naming a vendor this build has not got says which it has", "[endpoint
   try {
     (void)model::EndpointForVendor("frobnicate");
     FAIL("a vendor this build has not got was accepted");
-  } catch (const pu::GenericError& e) {
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("Unknown vendor") != std::string::npos);
     REQUIRE(message.find("nvidia") != std::string::npos);

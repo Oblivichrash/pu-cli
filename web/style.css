@@ -284,7 +284,6 @@ main {
 
 .block-thinking,
 .block-tool,
-.block-subtask,
 .block-text {
   display: block;
 }
@@ -298,17 +297,8 @@ main {
   background: none;
 }
 
-
-.block-subtask {
-  margin: 2px 0;
-  border: none;
-  border-left: 4px double var(--accent);
-  border-radius: 0;
-  background: none;
-}
 .block-thinking .block-header,
-.block-tool .block-header,
-.block-subtask .block-header {
+.block-tool .block-header {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -320,8 +310,7 @@ main {
   user-select: none;
   gap: 6px;
 }
-.block-tool .block-header,
-.block-subtask .block-header {
+.block-tool .block-header {
   font-family: var(--mono);
 }
 .block-tool .tool-name {
@@ -334,47 +323,22 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.block-subtask .subtask-label {
-  color: var(--accent);
+.reasoning-label {
+  color: var(--ink);
   font-weight: 600;
   flex-shrink: 0;
 }
-
-.block-subtask .subtask-dir {
-  flex-shrink: 0;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 30%;
-}
-.block-subtask .subtask-dir:empty { display: none; }
-.block-subtask .subtask-summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.block-subtask .subtask-status {
-  font-size: 11px;
-  color: var(--ink-light);
-  flex-shrink: 0;
-}
-.block-subtask .subtask-status:empty { display: none; }
-.block-subtask .toggle-icon { margin-left: auto; }
 .block-thinking .block-header:hover,
-.block-tool .block-header:hover,
-.block-subtask .block-header:hover {
+.block-tool .block-header:hover {
   background: rgba(0, 0, 0, 0.03);
 }
 .block-thinking .block-body,
-.block-tool .block-body,
-.block-subtask .block-body {
+.block-tool .block-body {
   padding: 8px 12px 12px 12px;
   font-size: 14px;
   white-space: pre-wrap;
   word-break: break-word;
+  min-width: 0;
   border-top: 1px solid var(--border);
   background: rgba(255, 252, 245, 0.3);
 }
@@ -404,16 +368,8 @@ main {
 
 .tool-args,
 .tool-result,
-.subtask-agent-row,
-.subtask-dir-row,
-.subtask-prompt-row,
-.subtask-answer { margin: 4px 0; }
 .tool-args pre,
-.tool-result pre,
-.subtask-agent-row pre,
-.subtask-dir-row pre,
-.subtask-prompt-row pre,
-.subtask-answer pre {
+.tool-result pre {
   margin: 4px 0 0 0;
   padding: 6px 10px;
   background: var(--paper);
@@ -421,12 +377,12 @@ main {
   font-size: 13px;
   font-family: var(--mono);
   white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 40vh;
-  overflow: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tool-error,
-.subtask-error {
+.tool-error {
   color: var(--error-text);
   border-left: 3px solid var(--error-border);
   padding-left: 10px;
@@ -569,10 +525,10 @@ main {
   width: 28px;
   height: 28px;
   padding: 0;
-  background: var(--accent);
+  background: var(--ink);
   border: none;
   border-radius: 50%;
-  color: #fff;
+  color: var(--paper);
   cursor: pointer;
   font-family: inherit;
   line-height: 0;
@@ -584,7 +540,13 @@ main {
 #send .icon-send { fill: none; }
 #send .icon-stop { fill: currentColor; stroke: none; }
 
-#send:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
+#send:hover { background: color-mix(in srgb, var(--ink) 82%, #000); }
+
+/* The stop button is the accent: the control that interrupts a reply is the
+   one that carries the warning hue, and the one that sends is the quiet one.
+   The glyph already says which is which; the colour says it again. */
+#send.stop { background: var(--accent); }
+#send.stop:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
 
 #send:disabled { cursor: not-allowed; opacity: 0.5; }
 
@@ -1110,7 +1072,7 @@ dialog:not([open]) { display: none; }
   #input:focus { box-shadow: 0 0 0 1px var(--accent); }
   #approval-allow { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .tool-args pre, .tool-result pre,
-  .subtask-agent-row pre, .subtask-dir-row pre, .subtask-prompt-row pre, .subtask-answer pre {
+  .tool-result pre {
     background: #262320;
   }
   .server-name:hover { background: rgba(255, 255, 255, 0.06); }
@@ -1158,4 +1120,18 @@ dialog:not([open]) { display: none; }
 
 .attachment-type {
   opacity: 0.6;
+}
+
+.block-thinking .block-children,
+.block-tool .block-children { display: flex; flex-direction: column; gap: 6px; }
+
+.reasoning-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-light);
+  /* A <pre> inherits nothing from its parent's white-space: the UA sheet sets
+     pre to nowrap, so reasoning ran off the column. Wrap it explicitly. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }

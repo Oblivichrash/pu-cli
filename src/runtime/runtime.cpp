@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/config/error.hpp"
+#include "pu/core/cancel.hpp"
+#include <system_error>
 #include "pu/runtime/runtime.hpp"
 
 #include <algorithm>
@@ -19,7 +22,7 @@
 #include "pu/agent_tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
@@ -110,14 +113,14 @@ void Runtime::Initialize(const std::string& config_path) {
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
     if (!std::filesystem::exists(explicit_config)) {
-      throw GenericError(std::string("PU_AGENTS_CONFIG points at a missing file: ") + explicit_config);
+      throw std::system_error{config::errc::invalid_config, std::string("PU_AGENTS_CONFIG points at a missing file: ") + explicit_config};
     }
     cfg_path = explicit_config;
   } else if (!std::filesystem::exists(cfg_path)) {
     cfg_path = config::FindConfigPath();
   }
   if (cfg_path.empty()) {
-    throw GenericError("Configuration file not found. Place agents.json in ./.pu/ or ~/.pu/.");
+    throw std::system_error{config::errc::invalid_config, "Configuration file not found. Place agents.json in ./.pu/ or ~/.pu/."};
   }
 
   config_path_ = cfg_path;
@@ -125,8 +128,8 @@ void Runtime::Initialize(const std::string& config_path) {
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
   if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
-    throw GenericError("configuration at " + cfg_path + " describes '" + agents_cfg.name +
-                       "', not requested agent '" + default_agent_override_ + "'");
+    throw std::system_error{config::errc::invalid_config, "configuration at " + cfg_path + " describes '" + agents_cfg.name +
+                       "', not requested agent '" + default_agent_override_ + "'"};
   }
 
   const std::string& active_agent = agents_cfg.name;
@@ -215,21 +218,20 @@ model::Endpoint Runtime::CurrentEndpoint() const {
   return session::InForce::Resolve(endpoint, Overrides()).endpoint;
 }
 
-ThinkingLevel Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().thinking; }
+std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().Thinking(); }
 
 int Runtime::ContextWindow() const {
   return ConfiguredEndpoint().context_window.value_or(0);
 }
 
-std::optional<ThinkingLevel> Runtime::ThinkingOverride() const {
+std::optional<std::string> Runtime::ThinkingOverride() const {
   if (!current_session_) return std::nullopt;
   std::lock_guard<std::mutex> lock(overrides_mutex_);
   return current_session_->Spec().ThinkingOverride();
 }
 
-void Runtime::SetThinkingLevel(std::optional<ThinkingLevel> level) {
-  SetSetting("thinking", level ? boost::json::value(ThinkingLevelName(*level))
-                               : boost::json::value());
+void Runtime::SetThinkingWord(std::optional<std::string> level) {
+  SetSetting("thinking", level ? boost::json::value(*level) : boost::json::value());
 }
 
 session::Overrides Runtime::Overrides() const {
@@ -274,7 +276,6 @@ std::string ContinuationFingerprint(const model::Endpoint& endpoint) {
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
                      const model::Endpoint& endpoint) {
-  if (!result.usage) return;
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
     if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
@@ -283,11 +284,15 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 
   session::TurnUsage usage;
   usage.node_id = last_assistant;
+  usage.duration_ms = result.timing.total_ms;
   usage.rounds = result.rounds;
-  usage.prompt_tokens = result.usage->prompt_tokens;
-  usage.completion_tokens = result.usage->completion_tokens;
-  usage.cached_tokens = result.usage->cached_tokens;
-  usage.cost = result.usage->cost;
+  if (result.usage) {
+    usage.prompt_tokens = result.usage->prompt_tokens;
+    usage.completion_tokens = result.usage->completion_tokens;
+    usage.total_tokens = result.usage->total_tokens;
+    usage.cached_tokens = result.usage->cached_tokens;
+    usage.cost = result.usage->cost;
+  }
   usage.model = result.model;
   usage.vendor = model::VendorName(endpoint.vendor);
   session.Usage().Record(usage);
@@ -298,7 +303,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
                                       TokenCallback content_callback,
                                       ToolCallbacks tool_callbacks,
-                                      TokenCallback reasoning_callback,
+                                      ReasoningCallback reasoning_callback,
                                       CancelToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
@@ -584,6 +589,9 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.endpoint = endpoint;
+  // The key belongs to the vendor: the endpoint in force takes the key of the
+  // vendor it names, never the one the vendor it replaces was using.
+  switched.endpoint.api_key = model::ApiKeyFromEnvironment(switched.endpoint.vendor);
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);
@@ -593,9 +601,6 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
 
 
   try {
-    const std::string thinking = endpoint.thinking == ThinkingLevel::kServerDefault
-                                     ? std::string("default")
-                                     : ThinkingLevelName(endpoint.thinking);
     config::UpdateAgentEndpoint(
         config_path_, config::EndpointUpdate{
                          .vendor = model::VendorName(endpoint.vendor),
@@ -610,7 +615,11 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
                                                  .transcription_address =
                                                      endpoint.transcription_address.value_or(""),
                                                  .transcription_path = endpoint.transcription_path,
-                                                 .thinking = thinking,
+                                                 .thinking = endpoint.Thinking(),
+                                                 .thinking_budget = endpoint.ThinkingBudget() == 0
+                                                                        ? std::nullopt
+                                                                        : std::optional<int>(
+                                                                              endpoint.ThinkingBudget()),
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());

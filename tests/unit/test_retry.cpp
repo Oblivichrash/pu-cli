@@ -2,12 +2,22 @@
 
 #include "pu/core/retry.hpp"
 
-#include "pu/core/base.hpp"
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
 #include <string>
+#include <system_error>
+#include <stdexcept>
 #include <vector>
 
 using namespace pu;
@@ -26,20 +36,17 @@ RetryPolicy ImmediatePolicy(int attempts = 3) {
 
 }  // namespace
 
-TEST_CASE("IsTransientStatus names the statuses worth repeating", "[retry]") {
-  REQUIRE(IsTransientStatus(429));
-  REQUIRE(IsTransientStatus(408));
-  REQUIRE(IsTransientStatus(500));
-  REQUIRE(IsTransientStatus(502));
-  REQUIRE(IsTransientStatus(503));
-  REQUIRE(IsTransientStatus(504));
+TEST_CASE("The retry set says which failures are worth repeating", "[retry]") {
+  REQUIRE(make_error_code(net::errc::timed_out) == net::errc::timed_out);
+  REQUIRE(make_error_code(llm::errc::rate_limited) == llm::errc::rate_limited);
 
-  REQUIRE_FALSE(IsTransientStatus(400));
-  REQUIRE_FALSE(IsTransientStatus(401));
-  REQUIRE_FALSE(IsTransientStatus(403));
-  REQUIRE_FALSE(IsTransientStatus(404));
-  REQUIRE_FALSE(IsTransientStatus(200));
-  REQUIRE_FALSE(IsTransientStatus(0));
+  // The retry set lives in WithRetry; these hold the identity invariants it relies on:
+  // a code is its own enumerator, and no two categories ever compare equal.
+  REQUIRE(make_error_code(llm::errc::provider_unavailable) == llm::errc::provider_unavailable);
+  REQUIRE_FALSE(make_error_code(net::errc::timed_out) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(pu::config::errc::invalid_config) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(pu::common::errc::cancelled) == net::errc::timed_out);
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {
@@ -65,7 +72,9 @@ TEST_CASE("WithRetry repeats a transient failure and returns once it succeeds", 
       },
       [&] {
         ++attempts;
-        if (attempts < 3) throw HttpError("service unavailable", 503);
+        if (attempts < 3) {
+          throw std::system_error{llm::errc::provider_unavailable, "service unavailable"};
+        }
       });
 
   REQUIRE(attempts == 3);
@@ -79,9 +88,9 @@ TEST_CASE("WithRetry rethrows a failure that is not transient", "[retry]") {
       WithRetry(ImmediatePolicy(), nullptr,
                 [&] {
                   ++attempts;
-                  throw HttpError("bad request", 400);
+                  throw std::system_error{llm::errc::provider_refused, "bad request"};
                 }),
-      HttpError);
+      std::system_error);
   REQUIRE(attempts == 1);
 }
 
@@ -92,19 +101,20 @@ TEST_CASE("WithRetry raises the last failure once its attempts run out", "[retry
     WithRetry(ImmediatePolicy(3), nullptr,
               [&] {
                 ++attempts;
-                throw HttpError("still unavailable", 503);
+                throw std::system_error{llm::errc::provider_unavailable, "still unavailable"};
               });
     FAIL("expected the failure to be raised");
-  } catch (const HttpError& e) {
-    REQUIRE(e.status() == 503);
-    REQUIRE(e.IsTransient());
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == llm::errc::provider_unavailable);
   }
   REQUIRE(attempts == 3);
 }
 
 TEST_CASE("WithRetry passes a failure it does not own straight through", "[retry]") {
+  // Not a system_error, so it is not this loop's to weigh; it leaves as it arrived.
   REQUIRE_THROWS_AS(
-      WithRetry(ImmediatePolicy(), nullptr, [] { throw GenericError("nope"); }), GenericError);
+      WithRetry(ImmediatePolicy(), nullptr, [] { throw std::runtime_error("nope"); }),
+      std::runtime_error);
 }
 
 TEST_CASE("WithRetry returns normally when the first attempt does", "[retry]") {
@@ -113,4 +123,27 @@ TEST_CASE("WithRetry returns normally when the first attempt does", "[retry]") {
       ImmediatePolicy(), [&](int, const std::string&, std::chrono::milliseconds) { FAIL("retried"); },
       [&] { ++attempts; });
   REQUIRE(attempts == 1);
+}
+
+TEST_CASE("WithRetry stops when its guard refuses another attempt", "[retry]") {
+  int attempts = 0;
+  std::vector<int> noticed;
+
+  try {
+    WithRetry(
+        ImmediatePolicy(), [&](int attempt, const std::string&, std::chrono::milliseconds) {
+          noticed.push_back(attempt);
+        },
+        [&] {
+          ++attempts;
+          throw std::system_error{llm::errc::provider_unavailable, "late failure"};
+        },
+        [&] { return false; });
+    FAIL("expected the failure to be raised");
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == llm::errc::provider_unavailable);
+    REQUIRE(std::string(e.what()).find("late failure") != std::string::npos);
+  }
+  REQUIRE(attempts == 1);
+  REQUIRE(noticed.empty());
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/openai_provider.hpp"
+#include "pu/llm/openai_protocol.hpp"
 
 #include <memory>
 #include <string>
@@ -37,9 +37,9 @@ std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
   });
 }
 
-OpenAIProvider::Config OpenAIConfig(const model::Endpoint& cfg) {
+pu::OpenAIProtocol::Config OpenAIConfig(const model::Endpoint& cfg) {
   const model::RouteSpec& route = cfg.Route();
-  OpenAIProvider::Config protocol;
+  pu::OpenAIProtocol::Config protocol;
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
@@ -50,7 +50,7 @@ OpenAIProvider::Config OpenAIConfig(const model::Endpoint& cfg) {
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
-  return std::make_unique<OpenAIProvider>(OpenAIConfig(cfg), std::move(http));
+  return std::make_unique<pu::OpenAIProtocol>(OpenAIConfig(cfg), std::move(http));
 }
 
 }  // namespace

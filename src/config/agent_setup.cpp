@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/config/error.hpp"
+#include "pu/http/error.hpp"
+#include <system_error>
 #include "pu/config/agent_setup.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/model/vendor.hpp"
 
 #include <boost/json.hpp>
@@ -28,19 +31,18 @@ std::string Trimmed(const std::string& text) {
 void ValidateSetupChoice(const SetupChoice& choice) {
   const std::string agent = Trimmed(choice.agent_name);
   if (agent.empty()) {
-    throw GenericError("an agent needs a name: it is what the session records as the one in use");
+    throw std::system_error{config::errc::invalid_config, "an agent needs a name: it is what the session records as the one in use"};
   }
 
   const std::string model = Trimmed(choice.model);
   if (model.empty()) {
-    throw GenericError("an endpoint needs a model: run the listing and pick one, or type its id");
+    throw std::system_error{config::errc::invalid_config, "an endpoint needs a model: run the listing and pick one, or type its id"};
   }
 
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  if (Trimmed(choice.api_key).empty() && model::VendorKeyRequired(choice.vendor) &&
-      !model::ApiKeyFromEnvironment(choice.vendor)) {
-    throw GenericError(std::string("this vendor reads a key from ") + std::string(env_name) +
-                       "; enter one here or set that variable");
+  if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
+    throw std::system_error{config::errc::invalid_config, std::string("this vendor reads its key from ") + std::string(env_name) +
+                       "; set that variable and run setup again"};
   }
 }
 
@@ -50,7 +52,6 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   endpoint["protocol"] = std::string(model::ProtocolName(choice.protocol));
   if (!Trimmed(choice.address).empty()) endpoint["address"] = Trimmed(choice.address);
   endpoint["model"] = Trimmed(choice.model);
-  if (!Trimmed(choice.api_key).empty()) endpoint["api_key"] = Trimmed(choice.api_key);
 
   json::object root;
   root["name"] = Trimmed(choice.agent_name);
@@ -69,22 +70,22 @@ std::string WriteSetupConfig(const SetupChoice& choice, const std::string& works
 
   std::error_code ec;
   if (std::filesystem::exists(path, ec)) {
-    throw GenericError("a configuration is already there: " + path.string());
+    throw std::system_error{config::errc::invalid_config, "a configuration is already there: " + path.string()};
   }
   std::filesystem::create_directories(dir, ec);
   if (ec) {
-    throw GenericError("could not create " + dir.string() + ": " + ec.message());
+    throw std::system_error{config::errc::invalid_config, "could not create " + dir.string() + ": " + ec.message()};
   }
 
   const std::string text = RenderSetupConfig(choice);
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out.is_open()) {
-    throw GenericError("could not write " + path.string());
+    throw std::system_error{config::errc::invalid_config, "could not write " + path.string()};
   }
   out << text;
   out.close();
   if (!out) {
-    throw GenericError("could not write " + path.string());
+    throw std::system_error{config::errc::invalid_config, "could not write " + path.string()};
   }
   return path.string();
 }

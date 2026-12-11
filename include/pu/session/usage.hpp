@@ -5,6 +5,7 @@
 
 #include "pu/llm/llm_types.hpp"
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -14,9 +15,11 @@ namespace pu::session {
 
 struct TurnUsage {
   std::string node_id;
+  std::int64_t duration_ms = 0;
   int rounds = 0;
   int prompt_tokens = 0;
   int completion_tokens = 0;
+  int total_tokens = 0;
   int cached_tokens = 0;
   std::optional<Cost> cost;
   std::string model;
@@ -25,9 +28,11 @@ struct TurnUsage {
 
 struct SessionUsageTotal {
   int turns = 0;
+  std::int64_t duration_ms = 0;
   int rounds = 0;
   int prompt_tokens = 0;
   int completion_tokens = 0;
+  int total_tokens = 0;
   int cached_tokens = 0;
   std::optional<Cost> cost;
   int priced_turns = 0;

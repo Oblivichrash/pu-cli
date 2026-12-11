@@ -10,6 +10,8 @@
 #include <cstring>
 #include <string>
 
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "mocks/mock_http_client.hpp"
@@ -54,7 +56,7 @@ TEST_CASE("Transcribe refuses without sending when the vendor has no route", "[t
   cfg.vendor = model::VendorId::kAnthropic;
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF....", "audio/wav"),
-                  llm::TranscriptionUnavailable);
+                  std::system_error);
   CHECK(seen->last_url.empty());
 }
 
@@ -121,7 +123,7 @@ TEST_CASE("Transcribe reports a server that has no audio model as a refusal", "[
              R"({"error":{"code":501,"message":"The current model does not support audio input."}})");
 
   CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav"),
-                  llm::TranscriptionRefused);
+                  std::system_error);
 }
 
 TEST_CASE("Transcribe reports a bad upload as a refusal", "[transcribe]") {
@@ -130,7 +132,7 @@ TEST_CASE("Transcribe reports a bad upload as a refusal", "[transcribe]") {
   AnswerWith(seen, R"({"error":{"message":"invalid audio format"}})");
 
   CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav"),
-                  llm::TranscriptionRefused);
+                  std::system_error);
 }
 
 TEST_CASE("An unknown media type still gets an extension the server can guess", "[transcribe]") {
@@ -165,7 +167,7 @@ TEST_CASE("A named dictation address without a path is not the chat row's path",
   cfg.vendor = model::VendorId::kTencent;
   cfg.transcription_address = "http://localhost:8099";
 
-  CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), llm::TranscriptionUnavailable);
+  CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), std::system_error);
   CHECK(seen->last_url.empty());
 }
 

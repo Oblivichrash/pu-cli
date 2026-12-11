@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <system_error>
+
+namespace pu::config {
+
+// What reading and checking an agents.json can turn up, and what a URL a caller named can
+// be wrong about. Where a configuration names a value, these say what was wrong with it.
+//
+// The category answers default_error_condition() with the code's own identity, so a code
+// compares equal to its enumerator and to nothing else; there is no mapping to std::errc.
+enum class errc {
+  invalid_config,
+};
+
+const std::error_category& category() noexcept;
+std::error_code make_error_code(errc e) noexcept;
+
+}  // namespace pu::config
+
+namespace std {
+template <>
+struct is_error_code_enum<pu::config::errc> : true_type {};
+}  // namespace std

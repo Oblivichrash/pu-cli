@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/common/error.hpp"
+#include "pu/config/error.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/mcp/error.hpp"
+#include "pu/net/error.hpp"
+#include "pu/session/error.hpp"
+#include "pu/serve/error.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
+#include "pu/core/cancel.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
@@ -231,16 +242,20 @@ TEST_CASE("MCP stdio transport delivers code-page bytes as UTF-8", "[mcp][text]"
 }
 
 TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
-  const std::string raised =
-      "connect: Connection refused [system:111 at /usr/include/boost/asio/detail/"
-      "reactive_socket_service.hpp:590:5 in function 'boost::system::error_code "
-      "boost::asio::detail::reactive_socket_service<Protocol>::connect(implementation_type&, "
-      "const endpoint_type&, boost::system::error_code&)']";
-  REQUIRE(pu::text::ReadableError(raised) == "connect: Connection refused");
+  // The door a foreign code passes through is the HTTP client's, so a connection refused
+  // arrives here already pu::net; the text a reader sees is still the library's.
+  const std::error_code refused = pu::net::make_error_code(pu::net::errc::unreachable);
+  REQUIRE(refused == pu::net::errc::unreachable);
 
-  REQUIRE(pu::text::ReadableError("Request cancelled") == "Request cancelled");
-  REQUIRE(pu::text::ReadableError("HTTP error 401: bad key [oops") ==
-          "HTTP error 401: bad key [oops");
+  // The code carries the reason; what() only carries what the throw site said, and
+  // libraries differ on whether they append the category's message to it.
+  try {
+    throw std::system_error{pu::net::make_error_code(pu::net::errc::unreachable), "connect"};
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == pu::net::errc::unreachable);
+    REQUIRE(e.code().message() == "the provider could not be reached");
+    REQUIRE(std::string(e.what()).find("connect") != std::string::npos);
+  }
 }
 
 TEST_CASE("A prompted default is taken by a blank line", "[platform][prompt]") {

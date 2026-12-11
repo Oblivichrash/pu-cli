@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
 #include "pu/agent_tools/toolbox.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/session/message.hpp"
+
+#include "pu/llm/error.hpp"
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -19,7 +22,7 @@ class HandleLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) override {
     seen.push_back(request.previous_response_id);
     ChatResult r;
-    r.content = "ok";
+    r.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, "ok", {}, {}, {}});
     r.response_id = "resp_" + std::to_string(seen.size());
     return r;
   }
@@ -70,9 +73,11 @@ TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][conti
         ToolCall call;
         call.id = "call_1";
         call.name = "no-such-tool";
-        r.tool_calls.push_back(call);
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
       } else {
-        r.content = "done";
+        r.output_blocks.push_back(
+            OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       }
       r.response_id = "resp_" + std::to_string(seen.size());
       return r;
@@ -102,7 +107,7 @@ TEST_CASE("A round that never answered leaves no handle behind", "[executor][con
    public:
     ChatResult Chat(const ChatRequest& request) override {
       seen.push_back(request.previous_response_id);
-      throw GenericError("refused");
+      throw std::system_error{pu::llm::errc::provider_refused, "refused"};
     }
 
     std::vector<std::optional<std::string>> seen;

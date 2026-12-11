@@ -4,6 +4,7 @@
 
 #include <boost/json.hpp>
 #include <string>
+#include <vector>
 
 namespace pu::model {
 
@@ -12,17 +13,17 @@ struct Capabilities {
   bool supports_images = false;
   bool supports_reasoning = false;
   bool only_reasoning = false;
-  std::string default_effort;
+  std::vector<std::string> efforts;
   int max_input_tokens = 0;
   std::string credits;
 };
 
 struct ModelEntry {
-  std::string id;
-  Capabilities caps;
-  std::string label;
-  std::string summary;
-  boost::json::value raw;
+  std::string id = "";
+  Capabilities caps{};
+  std::string label = "";
+  std::string summary = "";
+  boost::json::value raw = nullptr;
 };
 
 struct CatalogShape {
@@ -34,8 +35,7 @@ struct CatalogShape {
   std::string supports_images{};
   std::string supports_reasoning{};
   std::string only_reasoning{};
-  std::string effort_parent{};
-  std::string effort_field{};
+  std::string efforts_key{};
   std::string max_input_tokens{};
   std::string context_window{};
   std::string credits{};

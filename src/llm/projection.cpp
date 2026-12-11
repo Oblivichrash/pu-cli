@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
@@ -74,32 +76,13 @@ boost::json::value ProjectToolCalls(const boost::json::value& tool_calls,
 
 }  // namespace
 
-std::string ProjectReasoningText(const std::vector<ReasoningBlock>& blocks) {
+std::string ProjectReasoningText(const std::vector<const OutputBlock*>& blocks) {
   std::string text;
-  for (const ReasoningBlock& block : blocks) {
-    if (!text.empty() && !block.text.empty()) text += "\n";
-    text += block.text;
+  for (const OutputBlock* block : blocks) {
+    if (!text.empty() && !block->text.empty()) text += "\n";
+    text += block->text;
   }
   return text;
-}
-
-boost::json::value ProjectReasoning(const std::vector<ReasoningBlock>& blocks) {
-  boost::json::array projected;
-  for (const ReasoningBlock& block : blocks) {
-    if (!block.raw.is_null()) {
-      projected.push_back(block.raw);
-      continue;
-    }
-    boost::json::object out = {{"text", block.text}};
-    if (!block.signature.empty()) out["signature"] = block.signature;
-    projected.push_back(std::move(out));
-  }
-  return projected;
-}
-
-boost::json::value OllamaThinkValue(ThinkingLevel level) {
-  if (level == ThinkingLevel::kNone) return false;
-  return ThinkingLevelName(level);
 }
 
 namespace {
@@ -110,9 +93,9 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
     std::string payload = lookup(block);
     if (!payload.empty()) return payload;
   }
-  throw RequestRefused("the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+  throw std::system_error{errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
                        "' is no longer in the store, so this turn cannot send it. Run the "
-                       "command that read it again, or start a new conversation");
+                       "command that read it again, or start a new conversation"};
 }
 
 std::string DataUrl(const ContentBlock& block, const PayloadLookup& lookup) {
@@ -133,10 +116,10 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw RequestRefused("a file attachment cannot be sent to this vendor: it has no "
+        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it has no "
                              "document block, and the block list is where a file would go. "
                              "Remove the file from the message, or use a vendor that carries "
-                             "one");
+                             "one"};
     }
   }
   if (blocks.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", ""}});
@@ -149,8 +132,10 @@ boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,
                                   const PayloadLookup& lookup) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
-  const bool has_tool_calls = message.HasToolCalls();
-  const bool has_reasoning = !message.reasoning.empty();
+  const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(message.output_blocks);
+  const boost::json::array tool_calls = message.ToolCallsJson();
+  const bool has_tool_calls = !tool_calls.empty();
+  const bool has_reasoning = !reasoning.empty();
   const bool has_attachments = HasAttachment(message.content);
 
   boost::json::value projected = {{"role", role}};
@@ -172,26 +157,21 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw RequestRefused("a file attachment cannot be sent to this vendor: it carries "
+          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
-                               "the message, or use a vendor with a document block");
+                               "the message, or use a vendor with a document block"};
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
   } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    throw RequestRefused("this vendor's attachment protocol is not built here yet");
+    throw std::system_error{errc::not_supported, "this vendor's attachment protocol is not built here yet"};
   } else {
-    throw RequestRefused("this vendor takes no attachments. Remove the attachment, or switch "
-                         "to a vendor that carries one");
+    throw std::system_error{errc::not_supported, "this vendor takes no attachments. Remove the attachment, or switch "
+                         "to a vendor that carries one"};
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
-    boost::json::value& slot = projected.as_object()[capabilities.reasoning_field];
-    if (capabilities.reasoning_carriage == ReasoningCarriage::kText) {
-      slot = ProjectReasoningText(message.reasoning);
-    } else {
-      slot = ProjectReasoning(message.reasoning);
-    }
+    projected.as_object()[capabilities.reasoning_field] = ProjectReasoningText(reasoning);
   }
 
   if (role == kToolRole) {
@@ -204,7 +184,7 @@ boost::json::value ProjectMessage(const ChatMessage& message,
   }
 
   if (has_tool_calls) {
-    projected.as_object()["tool_calls"] = ProjectToolCalls(message.tool_calls, capabilities);
+    projected.as_object()["tool_calls"] = ProjectToolCalls(tool_calls, capabilities);
   }
 
   return projected;

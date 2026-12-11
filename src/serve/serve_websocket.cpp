@@ -167,11 +167,6 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
     runner_.CancelTurn();
     return;
   }
-  if (type == "note") {
-    const std::string note = json::ValueOrDefault<std::string>(payload, "text", "");
-    if (!note.empty()) runtime_.SetUserNote(note);
-    return;
-  }
   if (type == "resolve_approval") {
     const bool allow = json::ValueOrDefault<bool>(payload, "allow", false);
     const std::string note = json::ValueOrDefault<std::string>(payload, "text", "");

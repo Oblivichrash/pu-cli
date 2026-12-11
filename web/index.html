@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>pu-cli</title>
 <link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
 </head>
 <body>
 <div id="shell">
@@ -15,9 +15,7 @@
     <div class="brand">· 朴 ·</div>
 
     <div class="header-servers">
-      <button id="server-current" class="server-current" title="The workspace this page is talking to">—</button>
-      <button id="server-toggle" title="Servers on this machine" aria-label="Servers on this machine">▾</button>
-      <ul id="server-list" class="server-list" hidden></ul>
+      <span id="server-current" class="server-current" title="The workspace this page is talking to">—</span>
     </div>
     <div class="header-right">
 
@@ -98,8 +96,6 @@
     <span class="status-sep" aria-hidden="true">/</span>
     <span class="status-item" id="status-model"
           title="The model that answers">—</span>
-    <span class="status-item" id="status-thinking"
-          title="How much reasoning the model is asked for">—</span>
     <span class="status-right">
       <span class="status-item" id="status-tools" title="Tools this agent can reach">—</span>
 
@@ -148,6 +144,7 @@
           <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
                  placeholder="a model this vendor serves">
         </label>
+        <small id="md-loading" hidden>Reading this vendor's catalogue…</small>
       </section>
 
       <section class="config-section">
@@ -160,10 +157,6 @@
           <span>Thinking</span>
           <select id="md-thinking">
             <option value="auto">auto (the vendor decides)</option>
-            <option value="none">none</option>
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
           </select>
         </label>
         <label class="field">
@@ -208,28 +201,27 @@
 
 </div>
 
-<script src="approval.js"></script>
-<script src="blocks.js"></script>
-<script src="state.js"></script>
-<script src="api.js"></script>
-<script src="block-thinking.js"></script>
-<script src="block-tool.js"></script>
-<script src="block-subtask.js"></script>
-<script src="block-node.js"></script>
-<script src="attachment.js"></script>
-<script src="attach-input.js"></script>
-<script src="voice-input.js"></script>
-<script src="message.js"></script>
-<script src="transcript.js"></script>
-<script src="panel.js"></script>
-<script src="servers.js"></script>
-<script src="notice.js"></script>
-<script src="history.js"></script>
-<script src="ws.js"></script>
-<script src="session.js"></script>
-<script src="composer.js"></script>
-<script src="config.js"></script>
-<script src="vendor.js"></script>
+<script src="input/approval.js"></script>
+<script src="blocks/blocks.js"></script>
+<script src="blocks/block-store.js"></script>
+<script src="core/state.js"></script>
+<script src="core/api.js"></script>
+<script src="blocks/block-thinking.js"></script>
+<script src="blocks/block-tool.js"></script>
+<script src="blocks/block-node.js"></script>
+<script src="blocks/attachment.js"></script>
+<script src="input/attach-input.js"></script>
+<script src="input/voice-input.js"></script>
+<script src="blocks/message.js"></script>
+<script src="stream/transcript.js"></script>
+<script src="shell/panel.js"></script>
+<script src="core/notice.js"></script>
+<script src="blocks/history.js"></script>
+<script src="stream/ws.js"></script>
+<script src="shell/session.js"></script>
+<script src="input/composer.js"></script>
+<script src="shell/config.js"></script>
+<script src="shell/vendor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

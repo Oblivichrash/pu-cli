@@ -6,7 +6,7 @@
 
 #include "pu/model/endpoint.hpp"
 #include "pu/core/http_client.hpp"
-#include "pu/tools/exit_code.hpp"
+#include "pu/error/exit_code.hpp"
 
 namespace pu::tools {
 

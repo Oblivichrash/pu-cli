@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/session/session.hpp"
 #include "pu/agent_tools/bash.hpp"
 #include "pu/paging/paging.hpp"
@@ -26,7 +26,8 @@ class OneShotLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ChatResult r;
     if (asked) {
-      r.content = "done";
+      r.output_blocks.push_back(
+          OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
       return r;
     }
     asked = true;
@@ -34,7 +35,8 @@ class OneShotLLM : public LLMProvider {
     call.id = "call_1";
     call.name = "execute_bash";
     call.arguments = boost::json::object{{"command", "curl example.com"}};
-    r.tool_calls = {call};
+    r.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
     return r;
   }
 

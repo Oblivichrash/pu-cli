@@ -10,9 +10,11 @@ namespace pu::session {
 namespace {
 
 constexpr const char* kNodeKey = "node";
+constexpr const char* kDurationMsKey = "duration_ms";
 constexpr const char* kRoundsKey = "rounds";
 constexpr const char* kPromptKey = "prompt_tokens";
 constexpr const char* kCompletionKey = "completion_tokens";
+constexpr const char* kTotalKey = "total_tokens";
 constexpr const char* kCachedKey = "cached_tokens";
 constexpr const char* kCostAmountKey = "amount";
 constexpr const char* kCostUnitKey = "unit";
@@ -49,9 +51,11 @@ SessionUsageTotal UsageLedger::Total() const {
   bool any_cost_missing = false;
   for (const auto& [node_id, usage] : entries_) {
     ++total.turns;
+    total.duration_ms += usage.duration_ms;
     total.rounds += usage.rounds;
     total.prompt_tokens += usage.prompt_tokens;
     total.completion_tokens += usage.completion_tokens;
+    total.total_tokens += usage.total_tokens;
     total.cached_tokens += usage.cached_tokens;
     if (!usage.cost) {
       any_cost_missing = true;
@@ -76,8 +80,10 @@ SessionUsageTotal UsageLedger::Total() const {
 
 boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
   boost::json::object out{
+      {kDurationMsKey, usage.duration_ms},
       {kPromptKey, usage.prompt_tokens},
       {kCompletionKey, usage.completion_tokens},
+      {kTotalKey, usage.total_tokens},
       {kCachedKey, usage.cached_tokens},
       {kRoundsKey, usage.rounds},
       {kModelKey, usage.model},
@@ -95,9 +101,11 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
 boost::json::value UsageLedger::ToJson(const SessionUsageTotal& total) {
   boost::json::object out{
       {"turns", total.turns},
+      {kDurationMsKey, total.duration_ms},
       {"rounds", total.rounds},
       {kPromptKey, total.prompt_tokens},
       {kCompletionKey, total.completion_tokens},
+      {kTotalKey, total.total_tokens},
       {kCachedKey, total.cached_tokens},
       {"priced_turns", total.priced_turns},
   };
@@ -129,9 +137,11 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
     if (!entry.is_object()) continue;
     TurnUsage usage;
     usage.node_id = std::string(node_id);
+    usage.duration_ms = json::ValueOrDefault<std::int64_t>(entry, kDurationMsKey, 0);
     usage.rounds = json::ValueOrDefault<int>(entry, kRoundsKey, 0);
     usage.prompt_tokens = json::ValueOrDefault<int>(entry, kPromptKey, 0);
     usage.completion_tokens = json::ValueOrDefault<int>(entry, kCompletionKey, 0);
+    usage.total_tokens = json::ValueOrDefault<int>(entry, kTotalKey, 0);
     usage.cached_tokens = json::ValueOrDefault<int>(entry, kCachedKey, 0);
     if (json::HasKey(entry, "cost") && entry.at("cost").is_object()) {
       const boost::json::value& cost = entry.at("cost");

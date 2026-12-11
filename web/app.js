@@ -17,7 +17,8 @@ PU.composer.settingsReset.addEventListener("click", resetSettings);
 const followVendor = () => {
   const vendor = PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "";
   if (!vendor) return;
-  renderProtocolChoices(vendor, vendorDefaultProtocol(vendor));
+  PU.protocolShown = vendorDefaultProtocol(vendor);
+  renderProtocolChoices(vendor, PU.protocolShown);
   followProtocol();
 };
 PU.composer.vendorSelect.addEventListener("change", followVendor);
@@ -54,5 +55,3 @@ connectWebSocket();
   await loadEndpoints();
   await loadSession();
 })();
-
-startServerPolling();

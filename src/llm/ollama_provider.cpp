@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include <system_error>
 #include "pu/llm/ollama_provider.hpp"
 
 #include "pu/llm/projection.hpp"
 #include "pu/core/platform.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 
@@ -43,8 +45,9 @@ std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
       {"keep_alive", config_.keep_alive},
   };
 
-  if (config_.thinking != ThinkingLevel::kServerDefault) {
-    req.as_object()["think"] = llm::OllamaThinkValue(config_.thinking);
+  if (config_.thinking != "auto") {
+    req.as_object()["think"] = config_.thinking == "none" ? boost::json::value(false)
+                                                          : boost::json::value(config_.thinking);
   }
 
   boost::json::object& options = req.as_object()["options"].as_object();
@@ -71,15 +74,9 @@ std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
 }
 
 void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  static constexpr std::string_view kReadKeys[] = {
-      "error", "message", "done", "done_reason", "model",
-      "prompt_eval_count", "eval_count", "prompt_eval_cached_count",
-  };
-  NoteUnreadFields(j, kReadKeys);
-
   if (json::HasKey(j, "error")) {
     const std::string detail = json::ErrorMessage(j);
-    if (!detail.empty()) throw GenericError("provider error: " + detail);
+    if (!detail.empty()) throw std::system_error{llm::errc::provider_refused, "provider error: " + detail};
   }
 
   if (json::HasKey(j, "message")) {
@@ -118,7 +115,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
             call.arguments = args;
           }
         }
-        AppendToolCall(std::move(call), request);
+        AppendToolCall(std::move(call));
       }
     }
   }
@@ -127,9 +124,8 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.usage = TokenUsage{};
     acc_.usage->prompt_tokens = json::ValueOrDefault<int>(j, "prompt_eval_count", 0);
     acc_.usage->completion_tokens = json::ValueOrDefault<int>(j, "eval_count", 0);
+    acc_.usage->total_tokens = json::ValueOrDefault<int>(j, "total_tokens", 0);
     acc_.usage->cached_tokens = json::ValueOrDefault<int>(j, "prompt_eval_cached_count", 0);
-
-    acc_.raw_usage = j;
   }
 
   if (json::HasKey(j, "done_reason") && j.at("done_reason").is_string()) {

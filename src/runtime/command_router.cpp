@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/command_router.hpp"
 #include "pu/session/session.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/text.hpp"
 #include "pu/app/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
@@ -76,7 +76,8 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
         [this](Args args, Session& session) { return HandleRewind(args, session); }}},
       {"/thinking",
        {"  /thinking              Show the thinking level this session asks for\n"
-        "  /thinking <level>      none, low, medium, high, or default (the endpoint decides)\n"
+        "  /thinking <level>      none, minimal, low, medium, high, xhigh, max, ultra,\n"
+        "                         or default (the endpoint decides)\n"
         "  /thinking auto         Follow the agent's configuration again\n",
         [this](Args args, Session&) { return HandleThinking(args); }}},
   };
@@ -155,7 +156,7 @@ CommandReply CommandRouter::HandleEndpoint(Args args) {
   new_cfg.vendor = *type;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
-  if (new_cfg.address.empty()) new_cfg.address = model::DefaultHostFor(*type);
+  if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
 
   try {
     runtime_.SwitchEndpoint(new_cfg);
@@ -213,9 +214,7 @@ CommandReply CommandRouter::HandleRewind(Args args, Session& session) {
 }
 
 CommandReply CommandRouter::HandleThinking(Args args) {
-  const auto current = [&] {
-    return std::string(ThinkingLevelName(runtime_.CurrentThinkingLevel()));
-  };
+  const auto current = [&] { return runtime_.CurrentThinkingLevel(); };
 
   if (args.empty()) {
     return Replied("Thinking: " + current() + (runtime_.ThinkingOverride()
@@ -225,17 +224,12 @@ CommandReply CommandRouter::HandleThinking(Args args) {
 
   if (args.size() > 1) return Failed(FormatUsage("/thinking", "[level|auto]"));
 
-  if (args[0] == "auto") {
-    runtime_.SetThinkingLevel(std::nullopt);
+  if (args[0] == "auto" || args[0] == "default") {
+    runtime_.SetThinkingWord(std::nullopt);
     return Replied("Thinking follows the agent's configuration again (" + current() + ").");
   }
 
-  if (args[0] != "default" && ParseThinkingLevel(args[0]) == ThinkingLevel::kServerDefault) {
-    return Failed("Unknown thinking level: " + args[0] +
-                  ". Use none, low, medium, high, default or auto.");
-  }
-
-  runtime_.SetThinkingLevel(ParseThinkingLevel(args[0]));
+  runtime_.SetThinkingWord(args[0]);
   return Replied("Thinking: " + current() + " for this session.");
 }
 

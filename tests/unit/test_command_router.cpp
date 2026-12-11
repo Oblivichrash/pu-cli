@@ -148,7 +148,7 @@ TEST_CASE("CommandRouter gives /endpoint the address its type implies", "[router
   reply = f.Route("/endpoint tencent deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultHostFor(model::VendorId::kTencent)) != std::string::npos);
+  REQUIRE(output.find(model::DefaultAddressFor(model::VendorId::kTencent)) != std::string::npos);
 
   reply = f.Route("/endpoint ollama llama3");
   REQUIRE(reply.ok);

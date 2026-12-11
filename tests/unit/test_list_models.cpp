@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -10,7 +14,7 @@
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/tools/exit_code.hpp"
+#include "pu/error/exit_code.hpp"
 #include "pu/tools/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -45,7 +49,7 @@ class QuietStdout {
   std::streambuf* saved_;
 };
 
-tools::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
+pu::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [&ids](const std::string&, const std::vector<std::string>&) {
     std::string body = "{\"data\":[";
@@ -61,7 +65,7 @@ tools::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) 
                                               const std::vector<std::string>&,
                                               pu::http::WriteCallback write_cb) {
     ++calls;
-    if (fail_at != 0 && calls == fail_at) throw pu::HttpError("HTTP error 400: unavailable");
+    if (fail_at != 0 && calls == fail_at) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
@@ -71,7 +75,7 @@ tools::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) 
   const QuietStdout quiet;
   return tools::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
                                                      "https://x.example/v1"),
-                              *http, http, std::nullopt);
+                              *http, http, "", "");
 }
 
 }  // namespace
@@ -98,6 +102,42 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
       EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"org/one", "org/two"});
   REQUIRE(mock->last_get_url == "https://x.example/v1/models");
+}
+
+TEST_CASE("[list_models] ollama-cloud reads the cloud catalogue with a bearer key",
+          "[list_models]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[{"id":"cloud/one"},{"id":"cloud/two"}]})"};
+  };
+
+  const auto models = llm::ListModels(
+      EndpointOfType(model::VendorId::kOllamaCloud, "https://ollama.com/v1", "cloud-secret"),
+      *mock);
+  REQUIRE(IdsOf(models) == std::vector<std::string>{"cloud/one", "cloud/two"});
+  REQUIRE(mock->last_get_url == "https://ollama.com/v1/models");
+  REQUIRE(mock->last_headers.size() == 1);
+  REQUIRE(mock->last_headers[0] == "Authorization: Bearer cloud-secret");
+}
+
+TEST_CASE("[list_models] a model's own effort levels are what the listing reports",
+          "[list_models]") {
+  // A vendor that publishes the levels its template renders is the only source of
+  // them; nothing in this build keeps a second list beside it.
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[
+      {"id":"reasoning","reasoning_effort_levels":["none","minimal","low","medium","high","xhigh","max"]},
+      {"id":"plain"}
+    ]})"};
+  };
+
+  const auto models = llm::ListModels(
+      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+  REQUIRE(models.size() == 2);
+  REQUIRE(models[0].caps.efforts ==
+          std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
+  REQUIRE(models[1].caps.efforts.empty());
 }
 
 TEST_CASE("[list_models] a declared window is read when no capability field named one",
@@ -180,7 +220,7 @@ TEST_CASE("[list_models] a body that does not parse is an Error, not a crash",
   REQUIRE_THROWS_AS(llm::ListModels(
                         EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                         *mock),
-                    pu::GenericError);
+                    std::system_error);
 }
 
 TEST_CASE("[list_models] tencent offers the account's catalogue, then what only an agent lists",
@@ -194,7 +234,7 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
     return pu::http::Response{200, body};
   };
 
-  const std::string address = model::DefaultHostFor(model::VendorId::kTencent);
+  const std::string address = model::DefaultAddressFor(model::VendorId::kTencent);
   const auto models =
       llm::ListModels(EndpointOfType(model::VendorId::kTencent, address), *mock);
 
@@ -217,7 +257,7 @@ TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's c
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultHostFor(model::VendorId::kTencent)),
+      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"glm-5.2"});
   REQUIRE(models.at(0).caps.max_input_tokens == 128000);
@@ -235,7 +275,7 @@ TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultHostFor(model::VendorId::kTencent)),
+      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(models.empty());
 }
@@ -262,12 +302,12 @@ TEST_CASE("[list_models] a container the answer does not carry is a refusal nami
 
   REQUIRE_THROWS_AS(
       llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock),
-      pu::GenericError);
+      std::system_error);
 
   try {
     (void)llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                              *mock);
-  } catch (const pu::GenericError& e) {
+  } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("\"data\"") != std::string::npos);
     REQUIRE(message.find("models_here") != std::string::npos);
@@ -287,15 +327,15 @@ TEST_CASE("[list_models] a container holding null is an empty listing, not a mis
 }
 
 TEST_CASE("[list_models] --verify succeeds only when every model answered", "[list_models]") {
-  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == tools::ExitCode::kOk);
-  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == tools::ExitCode::kProvider);
+  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == pu::ExitCode::kOk);
+  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == pu::ExitCode::kProvider);
 }
 
 TEST_CASE("[list_models] a listing that never arrives throws what the caller maps to 2",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
-      -> pu::http::Response { throw pu::HttpError("HTTP connect timed out after 10s"); };
+      -> pu::http::Response { throw std::system_error{pu::net::errc::timed_out, "HTTP connect timed out after 10s"}; };
 
   tools::ModelsOptions options;
   options.verify = true;
@@ -303,12 +343,12 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
   REQUIRE_THROWS_AS(llm::ListModels(EndpointOfType(model::VendorId::kOpenAI,
                                                   "https://x.example/v1"),
                                     *mock),
-                    pu::HttpError);
+                    std::system_error);
   REQUIRE_THROWS_AS(tools::RunModels(options,
                                          EndpointOfType(model::VendorId::kOpenAI,
                                                        "https://x.example/v1"),
-                                         *http, http, std::nullopt),
-                    pu::HttpError);
+                                         *http, http, "", ""),
+                    std::system_error);
 }
 
 TEST_CASE("[list_models] --verify asks every model, so one refusal does not end the run",
@@ -322,7 +362,7 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
                                      const std::vector<std::string>&,
                                      pu::http::WriteCallback write_cb) {
     ++posts;
-    if (posts == 1) throw pu::HttpError("HTTP error 400: Model unavailable");
+    if (posts == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
@@ -330,12 +370,12 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
   tools::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  const tools::ExitCode code = tools::RunModels(
+  const pu::ExitCode code = tools::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
-      std::nullopt);
+      "", "");
 
   REQUIRE(posts == 2);
-  REQUIRE(code == tools::ExitCode::kProvider);
+  REQUIRE(code == pu::ExitCode::kProvider);
 }
 
 TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
@@ -349,9 +389,9 @@ TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
   options.shape = tools::ModelShape::kEntry;
   options.entry_id = "org/one";
   const QuietStdout quiet;
-  const tools::ExitCode code = tools::RunModels(
+  const pu::ExitCode code = tools::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
-      std::nullopt);
+      "", "");
 
-  REQUIRE(code == tools::ExitCode::kUsage);
+  REQUIRE(code == pu::ExitCode::kUsage);
 }

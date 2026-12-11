@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/cancel.hpp"
 #include "pu/agent_tools/bash.hpp"
 
 #include "pu/core/json.hpp"
@@ -109,15 +110,16 @@ std::string BashTool::ReadAt(const paging::Cursor& cursor, std::size_t lines) {
 }
 
 std::string BashTool::RunAndPage(const std::string& command, const paging::Anchor& anchor,
-                                 std::size_t lines, const pu::ToolContext& ctx) {
+                                 std::size_t lines, const pu::ToolContext& ctx,
+                                 const std::string& approval_note) {
   const pu::CancelToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancelToken{};
   const paging::Budget budget = pager_.budget();
 
   auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes,
                        anchor.from_end() ? core::Keep::kEnd : core::Keep::kHead);
 
-  if (ran.verdict.stopped && ctx.control != nullptr && !ctx.control->note.empty()) {
-    ran.verdict.error += ". The user adds: " + ctx.control->note;
+  if (ran.verdict.stopped && !approval_note.empty()) {
+    ran.verdict.error += ". The user adds: " + approval_note;
   }
 
   auto buffer =
@@ -200,6 +202,7 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
   if (assessment.risk == Risk::kDangerous) {
     return MakeRefusal("Command rejected: " + assessment.reason, true);
   }
+  std::string note;
   if (assessment.risk == Risk::kApproval) {
     if (ctx.approval == nullptr || !ctx.approval->ask) {
       return MakeRefusal("Command needs user approval and no approval channel is open. Rework it to "
@@ -209,18 +212,14 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
                         ".",
                     true, Refusal::kNobodyToAsk);
     }
-    std::string note;
     if (!ctx.approval->ask(command, note)) {
       std::string message = "Command rejected by the user";
       if (!note.empty()) message += ". The user adds: " + note;
       return MakeRefusal(message, true);
     }
-    if (!note.empty() && ctx.control != nullptr && ctx.control->on_note) {
-      ctx.control->on_note(note);
-    }
   }
 
-  return RunAndPage(command, *anchor, lines, ctx);
+  return RunAndPage(command, *anchor, lines, ctx, note);
 }
 
 }  // namespace pu::agent_tools

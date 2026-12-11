@@ -20,8 +20,8 @@ using RetryNotice = std::function<void(int attempt, const std::string& why,
                                        std::chrono::milliseconds delay)>;
 
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt);
+               const std::function<void()>& attempt,
+               const std::function<bool()>& may_retry = {});
 
-bool IsTransientStatus(unsigned status);
 
 }  // namespace pu::core

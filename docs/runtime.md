@@ -31,19 +31,14 @@ Key responsibilities:
 ### Web server lifecycle
 
 `pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end
-(`RunServe` in `src/serve/serve_runner.cpp`), on the address and port that the command line, the
+(`serve::RunServer` in `src/serve/serve_server.cpp`), on the address and port that the command line, the
 environment, or the workspace's own `serve` block names:
 
 1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the
    server mounts the static `web/` UI and registers the HTTP routes.
 2. The port it bound is read back from the acceptor rather than taken from the request,
-   so a server started on port `0` still knows where to find itself, and it writes that
-   address into `$HOME/.pu/serve.json` along with the directory it serves and its pid.
-   That file is how the page names the machine's servers; a record whose process is gone
-   is dropped on the next read, and the entry is deleted when the server stops. The read
-   and the write happen under a lock file beside it, because two servers started together
-   would otherwise each read the list before the other had written and the second write
-   would erase the first.
+   so a server started on port `0` still knows its own address. `/api/session` reports
+   the bound port and the workspace label to the page; there is no local server registry.
 3. An Asio `io_context` drives the `tcp::acceptor` on its own thread, with
    `reuse_address` set before the bind so a restart can take a port a just-closed
    server left connections in `TIME_WAIT` on.
@@ -71,13 +66,6 @@ environment, or the workspace's own `serve` block names:
    pending read and write, so no connection thread is left blocked — the runner is
    stopped, the server removes its line from the registry, and `Runtime::Shutdown()`
    persists the session.
-
-The registry is a file rather than a running daemon because nothing else would exist to
-own the list: each server is independent, and a process that has stopped is exactly the
-one that cannot delete its own line. `LiveServeRecords()` therefore trusts the pid and
-not the file, which also means a pid the operating system has since handed to something
-else reads as live; that costs a stale row in a list the page shows, and nothing reads a
-record to decide where to send work.
 
 ### Cancellation contract
 
@@ -117,8 +105,8 @@ persists neither, because it does not.
 should not have to: it finds the row for the request, asks `Admit` whether this caller may
 read it, parses the body once for routes that take one, takes the `io_mutex` for the
 duration of the call, wraps whatever the handler returned in the envelope that row names,
-and turns a thrown exception into the status that names whose fault it is
-(`RequestRefused` → `400`, `NotFound` → `404`, `Error` → `500`).
+and turns a thrown `std::system_error` into the status that names whose fault it is, by
+asking `http_status_for(e.code())`.
 
 A handler therefore only computes and returns, against a `Call` rather than a `Runtime`:
 
@@ -141,12 +129,12 @@ invent a fourth shape.
 means answering who may read it. That is what makes a route answering this machine's
 directories impossible to add as one that answers the network by omission.
 
-The status the exception maps to is the one that names whose fault it is: `RequestRefused`
-for a request the caller can fix, `NotFound` for a name or route that does not exist, and
-`Error` for an operation that failed on our side. The audience refusals are separate and are
-answered before the handler runs: `403` for an address the route does not answer. Every route
-this server answers is answered under `io_mutex`, since every one of them reads or changes
-the session.
+The status the exception maps to is the one that names whose fault it is, and it comes from
+the code the failure carries rather than from a type: a request the caller can fix is `400`,
+a provider that refused or could not be reached is `502`, a route this build has no support
+for is `501`. The audience refusals are separate and are answered before the handler runs:
+`403` for an address the route does not answer. Every route this server answers is answered
+under `io_mutex`, since every one of them reads or changes the session.
 
 ### Static page serving
 
@@ -177,15 +165,16 @@ does, folds it into that place from the same message, so the two cannot disagree
 **What each turn cost is kept beside the conversation, not inside it.** `usage` is a
 sibling of `conversation` in the file, keyed by the assistant node the turn produced:
 prompt, completion and cached tokens, the credit the vendor priced it at, how many
-provider calls the turn took, and which model and vendor answered. A model never reads
-it, `History()` never renders it, and a page draws it next to the reply rather than as
-part of it — which is why it is not a field of `AssistantPayload`. It is kept because it
-is the only record that an optimization changed anything: a prompt edited so the cache
-stops hitting, or a model swapped for one that costs three times as much, shows up here
-and nowhere else. The key is absent from every file written before it existed, and absent
-is read as "nothing was recorded" rather than as a version this build cannot load, so the
-schema version did not move. A turn that has left the chain — a rewound turn, `/clear` —
-takes its entry with it on the next save.
+provider calls the turn took, how long the turn took, and which model and vendor
+answered. A model never reads it, `History()` never renders it, and a page draws it next
+to the reply rather than as part of it — which is why it is not a field of
+`AssistantPayload`. It is kept because it is the only record that an optimization
+changed anything: a prompt edited so the cache stops hitting, or a model swapped for one
+that costs three times as much, shows up here and nowhere else. The key is absent from
+every file written before it existed, and absent is read as "nothing was recorded"
+rather than as a version this build cannot load, so the schema version did not move. A
+turn that has left the chain — a rewound turn, `/clear` — takes its entry with it on the
+next save.
 
 `session_spec` names the agent and carries the session's own thinking level when
 `/thinking` set one. Endpoint fields are read from `agents.json` on each start, so
@@ -200,11 +189,12 @@ describes exactly one.
 The conversation is a chain: `conversation.history` holds `nodes`, each with its id,
 timestamp, its parent and one role payload, plus the `leaf` that marks the current
 position. A payload's `content` is a list of blocks — text, and a picture or a file the
-message carries — and reasoning is a second list, each block with the provider's `text`,
-an optional `signature` and the provider's own `raw` encoding when it round-trips (see
-[providers.md](providers.md)). An attachment block names a pager buffer in `source` and
-holds no bytes: the store is what knows whether a payload is still there, and what a
-provider is sent is that buffer's bytes encoded for the protocol it asks for.
+message carries. An assistant payload stores the model's own ordered stream in
+`output_blocks`, where text, reasoning and tool calls are peers and a reasoning block
+keeps the provider's `signature` (see [providers.md](providers.md)). An attachment block
+names a pager buffer in `source` and holds no bytes: the store is what knows whether a
+payload is still there, and what a provider is sent is that buffer's bytes encoded for
+the protocol it asks for.
 
 **Attachments.** Picture bytes reach the conversation one way: `pu ask --image`,
 `pu chat --file`, or the model calling `read_file`. All three hand the bytes to
@@ -273,7 +263,24 @@ Each stored node is rendered into one `ChatMessage` on the way out
 ([`request.hpp`](../include/pu/session/request.hpp)), which is the view a provider
 requires. That makes `ChatMessage` a compatibility view rather than a place to grow: a new
 context feature belongs to `MessageNode` ([`message.hpp`](../include/pu/session/message.hpp)),
-which owns what a turn is.
+which owns what a turn is. An assistant message reads its text only from `output_blocks`; the
+`content` list is the body of a user, system or tool message.
+
+### A model that refuses a sampling key
+
+A sampling key belongs to the model, not to the endpoint: the endpoint carries the value
+the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's
+`moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value.
+What was measured is in [design/sampling-refusal.md](design/sampling-refusal.md).
+
+The catalogue says nothing about it -- the model entry carries the window and the
+modalities, and no sampling key -- so the refusal is the only place the fact is
+readable. When a provider answers `400` and the message names one of the keys the
+request carried, the turn is replayed without that key and the reader is told which key
+and why. The key stays out for the rest of the turn.
+
+A refusal that names no key, or two, is a refusal: the build does not guess which value
+the model wanted changed.
 
 ### Tool execution
 
@@ -530,7 +537,7 @@ the connection's strand, producing the typewriter effect in the browser. The
 `ToolCallbacks` passed alongside it emit tool start/end events keyed by the tool call
 `id`. Commands and non-streaming endpoints deliver their full text as a single chunk
 frame. The frame schema is owned by [web/api.md](web/api.md) and implemented by
-`web/ws.js`.
+`web/stream/ws.js`.
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous
 read cannot be woken by closing its socket, so a shutdown would wait on a client that

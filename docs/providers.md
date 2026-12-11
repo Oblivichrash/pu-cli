@@ -14,8 +14,8 @@ reverse. `Vendors()` is the list a build carries, so it is the answer to "which 
 this build know" rather than any sentence here.
 
 The OpenAI protocol itself is a layer below the vendor: `src/llm/openai_protocol.cpp` holds
-the endpoint, the request body and the SSE parse, and `OpenAIProvider`
-(`openai_provider.{hpp,cpp}`) is the shell that puts one address and one set of headers on it.
+the endpoint, the request body, the SSE parse and the provider built on it; the address
+and headers are supplied by `FillProtocolConfig` and `RequestStyleFor`.
 So the `openai` and `tencent` vendors build the same protocol, and an agent of the `openai`
 vendor changes only the address, the headers and the response shape.
 
@@ -36,8 +36,8 @@ A key is optional where a reader runs the server, not absent. Every row names a 
 the key a turn sends comes from the same place whatever the product; what differs is
 `key_required`, which is what `setup` and `check` read. It is false for `llamacpp`, whose
 `--api-key` flag most copies are started without (`LLAMA_API_KEY`), and for `ollama`, which a
-proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable when
-the file names no key, and neither demands one: an unset variable leaves the turn keyless,
+proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable and
+neither demands one: an unset variable leaves the turn keyless,
 which is what such a server wants, and a server started with a key answers `401` without it.
 
 It is also the one row that transcribes. `POST {address}/audio/transcriptions` takes a multipart
@@ -58,8 +58,8 @@ failure. Whether a vendor carries a thinking level follows from the vendor, and 
 subclass overrides it.
 
 `tencent` is one of these, not a third protocol: the same stream at a different
-base URL plus a header set. Its vendor behavior is recorded in
-[design/tencent-cloud-api.md](design/tencent-cloud-api.md).
+base URL plus a header set. What this build sends to it lives in
+`src/llm/vendor_table.cpp`.
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its
 reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is
@@ -106,8 +106,9 @@ the headers a listing carries. A fifth protocol is five edits:
    `openai_protocol.cpp` and the other three do, overriding the eight virtuals that
    `include/pu/llm/streaming_provider.hpp` declares.
 5. A `RouteSpec` in the product's array in `src/llm/vendor_table.cpp`, naming its
-   `default_address`, `endpoint_path` and `attachments`; a row that takes everything the protocol
-   brings is one `ListedRoute` call. A product's array lists every route it answers, and its
+   `default_address` and the catalogue it answers with; a row that takes everything the
+   protocol brings is one `ListedRoute` call. The path, the provider and the probe body are
+   the protocol's and are read from it, so a row cannot answer with another protocol's. A product's array lists every route it answers, and its
    first element is the default the wizard writes into `protocol`; runtime endpoints always name one.
 
 A product is a row, a route is an array element: `openai` and `nvidia` are products whose two
@@ -124,7 +125,9 @@ live catalogue with `ListModels(endpoint, http, shape)` before the row is writte
 does not read is not lost: the vendor's own object rides beside the projection, and
 `pu models --detail unread` names the fields the shape has not met.
 
-The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md).
+The capabilities each protocol declares, including whether it can continue on server-side state, are in [responses-remote-state.md](design/responses-remote-state.md). Which thinking words
+each vendor accepts, and what was measured to learn it, is in
+[reasoning-effort.md](design/reasoning-effort.md).
 
 A row is not a fence. Naming a protocol a product's array does not mention still works: the
 route is assembled from the protocol table's own path and attachment facts, and cached, so `ollama`
@@ -150,7 +153,7 @@ bytes, and encoding happens per protocol. Base64 appears on all three, but never
 | Ollama `images` | the message's `images` array, beside a `content` string | base64, with no prefix — that array is base64 by definition |
 
 A file is carried only by the two block-list protocols. Neither the OpenAI nor the Ollama protocol has
-a document block, so a `file` block is refused there with a `RequestRefused` naming the vendor
+a document block, so a `file` block is refused there with an `errc::not_supported` naming the vendor
 that would take it, rather than folded into the text as if it were words. A message carrying
 only words is still sent as one string on every protocol, because a block list for plain text is one
 more shape for a vendor to be wrong about. A picture whose buffer the store has since dropped
@@ -177,7 +180,7 @@ than by a provider on the way out.
 | Model / temperature | `model`, `options.temperature` | `model`, `temperature` | `model`, `temperature` — erased when thinking is on, which the API refuses beside it |
 | Token cap | not sent; Ollama's own default stands, and `max_tokens` has no effect here | `max_tokens` when set | `max_tokens` always, because the API requires one |
 | Extra options | `keep_alive` is a fixed `30m` (not configurable) | nothing beyond the level below | nothing beyond the level below |
-| Thinking level | top-level `think`: `false` for `none`, the level name for `low`/`medium`/`high`, not sent for `default` | `extra_body.thinking.type = "disabled"` for `none`, `reasoning_effort` for `low`/`medium`/`high`, nothing for `default`. A vendor that does not reason by default has nothing for the first field to suppress, so it is inert there — [tencent's vendor](design/tencent-cloud-api.md) is one | `thinking: {type:"enabled", budget_tokens}` for `low`/`medium`/`high` (1024 / 4096 / half the cap), absent for `default` and `none`, which this API has no way to express |
+| Thinking level | top-level `think`: `false` for `none`, the level's own word otherwise, not sent for `auto` | the word goes on `reasoning_effort` unchanged, nothing for `auto` | `thinking: {type:"enabled", budget_tokens}`, absent for `auto`; the budget is the rung the level sits on: 1024 for `none` and `minimal`, 4096 for `medium` and `high`, the cap less 1024 from `xhigh` up |
 | Role mapping | `user`/`assistant`/`system`/`tool`; anything else falls back to `user` | `tool_result` rewritten to `tool`; others verbatim | `tool` becomes a `user` turn holding a `tool_result` block; `system` messages are dropped because the prompt is a field |
 | Assistant with tool calls | `content` sent as-is | `content` forced to `null` | `[{type:"text"}]` plus one `{type:"tool_use"}` block per call |
 | Reasoning on request | sent on assistant messages as `thinking` when non-empty | sent on assistant messages as `reasoning_content` when non-empty | sent as a `thinking` block carrying the signature it came with |
@@ -185,12 +188,12 @@ than by a provider on the way out.
 | `tool_calls.arguments` | JSON object; a string is parsed, non-JSON passed through | JSON string; an object or array is re-serialised | JSON object under `input`; a string is parsed, non-JSON passed through |
 | Call assembly | one complete call per line | `index`-keyed deltas, flushed when the stream ends, sentinel or not; a call with no `index` is a call of its own when it carries an `id` | `content_block_delta` fragments of `input_json_delta.partial_json`, accumulated until `content_block_stop` |
 | Reasoning on response | `message.thinking` accumulated | `delta.reasoning_content` accumulated | `thinking_delta` accumulated, with `signature_delta` kept beside it |
-| Reasoning on the wire | one string under `thinking` | one string under `reasoning_content` | one block, its `signature` filling this tree's `ReasoningBlock::signature` |
+| Reasoning on the wire | one string under `thinking` | one string under `reasoning_content` | one block, its `signature` kept on that reasoning `OutputBlock` |
 | Reasoning with signatures | n/a | a provider that signs its blocks gets `[{text, signature?}]` instead of one string, replayed verbatim when a block carries the provider's own JSON | always, since every thinking block here is signed |
 | End of reply | `done_reason` on the final object | `finish_reason` on each choice | `stop_reason` on `message_delta` |
 | Error inside the stream | `{"error":"..."}` raised as the request's failure | `{"error":{...}}` raised as the request's failure | an `event: error` frame raised as the request's failure |
 | Error outside the stream | a non-200 body is summarized into the failure detail | same; a vendor that sends `displayMsg` has it shown in place of the log line, and its `msg`, `code` and `requestId` are logged at warning | same as the OpenAI column |
-| Usage | `prompt_eval_count` / `eval_count` on the final object | `usage`, which the request has to ask for | `input_tokens` on `message_start`, `output_tokens` on `message_delta`; this API states no total, so none is derived |
+| Usage | `prompt_eval_count` / `eval_count` on the final object, plus `total_tokens` where Ollama reports it | `usage`, which the request has to ask for | `input_tokens` on `message_start`, `output_tokens` on `message_delta`; this API states no total, so none is derived |
 
 The level names are newer than the setting they name: until `low`/`medium`/`high`
 existed it was a boolean, and `default` is what that switch's on-state meant while
@@ -255,18 +258,14 @@ summed total worth reading.
 Ollama reports no usage object: the counts and durations ride on the final line, which is
 kept whole rather than filtered to a list of names.
 
-The whole object as the vendor sent it is kept on `ChatResult::raw_usage`, so a field no
-row here names is carried rather than dropped. Nothing reads it beyond the `debug` log
-that prints it: it is a record, not a feature.
-
-`ChatResult::unread_fields` names the keys on the first frame that no code reads — a signal,
-not a failure, since a vendor may add a field at will. The tests pinning a captured stream
-assert the set whole, so a new field on a vendor we hold a capture of fails the build. The
-comparison is one level deep: a key nested inside `choices` or `message` is not seen.
+A usage field a row here does not name is ignored rather than kept: `ChatResult` carries the
+counts this build understands, and `total_tokens` is recorded and shown only when the
+provider reported it. `pu probe` reports what a live stream actually contains, which is
+where an unknown field is inspected without making it part of a turn.
 
 The opposite direction — a name `ResponseShape` declares that a reply never carried — is not
 tracked. A vendor that renames a field leaves the field it was read into at its default,
-which shows up on the reply itself: an empty `finish_reason`, a missing `usage`. `pu-probe`
+which shows up on the reply itself: an empty `finish_reason`, a missing `usage`. `pu probe`
 is what tells that apart from a vendor that stopped sending the field at all, because it
 reports what a live stream actually contains.
 
@@ -277,11 +276,10 @@ is the prompt the provider answered from its cache, and nothing is inferred from
 
 ### Reasoning blocks
 
-A reasoning-capable vendor returns its thinking beside the answer, and `ReasoningBlock`
-carries both forms: `text` is what the model thought, `raw` is the provider's own encoding
-kept replayable, and `signature` is the signed proof an API attaches to a block. A signature
-must be returned verbatim on the next request — a re-serialised block fails verification —
-which is why `raw` exists rather than a reconstruction from the parsed fields.
+A reasoning-capable vendor returns its thinking beside the answer as one or more reasoning
+`OutputBlock`s, each carrying the parsed `text` plus the optional `signature` an API attaches
+to that block. A signature must be returned verbatim on the next request; a re-serialised
+block fails verification.
 
 ### Completions
 
@@ -307,13 +305,11 @@ not read: by the time a failure is caught the response headers are gone, and the
 have to be plumbed out of a stream callback that has already returned. A vendor that wants a
 client to wait states a status this build repeats and lets the backoff run.
 
-**A retry is not safe mid-stream.** The callbacks a caller registered with
-`ChatRequest::on_content` and `on_reasoning` have already fired for whatever arrived before the
-failure, so repeating a request that had already produced output replays it into a reader that
-has seen it once. The current implementation rebuilds the accumulators but does not distinguish
-"no byte arrived" from "the reply was half-delivered"; only the first is a failure a caller
-would want repeated. Treat a mid-stream retry as a defect still to be closed rather than as
-behaviour to rely on.
+**Retries stop once a reply reaches the reader.** As soon as text, reasoning or a tool call is
+added to the stored output, the turn is no longer repeated: a later failure keeps the error it
+raised instead of replaying the request and duplicating what the reader already saw. A retryable
+failure before that point is still repeated, and the refusal replay and continuation fallback
+use the same guard.
 
 ## Deadlines
 
@@ -342,10 +338,10 @@ signature sends it, and Anthropic does so on every thinking block. None accepts
 multimodal input or output.
 
 Reasoning is stored as an ordered list of blocks, not one string, so a turn that
-thinks, calls a tool, then thinks again keeps that order. A block carries the
-`text`, an optional `signature` the provider wants replayed, and the provider's own
-`raw` JSON when it round-trips. Whether a block list reaches the protocol as one string
-or as a list is decided per provider, as the signatures row says.
+thinks, calls a tool, then thinks again keeps that order. A block carries the `text`
+and an optional `signature` the provider wants replayed. Whether a block list reaches
+the protocol as one string or as a list is decided per provider, as the signatures row
+says.
 
 ### What each endpoint says about a context window
 

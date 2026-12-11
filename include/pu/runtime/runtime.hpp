@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "pu/core/cancel.hpp"
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -14,7 +15,7 @@
 
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/core/base.hpp"
+
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"
@@ -54,7 +55,7 @@ class Runtime {
       const std::string& input, CancelToken cancel_token = nullptr,
       TokenCallback content_callback = nullptr,
       ToolCallbacks tool_callbacks = {},
-      TokenCallback reasoning_callback = nullptr,
+      ReasoningCallback reasoning_callback = nullptr,
       CancelToken command_stop_token = nullptr,
       std::vector<Attachment> attachments = {}, bool commands = true);
 
@@ -70,11 +71,6 @@ class Runtime {
   Toolbox& Tools() {
     assert(is_initialized_ && "Initialize() must run before any toolbox query");
     return toolbox_;
-  }
-
-  void SetUserNote(std::string note) {
-    assert(is_initialized_ && "Initialize() must run before any note");
-    executor_->SetUserNote(std::move(note));
   }
 
   void EnableApprovalGate() {
@@ -113,10 +109,11 @@ class Runtime {
 
   model::Endpoint CurrentEndpoint() const;
 
-  ThinkingLevel CurrentThinkingLevel() const;
+  std::string CurrentThinkingLevel() const;
   int ContextWindow() const;
-  std::optional<ThinkingLevel> ThinkingOverride() const;
-  void SetThinkingLevel(std::optional<ThinkingLevel> level);
+  std::optional<std::string> ThinkingOverride() const;
+
+  void SetThinkingWord(std::optional<std::string> level);
 
   session::Overrides Overrides() const;
   std::vector<session::SettingView> Settings() const;

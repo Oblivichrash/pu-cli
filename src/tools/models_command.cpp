@@ -21,24 +21,26 @@ model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
   for (const model::ModelEntry& listed : models) {
     if (listed.id == entry_id) return listed;
   }
-  return model::ModelEntry{entry_id, {}};
+  model::ModelEntry entry;
+  entry.id = entry_id;
+  return entry;
 }
 
 }  // namespace
 
 ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
                    http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
-                   const std::optional<AgentsSource>& agents) {  // The listing is read once for every shape. Two of them ask nothing else of the network, and
+                   const std::string& config_path, const std::string& agent_name) {
   const std::vector<model::ModelEntry> models = llm::ListModels(endpoint, http);
 
   if (options.shape == ModelShape::kEntry) {
-    if (agents && agents->entry) {
-      std::cout << config::FormatAgentEntry(PickEntry(models, options.entry_id), *agents->entry)
-                << "\n";
+    const std::optional<boost::json::value> entry =
+        config::FindRawAgentEntry(config_path, agent_name);
+    if (entry) {
+      std::cout << config::FormatAgentEntry(PickEntry(models, options.entry_id), *entry) << "\n";
       return ExitCode::kOk;
     }
-    std::cerr << "cannot read the entry to copy from "
-              << (agents ? agents->config_path : std::string("this workspace's table")) << "\n";
+    std::cerr << "cannot read the entry to copy from " << config_path << "\n";
     return ExitCode::kUsage;
   }
 

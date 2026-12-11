@@ -47,9 +47,9 @@ TEST_CASE("the page loads every module it ships and ships every module it loads"
   }
 
   std::vector<std::string> shipped;
-  for (const auto& entry : fs::directory_iterator(web)) {
+  for (const auto& entry : fs::recursive_directory_iterator(web)) {
     if (!entry.is_regular_file() || entry.path().extension() != ".js") continue;
-    shipped.push_back(entry.path().filename().string());
+    shipped.push_back(entry.path().lexically_relative(web).generic_string());
   }
 
   std::vector<std::string> missing_tag;
@@ -155,4 +155,50 @@ TEST_CASE("no source, document or page carries a terminal escape sequence", "[ru
     return joined;
   }());
   CHECK(offenders.empty());
+}
+
+TEST_CASE("every relative link in a document resolves from the document that carries it",
+          "[rules][docs]") {
+  const fs::path docs = kSourceDir / "docs";
+
+  std::vector<fs::path> documents;
+  for (const auto& entry : fs::recursive_directory_iterator(docs)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;
+    documents.push_back(entry.path());
+  }
+  for (const char* name : {"README.md", "CONTRIBUTING.md", "CHANGELOG.md"}) {
+    const fs::path path = kSourceDir / name;
+    if (fs::exists(path)) documents.push_back(path);
+  }
+  REQUIRE_FALSE(documents.empty());
+
+  static const std::regex kLink{R"x(\]\(([^)\s]+)\))x"};
+  std::vector<std::string> broken;
+  for (const fs::path& path : documents) {
+    const std::string text = ReadFile(path);
+    for (std::sregex_iterator it(text.begin(), text.end(), kLink), end; it != end; ++it) {
+      const std::string target = (*it)[1].str();
+      if (target.empty() || target.front() == '#') continue;
+      if (target.rfind("http://", 0) == 0 || target.rfind("https://", 0) == 0 ||
+          target.rfind("mailto:", 0) == 0) {
+        continue;
+      }
+      const std::size_t fragment = target.find('#');
+      const std::string file = fragment == std::string::npos ? target : target.substr(0, fragment);
+      if (file.empty()) continue;
+      const fs::path resolved = (path.parent_path() / file).lexically_normal();
+      const std::string relative = resolved.lexically_relative(kSourceDir).string();
+      const bool escapes_repo = relative.rfind("..", 0) == 0;
+      if (escapes_repo || !fs::exists(resolved)) {
+        broken.push_back(path.lexically_relative(kSourceDir).string() + " -> " + target);
+      }
+    }
+  }
+
+  INFO("broken links: " << [&] {
+    std::string joined;
+    for (const std::string& link : broken) joined += link + "; ";
+    return joined;
+  }());
+  CHECK(broken.empty());
 }

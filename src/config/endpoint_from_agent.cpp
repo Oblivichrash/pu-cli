@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "pu/config/error.hpp"
+#include "pu/http/error.hpp"
 #include "pu/config/endpoint_from_agent.hpp"
+
+#include <system_error>
 
 #include <algorithm>
 #include <stdexcept>
@@ -12,7 +16,8 @@ namespace {
 
 const AgentEntry& FindAgent(const AgentEntry& entry, const std::string& wanted) {
   if (entry.name != wanted) {
-    throw std::runtime_error("agent is not configured: " + wanted + "; configured: " + entry.name);
+    throw std::system_error{config::errc::invalid_config,
+                          "agent is not configured: " + wanted + "; configured: " + entry.name};
   }
   return entry;
 }

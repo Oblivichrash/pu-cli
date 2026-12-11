@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/field_capture.hpp"
 
-#include "pu/core/base.hpp"
+
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/openai_protocol.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include <boost/json.hpp>
 
@@ -35,7 +36,7 @@ std::vector<std::string> ProbeHeaders(const model::Endpoint& endpoint,
 }
 
 std::string ProbeBody(const model::Endpoint& endpoint, const std::string& prompt) {
-  return endpoint.Route().make_probe_body(endpoint, prompt);
+  return ShapeOf(endpoint.Route()).probe_body(endpoint, prompt);
 }
 
 template <typename Fn>
@@ -71,7 +72,7 @@ FieldCapture CaptureFields(const model::Endpoint& endpoint, pu::http::HttpClient
 
   std::string raw;
   report.http_status =
-      http.PostStream(endpoint.address + std::string(endpoint.Route().endpoint_path),
+      http.PostStream(endpoint.address + std::string(ShapeOf(endpoint.Route()).endpoint_path),
                       ProbeBody(endpoint, prompt), ProbeHeaders(endpoint),
                       [&](char* ptr, size_t total) -> size_t {
                         raw.append(ptr, total);
@@ -185,7 +186,7 @@ ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient
   expect(target->shape.supports_images);
   expect(target->shape.supports_reasoning);
   expect(target->shape.only_reasoning);
-  expect(target->shape.effort_field);
+  expect(target->shape.efforts_key);
   expect(target->shape.max_input_tokens);
   expect(target->shape.credits);
   return report;

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/cancel.hpp"
+#include "pu/common/error.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
@@ -241,11 +243,13 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
 
   spent_by_tools_ = ToolContext::Spending{};
 
+  const auto turn_start = std::chrono::steady_clock::now();
   ExecutionResult result = RunToolLoop(conversation, turn);
   AddToolSpending(result);
-  if (result.has_error) return result;
-
-  if (!result.content.empty()) conversation.Append("assistant", result.content);
+  result.timing.total_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                            turn_start)
+          .count();
   return result;
 }
 
@@ -278,8 +282,6 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   }
 
   control_.stop_token = turn.command_stop_token;
-  control_.note = user_note_;
-  user_note_.clear();
 
   if (turn.command_stop_token) tool_ctx.control = &control_;
 
@@ -289,18 +291,10 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   return tool_ctx;
 }
 
-void Executor::AppendAssistantTurn(Conversation& conversation, const ChatResult& chat_result) const {
-  boost::json::array calls;
-  for (const ToolCall& call : chat_result.tool_calls) {
-    calls.push_back(session::ToolCallToJson(session::ToolCallRecord{call.id, call.name,
-                                                                   call.arguments}));
-  }
-
+void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const {
   ChatMessage assistant_msg;
   assistant_msg.role = kAssistantRole;
-  assistant_msg.SetText(chat_result.content);
-  assistant_msg.reasoning = chat_result.reasoning;
-  assistant_msg.tool_calls = std::move(calls);
+  assistant_msg.output_blocks = std::move(chat_result.output_blocks);
   conversation.Append(assistant_msg);
 }
 
@@ -321,11 +315,27 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       turn.continuation->fingerprint == turn.endpoint_fingerprint) {
     request.previous_response_id = turn.continuation->response_id;
   }
-  request.on_reasoning = turn.reasoning_callback;
+  request.on_reasoning = [&](ReasoningDelta delta) {
+    if (delta.text.empty()) return;
+    if (partial_blocks_.empty() || delta.starts_block ||
+        partial_blocks_.back().kind != OutputBlock::Kind::kReasoning) {
+      partial_blocks_.push_back(
+          OutputBlock{OutputBlock::Kind::kReasoning, std::string(delta.text), {}, {}, {}});
+    } else {
+      partial_blocks_.back().text.append(delta.text);
+    }
+    if (turn.reasoning_callback) turn.reasoning_callback(delta);
+  };
   request.on_content = [&](std::string_view token) {
     if (token.empty()) return;
     result.was_streamed = true;
     result.content.append(token);
+    if (partial_blocks_.empty() || partial_blocks_.back().kind != OutputBlock::Kind::kText) {
+      partial_blocks_.push_back(
+          OutputBlock{OutputBlock::Kind::kText, std::string(token), {}, {}, {}});
+    } else {
+      partial_blocks_.back().text.append(token);
+    }
     if (turn.content_callback) {
       turn.content_callback(token);
     } else {
@@ -364,20 +374,12 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                                                   " " + chat_result.usage->cost->unit
                                             : std::string("reported none"));
     }
-    if (!chat_result.raw_usage.is_null()) {
-      spdlog::debug("usage as the provider reported it: {}", json::serialize(chat_result.raw_usage));
-    }
-    if (!chat_result.unread_fields.empty()) {
-      spdlog::warn("fields on the reply nothing reads: {}",
-                   boost::json::serialize(boost::json::array(chat_result.unread_fields.begin(),
-                                                             chat_result.unread_fields.end())));
-    }
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
-  } catch (const std::exception& e) {
+  } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
-    const bool cancelled =
-        turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire);
-    if (cancelled) {
+    const bool cancelled = turn.cancel_token &&
+                           turn.cancel_token->load(std::memory_order_acquire);
+    if (cancelled || e.code() == common::errc::cancelled) {
       spdlog::debug("Request stopped by the caller: {}", e.what());
       return {.reply = {}, .outcome = ProviderOutcome::kStopped};
     }
@@ -386,9 +388,9 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       return {.reply = {}, .outcome = ProviderOutcome::kAbandoned};
     }
     result.has_error = true;
-    const std::string said = text::ReadableError(e.what());
-    result.error_message = RefusedForSize(said) ? TooLargeMessage(said, context_window_)
-                                                : "Request failed: " + said;
+    result.exit_code = ExitCode::kProvider;
+    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
+                                                    : "Request failed: " + std::string(e.what());
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }
@@ -424,10 +426,11 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       tool_result = agent_tools::MakeToolResultJson(false, "",
                                               std::string("Tool execution error: ") + e.what(), -1);
     }
-    const auto tool_ms =
+    const std::int64_t tool_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                               tool_start)
             .count();
+    result.timing.tools.push_back({call.id, call.name, tool_ms});
     SetLogDurationMs(tool_ms);
     spdlog::info("Tool '{}' completed in {} ms", call.name, tool_ms);
     ClearLogToolName();
@@ -443,10 +446,10 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       const boost::json::value page = parsed.valid ? parsed.page : boost::json::value{};
       if (parsed.valid) {
         turn.tool_callbacks.on_end(call.id, call.name, call.arguments, parsed.output, parsed.error,
-                                   page);
+                                   page, tool_ms);
       } else {
         turn.tool_callbacks.on_end(call.id, call.name, call.arguments, tool_result, "",
-                                   boost::json::value{});
+                                   boost::json::value{}, tool_ms);
       }
     }
 
@@ -460,14 +463,6 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
   for (ChatMessage& receipt : receipts) conversation.Append(std::move(receipt));
 
-  if (!user_note_.empty() && turn.cancel_token) {
-    ChatMessage note_msg;
-    note_msg.role = "user";
-    note_msg.SetText("[user note during the turn] " + user_note_);
-    conversation.Append(note_msg);
-    user_note_.clear();
-  }
-
   if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
     conversation.SealInterruptedToolCalls();
   }
@@ -475,9 +470,33 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
 ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& turn) {
   ExecutionResult result;
+  struct RoundTiming {
+    std::vector<std::int64_t>& durations_ms;
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+
+    ~RoundTiming() {
+      durations_ms.push_back(
+          std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                started)
+              .count());
+    }
+  };
+
+  // A cancelled stream has no ChatResult, so the ordered blocks the callbacks
+  // already saw are the only record of this round. Keep that exact sequence.
+  const auto append_partial = [&] {
+    if (partial_blocks_.empty()) return;
+    ChatMessage partial;
+    partial.role = kAssistantRole;
+    partial.output_blocks = std::move(partial_blocks_);
+    conversation.Append(partial);
+    partial_blocks_.clear();
+  };
 
   for (;;) {
     ++result.rounds;
+    RoundTiming round_timing(result.timing.round_ms);
+    partial_blocks_.clear();
 
     if (stop_check_ && stop_check_()) {
       spdlog::debug("Turn stopped before round {} asked anything", result.rounds);
@@ -489,42 +508,58 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     if (call.outcome == ProviderOutcome::kFailed) break;
     if (call.outcome == ProviderOutcome::kStopped) {
       conversation.SealInterruptedToolCalls();
+      append_partial();
       return result;
     }
     if (call.outcome == ProviderOutcome::kAbandoned) {
+      append_partial();
       return result;
     }
     ChatResult& chat_result = call.reply;
 
-    if (chat_result.tool_calls.empty()) {
-      std::string response = chat_result.content;
-      const std::string reasoning = llm::ProjectReasoningText(chat_result.reasoning);
-      if (response.empty() && !reasoning.empty()) {
-        response = reasoning;
+    std::vector<ToolCall> calls = chat_result.ToolCalls();
+    std::string text = chat_result.Content();
+
+    if (calls.empty()) {
+      std::string response = text;
+      const std::string reasoning_text =
+          llm::ProjectReasoningText(ReasoningOutputBlocks(chat_result.output_blocks));
+      if (response.empty() && !reasoning_text.empty()) {
+        response = reasoning_text;
         spdlog::debug("Using reasoning as final response (thinking mode)");
       }
-      result.content = response;
-      result.notice = StopNotice(chat_result.finish_reason);
+      result.content = std::move(response);
+      const std::string notice = chat_result.notice;
+      const std::string finish_reason = chat_result.finish_reason;
+      const std::string model = chat_result.model;
+      // The turn's last word belongs to the conversation with everything it carried --
+      // reasoning included -- not as bare content appended by the caller.
+      AppendAssistantTurn(conversation, std::move(chat_result));
+      result.notice = notice;
+      if (result.notice.empty()) result.notice = StopNotice(finish_reason);
       if (result.notice.empty() && result.usage) {
         result.notice = WindowNotice(result.usage->prompt_tokens, context_window_);
       }
-      if (!chat_result.model.empty()) {
-        result.model = chat_result.model;
-        spdlog::debug("Answered by {}", chat_result.model);
+      if (!model.empty()) {
+        result.model = model;
+        spdlog::debug("Answered by {}", model);
       }
       break;
     }
 
-    for (ToolCall& call : chat_result.tool_calls) {
-      if (call.id.empty()) {
-        call.id = "call_" +
-                  std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-                  "_" + std::to_string(++next_tool_call_id_);
-      }
+    const auto make_tool_id = [this] {
+      return "call_" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+             std::to_string(++next_tool_call_id_);
+    };
+    for (OutputBlock& block : chat_result.output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool || !block.tool.id.empty()) continue;
+      block.tool.id = make_tool_id();
     }
+    calls = chat_result.ToolCalls();
 
-    AppendAssistantTurn(conversation, chat_result);
-    RunToolCalls(conversation, turn, chat_result.tool_calls, result);
+    AppendAssistantTurn(conversation, std::move(chat_result));
+    RunToolCalls(conversation, turn, calls, result);
   }
 
   if (result.content.empty() && result.blocked_tool_calls > 0 &&

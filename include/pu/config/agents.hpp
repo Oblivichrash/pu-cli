@@ -64,7 +64,8 @@ struct EndpointUpdate {
   std::optional<int> context_window;
   std::string transcription_address;
   std::string transcription_path;
-  std::string thinking = "default";
+  std::string thinking = "auto";
+  std::optional<int> thinking_budget;
 };
 
 void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update);

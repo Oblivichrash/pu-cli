@@ -13,6 +13,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
+#include "pu/llm/llm_types.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_provider.hpp"
@@ -39,6 +40,9 @@ class StreamingProvider : public LLMProvider {
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
 
+  // What a provider's own status means for this route. The status itself is not kept on the
+  // failure -- an error is what a caller does next, not a number -- so the route that has a
+  // hint to offer asks for the one status it speaks about.
   virtual std::string_view StatusHint(unsigned status) const {
     (void)status;
     return {};
@@ -62,38 +66,40 @@ class StreamingProvider : public LLMProvider {
 
 
   void AppendContent(std::string_view text, const ChatRequest& request);
-  void AppendReasoning(std::string_view text, const ChatRequest& request, std::string signature = {},
-                       boost::json::value raw = nullptr);
-  void AppendToolCall(ToolCall call, const ChatRequest& request);
-
-  void NoteUnreadFields(const boost::json::value& j, std::span<const std::string_view> read_keys);
+  // `starts_block` marks a boundary the provider reported itself (for example
+  // Anthropic's content_block_start). Deltas with no reported boundary continue
+  // the current block.
+  void AppendReasoning(std::string_view text, const ChatRequest& request,
+                       bool starts_block = false, std::string signature = {});
+  void AppendToolCall(ToolCall call);
 
   struct Accumulators {
-    std::string content;
-    std::vector<ReasoningBlock> reasoning;
-    std::vector<ToolCall> tool_calls;
+    std::vector<OutputBlock> output_blocks;
     std::string finish_reason;
     std::string response_model;
     std::optional<TokenUsage> usage;
     std::optional<std::string> response_id;
-    boost::json::value raw_usage;
-    std::vector<std::string> unread_fields;
-    bool inspected_frame = false;
 
     ChatResult IntoResult() &&;
   };
 
   Accumulators acc_;
+  bool delivered_this_attempt_ = false;
+  bool delivered_this_turn_ = false;
 
  private:
   void Attempt(const ChatRequest& request);
 
-  std::string host_;
+  std::string address_;
   std::string endpoint_path_;
   std::string api_key_;
   llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;
+
+  // The endpoint keys a model refused, and what the reader is told about it.
+  std::vector<std::string> refused_keys_;
+  std::string notice_;
 };
 
 }  // namespace pu

@@ -1,25 +1,84 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/llm/error.hpp"
+#include "pu/net/error.hpp"
+#include <system_error>
 #include "pu/llm/streaming_provider.hpp"
 
-#include "pu/core/base.hpp"
+
+#include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace pu {
+
+namespace {
+
+// The endpoint keys a model may fix and refuse. A refusal that names one of
+// them is answered by replaying the turn without it: the model fixes the key,
+// and the endpoint cannot know that until the model says so.
+constexpr std::string_view kSamplingKeys[] = {"temperature", "top_p", "max_tokens", "seed"};
+
+std::string RefusedSamplingKey(std::string_view message, const std::string& body) {
+  const std::optional<boost::json::value> parsed = json::TryParse(body);
+  if (!parsed) return "";
+  const boost::json::object* fields = parsed->if_object();
+  if (fields == nullptr) return "";
+
+  std::string named;
+  for (const std::string_view key : kSamplingKeys) {
+    if (!fields->contains(boost::json::string_view(key))) continue;
+    if (message.find(key) == std::string_view::npos) continue;
+    // Two keys named is a refusal the build does not read: it does not guess
+    // which one the model wanted changed.
+    if (!named.empty()) return "";
+    named = std::string(key);
+  }
+  return named;
+}
+
+// The status a provider named in its own message. Only the hint below reads it, and only to
+// tell a 404 from anything else.
+unsigned StatusIn(std::string_view message) {
+  const std::size_t at = message.find("HTTP error ");
+  if (at == std::string_view::npos) return 0;
+  const std::string_view digits = message.substr(at + 11, 3);
+  if (digits.size() < 3) return 0;
+  unsigned status = 0;
+  for (const char c : digits) {
+    if (c < '0' || c > '9') return 0;
+    status = status * 10 + static_cast<unsigned>(c - '0');
+  }
+  return status;
+}
+
+std::string WithoutKeys(const std::string& body, const std::vector<std::string>& keys) {
+  if (keys.empty()) return body;
+  const std::optional<boost::json::value> parsed = json::TryParse(body);
+  if (!parsed) return body;
+  boost::json::value copy = *parsed;
+  for (const std::string& key : keys) copy.as_object().erase(key);
+  return boost::json::serialize(copy);
+}
+
+}  // namespace
 
 StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
                                      llm::RequestStyle request_style)
-    : host_(std::move(address)),
+    : address_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
-      http_(std::move(http)),
-      request_style_(std::move(request_style)) {}
+      request_style_(std::move(request_style)),
+      http_(std::move(http)) {}
 
 std::vector<std::string> StreamingProvider::StyleHeaders() const {
   return request_style_.Headers();
@@ -36,84 +95,87 @@ std::vector<std::string> StreamingProvider::Headers() const {
 
 void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request) {
   if (text.empty()) return;
-  acc_.content += text;
+  if (acc_.output_blocks.empty() ||
+      acc_.output_blocks.back().kind != OutputBlock::Kind::kText) {
+    acc_.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
+  } else {
+    acc_.output_blocks.back().text.append(text);
+  }
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
   if (request.on_content) request.on_content(text);
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,
-                                        std::string signature, boost::json::value raw) {
+                                        bool starts_block, std::string signature) {
   if (text.empty()) return;
 
-  const bool starts_block = !signature.empty() || !raw.is_null();
-  if (acc_.reasoning.empty() || starts_block) {
-    ReasoningBlock block;
-    block.signature = std::move(signature);
-    if (!raw.is_null()) block.raw = std::move(raw);
-    acc_.reasoning.push_back(std::move(block));
+  // A provider may carry signature/raw metadata on a continuing delta. Those
+  // describe the block, not a boundary; only the provider's explicit signal
+  // opens a new one.
+  const bool new_block = starts_block || acc_.output_blocks.empty();
+
+  if (acc_.output_blocks.empty() ||
+      acc_.output_blocks.back().kind != OutputBlock::Kind::kReasoning || new_block) {
+    acc_.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), std::move(signature), {}, {}});
+  } else {
+    acc_.output_blocks.back().text.append(text);
+    if (!signature.empty()) acc_.output_blocks.back().signature = std::move(signature);
   }
 
-  ReasoningBlock& block = acc_.reasoning.back();
-  block.text.append(text);
-
-  if (request.on_reasoning) request.on_reasoning(text);
-}
-
-void StreamingProvider::AppendToolCall(ToolCall call, const ChatRequest& request) {
-  acc_.tool_calls.push_back(std::move(call));
-  if (request.on_tool_call) request.on_tool_call(acc_.tool_calls.back());
-}
-
-void StreamingProvider::NoteUnreadFields(const boost::json::value& j,
-                                         std::span<const std::string_view> read_keys) {
-  if (acc_.inspected_frame) return;
-
-  const boost::json::object* obj = j.if_object();
-  if (obj == nullptr) return;
-  acc_.inspected_frame = true;
-
-  for (const auto& member : *obj) {
-    const std::string_view key = member.key();
-    const bool read = std::any_of(read_keys.begin(), read_keys.end(), [key](std::string_view name) {
-      return name == key;
-    });
-    if (!read) acc_.unread_fields.emplace_back(key);
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
+  if (request.on_reasoning) {
+    request.on_reasoning(ReasoningDelta{text, new_block});
   }
+}
+
+void StreamingProvider::AppendToolCall(ToolCall call) {
+  acc_.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, std::move(call), {}});
+  delivered_this_attempt_ = true;
+  delivered_this_turn_ = true;
 }
 
 ChatResult StreamingProvider::Accumulators::IntoResult() && {
   ChatResult result;
-  result.content = std::move(content);
-  result.tool_calls = std::move(tool_calls);
-  result.reasoning = std::move(reasoning);
+  result.output_blocks = std::move(output_blocks);
   result.usage = usage;
   result.response_id = std::move(response_id);
-  result.raw_usage = std::move(raw_usage);
-  result.unread_fields = std::move(unread_fields);
   result.finish_reason = std::move(finish_reason);
   result.model = std::move(response_model);
   return result;
 }
 
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
+  delivered_this_turn_ = false;
   try {
-    core::WithRetry(retry_, nullptr, [this, &request] { Attempt(request); });
-  } catch (const HttpError& e) {
-    if (!request.previous_response_id) throw;
+    core::WithRetry(
+        retry_, nullptr, [this, &request] { Attempt(request); },
+        [this] { return !delivered_this_turn_; });
+  } catch (const std::system_error& e) {
+    if (!request.previous_response_id || delivered_this_turn_) throw;
     spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
                   e.what());
     ChatRequest whole = request;
     whole.previous_response_id.reset();
-    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); });
+    core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); },
+                    [this] { return !delivered_this_turn_; });
     acc_.response_id.reset();
   }
-  return std::move(acc_).IntoResult();
+  ChatResult result = std::move(acc_).IntoResult();
+  result.notice = notice_;
+  return result;
 }
 
 void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
+  delivered_this_attempt_ = false;
   ResetTurnState();
 
-  const std::string body = BuildRequest(request);
+  const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
 
   std::vector<std::string> headers = Headers();
@@ -124,20 +186,43 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   });
   parser.SetBareLinesAreEvents(FramesBareLines());
 
+  bool wrote = false;
   auto write_cb = [&](char* ptr, size_t total) -> size_t {
+    wrote = true;
+    delivered_this_attempt_ = true;
+    delivered_this_turn_ = true;
     parser.Feed(ptr, total);
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) return 0;
     return total;
   };
 
+  const auto send = [&](const std::string& payload) {
+    http_->PostStream(address_ + endpoint_path_, payload, headers, write_cb, request.cancel_token);
+  };
+
   try {
-    http_->PostStream(host_ + endpoint_path_, body, headers, write_cb, request.cancel_token);
-  } catch (const HttpError& e) {
-    if (request.previous_response_id) throw HttpError(std::string(e.what()));
-    if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
-      throw HttpError(std::string(e.what()) + "; " + std::string(hint), e.status());
+    send(body);
+  } catch (const std::system_error& e) {
+    // A continuation the provider will not take is the caller's to replay, and `throw` keeps the
+    // code the caller reads: rebuilding the failure from its own message used to drop it.
+    if (request.previous_response_id) throw;
+    // A turn that already began is not replayed: the model has said something.
+    if (wrote) throw;
+
+    const std::string key = RefusedSamplingKey(e.what(), body);
+    if (key.empty()) {
+      if (const std::string_view hint = StatusHint(StatusIn(e.what())); !hint.empty()) {
+        throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
+      }
+      throw;
     }
-    throw;
+
+    refused_keys_.push_back(key);
+    notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
+    spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
+    acc_ = Accumulators{};
+    ResetTurnState();
+    send(WithoutKeys(body, refused_keys_));
   }
 
   parser.Finish();
