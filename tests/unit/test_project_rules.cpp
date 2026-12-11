@@ -47,9 +47,9 @@ TEST_CASE("the page loads every module it ships and ships every module it loads"
   }
 
   std::vector<std::string> shipped;
-  for (const auto& entry : fs::directory_iterator(web)) {
+  for (const auto& entry : fs::recursive_directory_iterator(web)) {
     if (!entry.is_regular_file() || entry.path().extension() != ".js") continue;
-    shipped.push_back(entry.path().filename().string());
+    shipped.push_back(entry.path().lexically_relative(web).generic_string());
   }
 
   std::vector<std::string> missing_tag;
