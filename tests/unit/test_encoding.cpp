@@ -247,12 +247,14 @@ TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
   const std::error_code refused = pu::net::make_error_code(pu::net::errc::unreachable);
   REQUIRE(refused == pu::net::errc::unreachable);
 
-  // A std::system_error reads as what was said, then what the code means. The code is
-  // built explicitly so this assertion does not depend on a library's enum conversion.
+  // The code carries the reason; what() only carries what the throw site said, and
+  // libraries differ on whether they append the category's message to it.
   try {
     throw std::system_error{pu::net::make_error_code(pu::net::errc::unreachable), "connect"};
   } catch (const std::system_error& e) {
-    REQUIRE(std::string(e.what()) == "connect: the provider could not be reached");
+    REQUIRE(e.code() == pu::net::errc::unreachable);
+    REQUIRE(e.code().message() == "the provider could not be reached");
+    REQUIRE(std::string(e.what()).find("connect") != std::string::npos);
   }
 }
 
