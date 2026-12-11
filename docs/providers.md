@@ -98,7 +98,8 @@ the headers a listing carries. A fifth protocol is five edits:
    against it.
 2. `src/llm/protocols/xxx_protocol.cpp`, exporting `XxxSpec()` with a `ReplyShape` (which members of a
    frame carry the reply and the counts), the probe body and the factories. Copy the smallest
-   existing one — `ollama_protocol.cpp` — and change what the protocol actually differs in.
+   existing one — `src/llm/protocols/ollama_native.cpp` — and change what the protocol actually
+   differs in.
 3. `XxxSpec()` in the `kProtocolSpecRows` array in `src/llm/protocols/protocol_spec.cpp`, in enum order. The
    array's size is asserted against `kProtocolCount`, so a value without a row fails the
    build rather than reading every reply as empty.

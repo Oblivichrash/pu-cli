@@ -49,9 +49,15 @@ src/
 ```
 
 Two directories are called `tools`, and the distinction is who calls them. `agent_tools/`
-holds the tools the model invokes: classes built against `Tool` and registered in a `Toolbox`.
-`tools/` holds the bodies of the commands a human or a shell invokes; `app/` owns their flags
-and their entry point.
+(`src/agent_tools/` and `include/pu/agent_tools/`) holds the tools the model invokes: classes
+built against `Tool` and registered in a `Toolbox`. `tools/` (`src/tools/` and
+`include/pu/tools/`) holds the bodies of the commands a human or a shell invokes; `app/` owns
+their flags and their entry point.
+
+The `include/pu/` tree mirrors `src/` with three standing exceptions: `include/pu/http/` is
+header-only, so it has no `src/http/`; `include/pu/llm/protocol_spec.hpp` is the family-level
+header for the files in `src/llm/protocols/`; and `include/pu/paging/origin.hpp` has its
+implementation in `src/paging/paging.cpp`.
 
 `src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls
 `pu::serve::RunServer`. The whole server lives under `src/serve/`.
@@ -94,10 +100,11 @@ libraries of their own. `pu_cli` is the one top layer, and the `pu` executable i
 entry point: there is no second binary that reaches a layer below it.
 
 `pu_base` is the bottom and holds only what has no dependencies of its own: logging,
-platform, the process runner, the event parser and the HTTP client. A file in it is
-linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_cli`
-rather than at the bottom — the bottom would give `pu_llm` a formatting it has no use
-for.
+platform, the process runner, the event parser, the HTTP client and the config error
+category that lower layers throw. Its header may still name the module that owns the
+concept. A file in it is linked by everything above, so a formatter for `pu sse`'s output
+belongs in `pu_cli` rather than at the bottom — the bottom would give `pu_llm` a formatting
+it has no use for.
 
 Read as edges rather than as a picture — from `CMakeLists.txt`:
 
@@ -113,10 +120,10 @@ Read as edges rather than as a picture — from `CMakeLists.txt`:
 | `pu_serve` | `pu_runtime` |
 | `pu_cli` | `pu_serve` |
 
-`pu_config` answers what `agents.json` says — the agent table and the list of servers a
-turn may reach — and with the provider-reading layers carved out it no longer reaches a
-provider at all. It also holds the one rule for how a session-free command picks a vendor,
-because that rule is a reading of the table rather than of a turn.
+`pu_config` answers what `agents.json` says — the agent table, the summary a reader prints,
+and the list of servers a turn may reach — and with the provider-reading layers carved out
+it no longer reaches a provider at all. It also holds the one rule for how a session-free
+command picks a vendor, because that rule is a reading of the table rather than of a turn.
 
 `probe` and `models` read a provider without a session: one capture and two reports from
 the probe, one catalogue and the entry it would write from the models layer. Their bodies
