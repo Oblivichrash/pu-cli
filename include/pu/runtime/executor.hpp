@@ -6,7 +6,6 @@
 #include <system_error>
 
 #include "pu/core/cancel.hpp"
-#include "pu/error/exit_code.hpp"
 #include <condition_variable>
 #include <filesystem>
 #include <functional>
@@ -97,9 +96,6 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
-  // The command status a failed turn should answer with. Provider failures name this at the
-  // call site; no boundary reclassifies them from an error code.
-  ExitCode exit_code = ExitCode::kProvider;
   TurnTiming timing;
   int blocked_tool_calls = 0;
   int unaskable_tool_calls = 0;

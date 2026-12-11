@@ -13,7 +13,7 @@ void PrintUsage(const ExecutionResult& result);
 
 void PrintFailure(const ExecutionResult& result);
 
-ExitCode ExitCodeForAsk(const ExecutionResult& result);
+int StatusForAsk(const ExecutionResult& result);
 
 }  // namespace pu::cli::detail
 

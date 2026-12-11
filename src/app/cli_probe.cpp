@@ -20,8 +20,7 @@ int RunProbe(const std::string& vendor, const std::string& model, const std::str
     options.out_dir = out_dir;
     options.save = save;
     options.listing = listing;
-    return static_cast<int>(
-        tools::RunProbe(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http()));
+    return tools::RunProbe(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http());
   });
 }
 }  // namespace pu::cli

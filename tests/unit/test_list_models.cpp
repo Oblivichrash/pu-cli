@@ -14,7 +14,6 @@
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/error/exit_code.hpp"
 #include "pu/tools/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -49,7 +48,7 @@ class QuietStdout {
   std::streambuf* saved_;
 };
 
-pu::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
+int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [&ids](const std::string&, const std::vector<std::string>&) {
     std::string body = "{\"data\":[";
@@ -327,8 +326,8 @@ TEST_CASE("[list_models] a container holding null is an empty listing, not a mis
 }
 
 TEST_CASE("[list_models] --verify succeeds only when every model answered", "[list_models]") {
-  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == pu::ExitCode::kOk);
-  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == pu::ExitCode::kProvider);
+  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == 0);
+  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == 2);
 }
 
 TEST_CASE("[list_models] a listing that never arrives throws what the caller maps to 2",
@@ -370,12 +369,12 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
   tools::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  const pu::ExitCode code = tools::RunModels(
+  const int code = tools::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
   REQUIRE(posts == 2);
-  REQUIRE(code == pu::ExitCode::kProvider);
+  REQUIRE(code == 2);
 }
 
 TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
@@ -389,9 +388,9 @@ TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
   options.shape = tools::ModelShape::kEntry;
   options.entry_id = "org/one";
   const QuietStdout quiet;
-  const pu::ExitCode code = tools::RunModels(
+  const int code = tools::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
-  REQUIRE(code == pu::ExitCode::kUsage);
+  REQUIRE(code == 1);
 }

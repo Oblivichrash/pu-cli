@@ -25,6 +25,7 @@
 #include "pu/tools/sse_command.hpp"
 
 #include "app/cli_output.hpp"
+#include "app/cli_status.hpp"
 
 namespace pu::cli {
 
@@ -41,7 +42,7 @@ int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
     // Every command in this frame has finished initializing before its body runs. A failure
     // that escapes here is therefore the configuration this frame was asked to load or a
     // failure with no call site to own it; neither is the provider's to answer for.
-    return static_cast<int>(ExitCode::kUsage);
+    return status::kUsage;
   }
 }
 

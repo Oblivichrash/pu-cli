@@ -12,6 +12,8 @@
 #include "pu/model/vendor.hpp"
 #include "pu/runtime/runtime.hpp"
 
+#include "app/cli_status.hpp"
+
 #include <boost/program_options.hpp>
 #include <spdlog/spdlog.h>
 
@@ -76,7 +78,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
   } catch (const po::error& e) {
     std::cerr << "Error: " << e.what() << "\n\n" << line.HelpFor(named_command) << "\n";
-    return static_cast<int>(pu::cli::ExitCode::kUsage);
+    return status::kUsage;
   }
 
   if (vm.count("version")) {
@@ -105,7 +107,7 @@ int RunCommandLine(int argc, char* argv[]) {
 
   const auto usage_error = [&](const std::string& message) -> int {
     std::cerr << "Error: " << message << "\n\n" << line.HelpFor(cmd) << "\n";
-    return static_cast<int>(pu::cli::ExitCode::kUsage);
+    return status::kUsage;
   };
 
   {
@@ -149,14 +151,14 @@ int RunCommandLine(int argc, char* argv[]) {
       pu::config::FindConfigPath().empty()) {
     const std::optional<pu::config::SetupChoice> choice =
         pu::cli::RunSetupWizard(runtime.WorkspaceRoot());
-    if (!choice) return static_cast<int>(pu::cli::ExitCode::kInterrupted);
+    if (!choice) return status::kInterrupted;
     try {
       const std::string written =
           pu::config::WriteSetupConfig(*choice, runtime.WorkspaceRoot().string());
       std::cerr << "\nWrote " << written << "\n\n";
     } catch (const std::exception& e) {
       std::cerr << "Could not write the configuration: " << e.what() << "\n";
-      return static_cast<int>(pu::cli::ExitCode::kUsage);
+      return status::kUsage;
     }
   }
 
@@ -237,7 +239,7 @@ int RunCommandLine(int argc, char* argv[]) {
       if (refused.has_value()) return *refused;
 
       pu::http::BeastHttpClient http;
-      return static_cast<int>(pu::tools::RunSse(options, http));
+      return pu::tools::RunSse(options, http);
     }
 
     if (cmd == "check") {
@@ -262,7 +264,7 @@ int RunCommandLine(int argc, char* argv[]) {
         std::cerr << e.what() << "\n";
         return 1;
       }
-      return static_cast<int>(pu::cli::ExitCode::kOk);
+      return status::kOk;
     }
 
     if (cmd == "probe") {
@@ -283,7 +285,7 @@ int RunCommandLine(int argc, char* argv[]) {
     return 1;
   } catch (const std::system_error& e) {
     std::cerr << e.what() << '\n';
-    return static_cast<int>(pu::cli::ExitCode::kUsage);
+    return status::kUsage;
   } catch (const std::exception& e) {
     // A failure with no code is a defect, not a condition any caller chose. The five exit
     // statuses are for failures this build names; this one reaches the process unnamed.

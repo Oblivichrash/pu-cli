@@ -73,7 +73,7 @@ TEST_CASE("A vendor's address is printed as the value that will be used", "[chec
       R"({"name":"a","endpoint":{"vendor": "deepseek", "protocol": "chat-completions","model":"m"}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("vendor      deepseek") != std::string::npos);
@@ -86,7 +86,7 @@ TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]"
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"sandbox_root":"."}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   std::error_code ec;
   const fs::path printed = fs::weakly_canonical(workspace.root(), ec);
@@ -102,7 +102,7 @@ TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
   pu::tests::ScopedEnvVar env("TENCENT_API_KEY", "");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("api_key      (from TENCENT_API_KEY: not set)") != std::string::npos);
@@ -115,7 +115,7 @@ TEST_CASE("A field this build ignores is reported, and is not a failure", "[chec
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"history_compaction":true},"mystery":1})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("'mystery'") != std::string::npos);
@@ -145,7 +145,7 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
   })");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   INFO(capture.text());
   REQUIRE(capture.text().find("not read by this build") == std::string::npos);
@@ -157,7 +157,7 @@ TEST_CASE("A misspelt paging field is reported, like any other unread field", "[
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"paging":{"page_line":100}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("'page_line' in a.paging is not read by this build") != std::string::npos);
@@ -172,7 +172,7 @@ TEST_CASE("An agent told it may ask itself is refused", "[check]") {
   })");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kUsage));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 1);
   REQUIRE(capture.text().find("delegates to itself") != std::string::npos);
 }
 
@@ -182,7 +182,7 @@ TEST_CASE("The tools an agent has are printed, and all builtin is said out loud"
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("tools        all builtin (bash, write_file, ask_dir)") != std::string::npos);
@@ -193,7 +193,7 @@ TEST_CASE("A file this build cannot load exits 1", "[check]") {
   const fs::path config = workspace.Write(
       R"({"name":"a","endpoint":{"type":"ollama","model":"m"}})");
 
-  REQUIRE(RunCheckOf(config, workspace.root()) == static_cast<int>(pu::cli::ExitCode::kUsage));
+  REQUIRE(RunCheckOf(config, workspace.root()) == 1);
 }
 
 TEST_CASE("A session naming an agent the file no longer has is reported", "[check]") {
@@ -205,7 +205,7 @@ TEST_CASE("A session naming an agent the file no longer has is reported", "[chec
       << R"(,"conversation":{"history":{"nodes":[],"leaf":""}},"session_spec":{"agent_name":"gone"}})";
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("names  gone, which this file does not configure") != std::string::npos);
@@ -218,7 +218,7 @@ TEST_CASE("A check given no config finds the one beside the directory it was han
       R"({"name":"only","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck("", workspace.root()) == static_cast<int>(pu::cli::ExitCode::kOk));
+  REQUIRE(pu::cli::RunCheck("", workspace.root()) == 0);
 
   const std::string out = capture.text();
   REQUIRE(out.find("config  " + (workspace.root() / ".pu" / "agents.json").string()) !=

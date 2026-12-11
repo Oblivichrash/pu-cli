@@ -15,6 +15,7 @@
 #include "pu/runtime/runtime.hpp"
 
 #include "app/cli_output.hpp"
+#include "app/cli_status.hpp"
 
 namespace pu::cli {
 
@@ -67,7 +68,7 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
     std::optional<Runtime::Attachment> attachment = ReadAttachment(named);
     if (!attachment) {
       std::cerr << "cannot attach '" << named << "': it is missing, unreadable or empty\n";
-      return static_cast<int>(ExitCode::kUsage);
+      return status::kUsage;
     }
     carried.push_back(std::move(*attachment));
   }
@@ -82,7 +83,7 @@ false);
         detail::PrintFailure(result);
         detail::PrintNotice(result);
         if (show_usage) detail::PrintUsage(result);
-        return static_cast<int>(detail::ExitCodeForAsk(result));
+        return detail::StatusForAsk(result);
       },
 true);
 }
@@ -100,7 +101,7 @@ int RunChat(Runtime& runtime, const std::vector<std::string>& attachments) {
     std::optional<Runtime::Attachment> attachment = ReadAttachment(named);
     if (!attachment) {
       std::cerr << "cannot attach '" << named << "': it is missing, unreadable or empty\n";
-      return static_cast<int>(ExitCode::kUsage);
+      return status::kUsage;
     }
     carried.push_back(std::move(*attachment));
   }
@@ -139,7 +140,7 @@ int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
       }
     }
     std::cout << "\nGoodbye!\n";
-    return static_cast<int>(ExitCode::kOk);
+    return status::kOk;
   });
 }
 

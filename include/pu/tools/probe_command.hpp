@@ -6,7 +6,6 @@
 
 #include "pu/model/endpoint.hpp"
 #include "pu/core/http_client.hpp"
-#include "pu/error/exit_code.hpp"
 
 namespace pu::tools {
 
@@ -20,7 +19,7 @@ struct ProbeOptions {
   bool listing = false;
 };
 
-ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
-                    http::HttpClient& http);
+int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
+             http::HttpClient& http);
 
 }  // namespace pu::tools

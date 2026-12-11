@@ -23,6 +23,8 @@
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
 
+#include "app/cli_status.hpp"
+
 namespace pu::cli {
 
 namespace {
@@ -176,7 +178,7 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
   if (path.empty()) {
     std::cerr << "No agents.json found: looked in " << (workspace / ".pu").string()
               << "/ and ~/.pu/.\n";
-    return static_cast<int>(ExitCode::kUsage);
+    return status::kUsage;
   }
 
   std::cout << "config  " << path << "\n\n";
@@ -186,7 +188,7 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
     cfg = config::LoadAgentConfig(path);
   } catch (const std::exception& e) {
     std::cerr << "cannot load " << path << ": " << e.what() << "\n";
-    return static_cast<int>(ExitCode::kUsage);
+    return status::kUsage;
   }
 
   std::cout << "workspace  " << workspace.string() << "\n";
@@ -248,8 +250,8 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
     for (const std::string& warning : warnings) std::cout << "  " << warning << "\n";
   }
 
-  if (!errors.empty()) return static_cast<int>(ExitCode::kUsage);
-  return static_cast<int>(ExitCode::kOk);
+  if (!errors.empty()) return status::kUsage;
+  return status::kOk;
 }
 
 }  // namespace pu::cli

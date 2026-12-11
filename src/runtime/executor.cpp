@@ -388,7 +388,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
       return {.reply = {}, .outcome = ProviderOutcome::kAbandoned};
     }
     result.has_error = true;
-    result.exit_code = ExitCode::kProvider;
     result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
                                                     : "Request failed: " + std::string(e.what());
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};

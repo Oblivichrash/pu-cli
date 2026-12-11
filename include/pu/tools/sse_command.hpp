@@ -8,7 +8,6 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
-#include "pu/error/exit_code.hpp"
 #include "pu/tools/options.hpp"
 
 #include <span>
@@ -37,6 +36,6 @@ std::optional<int> ReadSseOptions(const boost::program_options::variables_map& v
 
 std::string FormatSseEvent(const core::SseEvent& event, const SseOptions& options);
 
-ExitCode RunSse(const SseOptions& options, http::HttpClient& http);
+int RunSse(const SseOptions& options, http::HttpClient& http);
 
 }  // namespace pu::tools

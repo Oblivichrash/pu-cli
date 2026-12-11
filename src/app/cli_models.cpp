@@ -24,9 +24,9 @@ int RunModels(const std::string& vendor, const std::string& model, ModelShape sh
     options.entry_id = entry_id;
     options.verify = verify;
 
-    return static_cast<int>(tools::RunModels(
-        options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(), runtime.SharedHttp(),
-        runtime.ConfigPath(), runtime.ActiveAgent().name));
+    return tools::RunModels(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(),
+                            runtime.SharedHttp(), runtime.ConfigPath(),
+                            runtime.ActiveAgent().name);
   });
 }
 

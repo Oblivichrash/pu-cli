@@ -28,9 +28,9 @@ model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
 
 }  // namespace
 
-ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
-                   http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
-                   const std::string& config_path, const std::string& agent_name) {
+int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
+              http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
+              const std::string& config_path, const std::string& agent_name) {
   const std::vector<model::ModelEntry> models = llm::ListModels(endpoint, http);
 
   if (options.shape == ModelShape::kEntry) {
@@ -38,10 +38,10 @@ ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint
         config::FindRawAgentEntry(config_path, agent_name);
     if (entry) {
       std::cout << config::FormatAgentEntry(PickEntry(models, options.entry_id), *entry) << "\n";
-      return ExitCode::kOk;
+      return 0;
     }
     std::cerr << "cannot read the entry to copy from " << config_path << "\n";
-    return ExitCode::kUsage;
+    return 1;
   }
 
   if (options.shape == ModelShape::kUnread) {
@@ -52,7 +52,7 @@ ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint
       std::cout << "fields the catalogue carries that nothing reads:\n";
       for (const std::string& key : unread) std::cout << "  " << key << "\n";
     }
-    return ExitCode::kOk;
+    return 0;
   }
 
   if (!options.verify) {
@@ -61,7 +61,7 @@ ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint
                      options.shape == ModelShape::kCaps ? llm::ListingDetail::kCaps
                                                         : llm::ListingDetail::kIds)
               << "\n";
-    return ExitCode::kOk;
+    return 0;
   }
 
   const std::vector<llm::ModelCheck> checks = llm::VerifyModels(endpoint, models, shared_http);
@@ -77,7 +77,7 @@ ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint
     std::cout << "\n";
   }
   std::cout << answered << " of " << checks.size() << " model(s) answered\n";
-  return answered == static_cast<int>(checks.size()) ? ExitCode::kOk : ExitCode::kProvider;
+  return answered == static_cast<int>(checks.size()) ? 0 : 2;
 }
 
 }  // namespace pu::tools

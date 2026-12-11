@@ -10,6 +10,8 @@
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
+#include "app/cli_status.hpp"
+
 namespace pu::cli::detail {
 
 void PrintNotice(const ExecutionResult& result) {
@@ -41,15 +43,14 @@ void PrintUsage(const ExecutionResult& result) {
 
 void PrintFailure(const ExecutionResult& result) { runtime::PrintFailure(result, std::cerr); }
 
-ExitCode ExitCodeForAsk(const ExecutionResult& result) {
-  if (platform::ShutdownRequested()) return ExitCode::kInterrupted;
+int StatusForAsk(const ExecutionResult& result) {
+  if (platform::ShutdownRequested()) return status::kInterrupted;
   if (result.was_command) {
-    return result.has_error ? ExitCode::kUsage : ExitCode::kOk;
+    return result.has_error ? status::kUsage : status::kOk;
   }
-  if (result.only_unaskable_calls) return ExitCode::kUsage;
-  if (result.only_blocked_calls) return ExitCode::kSandbox;
-  if (!result.has_error) return ExitCode::kOk;
-  return result.exit_code;
+  if (result.only_unaskable_calls) return status::kUsage;
+  if (result.only_blocked_calls) return status::kSandbox;
+  return result.has_error ? status::kProvider : status::kOk;
 }
 
 }  // namespace pu::cli::detail

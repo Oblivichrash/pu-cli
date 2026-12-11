@@ -10,7 +10,6 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/model/endpoint.hpp"
-#include "pu/error/exit_code.hpp"
 
 namespace pu::tools {
 
@@ -24,8 +23,8 @@ struct ModelsOptions {
   bool verify = false;
 };
 
-ExitCode RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
-                   http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
-                   const std::string& config_path, const std::string& agent_name);
+int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
+              http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
+              const std::string& config_path, const std::string& agent_name);
 
 }  // namespace pu::tools

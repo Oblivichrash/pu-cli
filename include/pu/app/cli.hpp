@@ -6,7 +6,6 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/tools/models_command.hpp"
-#include "pu/error/exit_code.hpp"
 #include "pu/tools/probe_command.hpp"
 #include "pu/tools/sse_command.hpp"
 
@@ -22,8 +21,6 @@ namespace pu {
 class Runtime;
 
 namespace cli {
-
-using ExitCode = pu::ExitCode;
 
 struct CommandLine {
   boost::program_options::options_description all{"pu options"};

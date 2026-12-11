@@ -43,7 +43,7 @@ std::optional<int> ReadSseOptions(const boost::program_options::variables_map& v
   if (options.url.empty()) options.url = std::string(positional_url);
   if (options.url.empty()) {
     std::cerr << "a URL is needed: " << program << " <url> [options]\n";
-    return static_cast<int>(ExitCode::kUsage);
+    return 1;
   }
 
   if (vm.count("header") > 0) options.headers = vm["header"].as<std::vector<std::string>>();
@@ -69,7 +69,7 @@ std::optional<int> ReadSseOptions(const boost::program_options::variables_map& v
     options.format = SseFormat::kRaw;
   } else if (format != "text") {
     std::cerr << "--format is text, json or raw, not '" << format << "'\n";
-    return static_cast<int>(ExitCode::kUsage);
+    return 1;
   }
   options.quiet = vm.count("quiet") > 0;
   return std::nullopt;
@@ -93,7 +93,7 @@ std::string FormatSseEvent(const core::SseEvent& event, const SseOptions& option
   return out.str();
 }
 
-ExitCode RunSse(const SseOptions& options, http::HttpClient& http) {
+int RunSse(const SseOptions& options, http::HttpClient& http) {
   const std::string body = options.body.value_or("");
 
   bool first = true;
@@ -122,16 +122,16 @@ ExitCode RunSse(const SseOptions& options, http::HttpClient& http) {
         parser.Finish();
         std::cout << "\n";
       }
-      return ExitCode::kInterrupted;
+      return 4;
     }
     std::cerr << e.what() << "\n";
-    return ExitCode::kProvider;
+    return 2;
   }
   if (options.format != SseFormat::kRaw) {
     parser.Finish();
     std::cout << "\n";
   }
-  return ExitCode::kOk;
+  return 0;
 }
 
 }  // namespace pu::tools

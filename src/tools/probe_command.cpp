@@ -11,17 +11,17 @@
 
 namespace pu::tools {
 
-ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
-                  http::HttpClient& http) {
+int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
+             http::HttpClient& http) {
   if (!options.listing && endpoint.model.empty()) {
     std::cerr << "a probe needs a model: pass --model, or --listing to read the catalogue\n";
-    return ExitCode::kUsage;
+    return 1;
   }
 
   if (options.listing) {
     const llm::ListingReport report = llm::ProbeListing(endpoint, http);
     std::cout << "\n" << llm::FormatListingReport(report) << "\n";
-    return report.Succeeded() ? ExitCode::kOk : ExitCode::kProvider;
+    return report.Succeeded() ? 0 : 2;
   }
 
   std::optional<std::string> raw_path;
@@ -30,7 +30,7 @@ ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
     std::filesystem::create_directories(options.out_dir, ec);
     if (ec) {
       std::cerr << "cannot create " << options.out_dir << ": " << ec.message() << "\n";
-      return ExitCode::kUsage;
+      return 1;
     }
     raw_path = (std::filesystem::path(options.out_dir) /
                 (std::string(model::VendorName(endpoint.vendor)) + ".raw"))
@@ -41,7 +41,7 @@ ExitCode RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
   const std::string prompt = options.prompt.empty() ? "say hi" : options.prompt;
   const llm::FieldCapture report = llm::CaptureFields(endpoint, http, prompt, raw_path);
   std::cout << "\n" << llm::FormatFieldCapture(report) << "\n";
-  return report.Succeeded() ? ExitCode::kOk : ExitCode::kProvider;
+  return report.Succeeded() ? 0 : 2;
 }
 
 }  // namespace pu::tools
