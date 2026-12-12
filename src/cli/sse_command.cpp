@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/cli/sse_command.hpp"
+#include "cli/sse_command.hpp"
 
 #include <boost/json.hpp>
 

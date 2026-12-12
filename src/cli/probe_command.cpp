@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/cli/probe_command.hpp"
+#include "cli/probe_command.hpp"
 
 #include <filesystem>
 #include <iostream>

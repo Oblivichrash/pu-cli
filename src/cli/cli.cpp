@@ -22,7 +22,7 @@
 #include "pu/llm/field_capture.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/cli/sse_command.hpp"
+#include "cli/sse_command.hpp"
 
 #include "cli/cli_output.hpp"
 #include "cli/cli_status.hpp"
