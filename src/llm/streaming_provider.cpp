@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
+#include "pu/core/retry.hpp"
 #include <system_error>
 #include "pu/llm/streaming_provider.hpp"
 

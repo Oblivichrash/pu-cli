@@ -3,6 +3,8 @@
 #include <system_error>
 #include "pu/model/endpoint.hpp"
 
+#include "pu/core/json.hpp"
+
 #include "pu/model/vendor.hpp"
 
 

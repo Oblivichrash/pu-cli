@@ -11,7 +11,7 @@
 
 #include <map>
 #include <set>
-#include "pu/llm/anthropic_provider.hpp"
+#include "llm/anthropic_provider.hpp"
 #include "pu/model/endpoint.hpp"
 
 #include <boost/json.hpp>

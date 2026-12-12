@@ -40,7 +40,7 @@ src/
 
 `tools/` keeps the tools the model invokes — classes built against `Tool` and registered in a `Toolbox`. The commands a human invokes live in `cli/` beside their flags, so the one name `tools` says one thing again.
 
-The `include/pu/` tree contains public interfaces only. Implementation-only headers live under their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header for `src/llm/protocols/`, and `include/pu/paging/origin.hpp` has its implementation in `src/session/paging/paging.cpp`.
+The `include/pu/` tree is what another module may include, and nothing wider: a header only its own module and its tests read lives under `src/<module>/`, and a test includes it through the src tree. Implementation-only headers live under their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header for `src/llm/protocols/`, and `include/pu/paging/origin.hpp` has its implementation in `src/session/paging/paging.cpp`.
 
 `src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls `pu::serve::RunServer`. The whole server lives under `src/serve/`.
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/llm/ollama_provider.hpp"
+#include "llm/ollama_provider.hpp"
 
 #include <memory>
 #include <string>

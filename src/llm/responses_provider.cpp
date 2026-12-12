@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "pu/llm/responses_provider.hpp"
+#include "llm/responses_provider.hpp"
 
 
 #include "pu/core/json.hpp"

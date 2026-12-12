@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "pu/llm/openai_protocol.hpp"
+#include "llm/openai_protocol.hpp"
 
 #include "pu/core/text.hpp"
 

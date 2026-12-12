@@ -3,7 +3,7 @@
 
 
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/openai_protocol.hpp"
+#include "llm/openai_protocol.hpp"
 
 #include <memory>
 #include <string>

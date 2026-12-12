@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "pu/llm/ollama_provider.hpp"
+#include "llm/ollama_provider.hpp"
 
 #include "pu/llm/projection.hpp"
 #include "pu/core/platform.hpp"
