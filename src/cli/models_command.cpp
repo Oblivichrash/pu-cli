@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/tools/models_command.hpp"
+#include "pu/cli/models_command.hpp"
 
 #include <iostream>
 #include <optional>

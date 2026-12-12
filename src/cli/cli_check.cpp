@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 
 #include <boost/json.hpp>
 
@@ -23,7 +23,7 @@
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
 
-#include "app/cli_status.hpp"
+#include "cli/cli_status.hpp"
 
 namespace pu::cli {
 

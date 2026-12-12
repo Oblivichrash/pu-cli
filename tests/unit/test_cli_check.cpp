@@ -14,7 +14,7 @@
 #include <iostream>
 #include <string>
 
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 #include "pu/session/session.hpp"
 
 #include "tests/mocks/test_helpers.hpp"

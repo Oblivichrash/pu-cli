@@ -10,9 +10,9 @@
 #include <memory>
 #include <string>
 
-#include "pu/app/cli.hpp"
-#include "app/cli_output.hpp"
-#include "app/cli_status.hpp"
+#include "pu/cli/cli.hpp"
+#include "cli/cli_output.hpp"
+#include "cli/cli_status.hpp"
 #include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/error.hpp"

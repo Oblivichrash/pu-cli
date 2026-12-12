@@ -5,46 +5,45 @@ find_package(spdlog REQUIRED)
 find_package(Boost 1.83 REQUIRED COMPONENTS json program_options)
 find_package(OpenSSL REQUIRED)
 
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+    # /utf-8: the sources carry typographic punctuation in comments; without it MSVC reads
+    # them in the system code page and warns C4819. /bigobj: an object holds at most 65535
+    # sections, and a Debug build of the unit that instantiates Boost.Beast's templates
+    # passes that.
+    add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    add_compile_options(/W4 /utf-8 /bigobj)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+include_directories(${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src)
+
 set(PU_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pu_build_config.hpp.in
     ${PU_GENERATED_INCLUDE_DIR}/pu/build_config.hpp
 )
+include_directories(${PU_GENERATED_INCLUDE_DIR})
 
-function(pu_configure_target target)
-    target_include_directories(${target} PUBLIC ${PROJECT_SOURCE_DIR}/include)
-    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src)
-    target_include_directories(${target} PRIVATE ${PU_GENERATED_INCLUDE_DIR})
-    target_compile_features(${target} PUBLIC cxx_std_23)
-    set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
 
-    if(MSVC)
-        target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-        # /utf-8: the sources carry typographic punctuation in comments; without it MSVC reads
-        # them in the system code page and warns C4819. /bigobj: an object holds at most 65535
-        # sections, and a Debug build of the unit that instantiates Boost.Beast's templates
-        # passes that.
-        target_compile_options(${target} PRIVATE /W4 /utf-8 /bigobj /D_CRT_SECURE_NO_WARNINGS)
-    else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-endfunction()
 
-# Each module owns its errc and category beside the code that raises it. CLI exit status is
-# decided at the process boundary; HTTP status at the serve boundary.
-add_library(pu_base STATIC
-    src/core/error.cpp
-    src/config/error.cpp
-    src/net/error.cpp
+add_library(pu_core STATIC
     src/core/beast_http_client.cpp
+    src/core/config_error.cpp
+    src/core/error.cpp
     src/core/logging.cpp
+    src/core/net_error.cpp
     src/core/platform.cpp
     src/core/process.cpp
     src/core/retry.cpp
     src/core/sse_parser.cpp
     src/core/workspace_path.cpp
 )
-target_link_libraries(pu_base PUBLIC
+target_link_libraries(pu_core PUBLIC
     spdlog::spdlog
     Boost::json
     Boost::headers
@@ -52,18 +51,14 @@ target_link_libraries(pu_base PUBLIC
     OpenSSL::Crypto
 )
 if(WIN32)
-    target_link_libraries(pu_base PRIVATE crypt32)
+    target_link_libraries(pu_core PRIVATE crypt32)
 endif()
-pu_configure_target(pu_base)
 
 add_library(pu_llm STATIC
-    src/llm/error.cpp
-    src/model/endpoint.cpp
-    src/model/vendor.cpp
     src/llm/anthropic_provider.cpp
     src/llm/content.cpp
+    src/llm/error.cpp
     src/llm/field_capture.cpp
-    src/llm/vendor_table.cpp
     src/llm/model_check.cpp
     src/llm/model_factory.cpp
     src/llm/model_listing.cpp
@@ -73,45 +68,44 @@ add_library(pu_llm STATIC
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
     src/llm/transcribe.cpp
+    src/llm/vendor_table.cpp
+    src/llm/model/endpoint.cpp
+    src/llm/model/vendor.cpp
     # One file per wire: its reply shape, its probe body, its factories and its catalogue.
+    src/llm/protocols/chat_completions.cpp
     src/llm/protocols/messages.cpp
     src/llm/protocols/ollama_native.cpp
-    src/llm/protocols/chat_completions.cpp
-    src/llm/protocols/responses.cpp
     src/llm/protocols/protocol_spec.cpp
+    src/llm/protocols/responses.cpp
 )
-target_link_libraries(pu_llm PUBLIC pu_base)
-pu_configure_target(pu_llm)
+target_link_libraries(pu_llm PUBLIC pu_core)
 
 add_library(pu_config STATIC
+    src/config/agent_setup.cpp
     src/config/agents.cpp
     src/config/agent_summary.cpp
     src/config/endpoint_from_agent.cpp
-    src/config/agent_setup.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_llm)
-pu_configure_target(pu_config)
 
 add_library(pu_session STATIC
     src/session/error.cpp
     src/session/graph.cpp
+    src/session/paging/paging.cpp
     src/session/request.cpp
     src/session/session.cpp
     src/session/settings.cpp
     src/session/usage.cpp
-    src/paging/paging.cpp
 )
 target_link_libraries(pu_session PUBLIC pu_config)
-pu_configure_target(pu_session)
 
 add_library(pu_mcp STATIC
-    src/mcp/error.cpp
     src/mcp/client.cpp
+    src/mcp/error.cpp
     src/mcp/http_transport.cpp
     src/mcp/stdio_transport.cpp
 )
 target_link_libraries(pu_mcp PUBLIC pu_config)
-pu_configure_target(pu_mcp)
 
 add_library(pu_agent_tools STATIC
     src/agent_tools/ask_dir_tool.cpp
@@ -122,7 +116,6 @@ add_library(pu_agent_tools STATIC
     src/agent_tools/write_file.cpp
 )
 target_link_libraries(pu_agent_tools PUBLIC pu_session)
-pu_configure_target(pu_agent_tools)
 
 add_library(pu_runtime STATIC
     src/runtime/answer.cpp
@@ -131,12 +124,11 @@ add_library(pu_runtime STATIC
     src/runtime/runtime.cpp
 )
 target_link_libraries(pu_runtime PUBLIC pu_agent_tools pu_mcp)
-pu_configure_target(pu_runtime)
 
 add_library(pu_serve STATIC
     src/serve/error.cpp
-    src/serve/output_frames.cpp
     src/serve/error_status.cpp
+    src/serve/output_frames.cpp
     src/serve/serve_http_routes.cpp
     src/serve/serve_registry.cpp
     src/serve/serve_server.cpp
@@ -144,33 +136,30 @@ add_library(pu_serve STATIC
     src/serve/serve_websocket.cpp
 )
 target_link_libraries(pu_serve PUBLIC pu_runtime)
-pu_configure_target(pu_serve)
 
 add_library(pu_cli STATIC
-    src/tools/probe_command.cpp
-    src/tools/models_command.cpp
-    src/tools/sse_command.cpp
-    src/app/ask.cpp
-    src/app/cli.cpp
-    src/app/cli_agents.cpp
-    src/app/cli_check.cpp
-    src/app/cli_dispatch.cpp
-    src/app/cli_output.cpp
-    src/app/cli_models.cpp
-    src/app/cli_probe.cpp
-    src/app/cli_setup.cpp
+    src/cli/ask.cpp
+    src/cli/cli_agents.cpp
+    src/cli/cli_check.cpp
+    src/cli/cli.cpp
+    src/cli/cli_dispatch.cpp
+    src/cli/cli_models.cpp
+    src/cli/cli_output.cpp
+    src/cli/cli_probe.cpp
+    src/cli/cli_setup.cpp
+    src/cli/models_command.cpp
+    src/cli/probe_command.cpp
+    src/cli/sse_command.cpp
 )
 target_link_libraries(pu_cli PUBLIC
     pu_serve
     Boost::program_options
 )
-pu_configure_target(pu_cli)
 
 add_executable(pu
-    src/app/main.cpp
+    src/main.cpp
 )
 target_link_libraries(pu PRIVATE pu_cli)
-pu_configure_target(pu)
 
 # The page is found relative to the executable, so a build tree without a sibling web/ serves
 # nothing.

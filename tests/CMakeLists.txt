@@ -5,7 +5,6 @@ find_package(Catch2 3 REQUIRED)
 add_executable(pu_echo_server mocks/echo_server_main.cpp)
 target_include_directories(pu_echo_server PRIVATE ${CMAKE_SOURCE_DIR}/tests/mocks)
 target_link_libraries(pu_echo_server PRIVATE Boost::json)
-pu_configure_target(pu_echo_server)
 
 add_executable(pu_tests
     unit/test_main.cpp
@@ -83,7 +82,6 @@ target_include_directories(pu_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/tests
 )
-pu_configure_target(pu_tests)
 
 # Read from the source tree rather than copied, so the fixture a test names stays the file it
 # was taken from.

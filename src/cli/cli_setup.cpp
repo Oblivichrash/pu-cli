@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "app/cli_setup.hpp"
+#include "cli/cli_setup.hpp"
 
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"

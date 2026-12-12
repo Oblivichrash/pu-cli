@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -14,8 +14,8 @@
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
-#include "app/cli_output.hpp"
-#include "app/cli_status.hpp"
+#include "cli/cli_output.hpp"
+#include "cli/cli_status.hpp"
 
 namespace pu::cli {
 

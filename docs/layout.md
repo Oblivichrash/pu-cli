@@ -28,36 +28,37 @@ missing a field degrades the same way a stream frame does — is stated in
 
 ## The tree
 
-The tree is layered bottom-up: `core/` holds dependency-free base utilities, the domain
-modules sit beside it, and the orchestration layer lives in `runtime/`.
+One directory under `src/` is one module, and one module is one CMake target: the name is
+the directory, the sources are listed by hand in `CMakeLists.txt` -- a new file is one
+reviewed line -- and each module links only the modules it reads. The tree is layered bottom-up — `core/` holds
+dependency-free primitives, the domain modules stack above it, the integrations hang off
+the layers they read, and the orchestration lives in `runtime/`.
 
 ```
 src/
-├── agent_tools/          # Toolbox, the tools the model invokes
-├── app/                  # main, CLI parsing and the commands the shell invokes
-├── config/               # agents.json, the endpoint model, the vendors
-├── core/                 # logging, platform, HTTP client, running a command
-├── llm/                  # protocols, providers, streaming parser
+├── agent_tools/          # integration: the tools the model invokes
+├── cli/                  # the commands a human or a shell invokes, their flags and output
+├── config/               # agents.json: entries, setup, the endpoint they name
+├── core/                 # logging, platform, HTTP client, SSE, retry; the lowest error categories
+├── llm/                  # the providers, the vendor table, the endpoint
+│   ├── model/            # the endpoint, the vendor, the route
 │   └── protocols/        # one file per wire
-├── mcp/                  # transports, JSON-RPC client
-├── model/                # the endpoint, the vendor, the route
-├── paging/               # the buffers a session can still read
+├── mcp/                  # integration: transports, JSON-RPC client
 ├── runtime/              # runtime, executor, command router
 ├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
-├── session/              # Session, Conversation, message graph, pager
-└── tools/                # the command bodies: probe, models, sse
+├── session/              # Session, Conversation, message graph, usage
+│   └── paging/           # the buffers a session can still read
+└── main.cpp              # the executable's entry point
 ```
 
-Two directories are called `tools`, and the distinction is who calls them. `agent_tools/`
-(`src/agent_tools/` and `include/pu/agent_tools/`) holds the tools the model invokes: classes
-built against `Tool` and registered in a `Toolbox`. `tools/` (`src/tools/` and
-`include/pu/tools/`) holds the bodies of the commands a human or a shell invokes; `app/` owns
-their flags and their entry point.
+Two names once competed for `tools`, and the distinction was who calls them; the commands a
+human invokes now live in `cli/` beside their flags, and `agent_tools/` keeps the tools the
+model invokes — classes built against `Tool` and registered in a `Toolbox`.
 
 The `include/pu/` tree contains public interfaces only. Implementation-only headers live under
 their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header
 for `src/llm/protocols/`, and `include/pu/paging/origin.hpp` has its implementation in
-`src/paging/paging.cpp`.
+`src/session/paging/paging.cpp`.
 
 `src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls
 `pu::serve::RunServer`. The whole server lives under `src/serve/`.
@@ -70,65 +71,43 @@ by responsibility; the directories are a map, not a module system, and the load 
 page-rule test. A target that names a directory, or is not there, is a `404` rather than a
 read of the directory. Its module split is described in [web/ui.md](web/ui.md).
 
-## The libraries
+## The modules
 
-The build is static libraries, one per layer, each linking only the ones below it. It
-branches where two independent consumers need it — `pu_agent_tools` and `pu_mcp`, for
-example — but a library with one consumer is compiled into that consumer rather than
-kept as a target of its own.
+The build is static libraries, one per module, each linking only the ones its table row
+names. The table is the whole build's shape, read as edges rather than as a picture:
 
-```
-            pu_cli
-              │
-           pu_serve
-              │
-          pu_runtime
-          ┌────┴────┐
-   pu_agent_tools  pu_mcp
-          │         │
-      pu_session ───┘
-          │
-      pu_config
-          │
-       pu_llm
-          │
-       pu_base
-```
+| Module | Links | Holds |
+|---|---|---|
+| `pu_core` | nothing (the bottom) | logging, platform, the process runner, the HTTP client, the event parser, the lowest error categories |
+| `pu_llm` | `pu_core` | the providers, their protocols, the vendor table, the endpoint |
+| `pu_config` | `pu_llm` | what `agents.json` says: the agent table, the summary, the servers a turn may reach |
+| `pu_session` | `pu_config` | the conversation graph, usage, the pager |
+| `pu_mcp` | `pu_core`, `pu_config` | integration: MCP servers over stdio and HTTP |
+| `pu_agent_tools` | `pu_session` | integration: the tools the model invokes |
+| `pu_runtime` | `pu_session`, `pu_mcp`, `pu_agent_tools` | the executor, the command router, the toolbox assembly |
+| `pu_serve` | `pu_runtime` | the page and the API a browser talks to |
+| `pu_cli` | `pu_serve` | the commands, their flags, their output |
 
-The command bodies for `probe`, `models` and `sse` are compiled into `pu_cli`; they are not
-libraries of their own. `pu_cli` is the one top layer, and the `pu` executable is its only
-entry point: there is no second binary that reaches a layer below it.
+`pu_cli` is the one top layer, and the `pu` executable is its only entry point: there is no
+second binary that reaches a layer below it. `probe` and `models` read a provider without a
+session — one capture and two reports from the probe, one catalogue and the entry it would
+write from the models layer — and live in `pu_cli` because that is what removes a second
+entry point without moving their code to a layer that would have to know about a turn.
 
-`pu_base` is the bottom and holds only what has no dependencies of its own: logging,
-platform, the process runner, the event parser, the HTTP client and the config error
-category that lower layers throw. Its header may still name the module that owns the
-concept. A file in it is linked by everything above, so a formatter for `pu sse`'s output
-belongs in `pu_cli` rather than at the bottom — the bottom would give `pu_llm` a formatting
-it has no use for.
+`pu_core` holds only what has no dependencies of its own. Its headers may still name the
+module that owns the concept, and it compiles the error categories of the lower layers that
+raise them: `config::errc` is raised in `llm` (a vendor refusing an endpoint the
+configuration described), so its category lives in `core`. A file in the bottom is linked by
+everything above, so a formatter for `pu sse`'s output belongs in `pu_cli` rather than at
+the bottom — the bottom would give `pu_llm` a formatting it has no use for.
 
-Read as edges rather than as a picture — from `CMakeLists.txt`:
+### Adding a module
 
-| Library | Links |
-|---|---|
-| `pu_base` | nothing (the bottom) |
-| `pu_llm` | `pu_base` |
-| `pu_config` | `pu_llm` |
-| `pu_session` | `pu_config` (and compiles `src/paging/`) |
-| `pu_mcp` | `pu_config` |
-| `pu_agent_tools` | `pu_session` |
-| `pu_runtime` | `pu_agent_tools`, `pu_mcp` |
-| `pu_serve` | `pu_runtime` |
-| `pu_cli` | `pu_serve` |
-
-`pu_config` answers what `agents.json` says — the agent table, the summary a reader prints,
-and the list of servers a turn may reach — and with the provider-reading layers carved out
-it no longer reaches a provider at all. It also holds the one rule for how a session-free
-command picks a vendor, because that rule is a reading of the table rather than of a turn.
-
-`probe` and `models` read a provider without a session: one capture and two reports from
-the probe, one catalogue and the entry it would write from the models layer. Their bodies
-sit in `src/tools/` and their flags in `src/app/`; keeping them in `pu_cli` is what removes a
-second entry point without moving their code to a layer that would have to know about a turn.
+A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a
+directory beside the other integrations, one line in the `CMakeLists.txt` table, and a
+consumer in `runtime`. Nothing else moves: the sources are globbed, the public headers go in
+`include/pu/<module>/`, the error category it raises compiles into the lowest module that
+raises it, and the dependency edge names only what the module actually reads.
 
 ## Dependency direction
 
@@ -184,10 +163,10 @@ true for a product whose requests must carry `static_headers` or `per_turn_heade
 which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not
 name, and it is refused at load rather than fallen back from.
 
-The table and the readers live in one library. `model/` holds the endpoint, the vendor and
-the route; `llm/` holds the providers and the rows that name them. The rows need the
-factories and the factories need the endpoint, so the two directories are one layer and
-`pu_llm` is the target that holds both. A program reads the table without installing
+The table and the readers live in one library. `src/llm/model/` holds the endpoint, the
+vendor and the route; `src/llm/` holds the providers and the rows that name them. The rows
+need the factories and the factories need the endpoint, so the two directories are one layer
+and `pu_llm` is the target that holds both. A program reads the table without installing
 anything: `model::Vendors()` answers from the one table there is.
 
 Billing follows the same split. What a call costs is read in the protocol layer, through
@@ -222,5 +201,5 @@ one. [providers.md](providers.md) is the per-field table.
 | What | Where it lands |
 |---|---|
 | A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
-| A new module directory | A new CMake target at the layer it belongs to, linking only downward, plus its `include/pu/<module>/` beside its `src/<module>/`. |
+| A new module directory | A directory under `src/`, one line in the `CMakeLists.txt` table with the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
 | A new file in an existing module | That module's directory. Nothing else changes. |

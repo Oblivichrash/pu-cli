@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 
-#include "app/cli_status.hpp"
+#include "cli/cli_status.hpp"
 
 #include <boost/json.hpp>
 

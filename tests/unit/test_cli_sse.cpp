@@ -7,7 +7,7 @@
 
 #include <string>
 
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 
