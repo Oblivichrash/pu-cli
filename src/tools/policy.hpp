@@ -7,7 +7,7 @@
 
 #include "pu/config/security_policy.hpp"
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 enum class Risk { kSafe, kNeutral, kApproval, kDangerous };
 
@@ -20,4 +20,4 @@ Assessment Assess(std::string_view command, const config::SecurityPolicy* policy
 
 bool MatchesAnyPattern(std::string_view command, const std::vector<std::string>& patterns);
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools

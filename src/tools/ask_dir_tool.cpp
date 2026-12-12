@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancel.hpp"
-#include "pu/agent_tools/ask_dir_tool.hpp"
+#include "pu/tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/process.hpp"
@@ -15,7 +15,7 @@
 #include <memory>
 #include <utility>
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 namespace {
 
@@ -198,4 +198,4 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   return Answer(target.string(), prompt, result, ctx);
 }
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools

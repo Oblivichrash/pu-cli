@@ -42,7 +42,7 @@
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 
 namespace pu::serve::detail {
 namespace {
@@ -411,7 +411,7 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
 
     if (msg.role == kToolRole) {
       const std::string text = msg.Text();
-      const agent_tools::ToolResult parsed = agent_tools::ParseToolResult(text);
+      const tools::ToolResult parsed = tools::ParseToolResult(text);
       item.as_object()["output"] = parsed.valid ? parsed.output : text;
       item.as_object()["error"] = parsed.error;
       if (parsed.valid && !parsed.page.is_null()) item.as_object()["page"] = parsed.page;

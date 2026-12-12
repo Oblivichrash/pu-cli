@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace pu::tools {
+namespace pu::cli {
 
 // How many times a flag may appear on one command line: never with a value, once with one,
 // or once per value.
@@ -40,4 +40,4 @@ inline void Declare(boost::program_options::options_description& into, const Opt
   }
 }
 
-}  // namespace pu::tools
+}  // namespace pu::cli

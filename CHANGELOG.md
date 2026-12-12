@@ -7,6 +7,7 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- The tools the model invokes live in `tools/` under `pu::tools`. The compound `agent_tools` said nothing its directory did not already say, and with the human-invoked commands in `cli/` the one name `tools` means one thing again. The CLI's option helpers move to `pu::cli` with the namespace they were wearing.
 - What the provider sends that no parser reads rides the turn's record: unknown keys by dotted path with their values (capped), and unknown block kinds, event kinds and finish reasons among them. The usage frame, `/api/history` and the session file carry it, so a vendor's new field is data for the page rather than a silence.
 - A field whose shape changed is named in the log where it is read -- a string gone array degrades to absent, loudly. An explicit null reads as absent, quietly.
 - `TokenUsage` carries `reasoning_tokens` where a vendor reports one, and the turn's usage record carries it beside the totals.

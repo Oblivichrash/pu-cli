@@ -9,7 +9,7 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/field_capture.hpp"
 
-namespace pu::tools {
+namespace pu::cli {
 
 int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
              http::HttpClient& http) {
@@ -44,4 +44,4 @@ int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
   return report.Succeeded() ? 0 : 2;
 }
 
-}  // namespace pu::tools
+}  // namespace pu::cli

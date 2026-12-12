@@ -36,7 +36,7 @@ the layers they read, and the orchestration lives in `runtime/`.
 
 ```
 src/
-├── agent_tools/          # integration: the tools the model invokes
+├── tools/          # integration: the tools the model invokes
 ├── cli/                  # the commands a human or a shell invokes, their flags and output
 ├── config/               # agents.json: entries, setup, the endpoint they name
 ├── core/                 # logging, platform, HTTP client, SSE, retry; the lowest error categories
@@ -51,9 +51,9 @@ src/
 └── main.cpp              # the executable's entry point
 ```
 
-Two names once competed for `tools`, and the distinction was who calls them; the commands a
-human invokes now live in `cli/` beside their flags, and `agent_tools/` keeps the tools the
-model invokes — classes built against `Tool` and registered in a `Toolbox`.
+`tools/` keeps the tools the model invokes — classes built against `Tool` and registered in
+a `Toolbox`. The commands a human invokes live in `cli/` beside their flags, so the one name
+`tools` says one thing again.
 
 The `include/pu/` tree contains public interfaces only. Implementation-only headers live under
 their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header
@@ -83,8 +83,8 @@ names. The table is the whole build's shape, read as edges rather than as a pict
 | `pu_config` | `pu_llm` | what `agents.json` says: the agent table, the summary, the servers a turn may reach |
 | `pu_session` | `pu_config` | the conversation graph, usage, the pager |
 | `pu_mcp` | `pu_core`, `pu_config` | integration: MCP servers over stdio and HTTP |
-| `pu_agent_tools` | `pu_session` | integration: the tools the model invokes |
-| `pu_runtime` | `pu_session`, `pu_mcp`, `pu_agent_tools` | the executor, the command router, the toolbox assembly |
+| `pu_tools` | `pu_session` | integration: the tools the model invokes |
+| `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | the executor, the command router, the toolbox assembly |
 | `pu_serve` | `pu_runtime` | the page and the API a browser talks to |
 | `pu_cli` | `pu_serve` | the commands, their flags, their output |
 
@@ -112,14 +112,14 @@ raises it, and the dependency edge names only what the module actually reads.
 ## Dependency direction
 
 Includes point one way: `core/` is a leaf, `config/` and `llm/` build on it, and `mcp/`,
-`agent_tools/`, `session/`, and the orchestration headers build on those. No directory
+`tools/`, `session/`, and the orchestration headers build on those. No directory
 includes one that sits above it, and `config/` in particular never reaches `mcp/`.
 
 The rule holds because a record belongs to the layer that *parses* it, not the layer that
 *uses* it. `config/mcp_server.hpp` and `config/security_policy.hpp` are leaf headers
 holding plain data — `McpServerConfig` (read from `agents.json`) and `SecurityPolicy` — so
-`mcp/client.hpp` and `agent_tools/tool.hpp` include them rather than the reverse. Before
-the split both were declared next to their consumers, which made `agent_tools/` depend on
+`mcp/client.hpp` and `tools/tool.hpp` include them rather than the reverse. Before
+the split both were declared next to their consumers, which made `tools/` depend on
 `config/` depending on `mcp/`: a cycle that pulled the whole transport layer into any
 header naming a `Tool`.
 

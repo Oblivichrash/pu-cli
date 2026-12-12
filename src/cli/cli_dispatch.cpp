@@ -234,12 +234,12 @@ int RunCommandLine(int argc, char* argv[]) {
 
     if (cmd == "sse") {
       pu::cli::SseOptions options;
-      const std::optional<int> refused = pu::tools::ReadSseOptions(
+      const std::optional<int> refused = pu::cli::ReadSseOptions(
           vm, options, vm.count("command") > 0 ? OptionOr(vm, "prompt", "") : "", "pu sse");
       if (refused.has_value()) return *refused;
 
       pu::http::BeastHttpClient http;
-      return pu::tools::RunSse(options, http);
+      return pu::cli::RunSse(options, http);
     }
 
     if (cmd == "check") {

@@ -9,9 +9,9 @@
 
 
 #include "pu/paging/paging.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 class AskDirTool : public pu::Tool {
  public:
@@ -35,4 +35,4 @@ class AskDirTool : public pu::Tool {
   CancelToken cancel_token_;
 };
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools

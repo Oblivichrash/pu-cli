@@ -52,7 +52,7 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage = false,
 int RunChat(Runtime& runtime, const std::vector<std::string>& attachments = {});
 int RunProbe(const std::string& vendor, const std::string& model, const std::string& prompt,
              const std::string& out_dir, bool save, bool listing, Runtime& runtime);
-using ModelShape = pu::tools::ModelShape;
+using ModelShape = pu::cli::ModelShape;
 
 model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
                                Runtime& runtime);
@@ -65,8 +65,8 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
                 bool show_usage);
 int RunAgents(Runtime& runtime, bool as_json);
 
-using SseFormat = pu::tools::SseFormat;
-using SseOptions = pu::tools::SseOptions;
+using SseFormat = pu::cli::SseFormat;
+using SseOptions = pu::cli::SseOptions;
 
 int RunCommandLine(int argc, char* argv[]);
 

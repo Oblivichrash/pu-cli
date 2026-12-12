@@ -17,14 +17,14 @@ namespace pu::cli {
 int RunModels(const std::string& vendor, const std::string& model, ModelShape shape,
               const std::string& entry_id, bool verify, Runtime& runtime) {
   return WithInitializedRuntime(runtime, [&] {
-    tools::ModelsOptions options;
+    cli::ModelsOptions options;
     options.vendor = vendor;
     options.model = model;
     options.shape = shape;
     options.entry_id = entry_id;
     options.verify = verify;
 
-    return tools::RunModels(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(),
+    return cli::RunModels(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(),
                             runtime.SharedHttp(), runtime.ConfigPath(),
                             runtime.ActiveAgent().name);
   });

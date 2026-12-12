@@ -12,7 +12,7 @@
 
 #include <span>
 
-namespace pu::tools {
+namespace pu::cli {
 
 enum class SseFormat { kText, kJson, kRaw };
 
@@ -38,4 +38,4 @@ std::string FormatSseEvent(const core::SseEvent& event, const SseOptions& option
 
 int RunSse(const SseOptions& options, http::HttpClient& http);
 
-}  // namespace pu::tools
+}  // namespace pu::cli

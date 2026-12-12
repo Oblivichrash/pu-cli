@@ -7,7 +7,7 @@
 #include <fstream>
 #include <string>
 
-#include "pu/agent_tools/read_file.hpp"
+#include "pu/tools/read_file.hpp"
 #include "pu/config/security_policy.hpp"
 #include "pu/paging/paging.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -68,7 +68,7 @@ TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
 
   pu::config::SecurityPolicy policy;
   pu::paging::Pager pager;
-  pu::agent_tools::ReadFileTool tool(pager);
+  pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
   const boost::json::object receipt = EnvelopeOf(tool.Execute(Path("shot.png"), ctx));
@@ -93,7 +93,7 @@ TEST_CASE("A text file comes back as a page and can be paged again", "[read_file
 
   pu::config::SecurityPolicy policy;
   pu::paging::Pager pager;
-  pu::agent_tools::ReadFileTool tool(pager);
+  pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
   const boost::json::object receipt = EnvelopeOf(tool.Execute(Path("notes.txt"), ctx));
@@ -120,7 +120,7 @@ TEST_CASE("A path outside the sandbox is refused", "[read_file]") {
 
   pu::config::SecurityPolicy policy;
   pu::paging::Pager pager;
-  pu::agent_tools::ReadFileTool tool(pager);
+  pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
   const boost::json::object receipt =
@@ -138,7 +138,7 @@ TEST_CASE("A missing file, an empty file and no path are each refused", "[read_f
 
   pu::config::SecurityPolicy policy;
   pu::paging::Pager pager;
-  pu::agent_tools::ReadFileTool tool(pager);
+  pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
   REQUIRE_FALSE(boost::json::value_to<bool>(

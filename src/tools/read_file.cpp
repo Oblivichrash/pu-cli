@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/agent_tools/read_file.hpp"
+#include "pu/tools/read_file.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
@@ -10,7 +10,7 @@
 #include <iterator>
 #include <string>
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 namespace {
 
@@ -143,4 +143,4 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   return MakeToolResultJson(true, page.text, "", 0, false, Refusal::kNone, &extra);
 }
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools

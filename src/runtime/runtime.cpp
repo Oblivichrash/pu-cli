@@ -18,8 +18,8 @@
 #include "pu/core/workspace_path.hpp"
 
 #include "pu/config/agents.hpp"
-#include "pu/agent_tools/ask_dir_tool.hpp"
-#include "pu/agent_tools/read_file.hpp"
+#include "pu/tools/ask_dir_tool.hpp"
+#include "pu/tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
 
@@ -28,8 +28,8 @@
 #include "pu/session/session.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/streaming_provider.hpp"
-#include "pu/agent_tools/bash.hpp"
-#include "pu/agent_tools/write_file.hpp"
+#include "pu/tools/bash.hpp"
+#include "pu/tools/write_file.hpp"
 #include "runtime/mcp_tool.hpp"
 
 namespace pu {
@@ -314,7 +314,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
     BeginRequest();
 
     for (Tool* tool : toolbox_.Tools()) {
-      auto* asking = dynamic_cast<agent_tools::AskDirTool*>(tool);
+      auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
       if (asking != nullptr) asking->SetCancelToken(cancel_token);
     }
 
@@ -517,13 +517,13 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   };
 
   if (has("bash")) {
-    toolbox_.RegisterTool(std::make_unique<agent_tools::BashTool>(
+    toolbox_.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
-  if (has("write_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::WriteFileTool>());
-  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::ReadFileTool>(pager_));
+  if (has("write_file")) toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
+  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
   if (has("ask_dir") && !delegated_) {
-    toolbox_.RegisterTool(std::make_unique<agent_tools::AskDirTool>(workspace_root_, agent.delegates,
+    toolbox_.RegisterTool(std::make_unique<tools::AskDirTool>(workspace_root_, agent.delegates,
                                                               &pager_, turn_cancel_));
   }
 }

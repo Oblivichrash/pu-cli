@@ -12,7 +12,7 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
 
-namespace pu::tools {
+namespace pu::cli {
 
 namespace {
 
@@ -80,4 +80,4 @@ int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
   return answered == static_cast<int>(checks.size()) ? 0 : 2;
 }
 
-}  // namespace pu::tools
+}  // namespace pu::cli

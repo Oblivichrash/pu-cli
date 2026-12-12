@@ -7,7 +7,7 @@
 #include "pu/model/endpoint.hpp"
 #include "pu/core/http_client.hpp"
 
-namespace pu::tools {
+namespace pu::cli {
 
 struct ProbeOptions {
   std::string agent;
@@ -22,4 +22,4 @@ struct ProbeOptions {
 int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
              http::HttpClient& http);
 
-}  // namespace pu::tools
+}  // namespace pu::cli

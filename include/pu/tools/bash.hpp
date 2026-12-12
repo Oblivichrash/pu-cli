@@ -7,9 +7,9 @@
 #include <boost/json.hpp>
 
 #include "pu/paging/paging.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 class BashTool : public pu::Tool {
  public:
@@ -40,4 +40,4 @@ class BashTool : public pu::Tool {
   paging::Pager& pager_;
 };
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools

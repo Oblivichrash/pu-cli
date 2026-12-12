@@ -18,7 +18,7 @@
 #include <iostream>
 #include <sstream>
 
-namespace pu::tools {
+namespace pu::cli {
 
 namespace {
 
@@ -134,4 +134,4 @@ int RunSse(const SseOptions& options, http::HttpClient& http) {
   return 0;
 }
 
-}  // namespace pu::tools
+}  // namespace pu::cli

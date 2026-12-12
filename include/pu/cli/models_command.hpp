@@ -11,7 +11,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/model/endpoint.hpp"
 
-namespace pu::tools {
+namespace pu::cli {
 
 enum class ModelShape { kIds, kCaps, kUnread, kEntry };
 
@@ -27,4 +27,4 @@ int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
               http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
               const std::string& config_path, const std::string& agent_name);
 
-}  // namespace pu::tools
+}  // namespace pu::cli

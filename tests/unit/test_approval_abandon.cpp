@@ -2,7 +2,7 @@
 #include "pu/runtime/executor.hpp"
 
 #include "pu/session/session.hpp"
-#include "pu/agent_tools/bash.hpp"
+#include "pu/tools/bash.hpp"
 #include "pu/paging/paging.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -50,7 +50,7 @@ struct Rig {
   Conversation ws;
 
   Rig() {
-    toolbox.RegisterTool(std::make_unique<agent_tools::BashTool>(".", Store()));
+    toolbox.RegisterTool(std::make_unique<tools::BashTool>(".", Store()));
 
     config::SecurityPolicy policy;
     policy.sandbox_root = ".";

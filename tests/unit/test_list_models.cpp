@@ -69,10 +69,10 @@ int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  return tools::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
+  return cli::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
                                                      "https://x.example/v1"),
                               *http, http, "", "");
 }
@@ -336,14 +336,14 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
       -> pu::http::Response { throw std::system_error{pu::net::errc::timed_out, "HTTP connect timed out after 10s"}; };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
   REQUIRE_THROWS_AS(llm::ListModels(EndpointOfType(model::VendorId::kOpenAI,
                                                   "https://x.example/v1"),
                                     *mock),
                     std::system_error);
-  REQUIRE_THROWS_AS(tools::RunModels(options,
+  REQUIRE_THROWS_AS(cli::RunModels(options,
                                          EndpointOfType(model::VendorId::kOpenAI,
                                                        "https://x.example/v1"),
                                          *http, http, "", ""),
@@ -366,10 +366,10 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  const int code = tools::RunModels(
+  const int code = cli::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
@@ -384,11 +384,11 @@ TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
     return pu::http::Response{200, R"({"data":[{"id":"org/one"}]})"};
   };
 
-  tools::ModelsOptions options;
-  options.shape = tools::ModelShape::kEntry;
+  cli::ModelsOptions options;
+  options.shape = cli::ModelShape::kEntry;
   options.entry_id = "org/one";
   const QuietStdout quiet;
-  const int code = tools::RunModels(
+  const int code = cli::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 

@@ -2,7 +2,7 @@
 #include "pu/runtime/executor.hpp"
 
 #include "pu/session/message.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 #include "pu/core/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>

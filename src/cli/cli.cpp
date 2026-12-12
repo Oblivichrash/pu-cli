@@ -89,68 +89,68 @@ CommandLine BuildCommandLine() {
   }
   command_hint += ")";
 
-  const std::vector<tools::OptionSpec> global_options = {
-      {"help,h", "show help message", tools::Arity::kNone},
-      {"version", "show version and exit", tools::Arity::kNone},
-      {"directory,C", "run as if started in DIR", tools::Arity::kOne},
-      {"command", command_hint.c_str(), tools::Arity::kOne},
+  const std::vector<cli::OptionSpec> global_options = {
+      {"help,h", "show help message", cli::Arity::kNone},
+      {"version", "show version and exit", cli::Arity::kNone},
+      {"directory,C", "run as if started in DIR", cli::Arity::kOne},
+      {"command", command_hint.c_str(), cli::Arity::kOne},
   };
 
-  const tools::OptionSpec vendor_option{
-      "vendor", "read this vendor's own address and key instead of the agent's endpoint", tools::Arity::kOne};
-  const tools::OptionSpec model_option{
-      "model", "model to use with --vendor; a vendor names an address, not a model", tools::Arity::kOne};
+  const cli::OptionSpec vendor_option{
+      "vendor", "read this vendor's own address and key instead of the agent's endpoint", cli::Arity::kOne};
+  const cli::OptionSpec model_option{
+      "model", "model to use with --vendor; a vendor names an address, not a model", cli::Arity::kOne};
 
-  const std::map<std::string, std::vector<tools::OptionSpec>> option_table = {
-      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", tools::Arity::kNone}}},
+  const std::map<std::string, std::vector<cli::OptionSpec>> option_table = {
+      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", cli::Arity::kNone}}},
       {"ask",
-       {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", tools::Arity::kOne},
-        {"image", "a picture to put on the message, repeated for each one", tools::Arity::kMany},
-        {"file", "a file to put on the message, repeated for each one", tools::Arity::kMany},
-        {"show-usage", "print the tokens and price this turn cost, on stderr", tools::Arity::kNone}}},
+       {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", cli::Arity::kOne},
+        {"image", "a picture to put on the message, repeated for each one", cli::Arity::kMany},
+        {"file", "a file to put on the message, repeated for each one", cli::Arity::kMany},
+        {"show-usage", "print the tokens and price this turn cost, on stderr", cli::Arity::kNone}}},
       {"chat",
-       {{"image", "a picture to put on the first message, repeated for each one", tools::Arity::kMany},
-        {"file", "a file to put on the first message, repeated for each one", tools::Arity::kMany}}},
+       {{"image", "a picture to put on the first message, repeated for each one", cli::Arity::kMany},
+        {"file", "a file to put on the first message, repeated for each one", cli::Arity::kMany}}},
       {"delegate",
-       {{"agent", "the agent to ask", tools::Arity::kOne},
-        {"prompt", "the whole question", tools::Arity::kOne},
-        {"show-usage", "print the tokens and price this turn cost, on stderr", tools::Arity::kNone}}},
+       {{"agent", "the agent to ask", cli::Arity::kOne},
+        {"prompt", "the whole question", cli::Arity::kOne},
+        {"show-usage", "print the tokens and price this turn cost, on stderr", cli::Arity::kNone}}},
       {"models",
        {vendor_option, model_option,
         {"detail", "ids (default) for what you can pick, caps for the columns that decide "
                    "between two models",
-         tools::Arity::kOne},
+         cli::Arity::kOne},
         {"entry", "print an agents.json entry for this model id, ready to paste; implies "
                   "--detail entry",
-         tools::Arity::kOne},
-        {"verify", "ask each listed model for one token and report what answered", tools::Arity::kNone}}},
+         cli::Arity::kOne},
+        {"verify", "ask each listed model for one token and report what answered", cli::Arity::kNone}}},
       {"probe",
        {vendor_option, model_option,
-        {"out", "directory the raw stream is written to (default ./provider-probes)", tools::Arity::kOne},
-        {"no-save", "print the summary without writing the raw stream", tools::Arity::kNone},
-        {"listing", "probe the model listing instead of the stream", tools::Arity::kNone}}},
+        {"out", "directory the raw stream is written to (default ./provider-probes)", cli::Arity::kOne},
+        {"no-save", "print the summary without writing the raw stream", cli::Arity::kNone},
+        {"listing", "probe the model listing instead of the stream", cli::Arity::kNone}}},
       {"check",
-       {{"config", "agents.json to read (default: ./.pu/agents.json, then ~/.pu/)", tools::Arity::kOne}}},
-      {"sse", std::vector<tools::OptionSpec>(tools::SseOptionSpecs().begin(),
-                                              tools::SseOptionSpecs().end())},
+       {{"config", "agents.json to read (default: ./.pu/agents.json, then ~/.pu/)", cli::Arity::kOne}}},
+      {"sse", std::vector<cli::OptionSpec>(cli::SseOptionSpecs().begin(),
+                                              cli::SseOptionSpecs().end())},
       {"serve",
-       {{"bind", "interface to listen on (default 127.0.0.1)", tools::Arity::kOne},
-        {"port", "port to listen on (default 8080)", tools::Arity::kOne}}},
+       {{"bind", "interface to listen on (default 127.0.0.1)", cli::Arity::kOne},
+        {"port", "port to listen on (default 8080)", cli::Arity::kOne}}},
       {"setup", {}},
   };
 
   CommandLine line;
 
   const auto declare = [](boost::program_options::options_description& into,
-                           const tools::OptionSpec& option) { tools::Declare(into, option); };
+                           const cli::OptionSpec& option) { cli::Declare(into, option); };
 
-  for (const tools::OptionSpec& option : global_options) declare(line.all, option);
+  for (const cli::OptionSpec& option : global_options) declare(line.all, option);
 
   std::set<std::string> declared;
-  for (const tools::OptionSpec& option : global_options) declared.insert(option.name);
+  for (const cli::OptionSpec& option : global_options) declared.insert(option.name);
   for (const auto& [command, options] : option_table) {
     (void)command;
-    for (const tools::OptionSpec& option : options) {
+    for (const cli::OptionSpec& option : options) {
       if (declared.count(option.name) > 0) continue;
       declare(line.all, option);
       declared.insert(option.name);
@@ -175,14 +175,14 @@ CommandLine BuildCommandLine() {
   };
 
   std::vector<std::string> shared_names;
-  for (const tools::OptionSpec& option : global_options) {
+  for (const cli::OptionSpec& option : global_options) {
     const std::string name = long_name_of(option.name);
     if (name != "command" && name != "help") shared_names.push_back(name);
   }
 
   for (const auto& [command, options] : option_table) {
     std::vector<std::string> names = shared_names;
-    for (const tools::OptionSpec& option : options) names.push_back(long_name_of(option.name));
+    for (const cli::OptionSpec& option : options) names.push_back(long_name_of(option.name));
     auto [it, inserted] =
         line.per_command.try_emplace(command, boost::program_options::options_description{
                                                   "Global options"});

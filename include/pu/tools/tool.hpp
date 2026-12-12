@@ -78,7 +78,7 @@ class Tool {
   virtual std::string Execute(const boost::json::value& args, ToolContext& ctx) = 0;
 };
 
-namespace agent_tools {
+namespace tools {
 
 enum class Refusal {
   kNone,
@@ -160,6 +160,6 @@ inline ToolResult ParseToolResult(const std::string& raw) {
   return r;
 }
 
-}  // namespace agent_tools
+}  // namespace tools
 
 }  // namespace pu

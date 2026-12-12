@@ -371,7 +371,7 @@ It is merged with the agent's configured `system_prompt`, which comes from
 switching the endpoint does not clear it.
 
 **Structured tool output.** Tools return JSON through the schema in
-`include/pu/agent_tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the
+`include/pu/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the
 `refusal` that names why the policy refused a call when one did. The header is the field
 set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which
 is a configuration to fix. The executor stores the envelope verbatim so the model sees what
@@ -490,8 +490,8 @@ otherwise a stdio child is spawned, on both POSIX (`fork`/`execvp`) and Windows
 (`CreateProcess`). `Runtime::RebuildToolbox` starts the active agent's servers, performs the
 handshake and lists tools.
 
-**How MCP and `agent_tools` meet.** The two libraries are siblings with no edge between
-them: `pu_agent_tools` states what a turn may call and `pu_mcp` states how a server is
+**How MCP and `tools` meet.** The two libraries are siblings with no edge between
+them: `pu_tools` states what a turn may call and `pu_mcp` states how a server is
 reached, and neither has a reason to know the other exists. The join is
 `runtime::McpTool` ([`mcp_tool.hpp`](../src/runtime/mcp_tool.hpp)), a `Tool` whose
 body is one `CallTool` — written as a member of either library, that library would link the

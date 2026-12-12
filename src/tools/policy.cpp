@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "agent_tools/policy.hpp"
+#include "tools/policy.hpp"
 
 #include <regex>
 #include <vector>
 
-namespace pu::agent_tools {
+namespace pu::tools {
 
 namespace {
 
@@ -81,4 +81,4 @@ Assessment Assess(std::string_view command, const config::SecurityPolicy* policy
   return {MatchesAny(text, SafeRules(), nullptr) ? Risk::kSafe : Risk::kNeutral, {}};
 }
 
-}  // namespace pu::agent_tools
+}  // namespace pu::tools
