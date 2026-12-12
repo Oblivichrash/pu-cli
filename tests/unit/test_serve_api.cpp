@@ -23,6 +23,7 @@
 
 namespace fs = std::filesystem;
 
+using pu::tests::Append;
 using pu::tests::HttpResponse;
 using pu::tests::ScopedEnvVar;
 using pu::tests::ServeHarness;
@@ -141,9 +142,9 @@ TEST_CASE("serve API /api/rewind steps back a turn the page asked", "[serve][api
 
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "first");
-  session->Messages().Append("assistant", "second");
-  session->Messages().Append("user", "mine");
+  Append(session->Messages(), "user", "first");
+  Append(session->Messages(), "assistant", "second");
+  Append(session->Messages(), "user", "mine");
 
   const auto j = HistoryOf(client);
   REQUIRE(j.as_array().size() == 3);
@@ -169,7 +170,7 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -210,7 +211,7 @@ TEST_CASE("serve API /api/history names a call the turn never ran", "[serve][api
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -235,7 +236,7 @@ TEST_CASE("serve API /api/history keeps a result it cannot parse", "[serve][api]
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -264,7 +265,7 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "show the log");
+  Append(conversation, "user", "show the log");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -772,9 +773,9 @@ TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "one");
-  conversation.Append("assistant", "two");
-  conversation.Append("user", "three");
+  Append(conversation, "user", "one");
+  Append(conversation, "assistant", "two");
+  Append(conversation, "user", "three");
 
   auto stepped = client.PostFull("/api/rewind", boost::json::object{{"turn", 3}});
   REQUIRE(stepped.status == 200);
@@ -794,7 +795,7 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "one");
+  Append(session->Messages(), "user", "one");
 
   auto missing = client.PostFull("/api/rewind", boost::json::object{});
   REQUIRE(missing.status == 400);
@@ -818,7 +819,7 @@ TEST_CASE("serve API /api/rewind refuses while a tool call is pending", "[serve]
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "one");
+  Append(conversation, "user", "one");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";

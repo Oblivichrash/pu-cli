@@ -21,7 +21,6 @@ namespace pu {
 class Conversation {
  public:
   void Append(const ChatMessage& msg);
-  void Append(const std::string& role, const std::string& content);
   std::vector<ChatMessage> History() const;
   std::vector<const session::MessageNode*> Chain() const { return graph_.Chain(); }
   bool HasPendingToolCalls() const;

@@ -12,14 +12,17 @@
 #include "pu/session/session.hpp"
 #include "pu/session/usage.hpp"
 #include "tests/mocks/serve_harness.hpp"
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
 
 TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usage]") {
   pu::tests::ServeHarness harness;
   pu::Runtime& runtime = harness.RuntimeRef();
   auto session = runtime.DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "hello");
-  session->Messages().Append("assistant", "hi");
+  Append(session->Messages(), "user", "hello");
+  Append(session->Messages(), "assistant", "hi");
   const std::string node = session->Messages().Chain().back()->id;
 
   pu::session::TurnUsage usage;
@@ -124,8 +127,8 @@ TEST_CASE("A turn with no recorded cost carries no usage field", "[serve][api][u
   pu::Runtime& runtime = harness.RuntimeRef();
   auto session = runtime.DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "hello");
-  session->Messages().Append("assistant", "hi");
+  Append(session->Messages(), "user", "hello");
+  Append(session->Messages(), "assistant", "hi");
 
   const boost::json::value history = boost::json::parse(harness.Client().Get("/api/history")).at("messages");
   REQUIRE(history.is_array());

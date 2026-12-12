@@ -5,6 +5,7 @@
 #include "pu/core/error.hpp"
 #include <system_error>
 #include "pu/config/agent_setup.hpp"
+#include "pu/core/json.hpp"
 
 
 #include "pu/model/vendor.hpp"

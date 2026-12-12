@@ -2,18 +2,14 @@
 #pragma once
 
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
 
 #include "pu/model/vendor.hpp"
-
-#include "pu/core/json.hpp"
 #include "pu/model/listing.hpp"
 
 

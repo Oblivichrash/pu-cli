@@ -8,6 +8,10 @@
 
 #include "pu/session/session.hpp"
 
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
+
 using namespace pu;
 
 namespace {
@@ -24,9 +28,9 @@ OutputBlock ToolBlock(const std::string& id, const std::string& name) {
 
 TEST_CASE("A step back is abandoned only when something replaces it", "[session][rewind]") {
   Conversation ws;
-  ws.Append("user", "one");
-  ws.Append("assistant", "two");
-  ws.Append("user", "three");
+  Append(ws, "user", "one");
+  Append(ws, "assistant", "two");
+  Append(ws, "user", "three");
 
   REQUIRE(ws.History().size() == 3);
 
@@ -35,7 +39,7 @@ TEST_CASE("A step back is abandoned only when something replaces it", "[session]
 
   REQUIRE(ws.Graph().Size() == 3);
 
-  ws.Append("user", "three again");
+  Append(ws, "user", "three again");
   REQUIRE(ws.History().size() == 3);
   REQUIRE(ws.History()[2].Text() == "three again");
   REQUIRE(ws.Graph().Size() == 3);
@@ -44,14 +48,14 @@ TEST_CASE("A step back is abandoned only when something replaces it", "[session]
 
 TEST_CASE("Rewinding before the first turn empties the view, not the store", "[session][rewind]") {
   Conversation ws;
-  ws.Append("user", "one");
-  ws.Append("assistant", "two");
+  Append(ws, "user", "one");
+  Append(ws, "assistant", "two");
 
   REQUIRE(ws.RewindBefore(1));
   REQUIRE(ws.History().size() == 0);
   REQUIRE(ws.Graph().Size() == 2);
 
-  ws.Append("user", "restarted");
+  Append(ws, "user", "restarted");
   REQUIRE(ws.History().size() == 1);
   REQUIRE(ws.History()[0].Text() == "restarted");
   REQUIRE(ws.Graph().Size() == 1);
@@ -59,7 +63,7 @@ TEST_CASE("Rewinding before the first turn empties the view, not the store", "[s
 
 TEST_CASE("Rewinding refuses a position that is not there", "[session][rewind]") {
   Conversation ws;
-  ws.Append("user", "one");
+  Append(ws, "user", "one");
 
   REQUIRE_FALSE(ws.RewindBefore(0));
   REQUIRE_FALSE(ws.RewindBefore(2));
@@ -68,7 +72,7 @@ TEST_CASE("Rewinding refuses a position that is not there", "[session][rewind]")
 
 TEST_CASE("Rewinding is refused while a tool call is pending", "[session][rewind]") {
   Session session;
-  session.Messages().Append("user", "one");
+  Append(session.Messages(), "user", "one");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -82,7 +86,7 @@ TEST_CASE("Rewinding is refused while a tool call is pending", "[session][rewind
 
 TEST_CASE("Sealing an interrupted turn lets a rewind through again", "[session][rewind]") {
   Session session;
-  session.Messages().Append("user", "one");
+  Append(session.Messages(), "user", "one");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -101,7 +105,7 @@ TEST_CASE("Sealing an interrupted turn lets a rewind through again", "[session][
 TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call it never ran",
           "[session][rewind]") {
   Session session;
-  session.Messages().Append("user", "one");
+  Append(session.Messages(), "user", "one");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -130,7 +134,7 @@ TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call 
 TEST_CASE("An interrupted turn survives a save and a load as interrupted",
           "[session][rewind][schema]") {
   Session session;
-  session.Messages().Append("user", "one");
+  Append(session.Messages(), "user", "one");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -149,7 +153,7 @@ TEST_CASE("An interrupted turn survives a save and a load as interrupted",
 TEST_CASE("An untouched pending call still reads as pending after a save and a load",
           "[session][rewind][schema]") {
   Session session;
-  session.Messages().Append("user", "one");
+  Append(session.Messages(), "user", "one");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -165,10 +169,10 @@ TEST_CASE("An untouched pending call still reads as pending after a save and a l
 
 TEST_CASE("A replaced turn leaves nothing behind across a save and a load", "[session][rewind]") {
   Session session;
-  session.Messages().Append("user", "one");
-  session.Messages().Append("assistant", "two");
+  Append(session.Messages(), "user", "one");
+  Append(session.Messages(), "assistant", "two");
   REQUIRE(session.Messages().RewindBefore(2));
-  session.Messages().Append("user", "two again");
+  Append(session.Messages(), "user", "two again");
 
   auto restored = Session::Deserialize(session.Serialize());
   REQUIRE(restored != nullptr);
@@ -180,14 +184,14 @@ TEST_CASE("A replaced turn leaves nothing behind across a save and a load", "[se
 TEST_CASE("A replaced turn stores what sending the new text from the start would",
           "[session][rewind]") {
   Conversation edited;
-  edited.Append("user", "one");
-  edited.Append("assistant", "two");
+  Append(edited, "user", "one");
+  Append(edited, "assistant", "two");
   REQUIRE(edited.RewindBefore(2));
-  edited.Append("user", "three");
+  Append(edited, "user", "three");
 
   Conversation fresh;
-  fresh.Append("user", "one");
-  fresh.Append("user", "three");
+  Append(fresh, "user", "one");
+  Append(fresh, "user", "three");
 
   REQUIRE(edited.Graph().Size() == fresh.Graph().Size());
   REQUIRE(edited.History().size() == fresh.History().size());

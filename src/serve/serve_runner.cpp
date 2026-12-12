@@ -2,6 +2,7 @@
 
 
 #include "pu/core/cancel.hpp"
+#include "pu/core/json.hpp"
 #include "serve/serve_internal.hpp"
 #include "serve/error_status.hpp"
 #include "output_frames.hpp"

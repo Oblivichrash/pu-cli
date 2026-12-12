@@ -3,18 +3,23 @@
 #include "pu/core/text.hpp"
 #include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
+#include "pu/core/json.hpp"
 #include <boost/json.hpp>
 
 #include <map>
 #include <string>
 #include <vector>
 
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
+
 using namespace pu;
 
 TEST_CASE("Conversation basic operations", "[conversation]") {
   Conversation ctx;
-  ctx.Append("user", "Hello");
-  ctx.Append("assistant", "Hi there!");
+  Append(ctx, "user", "Hello");
+  Append(ctx, "assistant", "Hi there!");
 
   REQUIRE(ctx.History().size() == 2);
   auto history = ctx.History();
@@ -24,7 +29,7 @@ TEST_CASE("Conversation basic operations", "[conversation]") {
 
 TEST_CASE("Conversation serialization round-trips", "[conversation]") {
   Conversation ws;
-  ws.Append("user", "hello");
+  Append(ws, "user", "hello");
 
   const boost::json::value saved = ws.Serialize();
   auto restored = Conversation::Deserialize(saved);
@@ -36,7 +41,7 @@ TEST_CASE("Conversation serialization round-trips", "[conversation]") {
 TEST_CASE("Session serialization round-trips", "[conversation]") {
   Session session;
   session.SetAgent("chat");
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   const boost::json::value saved = session.Serialize();
   const std::string written = json::PrettyPrint(saved);
@@ -51,7 +56,7 @@ TEST_CASE("Session serialization round-trips", "[conversation]") {
 
 TEST_CASE("A message holding invalid UTF-8 survives a save and load", "[conversation]") {
   Session session;
-  session.Messages().Append("assistant", "Request failed: \xB2\xBB\xCA\xC7");
+  Append(session.Messages(), "assistant", "Request failed: \xB2\xBB\xCA\xC7");
 
   const std::string written = json::PrettyPrint(session.Serialize());
   REQUIRE(text::IsValidUtf8(written));

@@ -12,6 +12,10 @@
 #include "pu/session/session.hpp"
 #include "pu/session/usage.hpp"
 
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
+
 namespace {
 
 pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int prompt, int completion,
@@ -33,8 +37,8 @@ pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int promp
 
 TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
 
   const std::string node = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(node, /*rounds=*/2, /*prompt=*/18232, /*completion=*/204,
@@ -59,8 +63,8 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
 
 TEST_CASE("The conversation does not carry the usage with it", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
   const std::size_t before = session.Messages().History().size();
 
   session.Usage().Record(
@@ -72,8 +76,8 @@ TEST_CASE("The conversation does not carry the usage with it", "[session][usage]
 
 TEST_CASE("A session written before usage was kept still loads", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
 
   const boost::json::value saved = session.Serialize();
   REQUIRE_FALSE(saved.as_object().contains("usage"));
@@ -85,13 +89,13 @@ TEST_CASE("A session written before usage was kept still loads", "[session][usag
 
 TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "first");
-  session.Messages().Append("assistant", "one");
+  Append(session.Messages(), "user", "first");
+  Append(session.Messages(), "assistant", "one");
   const std::string first = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(first, 1, 100, 10, 110, 0, 0.05));
 
-  session.Messages().Append("user", "second");
-  session.Messages().Append("assistant", "two");
+  Append(session.Messages(), "user", "second");
+  Append(session.Messages(), "assistant", "two");
   const std::string second = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(second, 3, 500, 40, 540, 200, 0.20));
 

@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
+
 using namespace pu;
 
 namespace {
@@ -50,8 +54,8 @@ TEST_CASE("A version alone is not enough without node storage", "[session][schem
 
 TEST_CASE("A session written by this version loads", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
 
   const boost::json::value saved = session.Serialize();
   REQUIRE(saved.at("schema_version") == kSessionSchemaVersion);
@@ -66,7 +70,7 @@ TEST_CASE("A session written by this version loads", "[session][schema]") {
 TEST_CASE("A payload stores content as one string and reasoning as ordered blocks",
           "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -104,7 +108,7 @@ TEST_CASE("A payload stores content as one string and reasoning as ordered block
 TEST_CASE("Interleaved reasoning, text and tools survive a save and load",
           "[session][schema][replay]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
@@ -147,7 +151,7 @@ TEST_CASE("Every role survives a save and load", "[session][schema]") {
   Session session;
   Conversation& ws = session.Messages();
 
-  ws.Append("user", "question");
+  Append(ws, "user", "question");
 
   ChatMessage assistant;
   assistant.role = "assistant";
@@ -223,9 +227,9 @@ TEST_CASE("A tool call keeps its completed status across a save", "[session][sch
 TEST_CASE("The parent survives a save and load", "[session][schema]") {
   Session session;
   Conversation& ws = session.Messages();
-  ws.Append("user", "one");
-  ws.Append("assistant", "two");
-  ws.Append("user", "three");
+  Append(ws, "user", "one");
+  Append(ws, "assistant", "two");
+  Append(ws, "user", "three");
 
   const boost::json::value saved = session.Serialize();
   const boost::json::array& nodes = saved.at("conversation").at("history").at("nodes").as_array();
@@ -262,7 +266,7 @@ TEST_CASE("The parent survives a save and load", "[session][schema]") {
 
 TEST_CASE("A leaf naming no node is refused", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   boost::json::value saved = session.Serialize();
   saved.at("conversation").at("history").as_object()["leaf"] = "not-a-node-id";
@@ -272,7 +276,7 @@ TEST_CASE("A leaf naming no node is refused", "[session][schema]") {
 
 TEST_CASE("A node whose id is not a name is refused", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   boost::json::value saved = session.Serialize();
   saved.at("conversation").at("history").as_object()["nodes"].as_array().at(0).as_object()["id"] =
@@ -285,8 +289,8 @@ TEST_CASE("A parent link has to name a node, and the graph has to be one path",
           "[session][schema]") {
   const auto two_nodes = [] {
     Session session;
-    session.Messages().Append("user", "one");
-    session.Messages().Append("assistant", "two");
+    Append(session.Messages(), "user", "one");
+    Append(session.Messages(), "assistant", "two");
     return session.Serialize();
   };
   const auto nodes_of = [](boost::json::value& saved) -> boost::json::array& {
@@ -325,8 +329,8 @@ TEST_CASE("A parent link has to name a node, and the graph has to be one path",
 
 TEST_CASE("A repeated id is refused", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "one");
-  session.Messages().Append("assistant", "two");
+  Append(session.Messages(), "user", "one");
+  Append(session.Messages(), "assistant", "two");
 
   boost::json::value saved = session.Serialize();
   auto& nodes = saved.at("conversation").at("history").as_object()["nodes"].as_array();
@@ -339,9 +343,9 @@ TEST_CASE("A repeated id is refused", "[session][schema]") {
 
 TEST_CASE("The view follows the parent links, not the order of the file", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "one");
-  session.Messages().Append("assistant", "two");
-  session.Messages().Append("user", "three");
+  Append(session.Messages(), "user", "one");
+  Append(session.Messages(), "assistant", "two");
+  Append(session.Messages(), "user", "three");
 
   boost::json::value saved = session.Serialize();
   auto& nodes = saved.at("conversation").at("history").as_object()["nodes"].as_array();
@@ -358,7 +362,7 @@ TEST_CASE("The view follows the parent links, not the order of the file", "[sess
 
 TEST_CASE("A version that is not a number is refused", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   boost::json::value saved = session.Serialize();
   saved.as_object()["schema_version"] = std::to_string(kSessionSchemaVersion);
@@ -368,7 +372,7 @@ TEST_CASE("A version that is not a number is refused", "[session][schema]") {
 
 TEST_CASE("A session without a spec section is refused", "[session][schema]") {
   Session session;
-  session.Messages().Append("user", "hello");
+  Append(session.Messages(), "user", "hello");
 
   boost::json::value saved = session.Serialize();
   saved.as_object().erase("session_spec");

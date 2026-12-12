@@ -3,6 +3,7 @@
 
 #include "pu/core/logging.hpp"
 #include "pu/model/endpoint.hpp"
+#include "pu/session/session.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -21,6 +22,20 @@
 #endif
 
 namespace pu::tests {
+
+// The append the tests read by: a role and its words, shaped the way a turn stores them.
+inline void Append(pu::Conversation& conversation, const std::string& role,
+                   const std::string& text) {
+  pu::ChatMessage msg;
+  msg.role = role;
+  if (role == pu::kAssistantRole) {
+    msg.output_blocks.push_back(
+        pu::OutputBlock{pu::OutputBlock::Kind::kText, text, {}, {}, {}});
+  } else {
+    msg.SetText(text);
+  }
+  conversation.Append(msg);
+}
 
 inline int ProcessId() {
 #ifdef _WIN32

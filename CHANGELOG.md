@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- `Conversation::Append(role, text)` is gone: no production call site used it, and it restated the assistant-block shape the executor already states. The test helper shapes the message it needs.
 - The interface tree is the cross-module contract and nothing wider. The four provider headers that only the llm module and its tests read -- `anthropic_provider`, `ollama_provider`, `responses_provider` and `openai_protocol` -- live beside their sources under `src/llm/`, and a test includes a module-internal header through the src tree.
 - A wire failure crosses as the library raised it. The `pu::net` category is gone: the HTTP client throws the beast/asio code itself inside `std::system_error`, the retry set and the serve boundary read the conditions the code answers to, and the client's own detections -- an expired deadline, TLS certificate material, a request refused before sending -- are `core::errc` enumerators. A request body that is not JSON reaches the route as the parser raised it and answers 400 in the parser's own words.
 - A message a turn appends carries the moment it entered the record: the executor appended user turns, assistant turns, tool receipts and a cancelled round's partial blocks without a timestamp, so the session file and `/api/history` carried an empty field. `Conversation::Append` stamps the moment of append when the message names none, and a message that names one keeps it.
