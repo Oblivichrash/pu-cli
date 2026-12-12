@@ -10,12 +10,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(MSVC)
-    # /utf-8: the sources carry typographic punctuation in comments; without it MSVC reads
-    # them in the system code page and warns C4819. /bigobj: an object holds at most 65535
-    # sections, and a Debug build of the unit that instantiates Boost.Beast's templates
-    # passes that.
+    # /bigobj: an object holds at most 65535 sections, and a Debug build of the unit that
+    # instantiates Boost.Beast's templates passes that.
     add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
-    add_compile_options(/W4 /utf-8 /bigobj)
+    add_compile_options(/W4 /bigobj)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()

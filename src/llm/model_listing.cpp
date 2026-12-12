@@ -130,8 +130,8 @@ void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
     parts.push_back(std::to_string(entry.caps.max_input_tokens) + " in");
   }
   if (!parts.empty()) {
-    entry.label = entry.id + " — " + parts.front();
-    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " · " + parts[i];
+    entry.label = entry.id + " - " + parts.front();
+    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " * " + parts[i];
   }
   for (const std::string& key : description_keys) {
     if (const auto it = fields->find(key); it != fields->end() && it->value().is_string()) {

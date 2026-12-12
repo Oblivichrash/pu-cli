@@ -175,7 +175,7 @@ TEST_CASE("[list_models] a schema's own display names feed the label and the sum
   };
   const auto models = llm::ListModels(endpoint, *mock, named);
   REQUIRE(models.size() == 1);
-  REQUIRE(models[0].label == "one — Model One · x1");
+  REQUIRE(models[0].label == "one - Model One * x1");
   REQUIRE(models[0].summary == "The first");
 
   const auto plain = llm::ListModels(endpoint, *mock);
