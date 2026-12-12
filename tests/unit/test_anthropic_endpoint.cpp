@@ -361,3 +361,17 @@ TEST_CASE("AnthropicProvider sends tools with input_schema and no type wrapper",
   REQUIRE_FALSE(sent.front().as_object().contains("type"));
   REQUIRE_FALSE(sent.front().as_object().contains("function"));
 }
+
+TEST_CASE("A block kind the model does not know rides the turn as data", "[anthropic][unread]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"web_search_result","content":[]}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(result.unread.at("content_block.type") == "web_search_result");
+  REQUIRE(result.unread.at("content_block").is_object());
+}

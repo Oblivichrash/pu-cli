@@ -237,6 +237,8 @@ struct TokenUsage {
   int completion_tokens = 0;
   int total_tokens = 0;
   int cached_tokens = 0;
+  // The thinking a vendor counts separately from the reply, where it reports one.
+  std::optional<int> reasoning_tokens;
   std::optional<Cost> cost;
 };
 
@@ -315,6 +317,11 @@ struct ChatResult {
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+
+  // What the provider sent this turn that no parser read, by dotted path with the value it
+  // carried (capped). The turn's record keeps it, so a vendor's new field is data rather
+  // than a silence.
+  boost::json::value unread;
 
   // What the provider had to change to get an answer, said once for the turn.
   std::string notice;

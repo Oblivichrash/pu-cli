@@ -95,6 +95,8 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
         {kCostUnitKey, usage.cost->unit},
     };
   }
+  if (usage.reasoning_tokens) out["reasoning_tokens"] = *usage.reasoning_tokens;
+  if (!usage.unread.is_null()) out["unread"] = usage.unread;
   return out;
 }
 
@@ -147,6 +149,12 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
       const boost::json::value& cost = entry.at("cost");
       usage.cost = Cost{json::ValueOrDefault<double>(cost, kCostAmountKey, 0.0),
                         json::ValueOrDefault<std::string>(cost, kCostUnitKey, "")};
+    }
+    if (json::HasKey(entry, "reasoning_tokens") && entry.at("reasoning_tokens").is_number()) {
+      usage.reasoning_tokens = json::ValueOrDefault<int>(entry, "reasoning_tokens", 0);
+    }
+    if (json::HasKey(entry, "unread") && entry.at("unread").is_object()) {
+      usage.unread = entry.at("unread");
     }
     usage.model = json::ValueOrDefault<std::string>(entry, kModelKey, "");
     usage.vendor = json::ValueOrDefault<std::string>(entry, kVendorKey, "");

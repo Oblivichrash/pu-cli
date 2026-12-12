@@ -294,8 +294,10 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.completion_tokens = result.usage->completion_tokens;
     usage.total_tokens = result.usage->total_tokens;
     usage.cached_tokens = result.usage->cached_tokens;
+    usage.reasoning_tokens = result.usage->reasoning_tokens;
     usage.cost = result.usage->cost;
   }
+  usage.unread = result.unread;
   usage.model = result.model;
   usage.vendor = model::VendorName(endpoint.vendor);
   session.Usage().Record(usage);

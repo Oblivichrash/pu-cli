@@ -10,6 +10,8 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <spdlog/spdlog.h>
+
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -25,6 +27,18 @@ using string = boost::json::string;
 using boost::json::parse;
 using boost::json::serialize;
 
+// What a value actually is, for the warning a type mismatch raises. A vendor that changes a
+// field's shape is a fact worth seeing; a field that is simply absent is not.
+inline const char* KindName(const value& j) {
+  if (j.is_null()) return "null";
+  if (j.is_bool()) return "a bool";
+  if (j.is_number()) return "a number";
+  if (j.is_string()) return "a string";
+  if (j.is_array()) return "an array";
+  if (j.is_object()) return "an object";
+  return "a value";
+}
+
 inline value ObjectValue(object obj) {
   return value(std::move(obj));
 }
@@ -34,10 +48,14 @@ T ValueOrDefault(const value& j, boost::json::string_view key, const T& def) {
   const object* obj = j.if_object();
   if (!obj) return def;
   auto it = obj->find(key);
-  if (it == obj->end()) return def;
+  // An explicit null is the vendor's way of writing "not this turn": it reads as absent,
+  // quietly. A value of the wrong shape is a change on the wire, and it is named.
+  if (it == obj->end() || it->value().is_null()) return def;
   try {
     return boost::json::value_to<T>(it->value());
   } catch (const std::exception&) {
+    spdlog::warn("field '{}' carries {} and is read as another type; it is not used", key,
+                 KindName(it->value()));
     return def;
   }
 }
@@ -69,10 +87,12 @@ inline std::optional<value> TryParse(std::string_view text) {
 
 template <class T>
 std::optional<T> OptionalOrDefault(const value& j, boost::json::string_view key) {
-  if (!HasKey(j, key)) return std::nullopt;
+  if (!HasKey(j, key) || j.at(key).is_null()) return std::nullopt;
   try {
     return boost::json::value_to<T>(j.at(key));
   } catch (const std::exception&) {
+    spdlog::warn("field '{}' carries {} and is read as another type; it is not used", key,
+                 KindName(j.at(key)));
     return std::nullopt;
   }
 }
@@ -84,7 +104,11 @@ inline std::vector<std::string> StringArrayOrEmpty(const value& j, boost::json::
   if (items == nullptr) return out;
   out.reserve(items->size());
   for (const value& item : *items) {
-    if (item.is_string()) out.push_back(boost::json::value_to<std::string>(item));
+    if (item.is_string()) {
+      out.push_back(boost::json::value_to<std::string>(item));
+    } else {
+      spdlog::warn("array '{}' carries an item that is {} ; it is skipped", key, KindName(item));
+    }
   }
   return out;
 }

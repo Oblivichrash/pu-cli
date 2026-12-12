@@ -135,6 +135,12 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
   if (json::HasKey(j, "model") && j.at("model").is_string()) {
     acc_.response_model = boost::json::value_to<std::string>(j.at("model"));
   }
+
+  NoteUnreadKeys(j, "", {"error", "message", "done", "done_reason", "prompt_eval_count",
+                         "eval_count", "total_tokens", "prompt_eval_cached_count", "model"});
+  if (json::HasKey(j, "message") && j.at("message").is_object()) {
+    NoteUnreadKeys(j.at("message"), "message", {"content", "thinking", "tool_calls", "role"});
+  }
 }
 
 void OllamaProvider::ParseData(std::string_view event, std::string_view data,
@@ -144,7 +150,8 @@ void OllamaProvider::ParseData(std::string_view event, std::string_view data,
 
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    spdlog::warn("Skipping invalid JSON line");
+    spdlog::warn("Skipping an unreadable line: {}",
+                 text::CollapseWhitespace(std::string(data.substr(0, 200))));
     return;
   }
   HandleJsonToken(*j, request);

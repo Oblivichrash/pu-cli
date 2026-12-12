@@ -994,3 +994,52 @@ TEST_CASE("[openai] a reply that never carries finish_reason is reported, not as
   REQUIRE(result.finish_reason.empty());
 }
 
+
+TEST_CASE("Fields the model does not read ride the turn as data", "[openai][unread]") {
+  Harness harness(RemoteConfig());
+
+  std::vector<std::string> chunks = {
+      R"(data: {"choices":[{"delta":{"content":"Hello","annotations":[{"cite":"x"}]}}]})",
+      R"(data: {"choices":[{"finish_reason":"stop"}],"safety_metadata":{"zone":"eu"},)"
+      R"("usage":{"prompt_tokens":3,"completion_tokens":2,)"
+      R"("completion_tokens_details":{"reasoning_tokens":9}}})",
+      "data: [DONE]"};
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    for (const auto& chunk : chunks) {
+      std::string data = chunk + "\n";
+      cb(data.data(), data.size());
+    }
+  };
+
+  const ChatResult result = harness.Send();
+
+  // The unknown delta key and the unknown top-level key are recorded with their values;
+  // the reasoning count the vendor reports beside the totals is carried as its own field.
+  REQUIRE(result.unread.is_object());
+  REQUIRE(result.unread.at("delta.annotations").is_array());
+  REQUIRE(result.unread.at("safety_metadata").at("zone") == "eu");
+  REQUIRE(result.usage.has_value());
+  REQUIRE(result.usage->reasoning_tokens.value_or(0) == 9);
+}
+
+TEST_CASE("A finish reason the model does not know is recorded, not dropped", "[openai][unread]") {
+  Harness harness(RemoteConfig());
+
+  std::vector<std::string> chunks = {
+      R"(data: {"choices":[{"delta":{"content":"Hi"}}]})",
+      R"(data: {"choices":[{"finish_reason":"model_quota_exceeded"}]})",
+      "data: [DONE]"};
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    for (const auto& chunk : chunks) {
+      std::string data = chunk + "\n";
+      cb(data.data(), data.size());
+    }
+  };
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.unread.at("choice.finish_reason") == "model_quota_exceeded");
+}

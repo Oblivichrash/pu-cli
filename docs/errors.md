@@ -37,7 +37,10 @@ pipes the answer and nothing beside it.
 `cli::WithInitializedRuntime` loads the configuration, runs a body, and saves the session.
 Every subcommand that needs a `Runtime` goes through it, so initialization and persistence
 are stated once: a failure to initialize is `1`, because the configuration is what is wrong,
-and a command that returns without persisting is the exception, not the rule. A non-empty
+and a command that returns without persisting is the exception, not the rule. The exception
+is `ask`, which runs the frame ephemeral and saves nothing -- one prompt, one answer, no
+store -- so a turn's record is read from `chat`, `serve` or the session file, never from
+an `ask`. A non-empty
 agent name overrides the configured agent for that run only.
 
 Two signatures exist for a reason rather than for symmetry:

@@ -3,6 +3,8 @@
 #include <system_error>
 #include "pu/llm/openai_protocol.hpp"
 
+#include "pu/core/text.hpp"
+
 #include "pu/llm/projection.hpp"
 #include "pu/core/platform.hpp"
 
@@ -138,6 +140,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
                           false);
         }
 
+        NoteUnreadKeys(*piece, "delta",
+                       {"role", config_.shape.content_field, config_.shape.refusal_field,
+                        config_.shape.reasoning_field, "tool_calls"});
+
         if (json::HasKey(*piece, "tool_calls") && piece->at("tool_calls").is_array()) {
           for (const auto& tc : piece->at("tool_calls").as_array()) {
             if (!tc.is_object()) continue;
@@ -159,6 +165,12 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
       if (!finish_field.empty() && json::HasKey(choice, finish_field) &&
           choice.at(finish_field).is_string()) {
         acc_.finish_reason = boost::json::value_to<std::string>(choice.at(finish_field));
+        static constexpr std::string_view kKnown[] = {"stop", "length", "content_filter",
+                                                      "tool_calls", "function_call"};
+        if (std::none_of(std::begin(kKnown), std::end(kKnown),
+                         [&](std::string_view known) { return acc_.finish_reason == known; })) {
+          NoteUnread("choice.finish_reason", choice.at(finish_field));
+        }
       }
     }
   }
@@ -170,6 +182,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     TokenUsage counted;
     counted.prompt_tokens = json::ValueOrDefault<int>(usage, shape.prompt_tokens_field, 0);
     counted.completion_tokens = json::ValueOrDefault<int>(usage, shape.completion_tokens_field, 0);
+    if (json::HasKey(usage, "completion_tokens_details")) {
+      counted.reasoning_tokens = json::OptionalOrDefault<int>(
+          usage.at("completion_tokens_details"), "reasoning_tokens");
+    }
     if (!shape.total_tokens_field.empty()) {
       counted.total_tokens = json::ValueOrDefault<int>(usage, shape.total_tokens_field, 0);
     }
@@ -180,6 +196,16 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     if (counted.cached_tokens == 0 && !shape.cached_tokens_top_level_field.empty()) {
       counted.cached_tokens =
           json::ValueOrDefault<int>(usage, shape.cached_tokens_top_level_field, 0);
+    }
+    NoteUnreadKeys(usage, "usage",
+                   {shape.prompt_tokens_field, shape.completion_tokens_field,
+                    shape.total_tokens_field, shape.cached_tokens_parent,
+                    shape.cached_tokens_top_level_field, config_.billing.field});
+    if (!shape.cached_tokens_parent.empty() && json::HasKey(usage, shape.cached_tokens_parent) &&
+        usage.at(shape.cached_tokens_parent).is_object()) {
+      NoteUnreadKeys(usage.at(shape.cached_tokens_parent),
+                     std::string("usage.") + std::string(shape.cached_tokens_parent),
+                     {shape.cached_tokens_nested_field});
     }
     if (config_.billing.kind == model::BillingKind::kReported &&
         !config_.billing.field.empty()) {
@@ -199,6 +225,9 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
   if (json::HasKey(j, "model") && j.at("model").is_string()) {
     acc_.response_model = boost::json::value_to<std::string>(j.at("model"));
   }
+
+  NoteUnreadKeys(j, "", {"choices", "usage", "model", "id", "created", "object",
+                         "system_fingerprint", "service_tier", "done", "error"});
 
   if (is_final) FlushPendingToolCalls();
 }
@@ -230,7 +259,7 @@ void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
 
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    spdlog::warn("Skipping invalid JSON line");
+    spdlog::warn("Skipping an unreadable line: {}", text::CollapseWhitespace(std::string(data.substr(0, 200))));
     return;
   }
   HandleJsonToken(*j, request);

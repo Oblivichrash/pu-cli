@@ -309,6 +309,23 @@ moment, not a wait -- and a hint past a day is treated as having named nothing, 
 hint stops being a wait and becomes the peer owning the process. A vendor that wants a client
 to wait states a status this build repeats, and the wait is the one it asked for.
 
+## What the provider sends that the model does not read
+
+Every frame is walked against the keys its parser reads, and a key beside them rides the
+turn's own record: the dotted path it arrived at and the value it carried. An unknown block
+kind, an unknown event kind and a finish reason the protocol does not name are recorded the
+same way. The record is capped -- one value at 512 bytes, the whole record at 16 KiB, past
+which it says it was truncated -- so one verbose field cannot flood a turn.
+
+The record travels on `ChatResult::unread`, through the executor into the turn's usage
+entry, and from there to the usage frame, to `/api/history`'s per-turn usage and to the
+session file. A vendor's new field is therefore data a page can render, not a silence; the
+[probe](commands.md) remains the tool for a full census of one stream.
+
+A field whose shape changed is named where it is read: a string gone array degrades to
+absent, loudly, and the reply continues. An explicit `null` reads as absent, quietly --
+that is the vendor's way of writing "not this turn".
+
 **Retries stop once a reply reaches the reader.** As soon as text, reasoning or a tool call is
 added to the stored output, the turn is no longer repeated: a later failure keeps the error it
 raised instead of replaying the request and duplicating what the reader already saw. A retryable

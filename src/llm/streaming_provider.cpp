@@ -9,6 +9,7 @@
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/status_error.hpp"
+#include "pu/core/text.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -16,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pu {
@@ -158,8 +160,60 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   return result;
 }
 
+// A single unread value rides whole when it is small, and as a preview when it is not, so
+// one verbose field cannot flood the record.
+boost::json::value CappedUnreadValue(const boost::json::value& value) {
+  const std::string text = boost::json::serialize(value);
+  if (text.size() <= 512) return value;
+  return boost::json::object{
+      {"truncated", true},
+      {"bytes", text.size()},
+      {"preview", text::CollapseWhitespace(text.substr(0, 200))},
+  };
+}
+
+void StreamingProvider::NoteUnread(std::string path, const boost::json::value& value) {
+  if (unread_truncated_ || unread_.contains(path)) return;
+  boost::json::value carried = CappedUnreadValue(value);
+  const std::size_t cost = boost::json::serialize(carried).size() + path.size();
+  if (unread_bytes_ + cost > 16 * 1024) {
+    unread_truncated_ = true;
+    unread_["_truncated"] = true;
+    return;
+  }
+  unread_[path] = std::move(carried);
+  unread_bytes_ += cost;
+}
+
+void StreamingProvider::NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                                       std::initializer_list<std::string_view> read) {
+  const boost::json::object* obj = object.if_object();
+  if (obj == nullptr) return;
+  for (const auto& member : *obj) {
+    const bool known = std::any_of(read.begin(), read.end(),
+                                   [&](std::string_view key) { return member.key() == key; });
+    if (known) continue;
+    std::string full(path);
+    if (!full.empty()) full += '.';
+    full += std::string(member.key());
+    NoteUnread(std::move(full), member.value());
+  }
+}
+
+boost::json::value StreamingProvider::TakeUnread() {
+  if (unread_.empty()) return {};
+  boost::json::value out = boost::json::object(unread_);
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
+  return out;
+}
+
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   delivered_this_turn_ = false;
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
   try {
     core::WithRetry(
         retry_, nullptr, [this, &request] { Attempt(request); },
@@ -176,6 +230,7 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   }
   ChatResult result = std::move(acc_).IntoResult();
   result.notice = notice_;
+  result.unread = TakeUnread();
   return result;
 }
 

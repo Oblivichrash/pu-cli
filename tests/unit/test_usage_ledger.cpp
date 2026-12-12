@@ -5,6 +5,7 @@
 
 #include <boost/json.hpp>
 
+#include <optional>
 #include <string>
 
 #include "pu/core/json.hpp"
@@ -124,4 +125,33 @@ TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
 
   ledger.Record(pu::session::TurnUsage{});
   REQUIRE(ledger.Entries().size() == 2);
+}
+
+TEST_CASE("A turn's unread record and reasoning count survive the ledger", "[usage]") {
+  pu::session::TurnUsage usage = UsageOf("n1", 1, 10, 5, 15, 0, 0.0);
+  usage.reasoning_tokens = 9;
+  usage.unread = pu::json::object{
+      {"delta.annotations", pu::json::array{}},
+      {"choice.finish_reason", "new_reason"},
+  };
+
+  const boost::json::value serialized = pu::session::UsageLedger::ToJson(usage);
+  REQUIRE(serialized.at("reasoning_tokens") == 9);
+  REQUIRE(serialized.at("unread").at("choice.finish_reason") == "new_reason");
+
+  pu::session::UsageLedger ledger;
+  ledger.Record(usage);
+  const pu::session::UsageLedger read_back = pu::session::UsageLedger::Deserialize(ledger.Serialize());
+  const std::optional<pu::session::TurnUsage> entry = read_back.For("n1");
+  REQUIRE(entry.has_value());
+  REQUIRE(entry->reasoning_tokens.value_or(0) == 9);
+  REQUIRE(entry->unread.at("delta.annotations").is_array());
+  REQUIRE(entry->unread.at("choice.finish_reason") == "new_reason");
+}
+
+TEST_CASE("A turn with nothing unread carries no unread record", "[usage]") {
+  pu::session::TurnUsage usage = UsageOf("n2", 1, 10, 5, 15, 0, 0.0);
+  const boost::json::value serialized = pu::session::UsageLedger::ToJson(usage);
+  REQUIRE_FALSE(serialized.as_object().contains("unread"));
+  REQUIRE_FALSE(serialized.as_object().contains("reasoning_tokens"));
 }

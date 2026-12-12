@@ -299,6 +299,16 @@ void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_r
   conversation.Append(assistant_msg);
 }
 
+// First value wins per path: a field two rounds both carried is recorded once.
+void MergeUnread(boost::json::value& into, const boost::json::value& more) {
+  if (!more.is_object()) return;
+  if (!into.is_object()) into = boost::json::object{};
+  boost::json::object& target = into.as_object();
+  for (const auto& member : more.as_object()) {
+    if (!target.contains(member.key())) target[member.key()] = member.value();
+  }
+}
+
 ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn,
                                     ExecutionResult& result) {
   session::RequestInputs inputs;
@@ -417,6 +427,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                                             : std::string("reported none"));
     }
     close_reasoning();
+    MergeUnread(result.unread, chat_result.unread);
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();

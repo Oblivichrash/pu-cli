@@ -75,6 +75,15 @@ class StreamingProvider : public LLMProvider {
   void MarkTextStart(const ChatRequest& request);
   void AppendToolCall(ToolCall call);
 
+  // What the provider sent this turn that no parser read, by dotted path, the first value
+  // winning. Containers ride capped; the whole record is capped per turn. It rides the
+  // turn's own record, so a vendor's new field is data rather than a silence.
+  void NoteUnread(std::string path, const boost::json::value& value);
+  // Every key of `object` that is not in `read` is noted under `path.key`.
+  void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                      std::initializer_list<std::string_view> read);
+  boost::json::value TakeUnread();
+
   // Set by a provider that reports a text block start before its first delta.
   // The next AppendContent opens a new stored block even when the first delta
   // arrives without its own boundary flag.
@@ -94,6 +103,11 @@ class StreamingProvider : public LLMProvider {
   Accumulators acc_;
   bool delivered_this_attempt_ = false;
   bool delivered_this_turn_ = false;
+
+ private:
+  boost::json::object unread_;
+  std::size_t unread_bytes_ = 0;
+  bool unread_truncated_ = false;
 
  private:
   void Attempt(const ChatRequest& request);

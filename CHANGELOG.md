@@ -7,6 +7,9 @@ current behaviour is in the document that owns it (see [Where Things Live](CONTR
 
 ### Changed
 
+- What the provider sends that no parser reads rides the turn's record: unknown keys by dotted path with their values (capped), and unknown block kinds, event kinds and finish reasons among them. The usage frame, `/api/history` and the session file carry it, so a vendor's new field is data for the page rather than a silence.
+- A field whose shape changed is named in the log where it is read -- a string gone array degrades to absent, loudly. An explicit null reads as absent, quietly.
+- `TokenUsage` carries `reasoning_tokens` where a vendor reports one, and the turn's usage record carries it beside the totals.
 - A turn the vendor or its protocol cannot carry exits `1`, not `2`: `not_supported` is a refusal no retry mends, like the address refusals beside it.
 - The thinking a turn streams reaches the terminal. With no frame path to forward to, reasoning goes to stderr under a `thinking:` line; stdout keeps the reply alone, so a pipe still reads what was asked for and nothing beside it.
 - The `error` frame a failed turn receives carries `status`, the HTTP status the failure would answer with at a route, so a page can tell an upstream refusal from this build's own fault without parsing the words.

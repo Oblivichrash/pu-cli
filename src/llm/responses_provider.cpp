@@ -160,7 +160,8 @@ void ResponsesProvider::ParseData(std::string_view event, std::string_view data,
   if (data.empty()) return;
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    spdlog::warn("Skipping invalid JSON line from Responses");
+    spdlog::warn("Skipping an unreadable Responses line: {}",
+                 text::CollapseWhitespace(std::string(data.substr(0, 200))));
     return;
   }
   HandleEvent(*j, request);
@@ -194,6 +195,12 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
     }
   } else if (type == "response.completed") {
     HandleCompleted(j);
+  } else if (type != "response.created" && type != "response.in_progress" &&
+             type != "response.queued" && type != "ping") {
+    // An event this build does not model rides the turn's record, so a vendor's new event
+    // kind is data rather than a silence.
+    NoteUnread("event", boost::json::value(type));
+    NoteUnread("frame", j);
   }
 }
 
@@ -208,6 +215,8 @@ void ResponsesProvider::HandleOutputItemAdded(const boost::json::value& j) {
     open_call_.call_id = json::ValueOrDefault<std::string>(item, "call_id", open_call_.id);
     open_call_.name = json::ValueOrDefault<std::string>(item, "name", "");
   } else {
+    NoteUnread("item.type", boost::json::value(json::ValueOrDefault<std::string>(item, "type", "")));
+    NoteUnread("item", item);
     open_ = OpenItem::kOther;
   }
 }

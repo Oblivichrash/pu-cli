@@ -179,7 +179,8 @@ void AnthropicProvider::ParseData(std::string_view event, std::string_view data,
   if (data.empty()) return;
   const std::optional<boost::json::value> j = json::TryParse(data);
   if (!j) {
-    spdlog::warn("Skipping invalid JSON line from Anthropic");
+    spdlog::warn("Skipping an unreadable Anthropic line: {}",
+                 text::CollapseWhitespace(std::string(data.substr(0, 200))));
     return;
   }
   HandleEvent(event, *j, request);
@@ -209,11 +210,15 @@ void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::v
       if (json::HasKey(message, "usage") && message.at("usage").is_object()) {
         TokenUsage counted = acc_.usage.value_or(TokenUsage{});
         counted.prompt_tokens = json::ValueOrDefault<int>(message.at("usage"), "input_tokens", 0);
+        NoteUnreadKeys(message.at("usage"), "message.usage", {"input_tokens"});
         acc_.usage = counted;
       }
+      NoteUnreadKeys(message, "message", {"model", "usage"});
     }
   } else if (event == "message_stop") {
     CloseOpenBlock();
+  } else if (event != "ping") {
+    NoteUnread("event", boost::json::value(std::string(event)));
   }
 }
 
@@ -247,6 +252,10 @@ void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
       MarkTextStart(request);
     }
   } else {
+    // A block kind this build does not model rides the turn's record whole, so a vendor's
+    // new block is data rather than a silence.
+    NoteUnread("content_block.type", boost::json::value(type));
+    NoteUnread("content_block", block);
     open_ = OpenBlock::kOther;
   }
 }
@@ -268,6 +277,9 @@ void AnthropicProvider::HandleContentBlockDelta(const boost::json::value& j,
     pending_signature_ += json::ValueOrDefault<std::string>(delta, "signature", "");
   } else if (type == "input_json_delta") {
     open_tool_.arguments += json::ValueOrDefault<std::string>(delta, "partial_json", "");
+  } else {
+    NoteUnread("delta.type", boost::json::value(type));
+    NoteUnread("delta", delta);
   }
 }
 
@@ -276,6 +288,14 @@ void AnthropicProvider::HandleMessageDelta(const boost::json::value& j) {
     const boost::json::value& delta = j.at("delta");
     acc_.finish_reason =
         json::ValueOrDefault<std::string>(delta, "stop_reason", acc_.finish_reason);
+    static constexpr std::string_view kKnown[] = {"end_turn", "max_tokens", "stop_sequence",
+                                                  "tool_use"};
+    if (!acc_.finish_reason.empty() &&
+        std::none_of(std::begin(kKnown), std::end(kKnown),
+                     [&](std::string_view known) { return acc_.finish_reason == known; })) {
+      NoteUnread("delta.stop_reason", delta.at("stop_reason"));
+    }
+    NoteUnreadKeys(delta, "delta", {"stop_reason"});
   }
   if (json::HasKey(j, "usage") && j.at("usage").is_object()) {
     const boost::json::value& usage = j.at("usage");
@@ -289,6 +309,8 @@ void AnthropicProvider::HandleMessageDelta(const boost::json::value& j) {
     if (json::HasKey(usage, "cache_read_input_tokens")) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage, "cache_read_input_tokens", 0);
     }
+    NoteUnreadKeys(usage, "usage",
+                   {"output_tokens", "input_tokens", "cache_read_input_tokens"});
     acc_.usage = counted;
   }
 }
