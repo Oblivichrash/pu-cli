@@ -91,12 +91,12 @@ std::string CurrentTimestamp() {
 }  // namespace
 
 void Conversation::Append(const ChatMessage& msg) {
-  graph_.AppendAfterLeaf(ToPayload(Normalized(msg)), msg.timestamp);
+  const std::string stamp = msg.timestamp.empty() ? CurrentTimestamp() : msg.timestamp;
+  graph_.AppendAfterLeaf(ToPayload(Normalized(msg)), stamp);
 }
 
 void Conversation::Append(const std::string& role, const std::string& content) {
   ChatMessage msg;
-  msg.timestamp = CurrentTimestamp();
   msg.role = role;
   if (role == kAssistantRole) {
     msg.output_blocks.push_back(

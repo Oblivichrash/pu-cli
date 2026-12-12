@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- A message a turn appends carries the moment it entered the record: the executor appended user turns, assistant turns, tool receipts and a cancelled round's partial blocks without a timestamp, so the session file and `/api/history` carried an empty field. `Conversation::Append` stamps the moment of append when the message names none, and a message that names one keeps it.
 - The tools the model invokes live in `tools/` under `pu::tools`. The compound `agent_tools` said nothing its directory did not already say, and with the human-invoked commands in `cli/` the one name `tools` means one thing again. The CLI's option helpers move to `pu::cli` with the namespace they were wearing.
 - What the provider sends that no parser reads rides the turn's record: unknown keys by dotted path with their values (capped), and unknown block kinds, event kinds and finish reasons among them. The usage frame, `/api/history` and the session file carry it, so a vendor's new field is data for the page rather than a silence.
 - A field whose shape changed is named in the log where it is read -- a string gone array degrades to absent, loudly. An explicit null reads as absent, quietly.
