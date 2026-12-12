@@ -405,7 +405,7 @@ main {
   position: relative;
 }
 
-#speaker, #voice, #attach {
+#voice, #attach {
   position: absolute;
   bottom: 8px;
   display: flex;
@@ -423,12 +423,10 @@ main {
 }
 #attach { right: 42px; }
 #voice { right: 74px; }
-#speaker { right: 106px; }
-#attach:hover, #voice:hover, #speaker:hover { color: var(--ink); }
-#attach .icon, #voice .icon, #speaker .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#attach:hover, #voice:hover { color: var(--ink); }
+#attach .icon, #voice .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 #voice.listening { color: var(--accent); }
-#speaker.on { color: var(--accent); }
 #voice.listening::after {
   content: "";
   position: absolute;
@@ -505,7 +503,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 2px;
 
-  padding: 10px 142px 10px 14px;
+  padding: 10px 110px 10px 14px;
   font-size: 15px;
   font-family: inherit;
   outline: none;
