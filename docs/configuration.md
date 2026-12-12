@@ -1,14 +1,10 @@
 # Configuration
 
-Every field `pu` reads. Where a value belongs to the build rather than to a file (a
-vendor's default address, the variable a key is read from), it is a fact of the vendor
-table in `src/llm/vendor_table.cpp`, not of this document.
+Every field `pu` reads. Where a value belongs to the build rather than to a file (a vendor's default address, the variable a key is read from), it is a fact of the vendor table in `src/llm/vendor_table.cpp`, not of this document.
 
 ## `agents.json`
 
-The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or
-`~/.pu/agents.json` (user, resolved from `HOME`, which Windows does not set by
-default). See [Configure](../README.md#configuration) for a full example.
+The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or `~/.pu/agents.json` (user, resolved from `HOME`, which Windows does not set by default). See [Configure](../README.md#configuration) for a full example.
 
 **Top-level fields**
 
@@ -17,8 +13,7 @@ default). See [Configure](../README.md#configuration) for a full example.
 | `name` | Required; what identifies this agent in `pu check`, `/endpoint` and the session |
 | `serve` | Optional; `{"bind": ..., "port": ...}` for `pu serve`, used for whichever of the two neither the command line nor the environment names. `bind` is the interface the listener sits on, not an address to dial |
 
-The file describes one agent. The fields below are that agent's, at the top level of the file;
-`endpoint` is the one that must be there.
+The file describes one agent. The fields below are that agent's, at the top level of the file; `endpoint` is the one that must be there.
 
 **One agent, no table**
 
@@ -29,13 +24,9 @@ The file describes one agent. The fields below are that agent's, at the top leve
 }
 ```
 
-`name` is required: a turn, a session and a `/endpoint` all name the agent they mean, and a file
-that does not name itself leaves nothing to name. A file with no `endpoint` is refused with
-`Missing endpoint`: it describes an agent, and the endpoint is the part a turn cannot be sent
-without.
+`name` is required: a turn, a session and a `/endpoint` all name the agent they mean, and a file that does not name itself leaves nothing to name. A file with no `endpoint` is refused with `Missing endpoint`: it describes an agent, and the endpoint is the part a turn cannot be sent without.
 
-`pu setup` writes this form, so a workspace configured by hand and one configured by the
-wizard are the same shape.
+`pu setup` writes this form, so a workspace configured by hand and one configured by the wizard are the same shape.
 
 **Agent fields**
 
@@ -65,51 +56,24 @@ wizard are the same shape.
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 | `system_prompt` | unset | Merged with the injected context |
 
-The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`,
-`NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is
-refused, and the refusal names the variable to set. A vendor that reads a key and has none is
-refused before the request leaves, by the same name.
+The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A vendor that reads a key and has none is refused before the request leaves, by the same name.
 
 ### Asking a directory that is not an agent of yours
 
-`ask_dir` takes one `ask`: a name from the table's `delegates`, or a **directory relative to
-this one**. The second form reaches a `.pu/` this workspace does not own — its own agents table,
-its own session, its own sandbox — which is what makes it useful for a sub-agent created
-mid-conversation.
+`ask_dir` takes one `ask`: a name from the table's `delegates`, or a **directory relative to this one**. The second form reaches a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes it useful for a sub-agent created mid-conversation.
 
 Three things are true of it, and the first is the one that surprises:
 
-- **The directory must already carry its own `.pu/agents.json`.** Nothing creates it: a
-  directory without one is refused, not configured on the fly. The refusal names the file and
-  the shape to write, so the recovery is one `write_file` followed by the same question again.
-- **The path is under here.** It is resolved against this workspace's sandbox root and must
-  stay inside it; an absolute path is refused with the leading component it wants dropped,
-  since an absolute path is the shape of a mistake rather than a request.
-- **The turn is one hop.** The delegated agent has no `ask_dir` of its own, so a question
-  cannot travel further than the agent it was handed to. This is the current implementation
-  rather than a depth limit to tune: the child's toolbox simply never registers the tool, so
-  nothing would carry over to a second hop.
-- **A tool that needs approval fails inside a child.** A delegated `Runtime` has no approval
-  gate, so any call its own `approval_patterns` cover comes back `kNobodyToAsk` even with a
-  user at the page: the gate belongs to the parent's toolbox. A tool you expect to be approved
-  is not available to a sub-agent, and there is no flag that changes that. See
-  [limitations.md](limitations.md) for why the boundary is drawn there.
+- **The directory must already carry its own `.pu/agents.json`.** Nothing creates it: a directory without one is refused, not configured on the fly. The refusal names the file and the shape to write, so the recovery is one `write_file` followed by the same question again.
+- **The path is under here.** It is resolved against this workspace's sandbox root and must stay inside it; an absolute path is refused with the leading component it wants dropped, since an absolute path is the shape of a mistake rather than a request.
+- **The turn is one hop.** The delegated agent has no `ask_dir` of its own, so a question cannot travel further than the agent it was handed to. This is the current implementation rather than a depth limit to tune: the child's toolbox simply never registers the tool, so nothing would carry over to a second hop.
+- **A tool that needs approval fails inside a child.** A delegated `Runtime` has no approval gate, so any call its own `approval_patterns` cover comes back `kNobodyToAsk` even with a user at the page: the gate belongs to the parent's toolbox. A tool you expect to be approved is not available to a sub-agent, and there is no flag that changes that. See [limitations.md](limitations.md) for why the boundary is drawn there.
 
-Its sandbox is its own, taken from its own table, so what it may read is decided there and not
-here; a sub-agent whose table is wider than the parent's is a decision its `.pu/` made.
+Its sandbox is its own, taken from its own table, so what it may read is decided there and not here; a sub-agent whose table is wider than the parent's is a decision its `.pu/` made.
 
-The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the
-point of the tool and also what its trust is worth: it is a file for this conversation, not a
-reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so
-do not treat a child's file as evidence that a repository agreed to anything. It is also not covered
-by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a
-malformed child file fails at the refusal, not at load.
+The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
 
-`tencent` is the Tencent cloud vendor, and it answers three protocols: `chat` at
-`/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the
-product root. Only `messages` takes a `document` block, so a file reaches this product on
-`"protocol": "messages"` and nowhere else; its supported models are the
-account's, so a request naming one the account may not use is answered by the vendor itself.
+`tencent` is the Tencent cloud vendor, and it answers three protocols: `chat` at `/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the product root. Only `messages` takes a `document` block, so a file reaches this product on `"protocol": "messages"` and nowhere else; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
 
 ```json
 "endpoint": {
@@ -120,16 +84,11 @@ account's, so a request naming one the account may not use is answered by the ve
 }
 ```
 
-`address`, `model`, `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}`
-expansion; an unset variable expands to an empty string and logs a warning.
+`address`, `model`, `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
 **Dictation on a server of its own**
 
-Speech input is a route rather than a model property, and this build ships one: `llamacpp`
-answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded.
-No cloud vendor's row here states one, so a cloud endpoint's microphone button is removed
-rather than left broken. An endpoint can point dictation at a *different* server than the one
-it chats with — the model that hears need not be the one that reads the turns:
+Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud vendor's row here states one, so a cloud endpoint's microphone button is removed rather than left broken. An endpoint can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
 
 ```json
 "endpoint": {
@@ -150,10 +109,7 @@ it chats with — the model that hears need not be the one that reads the turns:
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
 | `transcription_api_key` | The key the audio server is asked with. Absent means the vendor's own key |
 
-The recording is posted, turned into text, and dropped: nothing is stored and no audio joins
-the conversation. `transcription_address`, `transcription_path` and `transcription_api_key`
-expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left
-as written.
+The recording is posted, turned into text, and dropped: nothing is stored and no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left as written.
 
 **`security`**
 
@@ -166,9 +122,7 @@ as written.
 
 **`paging`**
 
-What a session keeps of a command's output, and how much of it one page shows. One
-block, one owner: the pager reads these, and the tool that writes to it obeys them.
-The shape a page takes is in [paging.md](paging.md).
+What a session keeps of a command's output, and how much of it one page shows. One block, one owner: the pager reads these, and the tool that writes to it obeys them. The shape a page takes is in [paging.md](paging.md).
 
 | Field | Default | Description |
 |-------|---------|-------------|
@@ -183,13 +137,11 @@ The shape a page takes is in [paging.md](paging.md).
 | `max_audio_bytes` | `33554432` | The largest single recording stored or transcribed — about seventeen minutes of 16 kHz mono PCM. Kept apart from `max_image_bytes` because the two differ by an order of magnitude and one number serving both would have to be chosen for the larger. A recording over it is refused with `413` before it is sent anywhere. Raised to 1024 when set below it |
 | `max_payload_bytes` | `5242880` | The bound for a payload whose media type is neither a picture nor a recording. The type decides which of the three applies, read from the top-level type alone: `image/*` uses `max_image_bytes`, `audio/*` and `video/*` use `max_audio_bytes`, anything else lands here. Raised to 1024 when set below it |
 
-The budget buys lines for the end the call asked for, so a model reading a log can size
-`capture_bytes` for it without that costing a file's opening bytes.
+The budget buys lines for the end the call asked for, so a model reading a log can size `capture_bytes` for it without that costing a file's opening bytes.
 
 **`mcp_servers`**
 
-Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url`
-is set. `mcp_servers` sits inside an agent, beside `endpoint`.
+Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` is set. `mcp_servers` sits inside an agent, beside `endpoint`.
 
 ```json
 {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}
@@ -204,11 +156,7 @@ is set. `mcp_servers` sits inside an agent, beside `endpoint`.
 
 ### Reading it back: `pu check`
 
-`agents.json` is not the values that run. Three steps stand between the two and none of them
-shows anywhere: `${ENV}` is expanded, a vendor supplies the address an endpoint did not name, and
-a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file
-looks right — an unset variable becomes an empty key that the provider answers with 401, and a
-address that came from the wrong vendor fails as a refused connection.
+`agents.json` is not the values that run. Three steps stand between the two and none of them shows anywhere: `${ENV}` is expanded, a vendor supplies the address an endpoint did not name, and a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file looks right — an unset variable becomes an empty key that the provider answers with 401, and a address that came from the wrong vendor fails as a refused connection.
 
 `pu check [--config PATH]` prints the resolved values without contacting a provider:
 
@@ -236,25 +184,15 @@ fast
   forbids      'X1', 'X2'
 ```
 
-An address marked `(default for this vendor)` is one the file never named. A key printed as
-`(from TENCENT_API_KEY: not set)` is a variable this build could not read, and the warning
-beside it names that variable. A field this build never reads is listed under `warnings`, named with the path it
-sits at — the agent itself, `endpoint`, `security` or `paging` — because a build may be older
-than the file, and that is a warning and not a failure.
+An address marked `(default for this vendor)` is one the file never named. A key printed as `(from TENCENT_API_KEY: not set)` is a variable this build could not read, and the warning beside it names that variable. A field this build never reads is listed under `warnings`, named with the path it sits at — the agent itself, `endpoint`, `security` or `paging` — because a build may be older than the file, and that is a warning and not a failure.
 
-A session naming an agent the file does not name is reported as a warning. The file has one
-agent, so the next turn uses that one and the session is corrected rather than the file (see
-[runtime.md](runtime.md#single-session-auto-persistence)).
+A session naming an agent the file does not name is reported as a warning. The file has one agent, so the next turn uses that one and the session is corrected rather than the file (see [runtime.md](runtime.md#single-session-auto-persistence)).
 
-The command exits `1` only when the file cannot be loaded — which is what the 0.5.0 rename of
-`endpoint.type` to `endpoint.vendor` produces, without spending a turn to find out. The status
-table is in [errors.md](errors.md).
+The command exits `1` only when the file cannot be loaded — which is what the 0.5.0 rename of `endpoint.type` to `endpoint.vendor` produces, without spending a turn to find out. The status table is in [errors.md](errors.md).
 
 ### Writing it the first time: `pu setup`
 
-A workspace with no `agents.json` has nothing a turn can be sent with, and three of the facts
-the file holds — vendor, address, model — are the reader's own account rather than anything
-this build can guess. `pu setup` asks for them and writes the file:
+A workspace with no `agents.json` has nothing a turn can be sent with, and three of the facts the file holds — vendor, address, model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
 
 ```
 No agents.json here yet. Three questions and this workspace is ready.
@@ -279,69 +217,25 @@ Model (number or id): 1
 Wrote .pu/agents.json
 ```
 
-The menu is the vendor table itself, in the order it is written, so a vendor added to
-`src/llm/vendor_table.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and
-`nvidia` were missing from a hand-maintained list of four. The list names the products and
-nothing else: which variable holds a vendor's key is a question the next prompt answers, and
-printing it twice made the menu a paragraph where a list was wanted.
+The menu is the vendor table itself, in the order it is written, so a vendor added to `src/llm/vendor_table.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and `nvidia` were missing from a hand-maintained list of four. The list names the products and nothing else: which variable holds a vendor's key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
 
-The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or
-number typed instead replaces it.
+The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
 
-Every question follows the same shape, and it is the shape a shell prompt has: the default is
-shown in brackets after the question, a blank line takes it, and anything typed is the answer.
-`URL [http://localhost:11434]:` is also what a script sees, so the answers a script gives are
-the answers a reader gives. The terminal is never put in a mode of its own — no raw mode, no
-line editing here — so the reader's own keymap, history and screen reader all work as they do
-everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
+Every question follows the same shape, and it is the shape a shell prompt has: the default is shown in brackets after the question, a blank line takes it, and anything typed is the answer. `URL [http://localhost:11434]:` is also what a script sees, so the answers a script gives are the answers a reader gives. The terminal is never put in a mode of its own — no raw mode, no line editing here — so the reader's own keymap, history and screen reader all work as they do everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
 
-It asks in the order a reader can answer: the vendor first, because it decides both the
-default address and whether a key is needed at all; then the URL, where blank means the
-vendor's own; then the key, asked for every vendor because every one of them names a
-variable to read it from. The catalogue is
-then fetched with the answers so far and printed with numbers beside what the catalogue says
-about each model — the same capability line `pu models --caps` prints, including `tools`,
-`images`, `reasoning`, a forced `effort`, and the input window. A model the catalogue says
-nothing about is marked `(nothing stated)` rather than left blank, because a blank column reads
-as one that failed to print. The number is a keystroke where the id would be a spelling.
+It asks in the order a reader can answer: the vendor first, because it decides both the default address and whether a key is needed at all; then the URL, where blank means the vendor's own; then the key, asked for every vendor because every one of them names a variable to read it from. The catalogue is then fetched with the answers so far and printed with numbers beside what the catalogue says about each model — the same capability line `pu models --caps` prints, including `tools`, `images`, `reasoning`, a forced `effort`, and the input window. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank, because a blank column reads as one that failed to print. The number is a keystroke where the id would be a spelling.
 
-The key question names the variable the vendor reads, and blank there means that variable:
-the catalogue is listed with it, and the written file names no key at all, so the secret stays
-in the environment where it already was. A variable that is unset is refused only where the
-vendor cannot answer without a key — `openai` and its siblings — because nothing would answer
-the question then and the turn would fail on its first request somewhere far from this prompt.
-A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started
-with a key or without, so a blank answer there is a valid file rather than a mistake, and the
-question says as much (`API key (optional; ...)`). A key typed in is written to the file.
+The key question names the variable the vendor reads, and blank there means that variable: the catalogue is listed with it, and the written file names no key at all, so the secret stays in the environment where it already was. A variable that is unset is refused only where the vendor cannot answer without a key — `openai` and its siblings — because nothing would answer the question then and the turn would fail on its first request somewhere far from this prompt. A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started with a key or without, so a blank answer there is a valid file rather than a mistake, and the question says as much (`API key (optional; ...)`). A key typed in is written to the file.
 
-A listing that fails is not the end of the run: the model can be typed, which is what a
-machine with no route to the vendor needs. A blank model is refused, because there is nothing
-to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same
-single-agent form shown above — and an existing file is never replaced.
+A listing that fails is not the end of the run: the model can be typed, which is what a machine with no route to the vendor needs. A blank model is refused, because there is nothing to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same single-agent form shown above — and an existing file is never replaced.
 
-**The first run asks these questions itself.** `pu ask`, `pu chat` or `pu serve` with no
-configuration and a terminal attached runs the same wizard before the command, so the command
-that needed a file runs against the one just written, once, with no second invocation. A run
-with no terminal — a script, a pipe, CI — is asked nothing and gets the usual "Configuration
-file not found"; a wizard cannot read a keyboard that is not there. `pu setup` is the explicit
-way to ask for the questions when a file already exists or when the answer must be written by
-hand.
+**The first run asks these questions itself.** `pu ask`, `pu chat` or `pu serve` with no configuration and a terminal attached runs the same wizard before the command, so the command that needed a file runs against the one just written, once, with no second invocation. A run with no terminal — a script, a pipe, CI — is asked nothing and gets the usual "Configuration file not found"; a wizard cannot read a keyboard that is not there. `pu setup` is the explicit way to ask for the questions when a file already exists or when the answer must be written by hand.
 
 ## Endpoint and protocol contract
 
-An endpoint always names one concrete protocol. There is no absence state and no
-empty-string default. `vendor`, `protocol` and `model` are required; an empty `address`
-means the vendor's route supplies its own. A missing or empty `protocol` is refused.
+An endpoint always names one concrete protocol. There is no absence state and no empty-string default. `vendor`, `protocol` and `model` are required; an empty `address` means the vendor's route supplies its own. A missing or empty `protocol` is refused.
 
-For the Web API, `GET /api/endpoint` always returns a concrete `protocol`.
-`POST /api/endpoint` requires `vendor`, `protocol` and `model`; the server never inherits
-or infers one, and a wizard only supplies the default the client then sends.
-`GET /api/catalogue?vendor=<name>&protocol=<name>` requires both names and echoes the
-protocol it answered; catalogue caches are keyed by vendor and protocol.
-`GET /api/vendors` carries `default_protocols` beside `vendors` and `routes`, so the UI
-reads a map instead of treating route order as a contract. Configuration writers always
-write a protocol, runtime continuation fingerprints name one, and Web drafts carry one
-even when the protocol field is hidden.
+For the Web API, `GET /api/endpoint` always returns a concrete `protocol`. `POST /api/endpoint` requires `vendor`, `protocol` and `model`; the server never inherits or infers one, and a wizard only supplies the default the client then sends. `GET /api/catalogue?vendor=<name>&protocol=<name>` requires both names and echoes the protocol it answered; catalogue caches are keyed by vendor and protocol. `GET /api/vendors` carries `default_protocols` beside `vendors` and `routes`, so the UI reads a map instead of treating route order as a contract. Configuration writers always write a protocol, runtime continuation fingerprints name one, and Web drafts carry one even when the protocol field is hidden.
 
 ## Environment Variables
 
@@ -357,17 +251,9 @@ even when the protocol field is hidden.
 
 ## Logging
 
-The console shows only `error` and `critical`; the file gets `PU_LOG_LEVEL` (default
-`info`) and goes to `<data-dir>/logs/pu.log`, rotating at 5MB and keeping 3 files.
+The console shows only `error` and `critical`; the file gets `PU_LOG_LEVEL` (default `info`) and goes to `<data-dir>/logs/pu.log`, rotating at 5MB and keeping 3 files.
 
-The data directory is `$PU_HOME` when it is set, and otherwise the workspace's `.pu/`. It
-is the workspace this run is about, not the directory the shell happened to be in: `pu -C
-/tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`. `pu setup` logs too, since the one thing
-worth reading afterwards is why a file was refused or where it was written.
+The data directory is `$PU_HOME` when it is set, and otherwise the workspace's `.pu/`. It is the workspace this run is about, not the directory the shell happened to be in: `pu -C /tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`. `pu setup` logs too, since the one thing worth reading afterwards is why a file was refused or where it was written.
 
-The writer behind the file is an async logger on a single thread pool. That pool is
-created once per process and never replaced, so a second `Runtime` — a retried server, a
-second `pu serve` in the same process — builds a new logger on the pool the first one is
-still writing through. Rebuilding the pool instead would leave the earlier logger posting
-into a queue that no longer exists.
+The writer behind the file is an async logger on a single thread pool. That pool is created once per process and never replaced, so a second `Runtime` — a retried server, a second `pu serve` in the same process — builds a new logger on the pool the first one is still writing through. Rebuilding the pool instead would leave the earlier logger posting into a queue that no longer exists.
 

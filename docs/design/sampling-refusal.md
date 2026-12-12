@@ -1,8 +1,6 @@
 # Sampling keys a model fixes, as the models answer it
 
-What a model refuses of the sampling keys an endpoint carries, measured rather than
-assumed. The code side -- how a refusal is answered -- is in
-[runtime.md](../runtime.md); this page records what was observed and when.
+What a model refuses of the sampling keys an endpoint carries, measured rather than assumed. The code side -- how a refusal is answered -- is in [runtime.md](../runtime.md); this page records what was observed and when.
 
 Measured 2026-12-07 against the accounts this machine holds. No key is written here.
 
@@ -22,12 +20,6 @@ Validation: `top_p` is fixed at 0.95 for this model; received 0.92. Omit `top_p`
 Validation: `temperature` must be between 0 and 1 (inclusive) for this model; received 2.
 ```
 
-A model that fixes a key is not a route that fixes it: the two models above answer on the
-same `nvidia` `chat-completions` route, and the catalogue says nothing about either --
-the model entry carries the window, the modalities and the tool flag, and no sampling
-key. The refusal is therefore the only place the fact is readable, and the build reads
-it there.
+A model that fixes a key is not a route that fixes it: the two models above answer on the same `nvidia` `chat-completions` route, and the catalogue says nothing about either -- the model entry carries the window, the modalities and the tool flag, and no sampling key. The refusal is therefore the only place the fact is readable, and the build reads it there.
 
-The endpoint keeps the value the reader chose. The turn goes without the key, and the
-reader is told which key and why, so the file can be changed to the value the model
-wants.
+The endpoint keeps the value the reader chose. The turn goes without the key, and the reader is told which key and why, so the file can be changed to the value the model wants.

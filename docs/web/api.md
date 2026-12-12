@@ -1,46 +1,27 @@
 # Web UI and API
 
-`pu serve` starts a local web UI on top of the same single-session runtime. Open
-`http://127.0.0.1:8080` in a browser and chat with the active agent:
+`pu serve` starts a local web UI on top of the same single-session runtime. Open `http://127.0.0.1:8080` in a browser and chat with the active agent:
 
 ```bash
 ./build/pu serve                       # listen on 127.0.0.1:8080
 ./build/pu serve --bind 0.0.0.0 --port 9000
 ```
 
-A server serves the directory it was started in and stays there, so serving several
-workspaces at once means one server per directory; the workspace can name its port
-(`--bind`/`--port`, then `PU_SERVE_BIND`/`PU_SERVE_PORT`, then the file):
+A server serves the directory it was started in and stays there, so serving several workspaces at once means one server per directory; the workspace can name its port (`--bind`/`--port`, then `PU_SERVE_BIND`/`PU_SERVE_PORT`, then the file):
 
 ```json
 "serve": { "bind": "127.0.0.1", "port": 8087 }
 ```
 
-The page takes the workspace label from `/api/session`; it does not keep a separate
-server list or read a local registry file.
+The page takes the workspace label from `/api/session`; it does not keep a separate server list or read a local registry file.
 
-> **Warning** — the server has no authentication and no origin checks, so
-> anyone who can reach the port can read the session history and run the active
-> agent's tools. Keep the default loopback bind unless the port is protected by
-> other means. [security.md](../security.md) is where the rest of the trust boundary is
-> stated.
+> **Warning** — the server has no authentication and no origin checks, so > anyone who can reach the port can read the session history and run the active > agent's tools. Keep the default loopback bind unless the port is protected by > other means. [security.md](../security.md) is where the rest of the trust boundary is > stated.
 
-Each message carries an **edit** link that steps back to before that turn; sending
-the text again replaces it. See `/rewind` in the [commands.md](../commands.md).
-The front-end is plain scripts with no build step, served from `web/` including its
-subdirectories — [ui.md](ui.md) owns the modules and the load-order rule that keeps them
-that way. Under the composer the page shows the
-context the last reply ran against, from
-the counts the provider returned, and how much of the model's window that is when the
-endpoint states one. An endpoint that states none leaves the bar empty and the count alone,
-because a guess would read like a fact; `context_window` in `agents.json` supplies a figure
-the vendor does not.
+Each message carries an **edit** link that steps back to before that turn; sending the text again replaces it. See `/rewind` in the [commands.md](../commands.md). The front-end is plain scripts with no build step, served from `web/` including its subdirectories — [ui.md](ui.md) owns the modules and the load-order rule that keeps them that way. Under the composer the page shows the context the last reply ran against, from the counts the provider returned, and how much of the model's window that is when the endpoint states one. An endpoint that states none leaves the bar empty and the count alone, because a guess would read like a fact; `context_window` in `agents.json` supplies a figure the vendor does not.
 
 ## WebSocket
 
-Chat is a WebSocket at `ws://<address>:<port>/ws`. Everything else is REST, for control
-and status. The page names itself on the upgrade (`/ws?client=<tab-id>`), so a reload
-and a reconnect are recognisably the same page.
+Chat is a WebSocket at `ws://<address>:<port>/ws`. Everything else is REST, for control and status. The page names itself on the upgrade (`/ws?client=<tab-id>`), so a reload and a reconnect are recognisably the same page.
 
 **Client → server**
 
@@ -68,91 +49,29 @@ and a reconnect are recognisably the same page.
 {"type":"error","payload":{"text":"error description","status":502}}
 ```
 
-`error` carries the coarse HTTP status the failure would answer with at a route -- the
-same mapping `src/serve/error_status.cpp` makes -- and `500` when the failure carries no
-code. A page that wants to tell an upstream refusal from this build's own fault reads the
-number instead of the words.
+`error` carries the coarse HTTP status the failure would answer with at a route -- the same mapping `src/serve/error_status.cpp` makes -- and `500` when the failure carries no code. A page that wants to tell an upstream refusal from this build's own fault reads the number instead of the words.
 
-`usage` carries what the turn that just ended cost; `prompt_tokens` is the context
-that turn ran against, so it grows with the conversation and is what a page can show
-against a model's window. It arrives before `done`, and a provider that reports no
-counts sends none. `total_tokens` is the vendor's own total where it reported one, not
-a number this build derives. `rounds` counts the provider calls the turn made, since one
-reply that called three tools spent two rounds and the counts are both their sum. `cost`
-appears only where the vendor priced the call, under the vendor's own unit. `duration_ms`
-is the monotonic elapsed time of the turn, and `timing` carries the per-round and
-per-tool splits the page does not need to store but can show while a turn is live.
+`usage` carries what the turn that just ended cost; `prompt_tokens` is the context that turn ran against, so it grows with the conversation and is what a page can show against a model's window. It arrives before `done`, and a provider that reports no counts sends none. `total_tokens` is the vendor's own total where it reported one, not a number this build derives. `rounds` counts the provider calls the turn made, since one reply that called three tools spent two rounds and the counts are both their sum. `cost` appears only where the vendor priced the call, under the vendor's own unit. `duration_ms` is the monotonic elapsed time of the turn, and `timing` carries the per-round and per-tool splits the page does not need to store but can show while a turn is live.
 
-The frame describes a turn with the same object `/api/history` replays beside the
-finished message, so a page parses one shape whether a turn is live or reloaded. The
-frame names the vendor and model the turn actually used, so a page can measure the
-turn's prompt against that window even after the endpoint changes. Only `total`
-appears on the frame and not on the replayed turn. `total` is the same object
-`/api/session` answers as `usage_total`, sent with the turn because it is already
-known, so a page that has just watched a turn does not have to ask again to draw it. The
-turn's `timing` object is live-only: `duration_ms` is also on the recorded `usage`, and
-`round_ms`/`tools` are execution metadata carried on the frame rather than stored with
-the conversation.
+The frame describes a turn with the same object `/api/history` replays beside the finished message, so a page parses one shape whether a turn is live or reloaded. The frame names the vendor and model the turn actually used, so a page can measure the turn's prompt against that window even after the endpoint changes. Only `total` appears on the frame and not on the replayed turn. `total` is the same object `/api/session` answers as `usage_total`, sent with the turn because it is already known, so a page that has just watched a turn does not have to ask again to draw it. The turn's `timing` object is live-only: `duration_ms` is also on the recorded `usage`, and `round_ms`/`tools` are execution metadata carried on the frame rather than stored with the conversation.
 
-A reply is a tree of blocks. `block_start` names a block and its kind; `block_delta`
-appends text to the named block; `block_end` closes it. Reasoning is sent as one
-block per reasoning block the provider emitted: the first delta of each provider
-block opens a `reasoning` block and later deltas append to it, so consecutive
-reasoning blocks stay separate and one long block is never split by tool calls or
-text length. Tool calls are peers of reasoning and text, never their children:
-the page draws them in the order the frames arrive. `tool_end` carries the call's
-`name` and `args` as well, because a page that reconnected mid-command is replayed
-the end without the start: what it draws has to come from the end itself. A `turn_snapshot`
-carries the same tree under `blocks`, including `children` and `collapsed`, so
-replay and live stream share one shape.
+A reply is a tree of blocks. `block_start` names a block and its kind; `block_delta` appends text to the named block; `block_end` closes it. Reasoning is sent as one block per reasoning block the provider emitted: the first delta of each provider block opens a `reasoning` block and later deltas append to it, so consecutive reasoning blocks stay separate and one long block is never split by tool calls or text length. Tool calls are peers of reasoning and text, never their children: the page draws them in the order the frames arrive. `tool_end` carries the call's `name` and `args` as well, because a page that reconnected mid-command is replayed the end without the start: what it draws has to come from the end itself. A `turn_snapshot` carries the same tree under `blocks`, including `children` and `collapsed`, so replay and live stream share one shape.
 
-`tool_end` carries `page` when the result was a page, and omits it when it was not.
-The field holds the paging envelope the tool result itself carried -- `lines`,
-`stored`, `read_more`, `buffer` -- because a page of a 3500-line log and a whole
-answer are the same string of text, and the envelope is the only thing that says
-which is which. Absent means the whole output is in hand, which is what every
-result said before the field existed, so a page that ignores it draws what it
-drew before. `/api/history` replays the same field on a finished turn's `tool`
-message, so a reloaded page draws its pages the way the live turn did.
+`tool_end` carries `page` when the result was a page, and omits it when it was not. The field holds the paging envelope the tool result itself carried -- `lines`, `stored`, `read_more`, `buffer` -- because a page of a 3500-line log and a whole answer are the same string of text, and the envelope is the only thing that says which is which. Absent means the whole output is in hand, which is what every result said before the field existed, so a page that ignores it draws what it drew before. `/api/history` replays the same field on a finished turn's `tool` message, so a reloaded page draws its pages the way the live turn did.
 
-A running command is stopped by `cancel`, which stops the turn it belongs to:
-one button on the composer rather than one per command, since a command is never
-the thing a reader wants to end on its own.
+A running command is stopped by `cancel`, which stops the turn it belongs to: one button on the composer rather than one per command, since a command is never the thing a reader wants to end on its own.
 
-When the agent's policy names `approval_patterns`, a matching command sends
-`approval_ask` before it runs and the turn thread parks until
-`resolve_approval` answers. Allowed, the command runs; denied, the result is the
-refusal with the note in `error`. `cancel` sets the cancel token and leaves the
-connection open; the turn then ends with `done`. Reasoning is a `reasoning`
-block, rendered as a collapsible container; an endpoint that reports no reasoning
-sends none. `notice` is a reply that is known to be incomplete (token limit or
-content filter) and is not an error. `done` names the model that answered, which
-a vendor may have chosen.
+When the agent's policy names `approval_patterns`, a matching command sends `approval_ask` before it runs and the turn thread parks until `resolve_approval` answers. Allowed, the command runs; denied, the result is the refusal with the note in `error`. `cancel` sets the cancel token and leaves the connection open; the turn then ends with `done`. Reasoning is a `reasoning` block, rendered as a collapsible container; an endpoint that reports no reasoning sends none. `notice` is a reply that is known to be incomplete (token limit or content filter) and is not an error. `done` names the model that answered, which a vendor may have chosen.
 
-A turn belongs to the client watching it. A `cancel` ends it with `done` and keeps what
-already arrived. Closing the page or losing the connection ends it too, and what it had
-written is not kept, so the session is left holding the question and no answer;
-reconnecting then shows the conversation without the reply that was in progress.
+A turn belongs to the client watching it. A `cancel` ends it with `done` and keeps what already arrived. Closing the page or losing the connection ends it too, and what it had written is not kept, so the session is left holding the question and no answer; reconnecting then shows the conversation without the reply that was in progress.
 
-A session has one page. While a page is attached, a second connection is answered with
-`busy` and closed rather than taking over, since taking over would mean ending the
-reply the page already there is reading. The comparison is the `client` name from the
-upgrade: the same tab reconnecting takes the session back and the socket it left behind
-is closed, while a different tab is refused. A client that names nothing is a page of
-its own, so every connection from it is a second page.
+A session has one page. While a page is attached, a second connection is answered with `busy` and closed rather than taking over, since taking over would mean ending the reply the page already there is reading. The comparison is the `client` name from the upgrade: the same tab reconnecting takes the session back and the socket it left behind is closed, while a different tab is refused. A client that names nothing is a page of its own, so every connection from it is a second page.
 
 ## REST endpoints
 
-Every answer is one object carrying `success`, with the payload under the key the route names:
-`{"messages": [...], "success": true}` for a listing, and the handler's own members merged
-in for everything else. The key is part of the route rather than something each handler
-decides, so two listings cannot drift into two shapes.
+Every answer is one object carrying `success`, with the payload under the key the route names: `{"messages": [...], "success": true}` for a listing, and the handler's own members merged in for everything else. The key is part of the route rather than something each handler decides, so two listings cannot drift into two shapes.
 
-**Who may read a route is a column of this table, not a comparison of paths in the
-dispatcher.** A row that does not state its audience does not compile. `anyone` means the
-bind address is the control, which is why the bind is the setting that matters;
-`loopback` means the answer is a fact about this machine and the route refuses a caller
-from anywhere else with `403`.
+**Who may read a route is a column of this table, not a comparison of paths in the dispatcher.** A row that does not state its audience does not compile. `anyone` means the bind address is the control, which is why the bind is the setting that matters; `loopback` means the answer is a fact about this machine and the route refuses a caller from anywhere else with `403`.
 
 | Method | Path | Audience | Description |
 | :----- | :--- | :------- | :---------- |
@@ -170,12 +89,6 @@ from anywhere else with `403`.
 | `GET` | `/api/settings` | anyone | Every setting this build knows, with the value in force and whether it came from this session or the agent |
 | `POST` | `/api/settings` | anyone | Set one (`{"name":"thinking","value":"high"}`); a missing or `null` `value` clears it |
 | `POST` | `/api/settings/reset` | anyone | Drop every override and go back to the agent's configuration |
-A request that fails is answered with the status that names whose it is: `400` for one the
-caller can fix — a body that is not JSON, a value that is missing or unknown, a state that
-cannot serve it, such as a step back while a tool call is pending — `404` where a name or a
-route does not exist, `403` for a route whose audience excludes the caller's address, and
-`500` where the operation failed. A refusal carries `success: false` and the reason in
-`error`.
+A request that fails is answered with the status that names whose it is: `400` for one the caller can fix — a body that is not JSON, a value that is missing or unknown, a state that cannot serve it, such as a step back while a tool call is pending — `404` where a name or a route does not exist, `403` for a route whose audience excludes the caller's address, and `500` where the operation failed. A refusal carries `success: false` and the reason in `error`.
 
-`403` is the only audience refusal, and it says one thing: the route was answered by
-reaching this machine and this caller did not.
+`403` is the only audience refusal, and it says one thing: the route was answered by reaching this machine and this caller did not.
