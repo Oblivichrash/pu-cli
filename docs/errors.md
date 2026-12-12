@@ -69,7 +69,7 @@ A code compares equal to its enumerator and to nothing else -- including a defau
 if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them
 ```
 
-There is no mapping to `std::errc` and no predicate layer between the code and the decision about it: the coarse decisions belong to the boundary that makes them. A failed turn is turned into a numeric status when the CLI prints it; a failure escaping command setup answers `1` at the process boundary. The HTTP status is a serve-boundary decision in `pu/serve/error_status.cpp`; retry belongs to the provider call site, not to `core`. A new enumerator is added with the code that raises it and with the case at each boundary that can see it; the compiler points at the switches when the enumerators are read there.
+There is no mapping to `std::errc` and no predicate layer between the code and the decision about it: the coarse decisions belong to the boundary that makes them. A failed turn is turned into a numeric status when the CLI prints it; a failure escaping command setup answers `1` at the process boundary. The HTTP status is a serve-boundary decision in `src/serve/error_status.cpp`; retry belongs to the provider call site, not to `core`. A new enumerator is added with the code that raises it and with the case at each boundary that can see it; the compiler points at the switches when the enumerators are read there.
 
 ### Codes from other categories
 
