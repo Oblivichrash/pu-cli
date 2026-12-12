@@ -64,6 +64,7 @@ add_library(pu_llm STATIC
     src/llm/projection.cpp
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
+    src/llm/speech.cpp
     src/llm/transcribe.cpp
     src/llm/vendor_table.cpp
     src/llm/model/endpoint.cpp

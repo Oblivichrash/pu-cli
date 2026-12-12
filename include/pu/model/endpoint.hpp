@@ -38,6 +38,8 @@ struct Endpoint {
   std::string transcription_path;
   std::optional<std::string> transcription_model;
   std::optional<std::string> transcription_api_key;
+  std::optional<std::string> speech_address;
+  std::optional<std::string> speech_voice;
 
   std::string Thinking() const {
     const std::string level = RouteValue("thinking");
@@ -59,6 +61,10 @@ struct Endpoint {
 
   std::string TranscriptionHost() const {
     return transcription_address.has_value() ? *transcription_address : address;
+  }
+
+  std::string SpeechHost() const {
+    return speech_address.has_value() ? *speech_address : address;
   }
 
   const RouteSpec& Route() const { return EffectiveRoute(vendor, protocol); }

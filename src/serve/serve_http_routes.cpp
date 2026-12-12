@@ -39,6 +39,7 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/speech.hpp"
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
@@ -845,6 +846,36 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       return;
     }
     ServeAttachment(runtime, QueryValue(std::string(query), "id"), res);
+    return;
+  }
+
+  if (target == "/api/speech") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    if (req.method() != http::verb::post) {
+      res.result(http::status::method_not_allowed);
+      res.prepare_payload();
+      return;
+    }
+    try {
+      const boost::json::value body = ParseBody(req);
+      std::lock_guard<std::mutex> session_lock(io_mutex);
+      if (!body.is_object() || !json::HasKey(body, "text") || !body.at("text").is_string()) {
+        throw std::system_error{errc::invalid_body, "Missing or invalid 'text'"};
+      }
+      const std::string wav = llm::Speak(runtime.CurrentEndpoint(), runtime.Http(),
+                                         std::string(body.at("text").as_string()));
+      res.set(http::field::content_type, "audio/wav");
+      res.body() = wav;
+      res.prepare_payload();
+    } catch (const std::system_error& e) {
+      SendError(res, ErrorStatus(e), e.what());
+    } catch (const boost::system::system_error& e) {
+      SendError(res, 400, e.what());
+    }
     return;
   }
 

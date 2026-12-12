@@ -109,6 +109,13 @@ Speech input is a route rather than a model property, and this build ships one: 
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
 | `transcription_api_key` | The key the audio server is asked with. Absent means the vendor's own key |
 
+Speech output is the same shape mirrored, and the route is the OpenAI one rather than a vendor row: the endpoint's `speech_address` (absent means the chat `address`) is asked `POST {address}/audio/speech` with the reply's text and answers wav that the page's speaker toggle plays. `speech_voice` names a voice when the server offers more than one; absent means the server's own default:
+
+| Field | Description |
+|-------|-------------|
+| `speech_address` | The server that turns the reply's text into speech. Absent means the chat `address` |
+| `speech_voice` | The voice the server is asked to speak with. Absent means the server's own default |
+
 The recording is posted, turned into text, and dropped: nothing is stored and no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left as written.
 
 **`security`**

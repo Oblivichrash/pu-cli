@@ -47,7 +47,7 @@ void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "system_prompt" ||
-        key.rfind("transcription_", 0) == 0) {
+        key.rfind("transcription_", 0) == 0 || key.rfind("speech_", 0) == 0) {
       continue;
     }
     if (RouteNamesKey(cfg, key)) continue;
@@ -80,6 +80,8 @@ void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
   cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
   cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
+  cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
+  cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");
   ReadRouteValues(cfg, j);
 }
 

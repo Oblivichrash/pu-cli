@@ -112,6 +112,8 @@ model::Endpoint ParseEndpoint(const json::value& j) {
   cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
   if (cfg.transcription_api_key)
     cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
+  if (cfg.speech_address) cfg.speech_address = ExpandEnvVars(*cfg.speech_address);
+  if (cfg.speech_voice) cfg.speech_voice = ExpandEnvVars(*cfg.speech_voice);
   return cfg;
 }
 
