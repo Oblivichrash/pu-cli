@@ -21,6 +21,12 @@ struct category_impl final : std::error_category {
         return "the URL is malformed";
       case errc::sandbox_refused:
         return "the sandbox refused the call";
+      case errc::timed_out:
+        return "the provider did not answer in time";
+      case errc::tls_failed:
+        return "the TLS handshake or certificate failed";
+      case errc::invalid_request:
+        return "the request is not one this client will send";
     }
     return "an unknown failure";
   }

@@ -30,6 +30,16 @@ using pu::tests::TestHttpClient;
 
 namespace {
 
+// The words a malformed body answers with: the parser's own, read from the same input.
+std::string JsonParserWords(const std::string& text) {
+  try {
+    boost::json::parse(text);
+  } catch (const boost::system::system_error& e) {
+    return e.what();
+  }
+  return "";
+}
+
 pu::OutputBlock ToolBlock(const std::string& id, const std::string& name,
                           boost::json::value arguments) {
   pu::ToolCall call;
@@ -751,7 +761,8 @@ TEST_CASE("serve API invalid JSON returns 400", "[serve][api]") {
   REQUIRE(res.status == 400);
   auto j = ParseJson(res.body);
   REQUIRE(j.at("success") == false);
-  REQUIRE(StartsWith(j.at("error"), "Invalid JSON"));
+  // The words are the parser's own; nothing relabels them on the way out.
+  REQUIRE(j.at("error").as_string() == JsonParserWords("not json"));
 }
 
 TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
@@ -795,7 +806,7 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto malformed = client.PostRaw("/api/rewind", "not json");
   REQUIRE(malformed.status == 400);
-  REQUIRE(StartsWith(ParseJson(malformed.body).at("error"), "Invalid JSON"));
+  REQUIRE(ParseJson(malformed.body).at("error").as_string() == JsonParserWords("not json"));
 
   REQUIRE(HistoryOf(client).as_array().size() == 1);
 }

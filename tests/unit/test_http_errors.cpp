@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "serve/error_status.hpp"
 #include "pu/core/error.hpp"
-#include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/mcp/error.hpp"
-#include "pu/net/error.hpp"
 #include "pu/session/error.hpp"
 #include "pu/serve/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include "pu/serve/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -253,7 +249,7 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   REQUIRE(StatusFor(std::system_error{pu::serve::errc::no_such_turn, "no such turn"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::incomplete_tool_call, "truncated"}) == 502);
-  REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
+  REQUIRE(StatusFor(std::system_error{pu::core::errc::timed_out, "timed out"}) == 504);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
   REQUIRE(StatusFor(std::system_error{pu::core::errc::sandbox_refused, "refused"}) == 403);
 

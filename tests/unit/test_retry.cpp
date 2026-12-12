@@ -7,15 +7,10 @@
 #include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/mcp/error.hpp"
-#include "pu/net/error.hpp"
-#include "pu/session/error.hpp"
-#include "pu/serve/error.hpp"
-#include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cerrno>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -48,16 +43,30 @@ RetryPolicy BackedPolicy(int attempts = 3) {
 }  // namespace
 
 TEST_CASE("The retry set says which failures are worth repeating", "[retry]") {
-  REQUIRE(make_error_code(net::errc::timed_out) == net::errc::timed_out);
+  REQUIRE(make_error_code(core::errc::timed_out) == core::errc::timed_out);
   REQUIRE(make_error_code(llm::errc::rate_limited) == llm::errc::rate_limited);
 
   // The retry set lives in WithRetry; these hold the identity invariants it relies on:
   // a code is its own enumerator, and no two categories ever compare equal.
   REQUIRE(make_error_code(llm::errc::provider_unavailable) == llm::errc::provider_unavailable);
-  REQUIRE_FALSE(make_error_code(net::errc::timed_out) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(core::errc::timed_out) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(pu::config::errc::invalid_config) == llm::errc::rate_limited);
-  REQUIRE_FALSE(make_error_code(pu::core::errc::cancelled) == net::errc::timed_out);
+  REQUIRE_FALSE(make_error_code(pu::core::errc::cancelled) == core::errc::timed_out);
+}
+
+TEST_CASE("A wire failure keeps its own code and is still worth repeating", "[retry]") {
+  int attempts = 0;
+  WithRetry(
+      ImmediatePolicy(), [](int, const std::string&, std::chrono::milliseconds) {},
+      [&attempts] {
+        ++attempts;
+        if (attempts == 1) {
+          throw std::system_error{std::error_code(ECONNREFUSED, std::system_category()),
+                                  "connect"};
+        }
+      });
+  REQUIRE(attempts == 2);
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {

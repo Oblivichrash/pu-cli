@@ -95,11 +95,7 @@ void SendRefusal(http::response<http::string_body>& res, Admission admission,
 
 boost::json::value ParseBody(const http::request<http::string_body>& req) {
   if (req.body().empty()) return boost::json::object{};
-  try {
-    return boost::json::parse(req.body());
-  } catch (const boost::system::system_error&) {
-    throw std::system_error{errc::invalid_body, "Invalid JSON"};
-  }
+  return boost::json::parse(req.body());
 }
 
 void RequireString(const boost::json::value& body, std::string_view key) {
@@ -888,6 +884,10 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       SendJson(res, route.status, Wrap(route.key, route.handler(call, body)));
     } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
+    } catch (const boost::system::system_error& e) {
+      // A body that is not JSON reaches the route as the parser raised it: the caller's
+      // request is what failed, and the words are the parser's own.
+      SendError(res, 400, e.what());
     }
     return;
   }

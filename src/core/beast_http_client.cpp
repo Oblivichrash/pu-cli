@@ -9,7 +9,6 @@
 #include "core/url.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/core/error.hpp"
-#include "pu/net/error.hpp"
 #include <system_error>
 
 
@@ -80,7 +79,7 @@ void ConfigureSslStream(SslStream& stream, std::string_view address) {
   net::ip::make_address(name, address_error);
   if (address_error) {
     if (::SSL_set_tlsext_host_name(stream.native_handle(), name.c_str()) != 1) {
-      throw std::system_error{::pu::net::errc::tls_failed, "cannot set the TLS server name"};
+      throw std::system_error{core::errc::tls_failed, "cannot set the TLS server name"};
     }
   }
   stream.set_verify_callback(net::ssl::host_name_verification(name));
@@ -101,13 +100,13 @@ void BeastHttpClient::SetInterruptChecker(std::function<bool()> checker) {
 
 void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
   BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
-  if (bio == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot read the TLS certificate"};
+  if (bio == nullptr) throw std::system_error{core::errc::tls_failed, "cannot read the TLS certificate"};
   X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
   BIO_free(bio);
-  if (cert == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot parse the TLS certificate"};
+  if (cert == nullptr) throw std::system_error{core::errc::tls_failed, "cannot parse the TLS certificate"};
   const int added = X509_STORE_add_cert(SSL_CTX_get_cert_store(ssl_ctx_.native_handle()), cert);
   X509_free(cert);
-  if (added != 1) throw std::system_error{::pu::net::errc::tls_failed, "cannot trust the TLS certificate"};
+  if (added != 1) throw std::system_error{core::errc::tls_failed, "cannot trust the TLS certificate"};
 }
 
 void BeastHttpClient::CheckCancel(CancelToken token) const {
@@ -143,33 +142,6 @@ void ApplyHeaders(Request& req, const std::string& address, const std::string& b
   req.body() = body;
 }
 
-// The one door a foreign code passes through. Boost.Beast and asio carry their own
-// categories; this file is where they are read into pu::net, and no other call site has to
-// know a library's name. The read is default_error_condition(), so a library added later
-// that answers in std::errc terms needs no line here; one that answers with its own
-// conditions does.
-std::error_code TranslateNetCode(const beast::error_code& ec) {
-  const std::error_condition generic = ec.default_error_condition();
-  switch (static_cast<std::errc>(generic.value())) {
-    case std::errc::timed_out:
-      return pu::net::errc::timed_out;
-    case std::errc::connection_refused:
-    case std::errc::connection_reset:
-    case std::errc::connection_aborted:
-    case std::errc::host_unreachable:
-    case std::errc::network_unreachable:
-    case std::errc::broken_pipe:
-    case std::errc::not_connected:
-      return pu::net::errc::unreachable;
-    case std::errc::operation_canceled:
-      return pu::core::errc::cancelled;
-    case std::errc::interrupted:
-      return pu::core::errc::interrupted;
-    default:
-      return pu::net::errc::unreachable;
-  }
-}
-
 // The header a peer named beside a refusal, or nothing.
 template <typename Response>
 std::string HeaderOf(const Response& res, beast::http::field name) {
@@ -182,20 +154,19 @@ std::string BudgetText(std::chrono::milliseconds budget) {
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
 }
 
-// The one door a foreign code passes through. Boost.Beast and asio carry their own
-// categories; this file is where they are read into pu::net, and no other call site has to
-// know a library's name. Beast's timeout answers default_error_condition() with its own
-// condition rather than a std::errc, so the budget -- a fact only this file holds -- is
-// what makes the timeout call.
+// A wire failure crosses as the library raised it: the code is the beast/asio one, carried
+// in this build's exception type, and whoever classifies it reads the condition it answers
+// to. Beast's timeout answers default_error_condition() with its own condition rather than
+// a std::errc, so the budget -- a fact only this file holds -- is what makes the timeout
+// call, and an expired deadline is this client's own detection: it names core::errc::timed_out.
 [[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
                                        std::chrono::milliseconds budget) {
-  const bool timed_out = ec == beast::error::timeout;
-  const std::error_code net_code = timed_out ? std::error_code(pu::net::errc::timed_out)
-                                             : TranslateNetCode(ec);
-  throw std::system_error(net_code,
-                          std::string("HTTP ") + what +
-                              (timed_out ? " timed out after " + BudgetText(budget)
-                                         : " failed: " + ec.message()));
+  if (ec == beast::error::timeout) {
+    throw std::system_error{core::errc::timed_out,
+                            std::string("HTTP ") + what + " timed out after " + BudgetText(budget)};
+  }
+  throw std::system_error{std::error_code(ec),
+                          std::string("HTTP ") + what + " failed: " + ec.message()};
 }
 
 template <typename Start>
@@ -409,7 +380,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{core::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
 
   net::io_context ioc;
@@ -459,7 +430,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{core::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
     const bool use_ssl = parts.is_https();
 

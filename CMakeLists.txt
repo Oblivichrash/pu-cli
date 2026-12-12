@@ -34,7 +34,6 @@ add_library(pu_core STATIC
     src/core/config_error.cpp
     src/core/error.cpp
     src/core/logging.cpp
-    src/core/net_error.cpp
     src/core/platform.cpp
     src/core/process.cpp
     src/core/retry.cpp

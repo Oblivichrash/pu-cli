@@ -16,7 +16,6 @@
 #include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
@@ -63,14 +62,14 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
 
   result.error_code = pu::llm::make_error_code(pu::llm::errc::provider_refused);
   CHECK(pu::cli::detail::StatusForAsk(result) == 2);
-  result.error_code = pu::net::make_error_code(pu::net::errc::unreachable);
+  result.error_code = std::error_code(ECONNREFUSED, std::system_category());
   CHECK(pu::cli::detail::StatusForAsk(result) == 2);
 
   // An address this build refuses before sending, and a turn the vendor or its protocol
   // cannot carry: the same request would fail the same way again.
   result.error_code = pu::core::make_error_code(pu::core::errc::invalid_url);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
-  result.error_code = pu::net::make_error_code(pu::net::errc::invalid_request);
+  result.error_code = pu::core::make_error_code(pu::core::errc::invalid_request);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
   result.error_code = pu::llm::make_error_code(pu::llm::errc::not_supported);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);

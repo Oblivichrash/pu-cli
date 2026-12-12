@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -334,7 +334,7 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
-      -> pu::http::Response { throw std::system_error{pu::net::errc::timed_out, "HTTP connect timed out after 10s"}; };
+      -> pu::http::Response { throw std::system_error{pu::core::errc::timed_out, "HTTP connect timed out after 10s"}; };
 
   cli::ModelsOptions options;
   options.verify = true;

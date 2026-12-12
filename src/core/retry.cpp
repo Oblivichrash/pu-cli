@@ -4,7 +4,6 @@
 #include "pu/core/error.hpp"
 #include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include <system_error>
 
 #include <algorithm>
@@ -57,8 +56,14 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
 
 // Whether a failure is worth repeating. The set is stated here rather than derived, so a
 // reader sees the whole retry posture in one switch and no category has to answer for it.
+// A wire failure keeps the code its library gave it; the conditions it answers to are what
+// this set reads, the same ones a refused connect names.
 bool WorthRepeating(const std::error_code& code) noexcept {
-  return code == net::errc::unreachable || code == net::errc::timed_out ||
+  return code == errc::timed_out || code == std::errc::timed_out ||
+         code == std::errc::connection_refused || code == std::errc::connection_reset ||
+         code == std::errc::connection_aborted || code == std::errc::host_unreachable ||
+         code == std::errc::network_unreachable || code == std::errc::broken_pipe ||
+         code == std::errc::not_connected ||
          code == llm::errc::provider_unavailable || code == llm::errc::rate_limited;
 }
 

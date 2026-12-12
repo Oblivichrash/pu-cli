@@ -38,10 +38,10 @@ A condition the code can know in advance is checked, not thrown: an operation th
 Every failure this project raises is a `std::system_error`, and the identity of a failure is a `std::error_code` in one category:
 
 ```cpp
-throw std::system_error{config::errc::invalid_config, "agents.json is not JSON"};
+throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
 ```
 
-`what()` reads as what was said, then what the code means: `"agents.json is not JSON: the configuration is invalid"`. A number that belongs in the message goes in the first half; the code's own `message()` only ever says what the failure is.
+`what()` reads as what was said, then what the code means: `"./.pu/agents.json is not JSON: the configuration is invalid"`. A number that belongs in the message goes in the first half; the code's own `message()` only ever says what the failure is.
 
 One failure carries fields beside its code. `pu::http::StatusError` is what the HTTP client throws when a peer answers with a status it will not pass on, and it holds what only the wire held at the moment of throwing: the status itself, the URL that was asked, the peer's own body, and the `Retry-After` it named. The code on it is the ordinary identity -- `rate_limited`, `provider_unavailable`, `provider_refused` -- so every boundary that catches `std::system_error` reads it as any other failure; a reader that wants a fact asks the field instead of parsing the words the fact sits in:
 
@@ -55,9 +55,8 @@ const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named
 Each module owns its errc and its category beside the code that raises it, so a failure's identity is the (category, value) pair and every module names what only it can name:
 
 ```
-pu::core::errc    cancelled, interrupted, invalid_url, sandbox_refused
+pu::core::errc    cancelled, interrupted, invalid_url, sandbox_refused, timed_out, tls_failed, invalid_request
 pu::config::errc  invalid_config
-pu::net::errc     unreachable, timed_out, tls_failed, invalid_request
 pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
 pu::serve::errc   invalid_body, no_such_turn, no_active_session
 pu::mcp::errc     not_connected, request_timeout, malformed_reply, server_refused
@@ -74,7 +73,7 @@ There is no mapping to `std::errc` and no predicate layer between the code and t
 
 ### Codes from other categories
 
-A foreign code — an asio or filesystem error — never crosses a boundary as it is, because its category is not ours and no switch of ours would name it. The door is the call site that called into the library: `beast_http_client.cpp` reads a beast/asio code into `pu::net` (or `pu::common`, for a cancellation) before it throws, and `json::parse`'s refusal is converted to `config::errc` or `serve::errc` where the parse is attempted. No global translator exists; a library added later is translated at the call sites that reach it.
+A foreign code crosses as the library raised it. No door relabels one into this build's vocabulary, because a relabelled code no longer says what the library said: `beast_http_client.cpp` throws the beast/asio code itself inside the build's `std::system_error`, and whoever classifies it reads the condition it answers to — the retry set names the conditions it repeats, and the serve boundary's tail reads the category. A condition only the client itself can detect — a deadline it set, TLS certificate material it reads, a request it refuses before sending — is this build's own detection and names `core::errc`. An error is handled where the decision lives, or rethrown as it is; a catch that throws a different code in its place does neither. A request body that is not JSON reaches the route as the parser raised it, and the route answers 400 in the parser's own words.
 
 ## Where a catch is allowed
 
