@@ -101,13 +101,32 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
   if (role === "assistant") {
     const foot = document.createElement("div");
     foot.className = "msg-foot";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "msg-copy";
+    copy.setAttribute("aria-label", "Copy this message");
+    copy.title = "Copy";
+    copy.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        + '<rect x="9" y="9" width="13" height="13" rx="2"/>'
+        + '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    copy.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const text = messageText(blocksOf(el));
+      if (!text) {
+        showNotice("There is no text in this message to copy.");
+        return;
+      }
+      copyMessage(text);
+    });
+    foot.appendChild(copy);
     const play = document.createElement("button");
     play.type = "button";
     play.className = "msg-play";
     play.setAttribute("aria-label", "Read this message aloud");
     play.title = "Read aloud";
     play.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-        + '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>';
+        + '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'
+        + '<path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
     play.addEventListener("click", (event) => {
       event.stopPropagation();
       if (typeof speakMessage !== "function") return;
@@ -123,24 +142,15 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
     el.dataset.text = text || "";
   }
 
-  if (role === "user" || role === "assistant") {
+  if (role === "user") {
     bubble.addEventListener("click", (event) => {
       if (event.target.closest("a, button, .block-tool, .block-thinking")) return;
       const selection = window.getSelection();
       if (selection && selection.toString().trim()) return;
-      if (role === "user") {
-        beginEdit(el, event);
-        return;
-      }
-      const text = messageText(blocksOf(el));
-      if (!text) {
-        showNotice("There is no text in this message to copy.");
-        return;
-      }
-      copyMessage(text);
+      beginEdit(el, event);
     });
     bubble.style.cursor = "pointer";
-    bubble.setAttribute("title", role === "user" ? "Click to edit" : "Click to copy");
+    bubble.setAttribute("title", "Click to edit");
   }
 
   const wasAtBottom = isAtBottom();
