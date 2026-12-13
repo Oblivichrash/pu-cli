@@ -38,6 +38,37 @@ namespace pu::config {
 
 namespace {
 
+const std::set<std::string> kAgentKeys{"name",          "description", "endpoint",
+                                       "security",      "paging",      "mcp_servers",
+                                       "delegates",     "tools",       "system_prompt",
+                                       "persona",       "serve"};
+const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
+                                          "forbidden_patterns", "approval_patterns"};
+const std::set<std::string> kPagingKeys{"page_lines",
+                                        "max_lines",
+                                        "page_bytes",
+                                        "capture_bytes",
+                                        "retain_bytes",
+                                        "retain_buffers",
+                                        "retain_payload_bytes",
+                                        "max_payload_bytes",
+                                        "max_image_bytes",
+                                        "max_audio_bytes"};
+const std::set<std::string> kMcpServerKeys{"name", "command", "args", "url", "headers",
+                                           "timeout_ms"};
+
+void RequireKnownKeys(const boost::json::object& object, const std::set<std::string>& known,
+                      const std::string& where) {
+  for (const auto& [key, value] : object) {
+    (void)value;
+    if (known.count(std::string(key)) == 0) {
+      throw std::system_error{config::errc::invalid_config,
+                              "'" + std::string(key) + "' in " + where +
+                                  " is not read by this build"};
+    }
+  }
+}
+
 std::string ExpandEnvVars(const std::string& input) {
   static const std::regex env_re(R"(\$\{([^}]+)\})");
   std::string result = input;
@@ -60,6 +91,7 @@ std::vector<std::string> StringList(const json::value& j, boost::json::string_vi
 }
 
 SecurityPolicy ParseSecurityPolicy(const json::value& j) {
+  RequireKnownKeys(j.as_object(), kSecurityKeys, "security");
   SecurityPolicy policy;
   policy.sandbox_root = json::ValueOrDefault<std::string>(j, "sandbox_root", policy.sandbox_root);
   policy.max_command_length =
@@ -70,6 +102,7 @@ SecurityPolicy ParseSecurityPolicy(const json::value& j) {
 }
 
 paging::Budget ParsePaging(const json::value& j) {
+  RequireKnownKeys(j.as_object(), kPagingKeys, "paging");
   paging::Budget budget;
   budget.page_lines = json::ValueOrDefault<std::size_t>(j, "page_lines", budget.page_lines);
   budget.max_lines = json::ValueOrDefault<std::size_t>(j, "max_lines", budget.max_lines);
@@ -120,7 +153,13 @@ model::Endpoint ParseEndpoint(const json::value& j) {
 std::vector<McpServerConfig> ParseMcpServers(const json::value& j) {
   std::vector<McpServerConfig> servers;
   if (!j.is_array()) return servers;
-  for (const auto& item : j.as_array()) {
+  for (std::size_t i = 0; i < j.as_array().size(); ++i) {
+    const auto& item = j.as_array()[i];
+    if (!item.is_object())
+      throw std::system_error{config::errc::invalid_config,
+                              "mcp_servers[" + std::to_string(i) + "] must be an object"};
+    RequireKnownKeys(item.as_object(), kMcpServerKeys,
+                     "mcp_servers[" + std::to_string(i) + "]");
     McpServerConfig srv;
     srv.name = json::ValueOrDefault<std::string>(item, "name", "");
     srv.command = json::ValueOrDefault<std::string>(item, "command", "");
@@ -153,6 +192,9 @@ std::vector<McpServerConfig> ParseMcpServers(const json::value& j) {
 }
 
 AgentEntry ParseAgentEntry(const json::value& j) {
+  if (!j.is_object())
+    throw std::system_error{config::errc::invalid_config, "an agent file must be a JSON object"};
+  RequireKnownKeys(j.as_object(), kAgentKeys, "agent");
   AgentEntry entry;
   entry.name = json::ValueOrDefault<std::string>(j, "name", "");
   entry.description = json::ValueOrDefault<std::string>(j, "description", "");
@@ -162,13 +204,30 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (entry.endpoint.address.empty())
     entry.endpoint.address = model::DefaultAddressFor(entry.endpoint.vendor, entry.endpoint.protocol);
   if (entry.endpoint.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in endpoint"};
+  if (json::HasKey(j, "system_prompt")) {
+    if (!j.at("system_prompt").is_string())
+      throw std::system_error{config::errc::invalid_config, "system_prompt must be a string"};
+    if (entry.endpoint.system_prompt)
+      throw std::system_error{config::errc::invalid_config,
+                              "the agent names both system_prompt and endpoint.system_prompt; keep one"};
+    entry.endpoint.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
+  }
 
-  if (json::HasKey(j, "security") && j.at("security").is_object())
+  if (json::HasKey(j, "security")) {
+    if (!j.at("security").is_object())
+      throw std::system_error{config::errc::invalid_config, "security must be an object"};
     entry.security = ParseSecurityPolicy(j.at("security"));
-  if (json::HasKey(j, "paging") && j.at("paging").is_object())
+  }
+  if (json::HasKey(j, "paging")) {
+    if (!j.at("paging").is_object())
+      throw std::system_error{config::errc::invalid_config, "paging must be an object"};
     entry.paging = ParsePaging(j.at("paging"));
-  if (json::HasKey(j, "mcp_servers") && j.at("mcp_servers").is_array())
+  }
+  if (json::HasKey(j, "mcp_servers")) {
+    if (!j.at("mcp_servers").is_array())
+      throw std::system_error{config::errc::invalid_config, "mcp_servers must be an array"};
     entry.mcp_servers = ParseMcpServers(j.at("mcp_servers"));
+  }
 
   if (json::HasKey(j, "delegates")) {
     const json::value& list = j.at("delegates");
@@ -182,11 +241,21 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (json::HasKey(j, "tools")) {
     const json::value& list = j.at("tools");
     if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
+    const auto& known = BuiltinToolNames();
     for (const auto& item : list.as_array()) {
       if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
       const std::string name = boost::json::value_to<std::string>(item);
-      const auto& known = BuiltinToolNames();
-      if (std::find(known.begin(), known.end(), name) == known.end()) {
+      // An mcp name is checked by shape only: the server connects after the file is read, and
+      // a tool it never serves simply registers nothing. mcp.<server> takes a whole server,
+      // mcp.<server>.<tool> takes one tool of it.
+      if (name.rfind("mcp.", 0) == 0) {
+        const std::string rest = name.substr(4);
+        if (rest.empty() || rest.front() == '.' || rest.back() == '.') {
+          throw std::system_error{
+              config::errc::invalid_config,
+              "tools name '" + name + "' is not a builtin tool or an mcp.<server>[.<tool>] name"};
+        }
+      } else if (std::find(known.begin(), known.end(), name) == known.end()) {
         std::string listed;
         for (const std::string& tool : known) listed += (listed.empty() ? "" : ", ") + tool;
         throw std::system_error{config::errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +
@@ -594,6 +663,18 @@ const std::vector<std::string>& BuiltinToolNames() {
   return names;
 }
 
+bool EnablesTool(const AgentEntry& agent, const std::string& name) {
+  if (agent.tools.empty()) return true;
+  for (const std::string& entry : agent.tools) {
+    if (entry == name) return true;
+    if (name.size() > entry.size() && name.compare(0, entry.size(), entry) == 0 &&
+        name[entry.size()] == '.') {
+      return true;
+    }
+  }
+  return false;
+}
+
 AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
   AgentEntry entry = ParseAgentEntry(j);
@@ -609,55 +690,6 @@ AgentEntry LoadAgentConfig(const std::string& config_path) {
     for (std::string& arg : server.args) arg = ResolveAgainst(dir, arg);
   }
   return entry;
-}
-
-const std::set<std::string>& ReadAgentKeys() {
-  static const std::set<std::string> keys{"name",      "description", "endpoint",
-                                          "security",  "paging",      "mcp_servers",
-                                          "delegates", "tools",       "persona"};
-  return keys;
-}
-
-const std::set<std::string>& ReadEndpointKeys() {
-  static const std::set<std::string> keys{"vendor",
-                                          "protocol",
-                                          "address",
-                                          "model",
-                                          "temperature",
-                                          "system_prompt",
-                                          "max_tokens",
-                                          "top_p",
-                                          "seed",
-                                          "stop",
-                                          "response_schema",
-                                          "thinking",
-                                          "thinking_budget",
-                                          "context_window",
-                                          "transcription_address",
-                                          "transcription_path",
-                                          "transcription_model",
-                                          "transcription_api_key",
-                                          "speech_address",
-                                          "speech_voice"};
-  return keys;
-}
-
-const std::set<std::string>& ReadSecurityKeys() {
-  static const std::set<std::string> keys{"sandbox_root", "max_command_length",
-                                          "forbidden_patterns", "approval_patterns"};
-  return keys;
-}
-
-const std::set<std::string>& ReadPagingKeys() {
-  static const std::set<std::string> keys{"page_lines", "max_lines", "page_bytes",
-                                          "capture_bytes", "retain_bytes", "retain_buffers"};
-  return keys;
-}
-
-const std::set<std::string>& ReadMcpServerKeys() {
-  static const std::set<std::string> keys{"name", "command", "args", "url", "headers",
-                                          "timeout_ms"};
-  return keys;
 }
 
 }  // namespace pu::config

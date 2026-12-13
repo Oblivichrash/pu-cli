@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(pu-cli VERSION 0.7.4 LANGUAGES CXX)
+project(pu-cli VERSION 0.7.5 LANGUAGES CXX)
 
 find_package(spdlog REQUIRED)
 find_package(Boost 1.83 REQUIRED COMPONENTS json program_options)

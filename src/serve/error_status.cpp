@@ -5,7 +5,7 @@
 #include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
-#include "pu/serve/error.hpp"
+#include "serve/error.hpp"
 #include "pu/session/error.hpp"
 
 namespace pu::serve {

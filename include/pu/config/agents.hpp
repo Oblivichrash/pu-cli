@@ -72,11 +72,10 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
 
 const std::vector<std::string>& BuiltinToolNames();
 
-const std::set<std::string>& ReadAgentKeys();
-const std::set<std::string>& ReadEndpointKeys();
-const std::set<std::string>& ReadSecurityKeys();
-const std::set<std::string>& ReadPagingKeys();
-const std::set<std::string>& ReadMcpServerKeys();
+// The tools list is the whole truth about what the model is given: builtin names exactly,
+// mcp.<server> for a whole server's tools, mcp.<server>.<tool> for one tool of it. An empty
+// list is every tool.
+bool EnablesTool(const AgentEntry& agent, const std::string& name);
 
 std::optional<ServeOptions> FindServeOptions();
 

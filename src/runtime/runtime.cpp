@@ -35,19 +35,14 @@
 namespace pu {
 namespace {
 
-void SetAside(const std::filesystem::path& path, const std::string& reason) {
-  std::filesystem::path backup = path;
-  backup += ".bak";
-
+void DiscardUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
   std::error_code ec;
-  std::filesystem::rename(path, backup, ec);
-
+  std::filesystem::remove(path, ec);
   spdlog::error(
-      "session.json cannot be loaded by this build, so a fresh conversation starts.\n"
+      "session.json cannot be loaded by this build, so it is discarded and a fresh conversation starts.\n"
       "  file:    {}\n"
-      "  reason:  {}\n"
-      "  kept at: {}",
-      path.string(), reason, ec ? "(left in place: " + ec.message() + ")" : backup.string());
+      "  reason:  {}",
+      path.string(), reason);
 }
 
 std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) {
@@ -61,7 +56,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
     try {
       file >> j;
     } catch (const std::exception& e) {
-      SetAside(path, std::string("body does not parse: ") + e.what());
+      DiscardUnreadableSession(path, std::string("body does not parse: ") + e.what());
       return nullptr;
     }
   }
@@ -79,7 +74,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
   } else {
     reason = "history is not node storage";
   }
-  SetAside(path, reason);
+  DiscardUnreadableSession(path, reason);
   return nullptr;
 }
 
@@ -152,10 +147,9 @@ void Runtime::Initialize(const std::string& config_path) {
   const auto session_path = workspace_root_ / ".pu" / "session.json";
   if (!ephemeral_ && std::filesystem::exists(session_path)) {
     current_session_ = LoadSessionFromFile(session_path);
-    if (current_session_ != nullptr) {
-      pager_.ContinueRankingFrom(HighestRankIn(*current_session_));
-    }
+    if (current_session_ != nullptr) pager_.ContinueRankingFrom(HighestRankIn(*current_session_));
   }
+  DefaultSession();
 
   if (current_session_) {
     auto& spec = current_session_->Spec();
@@ -515,24 +509,21 @@ bool Runtime::StopRequested() const {
 void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   pager_.SetBudget(agent.paging);
 
-  const auto has = [&](const char* name) {
-    if (agent.tools.empty()) return true;
-    return std::find(agent.tools.begin(), agent.tools.end(), name) != agent.tools.end();
-  };
-
-  if (has("bash")) {
+  if (config::EnablesTool(agent, "bash")) {
     toolbox_.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
-  if (has("write_file")) toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
-  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
-  if (has("ask_dir") && !delegated_) {
+  if (config::EnablesTool(agent, "write_file"))
+    toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
+  if (config::EnablesTool(agent, "read_file"))
+    toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
+  if (config::EnablesTool(agent, "ask_dir") && !delegated_) {
     toolbox_.RegisterTool(std::make_unique<tools::AskDirTool>(workspace_root_, agent.delegates,
                                                               &pager_, turn_cancel_));
   }
 }
 
-void Runtime::RegisterMcpTools() {
+void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
   for (std::size_t i = 0; i < mcp_clients_.size(); ++i) {
     auto client = mcp_clients_[i];
     const std::string& server_name = client->ServerName();
@@ -546,6 +537,7 @@ void Runtime::RegisterMcpTools() {
     }
 
     for (const auto& t : tools) {
+      if (!config::EnablesTool(agent, "mcp." + server_name + "." + t.name)) continue;
       auto mcp_tool = std::make_unique<runtime::McpTool>(client, t, server_name);
       if (!toolbox_.RegisterTool(std::move(mcp_tool))) {
         spdlog::warn("Skipping MCP tool '{}' from '{}' - the server reported no name", t.name,
@@ -563,7 +555,7 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
 
   toolbox_.Clear();
   RegisterBuiltinTools(agent);
-  RegisterMcpTools();
+  RegisterMcpTools(agent);
 
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();

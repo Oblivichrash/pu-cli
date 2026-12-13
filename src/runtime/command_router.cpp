@@ -77,7 +77,7 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
       {"/thinking",
        {"  /thinking              Show the thinking level this session asks for\n"
         "  /thinking <level>      none, minimal, low, medium, high, xhigh, max, ultra,\n"
-        "                         or default (the endpoint decides)\n"
+        "                         or auto (the endpoint decides)\n"
         "  /thinking auto         Follow the agent's configuration again\n",
         [this](Args args, Session&) { return HandleThinking(args); }}},
   };
@@ -224,7 +224,9 @@ CommandReply CommandRouter::HandleThinking(Args args) {
 
   if (args.size() > 1) return Failed(FormatUsage("/thinking", "[level|auto]"));
 
-  if (args[0] == "auto" || args[0] == "default") {
+  if (args[0] == "default") return Failed("Thinking 'default' is not a level; use 'auto'.");
+
+  if (args[0] == "auto") {
     runtime_.SetThinkingWord(std::nullopt);
     return Replied("Thinking follows the agent's configuration again (" + current() + ").");
   }

@@ -35,6 +35,7 @@ class HttpTransport : public Transport {
 
   std::string url_;
   std::map<std::string, std::string> headers_;
+  std::string session_id_;
   pu::http::BeastHttpClient http_;
   MessageCallback on_message_;
 

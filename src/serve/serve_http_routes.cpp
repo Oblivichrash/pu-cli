@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/session/error.hpp"
 #include "pu/config/error.hpp"
-#include "pu/serve/error.hpp"
+#include "serve/error.hpp"
 #include <system_error>
 #include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
@@ -703,6 +703,9 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     const boost::json::value& raw = body.at(key);
     if (raw.is_null()) continue;
     next.route_values[std::string(key)] = raw;
+  }
+  if (next.RouteValue("thinking") == "default") {
+    throw std::system_error{errc::invalid_body, "'thinking' is 'default'; use 'auto'"};
   }
   if (json::HasKey(body, "api_key")) {
     throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +

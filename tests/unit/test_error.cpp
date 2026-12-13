@@ -5,7 +5,7 @@
 #include "pu/llm/error.hpp"
 #include "pu/mcp/error.hpp"
 #include "pu/session/error.hpp"
-#include "pu/serve/error.hpp"
+#include "serve/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cerrno>

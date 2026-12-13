@@ -19,7 +19,8 @@ class MockHttpClient : public pu::http::HttpClient {
   unsigned StreamRequest(pu::http::HttpMethod method, const std::string& url,
                          const std::string& body, const std::vector<std::string>& headers,
                          pu::http::WriteCallback write_cb,
-                         pu::CancelToken cancel_token = nullptr) override {
+                         pu::CancelToken cancel_token = nullptr,
+                         pu::http::ResponseHeaderCallback = nullptr) override {
     last_method = method;
     last_url = url;
     last_body = body;

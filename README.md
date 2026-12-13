@@ -55,6 +55,7 @@ Hosted vendors use the same shape with a key in the environment; see [docs/confi
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
 | [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | What each vendor accepts as a thinking level, measured |
 | [docs/design/sampling-refusal.md](docs/design/sampling-refusal.md) | What each model refuses of the sampling keys, measured |
+| [docs/design/multi-agent.md](docs/design/multi-agent.md) | Direction for multiple agents, capability security and OIDC |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and the rules for writing them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 

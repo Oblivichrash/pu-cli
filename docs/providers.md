@@ -169,7 +169,7 @@ Every request is bounded, and the bound is why a vendor that hangs is a failure 
 | `kStreamIdleBudget` | 300s | One read of a turn — an idle deadline, not a cap on the reply, so a long answer may run for as long as it keeps producing bytes |
 | `kReadIdleBudget` | 30s | One catalogue or health read, which is control plane rather than a model answering |
 
-A missed deadline is reported as its own sentence — `HTTP read timed out after 30s` — rather than as the cancelled socket operation underneath it, since the first names something a reader can act on. NVIDIA NIM is the reason this exists: several of its ids accept a connection and send no byte at all, which used to hold `pu models --verify` and `pu ask` for as long as the process lived.
+A missed deadline is reported as its own sentence — `HTTP read timed out after 30s` — rather than as the cancelled socket operation underneath it, since the first names something a reader can act on. NVIDIA NIM is the reason this exists: several of its ids accept a connection and send no byte at all, which would otherwise hold `pu models --verify` and `pu ask` for as long as the process lived.
 
 ## Limits
 

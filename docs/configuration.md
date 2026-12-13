@@ -37,9 +37,10 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `endpoint` | Required object; see below |
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
-| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
+| `tools` | Optional; which tools this agent has: builtins by name (`bash`, `write_file`, `read_file`, `ask_dir`), a whole MCP server as `mcp.<server>`, or one MCP tool as `mcp.<server>.<tool>`. Absent means all of them, so an agent meant to be read-only has to say so. A builtin name this build does not register is refused at load; an `mcp.` name is checked by shape, and a tool the server never serves simply registers nothing |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path; `ask_dir` resolves it under this workspace and that directory's `.pu/agents.json` must name the same agent. A file cannot check the directory before the question is asked, so a missing child is refused then, with the file a caller writes to recover |
-| `system_prompt` | Optional; this agent's system prompt, merged with the injected context |
+| `system_prompt` | Optional; this agent's system prompt, merged with the injected context. `persona` is the file form and `endpoint.system_prompt` the nested form; naming more than one is refused |
+| `persona` | Optional; path to a file whose text is this agent's system prompt, merged with the injected context |
 
 **Endpoint fields**
 
@@ -51,7 +52,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `model` | — | Required |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
-| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
+| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the endpoint is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 | `system_prompt` | unset | Merged with the injected context |
@@ -84,7 +85,7 @@ The `.pu/agents.json` a sub-agent reads is written by the conversation that asks
 }
 ```
 
-`address`, `model`, `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
+`address`, `model`, `system_prompt`, `endpoint.system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
 **Dictation on a server of its own**
 
@@ -191,11 +192,9 @@ fast
   forbids      'X1', 'X2'
 ```
 
-An address marked `(default for this vendor)` is one the file never named. A key printed as `(from TENCENT_API_KEY: not set)` is a variable this build could not read, and the warning beside it names that variable. A field this build never reads is listed under `warnings`, named with the path it sits at — the agent itself, `endpoint`, `security` or `paging` — because a build may be older than the file, and that is a warning and not a failure.
-
 A session naming an agent the file does not name is reported as a warning. The file has one agent, so the next turn uses that one and the session is corrected rather than the file (see [runtime.md](runtime.md#single-session-auto-persistence)).
 
-The command exits `1` only when the file cannot be loaded — which is what the 0.5.0 rename of `endpoint.type` to `endpoint.vendor` produces, without spending a turn to find out. The status table is in [errors.md](errors.md).
+The command exits `1` when the file cannot be loaded, including when a field this build does not read appears in it; the refusal names the field. The status table is in [errors.md](errors.md).
 
 ### Writing it the first time: `pu setup`
 

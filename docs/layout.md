@@ -68,7 +68,7 @@ The build is static libraries, one per module, each linking only the ones its ta
 
 ### Adding a module
 
-A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a directory beside the other integrations, one line in the `CMakeLists.txt` table, and a consumer in `runtime`. Nothing else moves: the sources are globbed, the public headers go in `include/pu/<module>/`, the error category it raises compiles into the lowest module that raises it, and the dependency edge names only what the module actually reads.
+A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a directory beside the other integrations, an `add_library` block in `CMakeLists.txt`, and a consumer in `runtime`. Nothing else moves: the sources are listed by hand in that block, the public headers go in `include/pu/<module>/`, the error category it raises compiles into the lowest module that raises it, and the dependency edge names only what the module actually reads.
 
 ## Dependency direction
 
@@ -92,7 +92,7 @@ The table and the readers live in one library. `src/llm/model/` holds the endpoi
 
 Billing follows the same split. What a call costs is read in the protocol layer, through `ResponseShape`: one vendor names the field `credit`, another names nothing at all, and the difference never leaves `TokenUsage::credit`. The upper layers never branch on which vendor is in use — there is no `if (cfg.vendor == kTencent)` in the code above the protocol, and a turn's usage is the sum over every round its tool loop ran, accumulated in the executor.
 
-`agents.json` names a vendor through `vendor`, and a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose. The field is what a stored config carries; `EndpointTypeName()` / `ParseEndpointType()` are gone, and one parser resolves the name.
+`agents.json` names a vendor through `vendor`, and a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose. The field is what a stored config carries, and one parser resolves the name.
 
 A protocol stays what it was — the implementation of how a vendor talks. `openai` and `ollama` each keep their protocol and provider in one class; a change to the SSE parse and a change to a vendor's headers are therefore separate facts, one in the protocol and one in the route table. `anthropic` is a third protocol rather than a variant of `openai`: the text arrives as a list of content blocks rather than one string, the frame type is named by the SSE `event:` field rather than a field inside the JSON, the system prompt is a request field rather than a message, and the key travels in `x-api-key` rather than a bearer. `AnthropicProvider` is therefore the one place in the layer where two representations of a message meet, and it is the file to read first when that translation goes wrong. A product that offers more than one protocol is the `protocols` array above rather than a layer between the vendor and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`, and `openai` answers `chat` and `responses`, with the endpoint's `protocol` choosing which. The first route is the default the wizard writes into `protocol`; a runtime endpoint always names one. [providers.md](providers.md) is the per-field table.
 
@@ -101,5 +101,5 @@ A protocol stays what it was — the implementation of how a vendor talks. `open
 | What | Where it lands |
 |---|---|
 | A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
-| A new module directory | A directory under `src/`, one line in the `CMakeLists.txt` table with the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
-| A new file in an existing module | That module's directory. Nothing else changes. |
+| A new module directory | A directory under `src/`, an `add_library` block in `CMakeLists.txt` naming its sources and the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
+| A new file in an existing module | That module's directory, and a line for the file in the module's `add_library` source list. |

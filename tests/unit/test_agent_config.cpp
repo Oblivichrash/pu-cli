@@ -223,6 +223,29 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.endpoint.address == model::DefaultAddressFor(model::VendorId::kOllama));
 }
 
+TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
+          "[agent_config][tools]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+    "name": "solo",
+    "tools": ["bash", "mcp.files", "mcp.files.search"],
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+
+  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
+  REQUIRE(cfg.tools == std::vector<std::string>{"bash", "mcp.files", "mcp.files.search"});
+
+  TempConfigFile bad;
+  for (const char* shape : {"mcp.", "mcp..x", "mcp.srv.", "nope"}) {
+    bad.write(std::string(R"({
+    "name": "solo",
+    "tools": [")") + shape + R"("],
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+    REQUIRE_THROWS_AS(config::LoadAgentConfig(bad.path.string()), std::system_error);
+  }
+}
+
 TEST_CASE("A single-agent file that does not name itself is refused", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({ "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })");
@@ -536,6 +559,37 @@ TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
   REQUIRE(cfg.endpoint.Thinking() == "high");
 }
 
+TEST_CASE("A top-level system prompt becomes the endpoint's prompt", "[agent_config]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+        "name": "chat",
+        "system_prompt": "be brief",
+        "endpoint": {
+          "vendor": "ollama", "protocol": "ollama-native", "model": "qwen"
+        }
+      })");
+
+  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
+  REQUIRE(cfg.endpoint.system_prompt.has_value());
+  REQUIRE(*cfg.endpoint.system_prompt == "be brief");
+}
+
+TEST_CASE("A thinking level named default is refused", "[agent_config]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+        "name": "chat",
+        "endpoint": {
+          "vendor": "openai", "protocol": "chat-completions",
+          "address": "https://api.openai.com/v1",
+          "model": "gpt-4.1",
+          "thinking": "default"
+        }
+      })");
+
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
+                      Catch::Matchers::ContainsSubstring("use 'auto'"));
+}
+
 TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
@@ -704,7 +758,7 @@ TEST_CASE("An agent with no paging block keeps the default budget", "[agent_conf
   REQUIRE(cfg.paging.retain_buffers == defaults.retain_buffers);
 }
 
-TEST_CASE("An output block from an older config is ignored, not fatal", "[agent_config]") {
+TEST_CASE("An unknown agent field is refused", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
@@ -712,9 +766,8 @@ TEST_CASE("An output block from an older config is ignored, not fatal", "[agent_
         "output": { "page_lines": 40 }
       })");
 
-  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-
-  REQUIRE(cfg.paging.page_lines == paging::Budget{}.page_lines);
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
+                      Catch::Matchers::ContainsSubstring("'output' in agent is not read"));
 }
 
 TEST_CASE("An endpoint write keeps the file's own spelling of every key it was not asked to change",

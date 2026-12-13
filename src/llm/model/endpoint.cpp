@@ -83,6 +83,10 @@ void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
   cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");
   ReadRouteValues(cfg, j);
+  if (cfg.RouteValue("thinking") == "default") {
+    throw std::system_error{config::errc::invalid_config,
+                            "'thinking' is 'default'; use 'auto'"};
+  }
 }
 
 Endpoint ReadEndpoint(const boost::json::value& j) {

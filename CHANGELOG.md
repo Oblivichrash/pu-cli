@@ -4,8 +4,16 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ## Unreleased
 
+## 0.7.5
+
 ### Changed
 
+- **Breaking** The `tools` list is the whole truth about what the model is given. It names MCP tools now -- `mcp.<server>` takes a whole server, `mcp.<server>.<tool>` takes one -- and a tool not listed is not sent, where before a listed builtin still left every MCP tool on the wire. A workspace that kept a `tools` list beside an `mcp_servers` entry names the server's tools there.
+- `pu check` estimates what the toolbox puts on the wire: a token count for the enabled builtin definitions beside the tools list, with the configured MCP servers named as not counted, so a small context window sees what the definitions take before a turn is sent.
+- Added the multi-agent design note: explicit `agent_id`/`turn_id`, per-agent state, capability security, staged process isolation and an OIDC hook.
+- `thinking: default` is refused everywhere it can be named: `agents.json`, `/api/endpoint`, `/api/settings` and `/thinking`. `auto` is the only word for no override, and an endpoint saved with it carries no `thinking` key.
+- An unknown `agents.json` field is refused when the file is read, rather than reported by `pu check` as a warning; `pu check` now reports the values the build uses and nothing else.
+- A session file this build cannot read is discarded instead of being copied to `session.json.bak`; the reason is logged and a fresh conversation starts.
 - Realtime tool calls run through the workspace's own tools: the relay declares the workspace's tools to the realtime session, watches the stream for function calls, and routes each call through the page's own approval bar -- the `resolve_approval` frame is intercepted, for pu rather than the model -- then executes it under the endpoint's security policy and returns the output as a `function_call_output` so the model continues. The execution runs on its own thread, because the approval wait cannot hold the strand that would deliver the page's answer.
 - An assistant turn's time and figures share one line under the reply: the usage frame carries the turn's timestamp from the record, so a live reply and a replayed one draw the same foot without a refresh.
 - The page reads the rest of what the record already carries: a stored turn shows its timestamp under the bubble, the usage line counts reasoning tokens and unread vendor fields, and a failed turn names the error frame's status as upstream, refused or local before its words, so a reader can tell whose fault it was without parsing the message.
@@ -60,7 +68,6 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A vendor that reads a key and has none is refused before the request leaves, naming the variable.
 - Switching the endpoint takes the key of the vendor it names. A turn that reached a vendor with the key of another was answered `401`.
 - The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
-
 - A document's relative links are checked by the suite now: a link that does not resolve from the file that carries it, or one that escapes the repository, fails `test_project_rules`.
 
 ### Removed
@@ -75,24 +82,20 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - The `default_error_condition()` override is gone from every error category. It repeated the standard-library default word for word — the code's own identity — so a category now carries only what it actually says: its name and its words.
 - `include/pu/core/base.hpp` is gone. It held the exception hierarchy, the cancellation flag and the uuid generator under one name that said none of them; each has a header of its own now, and a file says what it needs.
 - The page directory is found in three places, not eight. The build copies the page beside the executable and the install puts it under the prefix, so those two are where it is; the guesses that a workspace somewhere else could answer are gone.
-
-- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; there is one now, in `include/pu/error/exit_code.hpp`, which every command stands on.
+- The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; the statuses belong to the process boundary now: the CLI owns the five numbers locally, and no shared header carries them.
 - The forwarding layer under the `pu` command is gone: `pu::cli::RunSse` and `pu::cli::FormatSseEvent` only called the ones in `pu::tools`, and the entry to copy for `pu models` was read in a file of its own rather than where it is used.
-
 - `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
 - `api_key` is no longer a field of the endpoint. A file that names one is refused, and the refusal names the variable to set.
 - The `pu::` CMake aliases are gone. None of them was named by a target in this build.
 
 ### Fixed
 
-- The CLI prints the model's text again. The output unification dropped the executor's fallback that wrote text tokens to stdout when no live callback was wired, so `pu ask` and `pu chat` answered with an empty line while the turn itself succeeded; the fallback is back, and the frame path that forwards to a callback is untouched.
-
+- An MCP server reached over HTTP keeps the session it names: the `Mcp-Session-Id` its initialize answer carries is echoed on every request that follows, beside `MCP-Protocol-Version`, so a server that scopes its session no longer refuses the second request. The handshake declares 2025-06-18, the version the streamable transport already speaks. The GET stream a server may open for its own notifications is not read; a tool call is one request and its response. The output unification dropped the executor's fallback that wrote text tokens to stdout when no live callback was wired, so `pu ask` and `pu chat` answered with an empty line while the turn itself succeeded; the fallback is back, and the frame path that forwards to a callback is untouched.
 - A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's `collapsed` and the page honors it now instead of forcing every collapsible block open, and the rendered nodes are reused rather than rebuilt, so a fold the reader made survives the resync.
 - A streamed reply is no longer replayed after output has reached the reader. A late failure now ends that turn with its original error instead of duplicating text, reasoning or a tool call; retries only happen before any output is visible.
 - Finished tool blocks fold as soon as their result arrives, and expanded tool output stays within the message width rather than widening the page.
 - `net::errc::invalid_request` has words now. The enumerator was named without a `message()` case, so the one refusal it covers — a plaintext request this client will not send — printed as "an unknown failure", and the switch warned.
 - `pu-sse URL` reads the URL the way the page says it does. The command refused a positional URL and told the reader to pass one, and the flags it takes were written out twice: once for `pu sse` and once for the binary beside it, which is how the two came to disagree. The command owns its flags now, and both front-ends read them from there.
-
 - A model that refuses a sampling key no longer ends the turn. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value; the turn is now replayed without the key the refusal named, and the reader is told which key and why. A refusal that names no key, or two, is still a refusal.
 - The status bar's thinking reading is gone. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
 - The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
