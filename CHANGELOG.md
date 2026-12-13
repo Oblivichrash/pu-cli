@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- `pu serve` relays the omni model's realtime voice: a WebSocket upgrade on `/v1/realtime` is bridged frame-by-frame to the endpoint's own realtime server (the OpenAI Realtime event shape -- audio in as 16 kHz PCM, interleaved text and 24 kHz speech out), so a page holds a full-duplex voice conversation through the origin and admission it already has. Recording the stream as turns and routing its tool calls through the approval gate are the next steps.
 - An endpoint can speak its replies through the OpenAI speech shape: `POST {address}/audio/speech` takes the reply's text and answers 24 kHz wav -- this build's `llamacpp` server answers it for the omni model. `speech_address` dials a different server than the one that chats; `speech_voice` names a voice when the server offers one. The serve route `/api/speech` forwards to it; a page surface for playing the answer is not part of this change.
 - `Conversation::Append(role, text)` is gone: no production call site used it, and it restated the assistant-block shape the executor already states. The test helper shapes the message it needs.
 - The interface tree is the cross-module contract and nothing wider. The four provider headers that only the llm module and its tests read -- `anthropic_provider`, `ollama_provider`, `responses_provider` and `openai_protocol` -- live beside their sources under `src/llm/`, and a test includes a module-internal header through the src tree.

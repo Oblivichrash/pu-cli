@@ -105,6 +105,12 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   void SendPendingThenClose();
   void Finish();
 
+  void StartRelay(http::request<http::string_body> req);
+  void RelayConnectUpstream();
+  void RelayReadPage();
+  void RelayReadUpstream();
+  void RelayFail(const std::string& where, const std::string& message);
+
   websocket::stream<tcp::socket> ws_;
   net::strand<net::io_context::executor_type> strand_;
   Runtime& runtime_;
@@ -116,6 +122,11 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   std::atomic<bool> closed_{false};
   std::atomic<bool> attached_{false};
   bool close_after_write_ = false;
+
+  std::optional<websocket::stream<tcp::socket>> upstream_;
+  beast::flat_buffer relay_page_buf_;
+  beast::flat_buffer relay_upstream_buf_;
+  bool relaying_ = false;
 };
 
 class SessionRunner {

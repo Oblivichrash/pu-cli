@@ -17,6 +17,8 @@
 
 #include "pu/core/json.hpp"
 
+#include "core/url.hpp"
+
 namespace pu::serve::detail {
 
 namespace beast = boost::beast;
@@ -47,6 +49,10 @@ WebSocketConnection::WebSocketConnection(tcp::socket socket,
     : ws_(std::move(socket)), strand_(std::move(strand)), runtime_(runtime), runner_(runner) {}
 
 void WebSocketConnection::Start(http::request<http::string_body> req) {
+  if (req.target().starts_with("/v1/realtime")) {
+    StartRelay(std::move(req));
+    return;
+  }
   auto self = shared_from_this();
   client_id_ = ClientIdFromTarget(req.target());
   ws_.set_option(websocket::stream_base::timeout{
@@ -211,6 +217,134 @@ void WebSocketConnection::Finish() {
   runner_.Detach(shared_from_this());
   beast::error_code ignore;
   ws_.next_layer().close(ignore);
+}
+
+
+void WebSocketConnection::StartRelay(http::request<http::string_body> req) {
+  auto self = shared_from_this();
+  relaying_ = true;
+  ws_.set_option(websocket::stream_base::timeout{
+      .handshake_timeout = std::chrono::seconds(30),
+      .idle_timeout = std::chrono::seconds(30),
+      .keep_alive_pings = true,
+  });
+  ws_.write_buffer_bytes(1024 * 1024);
+  ws_.async_accept(req, net::bind_executor(strand_, [self](beast::error_code ec) {
+                     if (ec) {
+                       spdlog::warn("realtime accept error: {}", ec.message());
+                       self->Finish();
+                       return;
+                     }
+                     self->RelayConnectUpstream();
+                   }));
+}
+
+void WebSocketConnection::RelayConnectUpstream() {
+  auto self = shared_from_this();
+  const auto parts = pu::http::Url::Parse(runtime_.CurrentEndpoint().address);
+  if (parts.is_https()) {
+    RelayFail("connect", "the endpoint is https; this relay reads ws only");
+    return;
+  }
+  upstream_.emplace(ws_.get_executor());
+  upstream_->set_option(websocket::stream_base::timeout{
+      .handshake_timeout = std::chrono::seconds(30),
+      .idle_timeout = std::chrono::seconds(30),
+      .keep_alive_pings = true,
+  });
+  upstream_->write_buffer_bytes(1024 * 1024);
+  const std::string host = std::string(parts.address()) + ":" + std::string(parts.port());
+  auto resolver = std::make_shared<tcp::resolver>(strand_);
+  resolver->async_resolve(
+      parts.address(), parts.port(),
+      net::bind_executor(strand_, [self, resolver, host](beast::error_code ec,
+                                                          const tcp::resolver::results_type& results) {
+        if (ec) {
+          self->RelayFail("resolve " + host, ec.message());
+          return;
+        }
+        net::async_connect(
+            self->upstream_->next_layer(), results,
+            net::bind_executor(self->strand_, [self, host](beast::error_code cec, const tcp::endpoint&) {
+              if (cec) {
+                self->RelayFail("connect " + host, cec.message());
+                return;
+              }
+              self->upstream_->async_handshake(
+                  host, "/v1/realtime",
+                  net::bind_executor(self->strand_, [self, host](beast::error_code hec) {
+                    if (hec) {
+                      self->RelayFail("handshake " + host, hec.message());
+                      return;
+                    }
+                    spdlog::info("realtime relay connected to {}", host);
+                    self->RelayReadPage();
+                    self->RelayReadUpstream();
+                  }));
+            }));
+      }));
+}
+
+void WebSocketConnection::RelayReadPage() {
+  if (!relaying_) return;
+  auto self = shared_from_this();
+  ws_.async_read(relay_page_buf_,
+                 net::bind_executor(strand_, [self](beast::error_code ec, std::size_t) {
+                   if (ec) {
+                     self->RelayFail("page read", ec.message());
+                     return;
+                   }
+                   const bool text = self->ws_.got_text();
+                   std::string frame = beast::buffers_to_string(self->relay_page_buf_.data());
+                   self->relay_page_buf_.consume(self->relay_page_buf_.size());
+                   self->upstream_->text(text);
+                   self->upstream_->async_write(
+                       net::buffer(frame),
+                       net::bind_executor(self->strand_, [self, frame](beast::error_code wec, std::size_t) {
+                         if (wec) {
+                           self->RelayFail("upstream write", wec.message());
+                           return;
+                         }
+                         self->RelayReadPage();
+                       }));
+                 }));
+}
+
+void WebSocketConnection::RelayReadUpstream() {
+  if (!relaying_) return;
+  auto self = shared_from_this();
+  upstream_->async_read(
+      relay_upstream_buf_,
+      net::bind_executor(strand_, [self](beast::error_code ec, std::size_t) {
+        if (ec) {
+          self->RelayFail("upstream read", ec.message());
+          return;
+        }
+        const bool text = self->upstream_->got_text();
+        std::string frame = beast::buffers_to_string(self->relay_upstream_buf_.data());
+        self->relay_upstream_buf_.consume(self->relay_upstream_buf_.size());
+        self->ws_.text(text);
+        self->ws_.async_write(
+            net::buffer(frame),
+            net::bind_executor(self->strand_, [self, frame](beast::error_code wec, std::size_t) {
+              if (wec) {
+                self->RelayFail("page write", wec.message());
+                return;
+              }
+              self->RelayReadUpstream();
+            }));
+      }));
+}
+
+void WebSocketConnection::RelayFail(const std::string& where, const std::string& message) {
+  if (!relaying_) return;
+  relaying_ = false;
+  spdlog::warn("realtime relay {}: {}", where, message);
+  if (upstream_) {
+    beast::error_code ignore;
+    upstream_->next_layer().close(ignore);
+  }
+  Finish();
 }
 
 }  // namespace pu::serve::detail
