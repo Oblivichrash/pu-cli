@@ -24,13 +24,7 @@ Each vendor names its whole vocabulary when it refuses an unknown one, which is 
 
 `none` is the level that turns reasoning off, and every vendor above lists it. It is sent as a top-level `reasoning_effort`.
 
-This build used to send the nested DeepSeek marker instead:
-
-```json
-{"extra_body": {"thinking": {"type": "disabled"}}}
-```
-
-DeepSeek accepts that body with a `200` and then reasons anyway. Sent to `deepseek-v4-pro` with the same prompt:
+The nested DeepSeek marker is not sent: DeepSeek accepts it with a `200` and then reasons anyway. Sent to `deepseek-v4-pro` with the same prompt:
 
 | Body | `reasoning_content` chunks |
 |---|---|
@@ -38,7 +32,7 @@ DeepSeek accepts that body with a `200` and then reasons anyway. Sent to `deepse
 | `extra_body.thinking.type = "disabled"` | 8 |
 | no level at all | 8 |
 
-So the marker was inert, and a turn that asked for no thinking reasoned for the same number of chunks as one that named nothing. The marker is gone; `none` is the word.
+The marker is inert, so a turn that asked for no thinking reasoned for the same number of chunks as one that named nothing. `none` is the word.
 
 ## Aliases, and why none are kept
 

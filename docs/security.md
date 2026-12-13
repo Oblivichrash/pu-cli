@@ -12,7 +12,7 @@ Two audiences narrow what is reachable over that listener, and every route names
 | --- | --- | --- |
 | `anyone` | The rest | Nothing beyond the bind address |
 
-The reason this is a column rather than a check inside the dispatcher is that a check in the dispatcher has to name a path, and a path it does not name is a route that answers the network. A route that answered this machine's directories was added that way once: it named no audience, so by omission it answered the network. The route is gone; the column is what keeps the next one from being added the same way.
+The reason this is a column rather than a check inside the dispatcher is that a check in the dispatcher has to name a path, and a path it does not name is a route that answers the network. A route that answered this machine's directories would answer the network by omission; the column is what keeps such a route from being added.
 
 `anyone` is a known gap rather than an oversight, and it is why the bind address is the control that matters: a caller that reaches the port can read the conversation, drive a turn, and run the agent's tools. The audience column narrows the routes whose answers are facts about this machine; it does not authenticate the page.
 

@@ -35,19 +35,14 @@
 namespace pu {
 namespace {
 
-void SetAside(const std::filesystem::path& path, const std::string& reason) {
-  std::filesystem::path backup = path;
-  backup += ".bak";
-
+void DiscardUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
   std::error_code ec;
-  std::filesystem::rename(path, backup, ec);
-
+  std::filesystem::remove(path, ec);
   spdlog::error(
-      "session.json cannot be loaded by this build, so a fresh conversation starts.\n"
+      "session.json cannot be loaded by this build, so it is discarded and a fresh conversation starts.\n"
       "  file:    {}\n"
-      "  reason:  {}\n"
-      "  kept at: {}",
-      path.string(), reason, ec ? "(left in place: " + ec.message() + ")" : backup.string());
+      "  reason:  {}",
+      path.string(), reason);
 }
 
 std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) {
@@ -61,7 +56,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
     try {
       file >> j;
     } catch (const std::exception& e) {
-      SetAside(path, std::string("body does not parse: ") + e.what());
+      DiscardUnreadableSession(path, std::string("body does not parse: ") + e.what());
       return nullptr;
     }
   }
@@ -79,7 +74,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
   } else {
     reason = "history is not node storage";
   }
-  SetAside(path, reason);
+  DiscardUnreadableSession(path, reason);
   return nullptr;
 }
 
@@ -152,10 +147,9 @@ void Runtime::Initialize(const std::string& config_path) {
   const auto session_path = workspace_root_ / ".pu" / "session.json";
   if (!ephemeral_ && std::filesystem::exists(session_path)) {
     current_session_ = LoadSessionFromFile(session_path);
-    if (current_session_ != nullptr) {
-      pager_.ContinueRankingFrom(HighestRankIn(*current_session_));
-    }
+    if (current_session_ != nullptr) pager_.ContinueRankingFrom(HighestRankIn(*current_session_));
   }
+  DefaultSession();
 
   if (current_session_) {
     auto& spec = current_session_->Spec();

@@ -704,6 +704,9 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     if (raw.is_null()) continue;
     next.route_values[std::string(key)] = raw;
   }
+  if (next.RouteValue("thinking") == "default") {
+    throw std::system_error{errc::invalid_body, "'thinking' is 'default'; use 'auto'"};
+  }
   if (json::HasKey(body, "api_key")) {
     throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +
                           std::string(model::ApiKeyEnvFor(next.vendor))};

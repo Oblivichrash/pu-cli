@@ -72,12 +72,6 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
 
 const std::vector<std::string>& BuiltinToolNames();
 
-const std::set<std::string>& ReadAgentKeys();
-const std::set<std::string>& ReadEndpointKeys();
-const std::set<std::string>& ReadSecurityKeys();
-const std::set<std::string>& ReadPagingKeys();
-const std::set<std::string>& ReadMcpServerKeys();
-
 std::optional<ServeOptions> FindServeOptions();
 
 AgentEntry LoadAgentConfig(const std::string& config_path);

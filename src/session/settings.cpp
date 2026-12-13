@@ -34,7 +34,11 @@ struct Setting {
 
 boost::json::value ReadThinking(const boost::json::value& raw) {
   const std::string name = raw.is_string() ? boost::json::value_to<std::string>(raw) : "";
-  if (name == "auto" || name == "default") return boost::json::value{};  // clears the override
+  if (name == "default") {
+    throw std::system_error{session::errc::invalid_value,
+                            "thinking 'default' is not a level; use 'auto'"};
+  }
+  if (name == "auto") return boost::json::value{};  // clears the override
   return boost::json::string(name);
 }
 

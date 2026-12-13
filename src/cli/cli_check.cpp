@@ -11,7 +11,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -31,17 +30,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-
-void WarnIgnoredKeys(const boost::json::object& object, const std::set<std::string>& read,
-                     const std::string& where, std::vector<std::string>& warnings) {
-  for (const auto& [key, value] : object) {
-    (void)value;
-    if (read.count(std::string(key)) == 0) {
-      warnings.push_back("field '" + std::string(key) + "' in " + where +
-                         " is not read by this build");
-    }
-  }
-}
 
 std::string ApiKeyState(const model::Endpoint& endpoint, std::vector<std::string>& warnings) {
   const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
@@ -66,22 +54,14 @@ std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& w
   return canonical.string();
 }
 
-std::string FormatAgent(const config::AgentEntry& entry, const boost::json::value* raw,
-                        const fs::path& workspace, std::vector<std::string>& warnings) {
-  const boost::json::object* raw_agent = raw == nullptr ? nullptr : raw->if_object();
+std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspace,
+                        std::vector<std::string>& warnings) {
   std::ostringstream out;
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
   out << "  vendor      " << model::VendorName(entry.endpoint.vendor) << "\n";
-  out << "  address         " << entry.endpoint.address;
-  if (raw_agent != nullptr && raw_agent->contains("endpoint")) {
-    const boost::json::value& raw_endpoint = raw_agent->at("endpoint");
-    const std::string declared = json::ValueOrDefault<std::string>(raw_endpoint, "address", "");
-    if (declared.empty()) out << "   (default for this vendor)";
-    else if (declared != entry.endpoint.address) out << "   (from " << declared << ")";
-  }
-  out << "\n";
+  out << "  address         " << entry.endpoint.address << "\n";
   out << "  model        " << entry.endpoint.model << "\n";
   out << "  api_key      " << ApiKeyState(entry.endpoint, warnings) << "\n";
   if (const std::string level = entry.endpoint.Thinking(); !level.empty()) {
@@ -130,32 +110,6 @@ std::string FormatAgent(const config::AgentEntry& entry, const boost::json::valu
   }
   if (!entry.source_dir.empty()) out << "  table        " << entry.source_dir.string() << "\n";
 
-  if (raw_agent != nullptr) WarnIgnoredKeys(*raw_agent, config::ReadAgentKeys(), entry.name,
-                                            warnings);
-  if (raw_agent != nullptr && raw_agent->contains("endpoint") &&
-      raw_agent->at("endpoint").is_object()) {
-    WarnIgnoredKeys(raw_agent->at("endpoint").as_object(), config::ReadEndpointKeys(),
-                    entry.name + ".endpoint", warnings);
-  }
-  if (raw_agent != nullptr && raw_agent->contains("security") &&
-      raw_agent->at("security").is_object()) {
-    WarnIgnoredKeys(raw_agent->at("security").as_object(), config::ReadSecurityKeys(),
-                    entry.name + ".security", warnings);
-  }
-  if (raw_agent != nullptr && raw_agent->contains("paging") &&
-      raw_agent->at("paging").is_object()) {
-    WarnIgnoredKeys(raw_agent->at("paging").as_object(), config::ReadPagingKeys(),
-                    entry.name + ".paging", warnings);
-  }
-  if (raw_agent != nullptr && raw_agent->contains("mcp_servers") &&
-      raw_agent->at("mcp_servers").is_array()) {
-    const boost::json::array& servers = raw_agent->at("mcp_servers").as_array();
-    for (std::size_t i = 0; i < servers.size(); ++i) {
-      if (!servers[i].is_object()) continue;
-      WarnIgnoredKeys(servers[i].as_object(), config::ReadMcpServerKeys(),
-                      entry.name + ".mcp_servers[" + std::to_string(i) + "]", warnings);
-    }
-  }
   return out.str();
 }
 
@@ -194,18 +148,8 @@ int RunCheck(const std::string& config_path, const std::filesystem::path& worksp
   std::cout << "workspace  " << workspace.string() << "\n";
   std::cout << "agent      " << cfg.name << "\n\n";
 
-  const boost::json::value root = [&] {
-    std::ifstream file(path);
-    std::ostringstream text;
-    text << file.rdbuf();
-    try {
-      return boost::json::parse(text.str());
-    } catch (const std::exception&) {
-      return boost::json::value(boost::json::object{});
-    }
-  }();
   std::vector<std::string> warnings;
-  std::cout << FormatAgent(cfg, root.is_object() ? &root : nullptr, workspace, warnings) << "\n";
+  std::cout << FormatAgent(cfg, workspace, warnings) << "\n";
 
   const fs::path session_path = workspace / ".pu" / "session.json";
   if (fs::exists(session_path)) {

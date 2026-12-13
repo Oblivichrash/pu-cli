@@ -745,6 +745,11 @@ TEST_CASE("serve API /api/settings refuses a value the setting cannot take", "[s
   REQUIRE(out_of_range.status == 400);
   CHECK(out_of_range.body.find("between 0 and 2") != std::string::npos);
 
+  const auto old_thinking_word = client.PostFull(
+      "/api/settings", boost::json::object{{"name", "thinking"}, {"value", "default"}});
+  REQUIRE(old_thinking_word.status == 400);
+  CHECK(old_thinking_word.body.find("use 'auto'") != std::string::npos);
+
   const auto missing = client.PostFull("/api/settings", boost::json::object{});
   REQUIRE(missing.status == 400);
   CHECK(missing.body.find("Missing or invalid 'name'") != std::string::npos);

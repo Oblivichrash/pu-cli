@@ -6,6 +6,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- `thinking: default` is refused everywhere it can be named: `agents.json`, `/api/endpoint`, `/api/settings` and `/thinking`. `auto` is the only word for no override, and an endpoint saved with it carries no `thinking` key.
+- An unknown `agents.json` field is refused when the file is read, rather than reported by `pu check` as a warning; `pu check` now reports the values the build uses and nothing else.
+- A session file this build cannot read is discarded instead of being copied to `session.json.bak`; the reason is logged and a fresh conversation starts.
+
 - Realtime tool calls run through the workspace's own tools: the relay declares the workspace's tools to the realtime session, watches the stream for function calls, and routes each call through the page's own approval bar -- the `resolve_approval` frame is intercepted, for pu rather than the model -- then executes it under the endpoint's security policy and returns the output as a `function_call_output` so the model continues. The execution runs on its own thread, because the approval wait cannot hold the strand that would deliver the page's answer.
 - An assistant turn's time and figures share one line under the reply: the usage frame carries the turn's timestamp from the record, so a live reply and a replayed one draw the same foot without a refresh.
 - The page reads the rest of what the record already carries: a stored turn shows its timestamp under the bubble, the usage line counts reasoning tokens and unread vendor fields, and a failed turn names the error frame's status as upstream, refused or local before its words, so a reader can tell whose fault it was without parsing the message.

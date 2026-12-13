@@ -252,7 +252,7 @@ TEST_CASE("Switching the endpoint takes the key of the vendor it names", "[endpo
   REQUIRE(runtime.CurrentEndpoint().api_key == "the-tencent-key");
 }
 
-TEST_CASE("A session this build cannot read is kept, not overwritten", "[endpoint]") {
+TEST_CASE("A session this build cannot read is discarded", "[endpoint]") {
   EndpointSourceFixture fixture;
   const fs::path session_path = fixture.root() / ".pu" / "session.json";
   const fs::path backup_path = fixture.root() / ".pu" / "session.json.bak";
@@ -271,19 +271,8 @@ TEST_CASE("A session this build cannot read is kept, not overwritten", "[endpoin
     runtime.Shutdown();
   }
 
-  std::ifstream backup(backup_path, std::ios::binary);
-  REQUIRE(backup.is_open());
-  const std::string kept((std::istreambuf_iterator<char>(backup)),
-                         std::istreambuf_iterator<char>());
-  REQUIRE(kept == unreadable);
-
-  const auto holds_unreadable = [&] {
-    std::ifstream in(session_path, std::ios::binary);
-    if (!in.is_open()) return false;
-    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return text == unreadable;
-  }();
-  REQUIRE_FALSE(holds_unreadable);
+  REQUIRE_FALSE(fs::exists(backup_path));
+  REQUIRE_FALSE(fs::exists(session_path));
 }
 
 TEST_CASE("A vendor name is one product, and the table answers for all of them", "[endpoint]") {

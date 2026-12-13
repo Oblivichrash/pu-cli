@@ -77,7 +77,8 @@ TEST_CASE("A vendor's address is printed as the value that will be used", "[chec
 
   const std::string out = capture.text();
   REQUIRE(out.find("vendor      deepseek") != std::string::npos);
-  REQUIRE(out.find("(default for this vendor)") != std::string::npos);
+  REQUIRE(out.find("address         ") != std::string::npos);
+  REQUIRE(out.find("(default for this vendor)") == std::string::npos);
 }
 
 TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]") {
@@ -109,18 +110,13 @@ TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
   REQUIRE(out.find("TENCENT_API_KEY is not set") != std::string::npos);
 }
 
-TEST_CASE("A field this build ignores is reported, and is not a failure", "[check]") {
+TEST_CASE("A field this build ignores is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"history_compaction":true},"mystery":1})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
-
-  const std::string out = capture.text();
-  REQUIRE(out.find("'mystery'") != std::string::npos);
-  REQUIRE(out.find("'history_compaction'") != std::string::npos);
-  REQUIRE(out.find("not read by this build") != std::string::npos);
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 1);
 }
 
 TEST_CASE("A file that sets every field it can is called out for none of them", "[check]") {
@@ -151,16 +147,13 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
   REQUIRE(capture.text().find("not read by this build") == std::string::npos);
 }
 
-TEST_CASE("A misspelt paging field is reported, like any other unread field", "[check]") {
+TEST_CASE("A misspelt paging field is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
       R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"paging":{"page_line":100}})");
 
   CapturedStdout capture;
-  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
-
-  const std::string out = capture.text();
-  REQUIRE(out.find("'page_line' in a.paging is not read by this build") != std::string::npos);
+  REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 1);
 }
 
 
