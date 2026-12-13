@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -14,8 +14,7 @@
 #include "pu/model/endpoint.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/error/exit_code.hpp"
-#include "pu/tools/models_command.hpp"
+#include "pu/cli/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -49,7 +48,7 @@ class QuietStdout {
   std::streambuf* saved_;
 };
 
-pu::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
+int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [&ids](const std::string&, const std::vector<std::string>&) {
     std::string body = "{\"data\":[";
@@ -70,10 +69,10 @@ pu::ExitCode VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  return tools::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
+  return cli::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
                                                      "https://x.example/v1"),
                               *http, http, "", "");
 }
@@ -176,7 +175,7 @@ TEST_CASE("[list_models] a schema's own display names feed the label and the sum
   };
   const auto models = llm::ListModels(endpoint, *mock, named);
   REQUIRE(models.size() == 1);
-  REQUIRE(models[0].label == "one — Model One · x1");
+  REQUIRE(models[0].label == "one - Model One * x1");
   REQUIRE(models[0].summary == "The first");
 
   const auto plain = llm::ListModels(endpoint, *mock);
@@ -327,24 +326,24 @@ TEST_CASE("[list_models] a container holding null is an empty listing, not a mis
 }
 
 TEST_CASE("[list_models] --verify succeeds only when every model answered", "[list_models]") {
-  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == pu::ExitCode::kOk);
-  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == pu::ExitCode::kProvider);
+  REQUIRE(VerifyAgainst({"m-one", "m-two"}, 0) == 0);
+  REQUIRE(VerifyAgainst({"m-one", "dead"}, 2) == 2);
 }
 
 TEST_CASE("[list_models] a listing that never arrives throws what the caller maps to 2",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&)
-      -> pu::http::Response { throw std::system_error{pu::net::errc::timed_out, "HTTP connect timed out after 10s"}; };
+      -> pu::http::Response { throw std::system_error{pu::core::errc::timed_out, "HTTP connect timed out after 10s"}; };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
   REQUIRE_THROWS_AS(llm::ListModels(EndpointOfType(model::VendorId::kOpenAI,
                                                   "https://x.example/v1"),
                                     *mock),
                     std::system_error);
-  REQUIRE_THROWS_AS(tools::RunModels(options,
+  REQUIRE_THROWS_AS(cli::RunModels(options,
                                          EndpointOfType(model::VendorId::kOpenAI,
                                                        "https://x.example/v1"),
                                          *http, http, "", ""),
@@ -367,15 +366,15 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
 
-  tools::ModelsOptions options;
+  cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  const pu::ExitCode code = tools::RunModels(
+  const int code = cli::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
   REQUIRE(posts == 2);
-  REQUIRE(code == pu::ExitCode::kProvider);
+  REQUIRE(code == 2);
 }
 
 TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
@@ -385,13 +384,13 @@ TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
     return pu::http::Response{200, R"({"data":[{"id":"org/one"}]})"};
   };
 
-  tools::ModelsOptions options;
-  options.shape = tools::ModelShape::kEntry;
+  cli::ModelsOptions options;
+  options.shape = cli::ModelShape::kEntry;
   options.entry_id = "org/one";
   const QuietStdout quiet;
-  const pu::ExitCode code = tools::RunModels(
+  const int code = cli::RunModels(
       options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
-  REQUIRE(code == pu::ExitCode::kUsage);
+  REQUIRE(code == 1);
 }

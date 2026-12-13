@@ -1,8 +1,6 @@
 # Commands
 
-Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carries its own
-configuration, session, and sandbox. Every command exits with one of the statuses in
-[errors.md](errors.md).
+Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carries its own configuration, session, and sandbox. Every command exits with one of the statuses in [errors.md](errors.md).
 
 | Command | What it answers |
 |---|---|
@@ -17,13 +15,9 @@ configuration, session, and sandbox. Every command exits with one of the statuse
 | `pu serve [--bind ADDR] [--port N]` | The local Web UI and WebSocket. |
 | `pu sse URL [--format text\|json\|raw]` | Events from any `text/event-stream` endpoint. |
 
-`ask` does not write the session. `chat` does; `/rewind` and `/endpoint` are chat commands.
-A prompt may be an argument, piped stdin, or `-` for stdin.
+`ask` does not write the session. `chat` does; `/rewind` and `/endpoint` are chat commands. A prompt may be an argument, piped stdin, or `-` for stdin.
 
-`delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of
-the child turn, and only the answer returns. `--agent` names a child directory whose
-`.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own
-`.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
+`delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
 
 A minimal child file is:
 
@@ -34,11 +28,6 @@ A minimal child file is:
 }
 ```
 
-Files attached with `--image` or `--file` are stored in the pager; the transcript keeps their
-ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; see
-[providers.md](providers.md).
+Files attached with `--image` or `--file` are stored in the pager; the transcript keeps their ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; see [providers.md](providers.md).
 
-`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's
-own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens
-no session; a request to a configured vendor belongs to `pu probe`. `--show-usage` on `ask`
-and `chat` writes token counts, price, and turn duration to stderr.
+`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured vendor belongs to `pu probe`. `--show-usage` on `ask` and `chat` writes token counts, price, and turn duration to stderr.

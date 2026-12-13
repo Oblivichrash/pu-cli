@@ -31,6 +31,13 @@ function usageLine(usage) {
   }
   const duration = count(usage.duration_ms);
   if (duration !== null && duration > 0) parts.push(`${duration} ms`);
+  const reasoning = count(usage.reasoning_tokens);
+  if (reasoning !== null && reasoning > 0) parts.push(`${reasoning} reasoning`);
+  const unread = usage.unread;
+  if (unread && typeof unread === "object" && !Array.isArray(unread)) {
+    const values = Object.values(unread).filter((value) => value != null);
+    if (values.length) parts.push(`${values.length} unread ${values.length === 1 ? "field" : "fields"}`);
+  }
   return parts.join("  ·  ");
 }
 
@@ -38,6 +45,32 @@ function usageLineNode(usage) {
   const line = document.createElement("span");
   line.className = "msg-usage";
   line.textContent = usageLine(usage);
+  return line;
+}
+
+function timeLineNode(timestamp) {
+  const time = document.createElement("time");
+  time.className = "msg-time";
+  time.dateTime = timestamp;
+  const when = new Date(timestamp);
+  if (Number.isNaN(when.getTime())) {
+    time.textContent = timestamp;
+    return time;
+  }
+  const clock = (date) => date.toLocaleTimeString(undefined, {
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  });
+  const full = `${when.toLocaleDateString()} ${clock(when)}`;
+  time.textContent = when.toDateString() === new Date().toDateString() ? clock(when) : full;
+  time.title = full;
+  return time;
+}
+
+function metadataLineNode(usage, timestamp) {
+  const line = document.createElement("span");
+  line.className = "msg-meta";
+  if (timestamp) line.appendChild(timeLineNode(timestamp));
+  if (usage) line.appendChild(usageLineNode(usage));
   return line;
 }
 
@@ -82,7 +115,32 @@ function copyFallback(text) {
   return ok;
 }
 
-function createMessage(role, blocks, turn, text, usage, attachments) {
+function assistantFootNode(el, usage, timestamp) {
+  const foot = document.createElement("div");
+  foot.className = "msg-foot";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "msg-copy";
+  copy.setAttribute("aria-label", "Copy this message");
+  copy.title = "Copy";
+  copy.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+      + '<rect x="9" y="9" width="13" height="13" rx="2"/>'
+      + '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  copy.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const text = messageText(blocksOf(el));
+    if (!text) {
+      showNotice("There is no text in this message to copy.");
+      return;
+    }
+    copyMessage(text);
+  });
+  foot.appendChild(copy);
+  if (usage || timestamp) foot.appendChild(metadataLineNode(usage, timestamp));
+  return foot;
+}
+
+function createMessage(role, blocks, turn, text, usage, attachments, timestamp) {
   const el = document.createElement("div");
   el.className = "msg " + role;
   el._puBlocks = blocks || [];
@@ -98,36 +156,22 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
   if (blocks) renderBlocks(blocks, container);
   renderAttachments(attachments, container);
 
-  if (role === "assistant" && usage) {
-    const foot = document.createElement("div");
-    foot.className = "msg-foot";
-    foot.appendChild(usageLineNode(usage));
-    bubble.appendChild(foot);
-  }
+  if (role === "assistant" && (usage || timestamp)) bubble.appendChild(assistantFootNode(el, usage, timestamp));
 
   if (role === "user" && typeof turn === "number" && turn > 0) {
     el.dataset.turn = String(turn);
     el.dataset.text = text || "";
   }
 
-  if (role === "user" || role === "assistant") {
+  if (role === "user") {
     bubble.addEventListener("click", (event) => {
       if (event.target.closest("a, button, .block-tool, .block-thinking")) return;
       const selection = window.getSelection();
       if (selection && selection.toString().trim()) return;
-      if (role === "user") {
-        beginEdit(el, event);
-        return;
-      }
-      const text = messageText(blocksOf(el));
-      if (!text) {
-        showNotice("There is no text in this message to copy.");
-        return;
-      }
-      copyMessage(text);
+      beginEdit(el, event);
     });
     bubble.style.cursor = "pointer";
-    bubble.setAttribute("title", role === "user" ? "Click to edit" : "Click to copy");
+    bubble.setAttribute("title", "Click to edit");
   }
 
   const wasAtBottom = isAtBottom();
@@ -142,5 +186,3 @@ function blocksOf(el) {
   const text = el.dataset.text || "";
   return text ? [{ id: "copied-text", kind: BLOCK_TYPES.TEXT, text, children: [] }] : [];
 }
-
-

@@ -5,7 +5,6 @@
 #include <fstream>
 #include <string>
 
-#include "pu/agent_tools/delegation.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/test_helpers.hpp"
 

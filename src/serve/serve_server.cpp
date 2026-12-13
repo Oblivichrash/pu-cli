@@ -11,6 +11,7 @@
 #include <spdlog/spdlog.h>
 
 #include <chrono>
+#include <fcntl.h>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -90,6 +91,12 @@ int RunServer(std::string_view bind_address, std::uint16_t port, Runtime& runtim
       spdlog::error("Cannot listen on {}:{}: {}", address, port, open_ec.message());
       return 1;
     }
+#ifndef _WIN32
+    // A child spawned from the served session -- an agent tool starting a server of its
+    // own -- must not inherit the listening socket: an inherited fd pins this port after
+    // serve exits, and the port reads as taken by a listener nothing accepts on.
+    fcntl(acceptor.native_handle(), F_SETFD, FD_CLOEXEC);
+#endif
     bound_port = acceptor.local_endpoint(open_ec).port();
     if (open_ec) bound_port = port;
   }

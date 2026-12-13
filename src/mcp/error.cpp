@@ -19,6 +19,8 @@ struct category_impl final : std::error_category {
         return "the MCP server did not answer in time";
       case errc::malformed_reply:
         return "the MCP server answered something this protocol has no shape for";
+      case errc::server_refused:
+        return "the MCP server refused the request";
     }
     return "an unknown failure";
   }

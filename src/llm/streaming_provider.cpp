@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
+#include "pu/core/retry.hpp"
 #include <system_error>
 #include "pu/llm/streaming_provider.hpp"
 
@@ -8,6 +8,8 @@
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/core/platform.hpp"
+#include "pu/core/status_error.hpp"
+#include "pu/core/text.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -15,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pu {
@@ -42,21 +45,6 @@ std::string RefusedSamplingKey(std::string_view message, const std::string& body
     named = std::string(key);
   }
   return named;
-}
-
-// The status a provider named in its own message. Only the hint below reads it, and only to
-// tell a 404 from anything else.
-unsigned StatusIn(std::string_view message) {
-  const std::size_t at = message.find("HTTP error ");
-  if (at == std::string_view::npos) return 0;
-  const std::string_view digits = message.substr(at + 11, 3);
-  if (digits.size() < 3) return 0;
-  unsigned status = 0;
-  for (const char c : digits) {
-    if (c < '0' || c > '9') return 0;
-    status = status * 10 + static_cast<unsigned>(c - '0');
-  }
-  return status;
 }
 
 std::string WithoutKeys(const std::string& body, const std::vector<std::string>& keys) {
@@ -93,18 +81,37 @@ std::vector<std::string> StreamingProvider::Headers() const {
   return headers;
 }
 
-void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request) {
+void StreamingProvider::MarkTextStart(const ChatRequest& request) {
+  text_start_pending_ = true;
+  text_start_pending_id_ = uuid::Generate();
+  if (request.on_output) {
+    request.on_output(TextOutputEvent(std::string{}, true, text_start_pending_id_));
+  }
+}
+
+void StreamingProvider::AppendContent(std::string_view text, const ChatRequest& request,
+                                      bool starts_block) {
   if (text.empty()) return;
-  if (acc_.output_blocks.empty() ||
-      acc_.output_blocks.back().kind != OutputBlock::Kind::kText) {
+
+  const bool pending = text_start_pending_;
+  const bool new_block = starts_block || pending || acc_.output_blocks.empty() ||
+                         acc_.output_blocks.back().kind != OutputBlock::Kind::kText;
+  std::string block_id;
+  if (new_block) {
+    block_id = pending ? std::move(text_start_pending_id_) : uuid::Generate();
     acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
+        OutputBlock{block_id, OutputBlock::Kind::kText, std::string(text), {}, {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
+    block_id = acc_.output_blocks.back().id;
   }
+  text_start_pending_ = false;
+  text_start_pending_id_.clear();
   delivered_this_attempt_ = true;
   delivered_this_turn_ = true;
-  if (request.on_content) request.on_content(text);
+  if (request.on_output) {
+    request.on_output(TextOutputEvent(std::string(text), new_block && !pending, block_id));
+  }
 }
 
 void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest& request,
@@ -116,19 +123,23 @@ void StreamingProvider::AppendReasoning(std::string_view text, const ChatRequest
   // opens a new one.
   const bool new_block = starts_block || acc_.output_blocks.empty();
 
+  std::string block_id;
   if (acc_.output_blocks.empty() ||
       acc_.output_blocks.back().kind != OutputBlock::Kind::kReasoning || new_block) {
-    acc_.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kReasoning, std::string(text), std::move(signature), {}, {}});
+    block_id = uuid::Generate();
+    acc_.output_blocks.push_back(OutputBlock{block_id, OutputBlock::Kind::kReasoning,
+                                             std::string(text), std::move(signature), {}, {}});
   } else {
     acc_.output_blocks.back().text.append(text);
     if (!signature.empty()) acc_.output_blocks.back().signature = std::move(signature);
+    block_id = acc_.output_blocks.back().id;
   }
 
   delivered_this_attempt_ = true;
   delivered_this_turn_ = true;
-  if (request.on_reasoning) {
-    request.on_reasoning(ReasoningDelta{text, new_block});
+  if (request.on_output) {
+    request.on_output(ReasoningOutputEvent(std::string(text), new_block, std::move(signature),
+                                           block_id));
   }
 }
 
@@ -149,8 +160,60 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   return result;
 }
 
+// A single unread value rides whole when it is small, and as a preview when it is not, so
+// one verbose field cannot flood the record.
+boost::json::value CappedUnreadValue(const boost::json::value& value) {
+  const std::string text = boost::json::serialize(value);
+  if (text.size() <= 512) return value;
+  return boost::json::object{
+      {"truncated", true},
+      {"bytes", text.size()},
+      {"preview", text::CollapseWhitespace(text.substr(0, 200))},
+  };
+}
+
+void StreamingProvider::NoteUnread(std::string path, const boost::json::value& value) {
+  if (unread_truncated_ || unread_.contains(path)) return;
+  boost::json::value carried = CappedUnreadValue(value);
+  const std::size_t cost = boost::json::serialize(carried).size() + path.size();
+  if (unread_bytes_ + cost > 16 * 1024) {
+    unread_truncated_ = true;
+    unread_["_truncated"] = true;
+    return;
+  }
+  unread_[path] = std::move(carried);
+  unread_bytes_ += cost;
+}
+
+void StreamingProvider::NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                                       std::initializer_list<std::string_view> read) {
+  const boost::json::object* obj = object.if_object();
+  if (obj == nullptr) return;
+  for (const auto& member : *obj) {
+    const bool known = std::any_of(read.begin(), read.end(),
+                                   [&](std::string_view key) { return member.key() == key; });
+    if (known) continue;
+    std::string full(path);
+    if (!full.empty()) full += '.';
+    full += std::string(member.key());
+    NoteUnread(std::move(full), member.value());
+  }
+}
+
+boost::json::value StreamingProvider::TakeUnread() {
+  if (unread_.empty()) return {};
+  boost::json::value out = boost::json::object(unread_);
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
+  return out;
+}
+
 ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   delivered_this_turn_ = false;
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
   try {
     core::WithRetry(
         retry_, nullptr, [this, &request] { Attempt(request); },
@@ -167,6 +230,7 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   }
   ChatResult result = std::move(acc_).IntoResult();
   result.notice = notice_;
+  result.unread = TakeUnread();
   return result;
 }
 
@@ -174,6 +238,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   delivered_this_attempt_ = false;
   ResetTurnState();
+  text_start_pending_ = false;
+  text_start_pending_id_.clear();
 
   const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
@@ -211,7 +277,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
     const std::string key = RefusedSamplingKey(e.what(), body);
     if (key.empty()) {
-      if (const std::string_view hint = StatusHint(StatusIn(e.what())); !hint.empty()) {
+      if (const std::string_view hint = StatusHint(http::StatusOf(e)); !hint.empty()) {
         throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
       }
       throw;
@@ -222,6 +288,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
     acc_ = Accumulators{};
     ResetTurnState();
+    text_start_pending_ = false;
+    text_start_pending_id_.clear();
     send(WithoutKeys(body, refused_keys_));
   }
 

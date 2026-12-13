@@ -106,6 +106,7 @@ function releaseSupersededSocket() {
 }
 
 function handleDone(payload) {
+  const replyBlocks = PU.currentAssistantBlocks;
   if (PU.currentAssistantEl) {
     if (PU.currentAssistantBlocks.length === 0) {
       removeCurrentAssistantMessage();
@@ -123,19 +124,22 @@ function handleDone(payload) {
     PU.stopRequested = false;
   }
   if (payload && payload.model) setEndpointLabel(PU.vendorShown, payload.model);
+  speakReply(replyBlocks);
 }
 
 function handleError(payload) {
   const errMsg = payload.text || "Unknown error";
+  const status = Number(payload && payload.status);
+  const origin = status >= 500 ? "upstream failed" : status >= 400 ? "refused" : "this build failed";
   if (PU.currentAssistantEl) {
     discardAssistantRender();
     PU.currentAssistantEl.classList.remove("typing");
     PU.currentAssistantEl.className = "msg error";
-    PU.currentAssistantEl.innerHTML = errMsg;
+    PU.currentAssistantEl.textContent = `${origin}: ${errMsg}`;
     PU.currentAssistantEl = null;
     PU.currentAssistantBlocks = [];
   } else {
-    createSystemMessage("Error: " + errMsg);
+    createSystemMessage(origin + ": " + errMsg);
   }
   PU.stopRequested = false;
   releaseSupersededSocket();

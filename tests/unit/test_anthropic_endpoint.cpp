@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/llm/anthropic_provider.hpp"
+#include "llm/anthropic_provider.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -231,12 +231,14 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
       R"({"type":"message_stop"})",
   });
 
-  std::vector<pu::ReasoningDelta> deltas;
+  std::vector<pu::OutputEvent> deltas;
   ChatMessage user = Harness::History().front();
   user.SetText("Hi");
   std::vector<ChatMessage> history = {user};
   ChatRequest request(history, {});
-  request.on_reasoning = [&](pu::ReasoningDelta delta) { deltas.push_back(delta); };
+  request.on_output = [&](const pu::OutputEvent& event) {
+    if (event.kind == pu::OutputEvent::Kind::kReasoning) deltas.push_back(event);
+  };
   const ChatResult result = harness->Chat(request);
 
   REQUIRE(deltas.size() == 3);
@@ -358,4 +360,18 @@ TEST_CASE("AnthropicProvider sends tools with input_schema and no type wrapper",
   REQUIRE(sent.front().at("input_schema").at("type") == "object");
   REQUIRE_FALSE(sent.front().as_object().contains("type"));
   REQUIRE_FALSE(sent.front().as_object().contains("function"));
+}
+
+TEST_CASE("A block kind the model does not know rides the turn as data", "[anthropic][unread]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+      R"({"type":"content_block_start","index":0,"content_block":{"type":"web_search_result","content":[]}})",
+      R"({"type":"content_block_stop","index":0})",
+      R"({"type":"message_stop"})",
+  });
+
+  const ChatResult result = harness.Send();
+
+  REQUIRE(result.unread.at("content_block.type") == "web_search_result");
+  REQUIRE(result.unread.at("content_block").is_object());
 }

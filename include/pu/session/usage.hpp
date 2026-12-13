@@ -22,6 +22,10 @@ struct TurnUsage {
   int total_tokens = 0;
   int cached_tokens = 0;
   std::optional<Cost> cost;
+  std::optional<int> reasoning_tokens;
+  // What the provider sent this turn that no parser read, by dotted path. It is the turn's
+  // own record of a vendor's unmodeled fields, carried for whoever reads the session next.
+  boost::json::value unread;
   std::string model;
   std::string vendor;
 };

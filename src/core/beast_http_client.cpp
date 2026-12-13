@@ -4,11 +4,11 @@
 #include "pu/core/json.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/core/text.hpp"
-#include "pu/core/url.hpp"
+#include "core/url.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/common/error.hpp"
-#include "pu/net/error.hpp"
+#include "pu/core/error.hpp"
 #include <system_error>
 
 
@@ -79,7 +79,7 @@ void ConfigureSslStream(SslStream& stream, std::string_view address) {
   net::ip::make_address(name, address_error);
   if (address_error) {
     if (::SSL_set_tlsext_host_name(stream.native_handle(), name.c_str()) != 1) {
-      throw std::system_error{::pu::net::errc::tls_failed, "cannot set the TLS server name"};
+      throw std::system_error{core::errc::tls_failed, "cannot set the TLS server name"};
     }
   }
   stream.set_verify_callback(net::ssl::host_name_verification(name));
@@ -100,21 +100,21 @@ void BeastHttpClient::SetInterruptChecker(std::function<bool()> checker) {
 
 void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
   BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
-  if (bio == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot read the TLS certificate"};
+  if (bio == nullptr) throw std::system_error{core::errc::tls_failed, "cannot read the TLS certificate"};
   X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
   BIO_free(bio);
-  if (cert == nullptr) throw std::system_error{::pu::net::errc::tls_failed, "cannot parse the TLS certificate"};
+  if (cert == nullptr) throw std::system_error{core::errc::tls_failed, "cannot parse the TLS certificate"};
   const int added = X509_STORE_add_cert(SSL_CTX_get_cert_store(ssl_ctx_.native_handle()), cert);
   X509_free(cert);
-  if (added != 1) throw std::system_error{::pu::net::errc::tls_failed, "cannot trust the TLS certificate"};
+  if (added != 1) throw std::system_error{core::errc::tls_failed, "cannot trust the TLS certificate"};
 }
 
 void BeastHttpClient::CheckCancel(CancelToken token) const {
   if (token && token->load(std::memory_order_acquire)) {
-    throw std::system_error{common::errc::cancelled, "the request was cancelled"};
+    throw std::system_error{core::errc::cancelled, "the request was cancelled"};
   }
   if (interrupt_checker_ && interrupt_checker_()) {
-    throw std::system_error{common::errc::interrupted, "a signal interrupted the request"};
+    throw std::system_error{core::errc::interrupted, "a signal interrupted the request"};
   }
 }
 
@@ -142,31 +142,11 @@ void ApplyHeaders(Request& req, const std::string& address, const std::string& b
   req.body() = body;
 }
 
-// The one door a foreign code passes through. Boost.Beast and asio carry their own
-// categories; this file is where they are read into pu::net, and no other call site has to
-// know a library's name. The read is default_error_condition(), so a library added later
-// that answers in std::errc terms needs no line here; one that answers with its own
-// conditions does.
-std::error_code TranslateNetCode(const beast::error_code& ec) {
-  const std::error_condition generic = ec.default_error_condition();
-  switch (static_cast<std::errc>(generic.value())) {
-    case std::errc::timed_out:
-      return pu::net::errc::timed_out;
-    case std::errc::connection_refused:
-    case std::errc::connection_reset:
-    case std::errc::connection_aborted:
-    case std::errc::host_unreachable:
-    case std::errc::network_unreachable:
-    case std::errc::broken_pipe:
-    case std::errc::not_connected:
-      return pu::net::errc::unreachable;
-    case std::errc::operation_canceled:
-      return pu::common::errc::cancelled;
-    case std::errc::interrupted:
-      return pu::common::errc::interrupted;
-    default:
-      return pu::net::errc::unreachable;
-  }
+// The header a peer named beside a refusal, or nothing.
+template <typename Response>
+std::string HeaderOf(const Response& res, beast::http::field name) {
+  const auto it = res.find(name);
+  return it == res.end() ? std::string{} : std::string(it->value());
 }
 
 std::string BudgetText(std::chrono::milliseconds budget) {
@@ -174,31 +154,19 @@ std::string BudgetText(std::chrono::milliseconds budget) {
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
 }
 
-// The one door a foreign code passes through. Boost.Beast and asio carry their own
-// categories; this file is where they are read into pu::net, and no other call site has to
-// know a library's name. Beast's timeout answers default_error_condition() with its own
-// condition rather than a std::errc, so the budget -- a fact only this file holds -- is
-// what makes the timeout call.
+// A wire failure crosses as the library raised it: the code is the beast/asio one, carried
+// in this build's exception type, and whoever classifies it reads the condition it answers
+// to. Beast's timeout answers default_error_condition() with its own condition rather than
+// a std::errc, so the budget -- a fact only this file holds -- is what makes the timeout
+// call, and an expired deadline is this client's own detection: it names core::errc::timed_out.
 [[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
                                        std::chrono::milliseconds budget) {
-  const bool timed_out = ec == beast::error::timeout;
-  const std::error_code net_code = timed_out ? std::error_code(pu::net::errc::timed_out)
-                                             : TranslateNetCode(ec);
-  throw std::system_error(net_code,
-                          std::string("HTTP ") + what +
-                              (timed_out ? " timed out after " + BudgetText(budget)
-                                         : " failed: " + ec.message()));
-}
-
-// A status a provider answered with. The status itself is not the identity of the failure --
-// what a caller does about it is -- so it is read into an error once, here, and the number
-// stays in the message for whoever reads it.
-[[noreturn]] inline void ThrowStatus(unsigned status, const std::string& detail) {
-  const std::error_code kind =
-      status == 408 || status == 429 ? std::error_code(::pu::llm::errc::rate_limited)
-      : status >= 500                ? std::error_code(::pu::llm::errc::provider_unavailable)
-                                     : std::error_code(::pu::llm::errc::provider_refused);
-  throw std::system_error(kind, detail);
+  if (ec == beast::error::timeout) {
+    throw std::system_error{core::errc::timed_out,
+                            std::string("HTTP ") + what + " timed out after " + BudgetText(budget)};
+  }
+  throw std::system_error{std::error_code(ec),
+                          std::string("HTTP ") + what + " failed: " + ec.message()};
 }
 
 template <typename Start>
@@ -287,6 +255,7 @@ class BodyStream {
           }
           status_ = parser_.get().result_int();
           is_error_ = status_ >= 400;
+          if (is_error_) retry_after_ = HeaderOf(parser_.get(), beast::http::field::retry_after);
           ReadPiece();
         });
   }
@@ -330,6 +299,7 @@ class BodyStream {
 
  public:
   bool Refused() const { return refused_; }
+  const std::string& RetryAfter() const { return retry_after_; }
 
  private:
   net::io_context& ioc_;
@@ -338,6 +308,7 @@ class BodyStream {
   beast::flat_buffer& buffer_;
   WriteCallback& write_cb_;
   std::string& error_body_;
+  std::string retry_after_;
   CancelToken cancel_token_;
   beast::http::response_parser<beast::http::buffer_body> parser_;
   char piece_[16 * 1024];
@@ -389,13 +360,27 @@ std::string SummarizeErrorBody(const std::string& body) {
   return one_line.substr(0, kMaxDetail) + "...";
 }
 
+// A status a provider answered with. The status itself is not the identity of the failure --
+// what a caller does about it is -- so it is read into an error once, here. The number, the
+// address, the peer's own words and the Retry-After travel on the error as fields, because
+// they exist only at this door and a reader that needs one should not parse the words back.
+[[noreturn]] inline void ThrowStatus(unsigned status, const std::string& url,
+                                     const std::string& body, const std::string& retry_after) {
+  const std::error_code kind =
+      status == 408 || status == 429 ? std::error_code(::pu::llm::errc::rate_limited)
+      : status >= 500                ? std::error_code(::pu::llm::errc::provider_unavailable)
+                                     : std::error_code(::pu::llm::errc::provider_refused);
+  if (!body.empty()) spdlog::debug("HTTP {} error body: {}", status, body);
+  throw StatusError(kind, status, SummarizeErrorBody(body), url, body, retry_after);
+}
+
 }  // namespace
 
 http::Response BeastHttpClient::Get(const std::string& url,
                                     const std::vector<std::string>& headers) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{core::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
 
   net::io_context ioc;
@@ -427,12 +412,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
   }
 
   const unsigned status = res.result_int();
-  if (status >= 400) {
-    std::string detail = "HTTP error " + std::to_string(status);
-    const std::string summary = SummarizeErrorBody(res.body());
-    if (!summary.empty()) detail += ": " + summary;
-    ThrowStatus(status, detail);
-  }
+  if (status >= 400) ThrowStatus(status, url, res.body(), HeaderOf(res, beast::http::field::retry_after));
 
   return Response{status, std::move(res.body())};
 }
@@ -450,7 +430,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{pu::net::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
+    throw std::system_error{core::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
   }
     const bool use_ssl = parts.is_https();
 
@@ -465,6 +445,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
     unsigned status = 0;
     std::string error_body;
+    std::string retry_after;
 
     if (use_ssl) {
       beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
@@ -481,7 +462,8 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
                                          cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
+      retry_after = reader.RetryAfter();
+      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -499,9 +481,10 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
       beast::flat_buffer buffer;
       BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
-                                           cancel_token);
+                                         cancel_token);
       status = reader.Read();
-      if (reader.Refused()) throw std::system_error{common::errc::cancelled, "the reader stopped the stream"};
+      retry_after = reader.RetryAfter();
+      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
 
       auto end = std::chrono::steady_clock::now();
       auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -513,12 +496,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
       stream.socket().shutdown(tcp::socket::shutdown_both, ec);
     }
 
-    if (status >= 400) {
-      std::string detail = "HTTP error " + std::to_string(status);
-      const std::string summary = SummarizeErrorBody(error_body);
-      if (!summary.empty()) detail += ": " + summary;
-      ThrowStatus(status, detail);
-    }
+    if (status >= 400) ThrowStatus(status, url, error_body, retry_after);
     return status;
 
   } catch (const std::exception& e) {

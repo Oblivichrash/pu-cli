@@ -1,12 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/common/error.hpp"
-#include "pu/config/error.hpp"
-#include "pu/llm/error.hpp"
-#include "pu/mcp/error.hpp"
-#include "pu/net/error.hpp"
-#include "pu/session/error.hpp"
-#include "pu/serve/error.hpp"
-#include "pu/net/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,8 +7,8 @@
 #include "pu/core/platform.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
-#include "pu/mcp/stdio_transport.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "mcp/stdio_transport.hpp"
+#include "pu/tools/tool.hpp"
 
 #include <boost/json.hpp>
 
@@ -164,7 +156,7 @@ TEST_CASE("Tool results parse back when the output is not UTF-8", "[tools][text]
   const std::string gbk_stdout = "\xB2\xBB\xCA\xC7\xC4\xDA\xB2\xBF\xBB\xF2";
 
   const std::string result =
-      agent_tools::MakeToolResultJson(false, gbk_stdout, "Command failed (exit 1)", 1);
+      tools::MakeToolResultJson(false, gbk_stdout, "Command failed (exit 1)", 1);
 
   const auto j = boost::json::parse(result);
   REQUIRE(j.at("success") == false);
@@ -172,7 +164,7 @@ TEST_CASE("Tool results parse back when the output is not UTF-8", "[tools][text]
   REQUIRE(text::IsValidUtf8(boost::json::value_to<std::string>(j.at("output"))));
   REQUIRE(text::IsValidUtf8(boost::json::value_to<std::string>(j.at("output"))));
 
-  const auto parsed = agent_tools::ParseToolResult(result);
+  const auto parsed = tools::ParseToolResult(result);
   REQUIRE(parsed.valid);
   REQUIRE_FALSE(parsed.success);
   REQUIRE(parsed.exit_code == 1);
@@ -180,7 +172,7 @@ TEST_CASE("Tool results parse back when the output is not UTF-8", "[tools][text]
 
 TEST_CASE("Tool results keep valid text byte for byte", "[tools][text]") {
   const std::string utf8_stdout = "success \xE4\xB8\xAD\xE6\x96\x87";
-  const std::string result = agent_tools::MakeToolResultJson(true, utf8_stdout, "", 0);
+  const std::string result = tools::MakeToolResultJson(true, utf8_stdout, "", 0);
 
   const auto j = boost::json::parse(result);
   REQUIRE(boost::json::value_to<std::string>(j.at("output")) == utf8_stdout);
@@ -239,23 +231,6 @@ TEST_CASE("MCP stdio transport delivers code-page bytes as UTF-8", "[mcp][text]"
 #ifdef _WIN32
   if (GetACP() == 936) REQUIRE(received == "\xE4\xB8\xAD\xE6\x96\x87");
 #endif
-}
-
-TEST_CASE("A transport error is read back as its reason", "[text][errors]") {
-  // The door a foreign code passes through is the HTTP client's, so a connection refused
-  // arrives here already pu::net; the text a reader sees is still the library's.
-  const std::error_code refused = pu::net::make_error_code(pu::net::errc::unreachable);
-  REQUIRE(refused == pu::net::errc::unreachable);
-
-  // The code carries the reason; what() only carries what the throw site said, and
-  // libraries differ on whether they append the category's message to it.
-  try {
-    throw std::system_error{pu::net::make_error_code(pu::net::errc::unreachable), "connect"};
-  } catch (const std::system_error& e) {
-    REQUIRE(e.code() == pu::net::errc::unreachable);
-    REQUIRE(e.code().message() == "the provider could not be reached");
-    REQUIRE(std::string(e.what()).find("connect") != std::string::npos);
-  }
 }
 
 TEST_CASE("A prompted default is taken by a blank line", "[platform][prompt]") {

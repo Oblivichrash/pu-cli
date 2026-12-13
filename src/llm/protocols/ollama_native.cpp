@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/llm/ollama_provider.hpp"
+#include "llm/ollama_provider.hpp"
 
 #include <memory>
 #include <string>
@@ -23,7 +23,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
   return std::make_unique<OllamaProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OllamaModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OllamaModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 

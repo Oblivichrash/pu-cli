@@ -303,7 +303,8 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
                                    const std::string& mcp_url = "",
                                    int mcp_timeout_ms = 0,
                                    const std::string& approval_pattern = "",
-                                   const std::vector<std::string>& tools = {}) {
+                                   const std::vector<std::string>& tools = {},
+                                   const std::string& address_override = "") {
   std::error_code ec;
   fs::create_directories(dir / ".pu", ec);
   REQUIRE_FALSE(ec);
@@ -313,7 +314,9 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
   endpoint["vendor"] = JsonStr(vendor);
   endpoint["protocol"] = JsonStr(std::string(model::ProtocolName(
       model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
-  endpoint["address"] = JsonStr("http://127.0.0.1:" + std::to_string(endpoint_port));
+  endpoint["address"] =
+      JsonStr(address_override.empty() ? "http://127.0.0.1:" + std::to_string(endpoint_port)
+                                       : address_override);
   endpoint["model"] = JsonStr("test-model");
   // A messages endpoint thinks only through a budget, so the fixture names one.
   if (endpoint["protocol"] == "messages") endpoint["thinking_budget"] = 8192;

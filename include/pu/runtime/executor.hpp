@@ -6,7 +6,6 @@
 #include <system_error>
 
 #include "pu/core/cancel.hpp"
-#include "pu/error/exit_code.hpp"
 #include <condition_variable>
 #include <filesystem>
 #include <functional>
@@ -23,20 +22,9 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
-#include "pu/agent_tools/toolbox.hpp"
+#include "pu/tools/toolbox.hpp"
 
 namespace pu {
-
-struct ToolCallbacks {
-  std::function<void(const std::string& id, const std::string& name,
-                     const boost::json::value& args)>
-      on_start;
-  std::function<void(const std::string& id, const std::string& name,
-                     const boost::json::value& args, const std::string& output,
-                     const std::string& error, const boost::json::value& page,
-                     std::int64_t duration_ms)>
-      on_end;
-};
 
 enum class TurnOutcome {
   kCompleted,
@@ -97,9 +85,13 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
-  // The command status a failed turn should answer with. Provider failures name this at the
-  // call site; no boundary reclassifies them from an error code.
-  ExitCode exit_code = ExitCode::kProvider;
+  // The identity the failure had when it was caught, for the boundary that decides what it
+  // meant -- not a second copy of the words. Read it by comparison or by truth: no failure
+  // enumerator is zero, so a code that carries one is true.
+  std::error_code error_code;
+  // What the provider sent this turn that no parser read, merged over every round. It rides
+  // the turn's usage record, so a vendor's new field is data rather than a silence.
+  boost::json::value unread;
   TurnTiming timing;
   int blocked_tool_calls = 0;
   int unaskable_tool_calls = 0;
@@ -114,6 +106,9 @@ class Executor {
   Executor();
 
   void SetSecurityPolicy(const config::SecurityPolicy& policy);
+  const config::SecurityPolicy* SecurityPolicy() const {
+    return security_policy_.has_value() ? &*security_policy_ : nullptr;
+  }
 
   void SetSystemPrompt(std::string prompt) { system_prompt_ = std::move(prompt); }
 
@@ -145,9 +140,7 @@ class Executor {
   struct Turn {
     LLMProvider* provider = nullptr;
     Toolbox* toolbox = nullptr;
-    TokenCallback content_callback = nullptr;
-    ToolCallbacks tool_callbacks = {};
-    ReasoningCallback reasoning_callback = nullptr;
+    OutputCallback output_callback = nullptr;
     CancelToken cancel_token = nullptr;
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;
@@ -159,6 +152,7 @@ class Executor {
 
   std::string BuildStaticSystemContext() const;
   void AddToolSpending(ExecutionResult& result) const;
+  void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 
  private:
   ExecutionResult RunToolLoop(Conversation& conversation, const Turn& turn);
@@ -199,6 +193,7 @@ class Executor {
   std::function<bool()> stop_check_;
 
   ToolContext::Control control_;
+  ToolContext::Delegate delegate_;
   ToolContext::Approval approval_;
 
   struct StaticEnvInfo {

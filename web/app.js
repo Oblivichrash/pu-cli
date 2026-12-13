@@ -47,7 +47,6 @@ PU.composer.inputEl.addEventListener("keydown", (e) => {
 PU.composer.inputEl.addEventListener("input", resizeComposerInput);
 
 installAttachInput();
-installVoiceInput();
 
 connectWebSocket();
 

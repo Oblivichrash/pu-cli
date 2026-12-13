@@ -3,7 +3,7 @@
 
 
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/openai_protocol.hpp"
+#include "llm/openai_protocol.hpp"
 
 #include <memory>
 #include <string>
@@ -24,7 +24,7 @@ constexpr ReplyShape kReply{
     .deepening = "usage",
 };
 
-std::unique_ptr<pu::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 

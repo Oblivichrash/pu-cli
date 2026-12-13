@@ -9,6 +9,10 @@
 #include <string>
 #include <vector>
 
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
+
 #include "pu/session/message.hpp"
 #include "pu/session/session.hpp"
 
@@ -43,7 +47,7 @@ void AppendStoredToolResult(pu::Conversation& conversation, const std::string& c
 
 pu::Conversation TurnWithOneCall() {
   pu::Conversation conversation;
-  conversation.Append(pu::kUserRole, "list the files");
+  Append(conversation, pu::kUserRole, "list the files");
   AppendAssistantAskingFor(conversation, kCallId);
   AppendStoredToolResult(conversation, kCallId);
   return conversation;
@@ -58,14 +62,14 @@ TEST_CASE("A turn that ran a tool is three stored nodes, and the page folds it i
   const std::vector<pu::ChatMessage> history = conversation.History();
   REQUIRE(history.size() == 3);
   REQUIRE(history[0].Text() == "list the files");
-  REQUIRE(history[1].HasToolCalls());
+  REQUIRE(pu::HasToolCalls(history[1].output_blocks));
   REQUIRE(history[2].role == pu::kToolRole);
   REQUIRE(history[2].tool_call_id == kCallId);
 }
 
 TEST_CASE("A receipt whose call left the chain is not a message of its own", "[transcript]") {
   pu::Conversation conversation;
-  conversation.Append(pu::kUserRole, "list the files");
+  Append(conversation, pu::kUserRole, "list the files");
   AppendStoredToolResult(conversation, "call_that_left");
 
   const std::vector<pu::ChatMessage> history = conversation.History();
@@ -78,7 +82,7 @@ TEST_CASE("A turn survives a save and a load without gaining a copy", "[transcri
   REQUIRE(restored != nullptr);
   REQUIRE(restored->History().size() == 3);
 
-  restored->Append(pu::kUserRole, "and again");
+  Append(*restored, pu::kUserRole, "and again");
   REQUIRE(restored->History().size() == 4);
 }
 

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/serve/error_status.hpp"
-#include "pu/common/error.hpp"
-#include "pu/config/error.hpp"
+#include "serve/error_status.hpp"
+#include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/mcp/error.hpp"
-#include "pu/net/error.hpp"
 #include "pu/session/error.hpp"
 #include "pu/serve/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 #include "pu/serve/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/beast_http_client.hpp"
+#include "pu/core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
@@ -59,9 +56,35 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     const std::string message = e.what();
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
+    // The wire's own facts travel as fields, not as words to parse back out.
+    REQUIRE(pu::http::StatusOf(e) == 400);
+    REQUIRE(std::string(e.what()).find("the provider refused the request") != std::string::npos);
   }
 
   REQUIRE(received.empty());
+}
+
+TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]") {
+  namespace beast_http = boost::beast::http;
+  pu::tests::FakeHttpServer server([](const beast_http::request<beast_http::string_body>&) {
+    beast_http::response<beast_http::string_body> res;
+    res.result(beast_http::status::too_many_requests);
+    res.set(beast_http::field::retry_after, "30");
+    res.body() = R"({"error":"rate limit reached"})";
+    res.prepare_payload();
+    return res;
+  });
+  pu::http::BeastHttpClient client;
+
+  std::string received;
+  try {
+    Post(client, server.Port(), received);
+    FAIL("expected std::system_error");
+  } catch (const std::system_error& e) {
+    REQUIRE(pu::http::StatusOf(e) == 429);
+    REQUIRE(e.code() == pu::llm::errc::rate_limited);
+    REQUIRE(pu::http::RetryAfterOf(e) == "30");
+  }
 }
 
 TEST_CASE("A flat error string is reported too", "[http][errors]") {
@@ -226,9 +249,9 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   REQUIRE(StatusFor(std::system_error{pu::serve::errc::no_such_turn, "no such turn"}) == 400);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::incomplete_tool_call, "truncated"}) == 502);
-  REQUIRE(StatusFor(std::system_error{pu::net::errc::timed_out, "timed out"}) == 504);
+  REQUIRE(StatusFor(std::system_error{pu::core::errc::timed_out, "timed out"}) == 504);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
-  REQUIRE(StatusFor(std::system_error{pu::common::errc::sandbox_refused, "refused"}) == 403);
+  REQUIRE(StatusFor(std::system_error{pu::core::errc::sandbox_refused, "refused"}) == 403);
 
   // A failure that is not a system_error carries no code and no category to read, so the
   // route answers 500 for it rather than guessing which half of the table it belongs to.

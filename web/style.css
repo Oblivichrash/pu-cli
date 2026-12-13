@@ -242,6 +242,19 @@ main {
   white-space: pre-wrap;
 }
 
+.msg-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.msg-time {
+  color: var(--ink-light);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .msg.system {
   align-self: center;
   background: transparent;
@@ -405,7 +418,7 @@ main {
   position: relative;
 }
 
-#voice, #attach {
+#attach {
   position: absolute;
   bottom: 8px;
   display: flex;
@@ -422,24 +435,30 @@ main {
   transition: color 0.2s;
 }
 #attach { right: 42px; }
-#voice { right: 74px; }
-#attach:hover, #voice:hover { color: var(--ink); }
-#attach .icon, #voice .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#attach:hover { color: var(--ink); }
+#attach .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-#voice.listening { color: var(--accent); }
-#voice.listening::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: voice-pulse 1.2s ease-in-out infinite;
+.msg-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-@keyframes voice-pulse { 50% { opacity: 0.2; } }
-@media (prefers-reduced-motion: reduce) { #voice.listening::after { animation: none; } }
+.msg-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--ink-light);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.msg-copy:hover { color: var(--muted); }
+.msg-copy .icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 
 #attach-strip {
@@ -503,7 +522,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 2px;
 
-  padding: 10px 110px 10px 14px;
+  padding: 10px 142px 10px 14px;
   font-size: 15px;
   font-family: inherit;
   outline: none;

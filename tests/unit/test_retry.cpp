@@ -2,19 +2,17 @@
 
 #include "pu/core/retry.hpp"
 
-#include "pu/common/error.hpp"
+#include "pu/core/status_error.hpp"
+
+#include "pu/core/error.hpp"
 #include "pu/config/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/mcp/error.hpp"
-#include "pu/net/error.hpp"
-#include "pu/session/error.hpp"
-#include "pu/serve/error.hpp"
-#include "pu/llm/error.hpp"
-#include "pu/net/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cerrno>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <stdexcept>
@@ -34,19 +32,41 @@ RetryPolicy ImmediatePolicy(int attempts = 3) {
   return policy;
 }
 
+RetryPolicy BackedPolicy(int attempts = 3) {
+  RetryPolicy policy;
+  policy.max_attempts = attempts;
+  policy.initial_delay = 500ms;
+  policy.max_delay = 8000ms;
+  return policy;
+}
+
 }  // namespace
 
 TEST_CASE("The retry set says which failures are worth repeating", "[retry]") {
-  REQUIRE(make_error_code(net::errc::timed_out) == net::errc::timed_out);
+  REQUIRE(make_error_code(core::errc::timed_out) == core::errc::timed_out);
   REQUIRE(make_error_code(llm::errc::rate_limited) == llm::errc::rate_limited);
 
   // The retry set lives in WithRetry; these hold the identity invariants it relies on:
   // a code is its own enumerator, and no two categories ever compare equal.
   REQUIRE(make_error_code(llm::errc::provider_unavailable) == llm::errc::provider_unavailable);
-  REQUIRE_FALSE(make_error_code(net::errc::timed_out) == llm::errc::rate_limited);
+  REQUIRE_FALSE(make_error_code(core::errc::timed_out) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(llm::errc::provider_refused) == llm::errc::rate_limited);
   REQUIRE_FALSE(make_error_code(pu::config::errc::invalid_config) == llm::errc::rate_limited);
-  REQUIRE_FALSE(make_error_code(pu::common::errc::cancelled) == net::errc::timed_out);
+  REQUIRE_FALSE(make_error_code(pu::core::errc::cancelled) == core::errc::timed_out);
+}
+
+TEST_CASE("A wire failure keeps its own code and is still worth repeating", "[retry]") {
+  int attempts = 0;
+  WithRetry(
+      ImmediatePolicy(), [](int, const std::string&, std::chrono::milliseconds) {},
+      [&attempts] {
+        ++attempts;
+        if (attempts == 1) {
+          throw std::system_error{std::error_code(ECONNREFUSED, std::generic_category()),
+                                  "connect"};
+        }
+      });
+  REQUIRE(attempts == 2);
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {
@@ -146,4 +166,46 @@ TEST_CASE("WithRetry stops when its guard refuses another attempt", "[retry]") {
   }
   REQUIRE(attempts == 1);
   REQUIRE(noticed.empty());
+}
+
+TEST_CASE("A Retry-After the peer named replaces the backoff", "[retry]") {
+  RetryPolicy policy = BackedPolicy(2);
+  std::optional<std::chrono::milliseconds> noticed;
+  int attempts = 0;
+
+  WithRetry(
+      policy,
+      [&](int, const std::string&, std::chrono::milliseconds delay) { noticed = delay; },
+      [&attempts] {
+        ++attempts;
+        if (attempts == 1) {
+          throw pu::http::StatusError{pu::llm::errc::rate_limited, 429, "slow down", "", "", "0"};
+        }
+      });
+
+  REQUIRE(attempts == 2);
+  // The peer said to go again at once, so the doubling did not happen.
+  REQUIRE(noticed.has_value());
+  REQUIRE(*noticed == 0ms);
+}
+
+TEST_CASE("A header that names no wait leaves the backoff standing", "[retry]") {
+  RetryPolicy policy = BackedPolicy(2);
+  std::optional<std::chrono::milliseconds> noticed;
+  int attempts = 0;
+
+  WithRetry(
+      policy,
+      [&](int, const std::string&, std::chrono::milliseconds delay) { noticed = delay; },
+      [&attempts] {
+        ++attempts;
+        if (attempts == 1) {
+          throw pu::http::StatusError{pu::llm::errc::provider_unavailable, 503, "gone", "", "",
+                                      "come back later"};
+        }
+      });
+
+  REQUIRE(attempts == 2);
+  REQUIRE(noticed.has_value());
+  REQUIRE(*noticed == 500ms);
 }

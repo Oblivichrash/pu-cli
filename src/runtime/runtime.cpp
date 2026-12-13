@@ -18,8 +18,8 @@
 #include "pu/core/workspace_path.hpp"
 
 #include "pu/config/agents.hpp"
-#include "pu/agent_tools/ask_dir_tool.hpp"
-#include "pu/agent_tools/read_file.hpp"
+#include "pu/tools/ask_dir_tool.hpp"
+#include "pu/tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
 
@@ -28,9 +28,9 @@
 #include "pu/session/session.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/streaming_provider.hpp"
-#include "pu/agent_tools/bash.hpp"
-#include "pu/agent_tools/write_file.hpp"
-#include "pu/runtime/mcp_tool.hpp"
+#include "pu/tools/bash.hpp"
+#include "pu/tools/write_file.hpp"
+#include "runtime/mcp_tool.hpp"
 
 namespace pu {
 namespace {
@@ -141,6 +141,9 @@ void Runtime::Initialize(const std::string& config_path) {
   command_router_ = std::make_unique<CommandRouter>(*this);
 
   executor_ = std::make_unique<Executor>();
+  executor_->SetDelegate([this](const DelegationRequest& request) {
+    return Delegate(request);
+  });
   executor_->SetStopCheck([this] { return StopRequested(); });
   http_client_ = std::make_shared<pu::http::BeastHttpClient>();
 
@@ -192,6 +195,10 @@ bool Runtime::RewindBefore(size_t turn) {
   DefaultSession()->ContinuationState() = {};
   SaveCurrentSession();
   return true;
+}
+
+const config::SecurityPolicy* Runtime::SecurityPolicy() const {
+  return executor_->SecurityPolicy();
 }
 
 std::shared_ptr<Session> Runtime::DefaultSession() {
@@ -291,8 +298,10 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.completion_tokens = result.usage->completion_tokens;
     usage.total_tokens = result.usage->total_tokens;
     usage.cached_tokens = result.usage->cached_tokens;
+    usage.reasoning_tokens = result.usage->reasoning_tokens;
     usage.cost = result.usage->cost;
   }
+  usage.unread = result.unread;
   usage.model = result.model;
   usage.vendor = model::VendorName(endpoint.vendor);
   session.Usage().Record(usage);
@@ -301,9 +310,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 }  // namespace
 
 ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
-                                      TokenCallback content_callback,
-                                      ToolCallbacks tool_callbacks,
-                                      ReasoningCallback reasoning_callback,
+                                      OutputCallback output_callback,
                                       CancelToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
@@ -311,7 +318,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
     BeginRequest();
 
     for (Tool* tool : toolbox_.Tools()) {
-      auto* asking = dynamic_cast<agent_tools::AskDirTool*>(tool);
+      auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
       if (asking != nullptr) asking->SetCancelToken(cancel_token);
     }
 
@@ -367,9 +374,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
         executor_->Execute(input, session->Messages(),
                            {.provider = provider.get(),
                             .toolbox = &toolbox_,
-                            .content_callback = content_callback,
-                            .tool_callbacks = tool_callbacks,
-                            .reasoning_callback = reasoning_callback,
+                            .output_callback = output_callback,
                             .cancel_token = cancel_token,
                             .command_stop_token = command_stop_token,
                             .continuation = continuation,
@@ -445,7 +450,14 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
 
     const ExecutionResult answered =
         child.ProcessInput(request.prompt, request.cancel_token);
-    if (const auto session = child.DefaultSession()) result.usage = session->Usage().Total();
+    if (const auto session = child.DefaultSession()) {
+      const session::SessionUsageTotal usage = session->Usage().Total();
+      result.prompt_tokens = usage.prompt_tokens;
+      result.completion_tokens = usage.completion_tokens;
+      result.cached_tokens = usage.cached_tokens;
+      result.turns = usage.turns;
+      result.cost = usage.cost;
+    }
     child.Shutdown();
 
     result.stopped = request.cancel_token && request.cancel_token->load(std::memory_order_acquire);
@@ -487,11 +499,6 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
   }
 }
 
-DelegationResult RunDelegatedTurn(const Delegation& request) {
-  Runtime runtime;  // The turn runs a whole runtime of its own, which is what reads the files.
-  return runtime.Delegate(request);
-}
-
 void Runtime::SetDefaultAgent(const std::string& agent_name) {
   default_agent_override_ = agent_name;
 }
@@ -514,13 +521,13 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   };
 
   if (has("bash")) {
-    toolbox_.RegisterTool(std::make_unique<agent_tools::BashTool>(
+    toolbox_.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
-  if (has("write_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::WriteFileTool>());
-  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<agent_tools::ReadFileTool>(pager_));
+  if (has("write_file")) toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
+  if (has("read_file")) toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
   if (has("ask_dir") && !delegated_) {
-    toolbox_.RegisterTool(std::make_unique<agent_tools::AskDirTool>(workspace_root_, agent.delegates,
+    toolbox_.RegisterTool(std::make_unique<tools::AskDirTool>(workspace_root_, agent.delegates,
                                                               &pager_, turn_cancel_));
   }
 }

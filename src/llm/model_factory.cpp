@@ -38,7 +38,7 @@ std::unique_ptr<pu::LLMProvider> CreateEndpoint(const model::Endpoint& cfg,
 
 std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http) {
   RequireVendorKey(cfg);
-  const std::unique_ptr<pu::ModelLister> listing = cfg.Route().make_listing();
+  const std::unique_ptr<pu::llm::ModelLister> listing = cfg.Route().make_listing();
   return listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
 }
 

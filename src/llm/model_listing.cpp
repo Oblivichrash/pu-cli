@@ -11,7 +11,7 @@
 
 #include <map>
 #include <set>
-#include "pu/llm/anthropic_provider.hpp"
+#include "llm/anthropic_provider.hpp"
 #include "pu/model/endpoint.hpp"
 
 #include <boost/json.hpp>
@@ -130,8 +130,8 @@ void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
     parts.push_back(std::to_string(entry.caps.max_input_tokens) + " in");
   }
   if (!parts.empty()) {
-    entry.label = entry.id + " — " + parts.front();
-    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " · " + parts[i];
+    entry.label = entry.id + " - " + parts.front();
+    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " * " + parts[i];
   }
   for (const std::string& key : description_keys) {
     if (const auto it = fields->find(key); it != fields->end() && it->value().is_string()) {
@@ -318,7 +318,7 @@ std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::stri
 }
 
 std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint) {
-  const std::unique_ptr<pu::ModelLister> lister = endpoint.Route().make_listing();
+  const std::unique_ptr<pu::llm::ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
 }

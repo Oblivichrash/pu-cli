@@ -6,8 +6,8 @@
 #include <filesystem>
 #include <string>
 
-#include "pu/agent_tools/ask_dir_tool.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/ask_dir_tool.hpp"
+#include "pu/tools/tool.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 namespace {
@@ -28,7 +28,7 @@ boost::json::value Ask(const std::string& who, const std::string& prompt) {
 }  // namespace
 
 TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader", "reviewer"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader", "reviewer"});
   REQUIRE(tool.Name() == "ask_dir");
   REQUIRE(Says(tool.Description(), "only its answer"));
 
@@ -44,8 +44,8 @@ TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
 }
 
 TEST_CASE("The page says a directory needs its own table before it is asked", "[ask_dir]") {
-  pu::agent_tools::AskDirTool reached(fs::current_path(), Allowed{"reader"});
-  pu::agent_tools::AskDirTool alone(fs::current_path(), Allowed{});
+  pu::tools::AskDirTool reached(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool alone(fs::current_path(), Allowed{});
 
   REQUIRE(Says(reached.Description(), "write_file"));
   REQUIRE(Says(reached.Description(), "refused rather than answered"));
@@ -58,7 +58,7 @@ TEST_CASE("The page says a directory needs its own table before it is asked", "[
 }
 
 TEST_CASE("An agent that may ask nobody is offered only a directory", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{});
   const boost::json::value schema = tool.ParametersSchema();
   const boost::json::object& properties = schema.at("properties").as_object();
 
@@ -72,7 +72,7 @@ TEST_CASE("ask_dir reads an allowed name as a child agent", "[ask_dir]") {
   const fs::path child = root / "reader";
   fs::create_directories(child);
 
-  pu::agent_tools::AskDirTool tool(root, Allowed{"reader"});
+  pu::tools::AskDirTool tool(root, Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string reply = tool.Execute(Ask("reader", "hi"), ctx);
@@ -85,7 +85,7 @@ TEST_CASE("ask_dir reads an allowed name as a child agent", "[ask_dir]") {
 }
 
 TEST_CASE("ask_dir refuses an agent it was not told it may ask", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string reply =
@@ -95,7 +95,7 @@ TEST_CASE("ask_dir refuses an agent it was not told it may ask", "[ask_dir]") {
 }
 
 TEST_CASE("ask_dir refuses to ask a named agent when it may ask none", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{});
   pu::ToolContext ctx;
 
   const std::string reply =
@@ -106,7 +106,7 @@ TEST_CASE("ask_dir refuses to ask a named agent when it may ask none", "[ask_dir
 
 
 TEST_CASE("a refused ask_dir says how to recover and adds no spending", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{});
   pu::ToolContext ctx;
   pu::ToolContext::Spending spent;
   ctx.spent = &spent;
@@ -122,7 +122,7 @@ TEST_CASE("a refused ask_dir says how to recover and adds no spending", "[ask_di
 }
 
 TEST_CASE("ask_dir refuses a call naming neither an agent nor a directory", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string reply = tool.Execute(boost::json::object{{"prompt", "hi"}}, ctx);
@@ -130,7 +130,7 @@ TEST_CASE("ask_dir refuses a call naming neither an agent nor a directory", "[as
 }
 
 TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string absolute = fs::current_path().root_path().string();
@@ -143,7 +143,7 @@ TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
 
 TEST_CASE("ask_dir will not climb out of the directory it was given", "[ask_dir]") {
   const fs::path root = fs::current_path() / "some" / "nested" / "place";
-  pu::agent_tools::AskDirTool tool(root, Allowed{"reader"});
+  pu::tools::AskDirTool tool(root, Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string reply = tool.Execute(Ask("../../../..", "hi"), ctx);
@@ -153,7 +153,7 @@ TEST_CASE("ask_dir will not climb out of the directory it was given", "[ask_dir]
 }
 
 TEST_CASE("ask_dir refuses to ask the directory it is already in", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
   const std::string reply = tool.Execute(Ask(".", "hi"), ctx);
@@ -161,7 +161,7 @@ TEST_CASE("ask_dir refuses to ask the directory it is already in", "[ask_dir]") 
 }
 
 TEST_CASE("ask_dir refuses an empty question", "[ask_dir]") {
-  pu::agent_tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
+  pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
   REQUIRE(Says(tool.Execute(Ask("somewhere", ""), ctx), "required"));

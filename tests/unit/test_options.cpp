@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/runtime/runtime.hpp"
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"
 

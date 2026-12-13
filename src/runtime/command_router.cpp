@@ -3,7 +3,7 @@
 #include "pu/session/session.hpp"
 
 #include "pu/core/text.hpp"
-#include "pu/app/agent_summary.hpp"
+#include "pu/config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/model/endpoint.hpp"
@@ -186,7 +186,7 @@ CommandReply CommandRouter::ReportModels(const model::Endpoint& cfg) {
 }
 
 CommandReply CommandRouter::HandleAgents(Args, Session&) {
-  return Replied(app::FormatAgent(app::SummarizeAgent(runtime_.Agents())));
+  return Replied(config::FormatAgent(runtime_.Agents()));
 }
 
 CommandReply CommandRouter::HandleRewind(Args args, Session& session) {

@@ -9,7 +9,7 @@
 
 
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/openai_protocol.hpp"
+#include "llm/openai_protocol.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
 #include <array>
@@ -47,12 +47,6 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
       .attachments = shape.attachments,
       .keys = keys,
   };
-}
-
-constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
-  return protocol == model::Protocol::kMessages
-             ? std::span<const std::string_view>(pu::llm::kBudgetKey)
-             : std::span<const std::string_view>(pu::llm::kLevelKey);
 }
 
 constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
@@ -95,11 +89,17 @@ std::vector<std::string> TencentListingHeaders() {
   return headers;
 }
 
-std::unique_ptr<pu::ModelLister> MakeTencentListing() {
+std::unique_ptr<pu::llm::ModelLister> MakeTencentListing() {
   return std::make_unique<TencentModelLister>(TencentListingHeaders());
 }
 
 }  // namespace
+
+constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
+  return protocol == model::Protocol::kMessages
+             ? std::span<const std::string_view>(kBudgetKey)
+             : std::span<const std::string_view>(kLevelKey);
+}
 
 // The eight names a vendor's own field reads, as measured. A route absent from
 // this list has no record of one, so only "auto" and "none" answer there.
@@ -285,11 +285,7 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
         .static_headers = first.static_headers,
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,
-        .keys = [] (model::Protocol shape_protocol) {
-          return shape_protocol == model::Protocol::kMessages
-                     ? std::span<const std::string_view>(pu::llm::kBudgetKey)
-                     : std::span<const std::string_view>(pu::llm::kLevelKey);
-        }(protocol),
+        .keys = llm::KeysFor(protocol),
     };
   }
   return *slot;

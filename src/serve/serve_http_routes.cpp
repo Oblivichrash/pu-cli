@@ -3,8 +3,9 @@
 #include "pu/config/error.hpp"
 #include "pu/serve/error.hpp"
 #include <system_error>
-#include "pu/serve/error_status.hpp"
+#include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
+#include "output_frames.hpp"
 
 #include <boost/beast.hpp>
 #include <boost/json.hpp>
@@ -28,9 +29,8 @@
 #include <mach-o/dyld.h>
 #endif
 
-#include "pu/app/agent_summary.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/serve/serve_registry.hpp"
+#include "serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 
@@ -39,10 +39,11 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
+#include "pu/llm/speech.hpp"
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 
 namespace pu::serve::detail {
 namespace {
@@ -95,11 +96,7 @@ void SendRefusal(http::response<http::string_body>& res, Admission admission,
 
 boost::json::value ParseBody(const http::request<http::string_body>& req) {
   if (req.body().empty()) return boost::json::object{};
-  try {
-    return boost::json::parse(req.body());
-  } catch (const boost::system::system_error&) {
-    throw std::system_error{errc::invalid_body, "Invalid JSON"};
-  }
+  return boost::json::parse(req.body());
 }
 
 void RequireString(const boost::json::value& body, std::string_view key) {
@@ -404,14 +401,14 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
     if (!msg.output_blocks.empty()) {
       boost::json::array blocks;
       for (const OutputBlock& block : msg.output_blocks) {
-        blocks.push_back(OutputBlockToJson(block));
+        blocks.push_back(outputBlockToUi(block));
       }
       item.as_object()["output_blocks"] = std::move(blocks);
     }
 
     if (msg.role == kToolRole) {
       const std::string text = msg.Text();
-      const agent_tools::ToolResult parsed = agent_tools::ParseToolResult(text);
+      const tools::ToolResult parsed = tools::ParseToolResult(text);
       item.as_object()["output"] = parsed.valid ? parsed.output : text;
       item.as_object()["error"] = parsed.error;
       if (parsed.valid && !parsed.page.is_null()) item.as_object()["page"] = parsed.page;
@@ -540,12 +537,12 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
-      throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+      throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
                            std::string(model::ProtocolNamesList())};
     }
     const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
     if (!parsed) {
-      throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+      throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
                            std::string(model::ProtocolNamesList())};
     }
     const model::Protocol protocol = *parsed;
@@ -611,18 +608,18 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
   if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
   const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
   if (!id) {
-    throw std::system_error{errc::unknown_vendor, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
+    throw std::system_error{errc::invalid_body, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
   }
   const std::string address = AddressFromBody(body);
   model::Endpoint next = call.runtime.CurrentEndpoint();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
-    throw std::system_error{errc::unknown_protocol, "Missing 'protocol'; name one of " +
+    throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
                          std::string(model::ProtocolNamesList())};
   }
   const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
   if (!parsed) {
-    throw std::system_error{errc::unknown_protocol, "Unknown protocol: " + protocol_name + "; name one of " +
+    throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
                          std::string(model::ProtocolNamesList())};
   }
   const model::Protocol protocol = *parsed;
@@ -852,6 +849,36 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
     return;
   }
 
+  if (target == "/api/speech") {
+    const Admission admission = Admit(Audience::kAnyone, peer);
+    if (admission != Admission::kAllowed) {
+      SendRefusal(res, admission, target);
+      return;
+    }
+    if (req.method() != http::verb::post) {
+      res.result(http::status::method_not_allowed);
+      res.prepare_payload();
+      return;
+    }
+    try {
+      const boost::json::value body = ParseBody(req);
+      std::lock_guard<std::mutex> session_lock(io_mutex);
+      if (!body.is_object() || !json::HasKey(body, "text") || !body.at("text").is_string()) {
+        throw std::system_error{errc::invalid_body, "Missing or invalid 'text'"};
+      }
+      const std::string wav = llm::Speak(runtime.CurrentEndpoint(), runtime.Http(),
+                                         std::string(body.at("text").as_string()));
+      res.set(http::field::content_type, "audio/wav");
+      res.body() = wav;
+      res.prepare_payload();
+    } catch (const std::system_error& e) {
+      SendError(res, ErrorStatus(e), e.what());
+    } catch (const boost::system::system_error& e) {
+      SendError(res, 400, e.what());
+    }
+    return;
+  }
+
   if (target == "/api/transcribe") {
     const Admission admission = Admit(Audience::kAnyone, peer);
     if (admission != Admission::kAllowed) {
@@ -888,6 +915,10 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       SendJson(res, route.status, Wrap(route.key, route.handler(call, body)));
     } catch (const std::system_error& e) {
       SendError(res, ErrorStatus(e), e.what());
+    } catch (const boost::system::system_error& e) {
+      // A body that is not JSON reaches the route as the parser raised it: the caller's
+      // request is what failed, and the words are the parser's own.
+      SendError(res, 400, e.what());
     }
     return;
   }

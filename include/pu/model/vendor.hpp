@@ -13,10 +13,13 @@
 namespace pu {
 
 class LLMProvider;
-class ModelLister;
 
 namespace http {
 class HttpClient;
+}
+
+namespace llm {
+class ModelLister;
 }
 
 }  // namespace pu
@@ -74,7 +77,7 @@ struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
   // The catalogue is the product's, so a route may answer with another one.
-  std::unique_ptr<pu::ModelLister> (*make_listing)();
+  std::unique_ptr<llm::ModelLister> (*make_listing)();
   std::vector<std::string> (*listing_headers)();
   std::string_view transcription_path;
   AttachmentFormat attachments = AttachmentFormat::kNone;

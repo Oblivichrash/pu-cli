@@ -15,7 +15,7 @@
 #include "pu/core/retry.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/llm/request_style.hpp"
+#include "llm/request_style.hpp"
 #include "pu/llm/llm_provider.hpp"
 
 namespace pu {
@@ -65,13 +65,30 @@ class StreamingProvider : public LLMProvider {
 
 
 
-  void AppendContent(std::string_view text, const ChatRequest& request);
   // `starts_block` marks a boundary the provider reported itself (for example
-  // Anthropic's content_block_start). Deltas with no reported boundary continue
-  // the current block.
+  // Anthropic's content_block_start), or a kind change the accumulator sees.
+  // Deltas with no reported boundary continue the current text block.
+  void AppendContent(std::string_view text, const ChatRequest& request,
+                     bool starts_block = false);
   void AppendReasoning(std::string_view text, const ChatRequest& request,
                        bool starts_block = false, std::string signature = {});
+  void MarkTextStart(const ChatRequest& request);
   void AppendToolCall(ToolCall call);
+
+  // What the provider sent this turn that no parser read, by dotted path, the first value
+  // winning. Containers ride capped; the whole record is capped per turn. It rides the
+  // turn's own record, so a vendor's new field is data rather than a silence.
+  void NoteUnread(std::string path, const boost::json::value& value);
+  // Every key of `object` that is not in `read` is noted under `path.key`.
+  void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                      std::initializer_list<std::string_view> read);
+  boost::json::value TakeUnread();
+
+  // Set by a provider that reports a text block start before its first delta.
+  // The next AppendContent opens a new stored block even when the first delta
+  // arrives without its own boundary flag.
+  bool text_start_pending_ = false;
+  std::string text_start_pending_id_;
 
   struct Accumulators {
     std::vector<OutputBlock> output_blocks;
@@ -86,6 +103,11 @@ class StreamingProvider : public LLMProvider {
   Accumulators acc_;
   bool delivered_this_attempt_ = false;
   bool delivered_this_turn_ = false;
+
+ private:
+  boost::json::object unread_;
+  std::size_t unread_bytes_ = 0;
+  bool unread_truncated_ = false;
 
  private:
   void Attempt(const ChatRequest& request);

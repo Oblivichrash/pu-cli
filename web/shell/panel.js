@@ -139,14 +139,14 @@ function attachUsageToOpenReply(payload) {
   if (!Number.isFinite(Number(payload.prompt_tokens))) return;
   const el = PU.currentAssistantEl;
   if (!el) return;
-  el.querySelectorAll(".msg-usage").forEach((old) => old.remove());
   const foot = el.querySelector(".msg-bubble > .msg-foot");
-  if (foot) foot.appendChild(usageLineNode(payload));
-  else {
-    const line = document.createElement("div");
-    line.className = "msg-foot";
-    line.appendChild(usageLineNode(payload));
-    (el.querySelector(".msg-bubble") || el).appendChild(line);
+  const meta = metadataLineNode(payload, payload.timestamp);
+  if (foot) {
+    const old = foot.querySelector(".msg-meta");
+    if (old) old.remove();
+    foot.appendChild(meta);
+  } else {
+    (el.querySelector(".msg-bubble") || el).appendChild(assistantFootNode(el, payload, payload.timestamp));
   }
 }
 

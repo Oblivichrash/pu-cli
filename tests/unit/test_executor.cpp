@@ -3,9 +3,9 @@
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
-#include "pu/common/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/session/message.hpp"
-#include "pu/agent_tools/tool.hpp"
+#include "pu/tools/tool.hpp"
 
 #include "pu/llm/error.hpp"
 #include <system_error>
@@ -18,7 +18,9 @@ using Catch::Approx;
 
 #include <atomic>
 #include <functional>
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -255,8 +257,8 @@ class StoppingLLM : public LLMProvider {
         reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_reasoning && !reasoning_.empty()) {
-      request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.on_output && !reasoning_.empty()) {
+      request.on_output(ReasoningOutputEvent(reasoning_, true));
     }
     ChatResult r;
     if (!content_.empty()) {
@@ -284,10 +286,10 @@ class AbortingLLM : public LLMProvider {
   explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
 
   ChatResult Chat(const ChatRequest& request) override {
-    if (request.on_content) request.on_content("half an answer");
-    if (request.on_reasoning) request.on_reasoning(ReasoningDelta{reasoning_, true});
+    if (request.on_output) request.on_output(TextOutputEvent("half an answer", true));
+    if (request.on_output) request.on_output(ReasoningOutputEvent(reasoning_, true));
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
-      throw std::system_error(common::make_error_code(common::errc::cancelled));
+      throw std::system_error(core::make_error_code(core::errc::cancelled));
     }
     return {};
   }
@@ -371,7 +373,7 @@ class TwoCallLLM : public LLMProvider {
 }  // namespace
 
 TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
-          "[executor][tool_loop][tool_callbacks]") {
+          "[executor][tool_loop][output_events]") {
   Toolbox toolbox;
   auto tracking = std::make_unique<TrackingTool>();
   auto* tracking_ptr = tracking.get();
@@ -400,32 +402,27 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   std::vector<boost::json::value> ended_pages;
   std::vector<std::int64_t> ended_durations_ms;
 
-  ToolCallbacks cb;
-  cb.on_start = [&](const std::string& id, const std::string& name,
-                    const boost::json::value& args) {
-    started_ids.push_back(id);
-    started_names.push_back(name);
-    started_args.push_back(args);
-  };
-  cb.on_end = [&](const std::string& id, const std::string& name,
-                  const boost::json::value& args, const std::string& output,
-                  const std::string& error, const boost::json::value& page,
-                  std::int64_t duration_ms) {
-    ended_ids.push_back(id);
-    ended_names.push_back(name);
-    ended_args.push_back(args);
-    ended_outputs.push_back(output);
-    ended_errors.push_back(error);
-    ended_pages.push_back(page);
-    ended_durations_ms.push_back(duration_ms);
+  OutputCallback output = [&](const OutputEvent& event) {
+    if (event.kind == OutputEvent::Kind::kToolStart) {
+      started_ids.push_back(event.tool.id);
+      started_names.push_back(event.tool.name);
+      started_args.push_back(event.tool.arguments);
+    } else if (event.kind == OutputEvent::Kind::kToolEnd) {
+      ended_ids.push_back(event.tool_id);
+      ended_names.push_back(event.tool_name);
+      ended_args.push_back(event.arguments);
+      ended_outputs.push_back(event.output);
+      ended_errors.push_back(event.error);
+      ended_pages.push_back(event.page);
+      ended_durations_ms.push_back(event.duration_ms);
+    }
   };
 
   Conversation ws;
   ExecutionResult result = executor.Execute("run it", ws,
                                             {.provider = &mock,
                                              .toolbox = &toolbox,
-                                             .content_callback = nullptr,
-                                             .tool_callbacks = cb});
+                                             .output_callback = output});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
@@ -532,7 +529,7 @@ TEST_CASE("A tool the registry no longer holds cannot be executed", "[executor][
 
   ToolContext ctx;
   const std::string raw = toolbox.ExecuteTool("older_tool", boost::json::object{}, ctx);
-  const agent_tools::ToolResult parsed = agent_tools::ParseToolResult(raw);
+  const tools::ToolResult parsed = tools::ParseToolResult(raw);
 
   REQUIRE(parsed.valid);
   REQUIRE(parsed.success == false);
@@ -628,6 +625,34 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 
   REQUIRE(ws.History().size() == 1);
   REQUIRE(ws.History()[0].role == "user");
+}
+
+TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
+          "[executor][stream]") {
+  const bool was_set = platform::ShutdownRequested();
+  platform::ShutdownToken()->store(false, std::memory_order_release);
+
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  StoppingLLM provider("pong", "stop", "", "the user wants one word");
+  Conversation ws;
+
+  std::ostringstream thinking;
+  std::streambuf* carried = std::cerr.rdbuf(thinking.rdbuf());
+  const ExecutionResult result =
+      executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+  std::cerr.rdbuf(carried);
+
+  REQUIRE(result.content == "pong");
+  // The thinking went to stderr, under a line of its own; stdout keeps the reply alone.
+  REQUIRE(thinking.str().find("\nthinking:\n") != std::string::npos);
+  REQUIRE(thinking.str().find("the user wants one word") != std::string::npos);
+
+  platform::ShutdownToken()->store(was_set, std::memory_order_release);
 }
 
 TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {
@@ -739,8 +764,8 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
   bool stored_call = false;
   bool stored_answer = false;
   for (const auto& msg : ws.History()) {
-    if (msg.role == "assistant" && msg.HasToolCalls()) {
-      for (const auto& tc : msg.ToolCallsJson()) {
+    if (msg.role == "assistant" && pu::HasToolCalls(msg.output_blocks)) {
+      for (const auto& tc : pu::ProjectToolCallsJson(msg.output_blocks)) {
         if (tc.at("id") == "call_1") stored_call = true;
       }
     }
@@ -778,9 +803,9 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
       "think", ws,
       {.provider = &provider,
        .toolbox = &toolbox,
-       .content_callback = nullptr,
-       .tool_callbacks = {},
-       .reasoning_callback = [&](ReasoningDelta delta) { streamed += delta.text; }});
+       .output_callback = [&](const OutputEvent& event) {
+         if (event.kind == OutputEvent::Kind::kReasoning) streamed += event.text;
+       }});
 
   REQUIRE(streamed == "weighing the options");
   REQUIRE(result.content == "answer");
@@ -815,7 +840,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
   REQUIRE(messages[0].role == "system");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[2].role == "assistant");
-  REQUIRE(messages[2].HasToolCalls());
+  REQUIRE(pu::HasToolCalls(messages[2].output_blocks));
   REQUIRE(messages[3].role == "tool");
   REQUIRE(messages[3].tool_call_id == "call_1");
   REQUIRE(messages[4].role == "tool");
@@ -837,7 +862,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
 
 class RefusingTool : public Tool {
  public:
-  explicit RefusingTool(agent_tools::Refusal refusal) : refusal_(refusal) {}
+  explicit RefusingTool(tools::Refusal refusal) : refusal_(refusal) {}
 
   std::string Name() const override { return "execute_bash"; }
   std::string Description() const override { return "refuses what the policy names"; }
@@ -845,11 +870,11 @@ class RefusingTool : public Tool {
     return boost::json::object{{"type", "object"}};
   }
   std::string Execute(const boost::json::value& /*args*/, ToolContext& /*ctx*/) override {
-    return agent_tools::MakeToolResultJson(false, "", "refused before it ran", -1, true, refusal_);
+    return tools::MakeToolResultJson(false, "", "refused before it ran", -1, true, refusal_);
   }
 
  private:
-  agent_tools::Refusal refusal_;
+  tools::Refusal refusal_;
 };
 
 namespace {
@@ -869,7 +894,7 @@ TEST_CASE("A turn every one of whose calls the sandbox refused says so", "[execu
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), /*content=*/"", /*fire_calls_once=*/true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(agent_tools::Refusal::kPolicy));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kPolicy));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
@@ -887,7 +912,7 @@ TEST_CASE("A turn refused only for want of an approval channel is a different an
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), "", true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(agent_tools::Refusal::kNobodyToAsk));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kNobodyToAsk));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
@@ -905,7 +930,7 @@ TEST_CASE("A refusal the turn recovered from is not the turn's outcome",
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), "answered anyway", /*fire_calls_once=*/true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(agent_tools::Refusal::kPolicy));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kPolicy));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});

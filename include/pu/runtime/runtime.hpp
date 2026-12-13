@@ -20,10 +20,9 @@
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
-#include "pu/agent_tools/delegation.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/session/session.hpp"
-#include "pu/agent_tools/toolbox.hpp"
+#include "pu/tools/toolbox.hpp"
 
 namespace pu {
 
@@ -53,10 +52,7 @@ class Runtime {
 
   ExecutionResult ProcessInput(
       const std::string& input, CancelToken cancel_token = nullptr,
-      TokenCallback content_callback = nullptr,
-      ToolCallbacks tool_callbacks = {},
-      ReasoningCallback reasoning_callback = nullptr,
-      CancelToken command_stop_token = nullptr,
+      OutputCallback output_callback = nullptr, CancelToken command_stop_token = nullptr,
       std::vector<Attachment> attachments = {}, bool commands = true);
 
   bool StopRequested() const;
@@ -67,6 +63,8 @@ class Runtime {
 
   std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
   const std::string& ConfigPath() const { return config_path_; }
+
+  const config::SecurityPolicy* SecurityPolicy() const;
 
   Toolbox& Tools() {
     assert(is_initialized_ && "Initialize() must run before any toolbox query");

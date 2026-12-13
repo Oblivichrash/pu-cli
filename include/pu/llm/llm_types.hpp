@@ -3,6 +3,7 @@
 
 
 #include "pu/core/cancel.hpp"
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
@@ -15,10 +16,194 @@
 
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
+#include "pu/core/uuid.hpp"
 #include "pu/llm/content.hpp"
-#include "pu/llm/output_block.hpp"
 
 namespace pu {
+
+
+enum class OutputToolStatus {
+  kPending,
+  kCompleted,
+  kInterrupted,
+};
+
+inline constexpr const char* kOutputToolStatusPending = "pending";
+inline constexpr const char* kOutputToolStatusCompleted = "completed";
+inline constexpr const char* kOutputToolStatusInterrupted = "interrupted";
+
+inline const char* OutputToolStatusName(OutputToolStatus status) {
+  switch (status) {
+    case OutputToolStatus::kCompleted:
+      return kOutputToolStatusCompleted;
+    case OutputToolStatus::kInterrupted:
+      return kOutputToolStatusInterrupted;
+    case OutputToolStatus::kPending:
+      return kOutputToolStatusPending;
+  }
+  return kOutputToolStatusPending;
+}
+
+inline OutputToolStatus OutputToolStatusFromName(std::string_view name) {
+  if (name == kOutputToolStatusCompleted) return OutputToolStatus::kCompleted;
+  if (name == kOutputToolStatusInterrupted) return OutputToolStatus::kInterrupted;
+  return OutputToolStatus::kPending;
+}
+
+// One item in the model's output stream, in the order it was emitted. Text,
+// reasoning and tool calls are peers here: a tool call is not a child of the
+// reasoning that preceded it. This is the stored and replayed form of a model
+// reply; provider request views are derived from it when a route needs them.
+struct OutputBlock {
+  enum class Kind { kText, kReasoning, kTool };
+
+  std::string id;
+  Kind kind = Kind::kText;
+  std::string text;
+  // Anthropic returns a signature with a thinking block and requires it back
+  // verbatim on later turns. It belongs to this block, not to a parallel list.
+  std::string signature;
+  ToolCall tool;
+  OutputToolStatus tool_status = OutputToolStatus::kPending;
+
+  OutputBlock() = default;
+
+  OutputBlock(Kind block_kind, std::string block_text, std::string block_signature,
+              ToolCall block_tool,
+              OutputToolStatus block_status = OutputToolStatus::kPending)
+      : id(block_kind == Kind::kTool && !block_tool.id.empty() ? block_tool.id : uuid::Generate()),
+        kind(block_kind),
+        text(std::move(block_text)),
+        signature(std::move(block_signature)),
+        tool(std::move(block_tool)),
+        tool_status(block_status) {}
+
+  OutputBlock(std::string block_id, Kind block_kind, std::string block_text,
+              std::string block_signature, ToolCall block_tool,
+              OutputToolStatus block_status = OutputToolStatus::kPending)
+      : id(std::move(block_id)),
+        kind(block_kind),
+        text(std::move(block_text)),
+        signature(std::move(block_signature)),
+        tool(std::move(block_tool)),
+        tool_status(block_status) {}
+};
+
+inline constexpr const char* kOutputTextBlockName = "text";
+inline constexpr const char* kOutputReasoningBlockName = "reasoning";
+inline constexpr const char* kOutputToolBlockName = "tool";
+
+inline const char* OutputBlockKindName(OutputBlock::Kind kind) {
+  switch (kind) {
+    case OutputBlock::Kind::kReasoning:
+      return kOutputReasoningBlockName;
+    case OutputBlock::Kind::kTool:
+      return kOutputToolBlockName;
+    case OutputBlock::Kind::kText:
+      return kOutputTextBlockName;
+  }
+  return kOutputTextBlockName;
+}
+
+inline OutputBlock::Kind OutputBlockKindFromName(std::string_view name) {
+  if (name == kOutputReasoningBlockName) return OutputBlock::Kind::kReasoning;
+  if (name == kOutputToolBlockName) return OutputBlock::Kind::kTool;
+  return OutputBlock::Kind::kText;
+}
+
+template <typename Blocks>
+std::vector<const OutputBlock*> ReasoningOutputBlocks(const Blocks& blocks) {
+  std::vector<const OutputBlock*> out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kReasoning) out.push_back(&block);
+  }
+  return out;
+}
+
+inline boost::json::value ToolCallToOutputJson(const ToolCall& call) {
+  return boost::json::value{
+      {"id", call.id},
+      {"name", call.name},
+      {"arguments", call.arguments},
+  };
+}
+
+inline ToolCall ToolCallFromOutputJson(const boost::json::value& value) {
+  ToolCall call;
+  call.id = json::ValueOrDefault<std::string>(value, "id", "");
+  call.name = json::ValueOrDefault<std::string>(value, "name", "");
+  call.arguments = json::ValueOrDefault<boost::json::value>(value, "arguments", boost::json::object{});
+  return call;
+}
+
+inline boost::json::value OutputBlockToJson(const OutputBlock& block) {
+  boost::json::object out{{"kind", OutputBlockKindName(block.kind)}};
+  if (!block.id.empty()) out["id"] = block.id;
+  if (block.kind == OutputBlock::Kind::kTool) {
+    out["tool"] = ToolCallToOutputJson(block.tool);
+    out["status"] = OutputToolStatusName(block.tool_status);
+  } else {
+    out["text"] = block.text;
+    if (block.kind == OutputBlock::Kind::kReasoning && !block.signature.empty()) {
+      out["signature"] = block.signature;
+    }
+  }
+  return out;
+}
+
+inline std::string ConcatText(const std::vector<OutputBlock>& blocks) {
+  std::string out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kText) out += block.text;
+  }
+  return out;
+}
+
+inline bool HasToolCalls(const std::vector<OutputBlock>& blocks) {
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kTool) return true;
+  }
+  return false;
+}
+
+inline std::vector<ToolCall> ToolCallsOf(const std::vector<OutputBlock>& blocks) {
+  std::vector<ToolCall> out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
+  }
+  return out;
+}
+
+inline boost::json::array ProjectToolCallsJson(const std::vector<OutputBlock>& blocks) {
+  boost::json::array out;
+  for (const OutputBlock& block : blocks) {
+    if (block.kind != OutputBlock::Kind::kTool) continue;
+    boost::json::object fn;
+    fn["name"] = block.tool.name;
+    fn["arguments"] = block.tool.arguments;
+    boost::json::object call;
+    call["id"] = block.tool.id;
+    call["type"] = "function";
+    call["function"] = std::move(fn);
+    out.push_back(std::move(call));
+  }
+  return out;
+}
+
+inline OutputBlock OutputBlockFromJson(const boost::json::value& value) {
+  OutputBlock block;
+  block.id = json::ValueOrDefault<std::string>(value, "id", "");
+  block.kind = OutputBlockKindFromName(
+      json::ValueOrDefault<std::string>(value, "kind", kOutputTextBlockName));
+  block.text = json::ValueOrDefault<std::string>(value, "text", "");
+  block.signature = json::ValueOrDefault<std::string>(value, "signature", "");
+  if (block.kind == OutputBlock::Kind::kTool && json::HasKey(value, "tool")) {
+    block.tool = ToolCallFromOutputJson(value.at("tool"));
+    block.tool_status = OutputToolStatusFromName(
+        json::ValueOrDefault<std::string>(value, "status", kOutputToolStatusPending));
+  }
+  return block;
+}
 
 inline constexpr const char* kUserRole = "user";
 inline constexpr const char* kAssistantRole = "assistant";
@@ -35,41 +220,11 @@ struct ChatMessage {
   std::vector<OutputBlock> output_blocks = {};
 
   std::string Text() const {
-    if (role == kAssistantRole) {
-      std::string text;
-      for (const OutputBlock& block : output_blocks) {
-        if (block.kind == OutputBlock::Kind::kText) text += block.text;
-      }
-      return text;
-    }
+    if (role == kAssistantRole) return ConcatText(output_blocks);
     return JoinedText(content);
   }
   void SetText(std::string text) { content = TextContent(std::move(text)); }
 
-  // Provider request views derived from the stored stream. These are helpers,
-  // not extra state: the ordered blocks are the single source of truth.
-  boost::json::array ToolCallsJson() const {
-    boost::json::array out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind != OutputBlock::Kind::kTool) continue;
-      boost::json::object fn;
-      fn["name"] = block.tool.name;
-      fn["arguments"] = block.tool.arguments;
-      boost::json::object call;
-      call["id"] = block.tool.id;
-      call["type"] = "function";
-      call["function"] = std::move(fn);
-      out.push_back(std::move(call));
-    }
-    return out;
-  }
-
-  bool HasToolCalls() const {
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kTool) return true;
-    }
-    return false;
-  }
 };
 
 struct Cost {
@@ -82,19 +237,79 @@ struct TokenUsage {
   int completion_tokens = 0;
   int total_tokens = 0;
   int cached_tokens = 0;
+  // The thinking a vendor counts separately from the reply, where it reports one.
+  std::optional<int> reasoning_tokens;
   std::optional<Cost> cost;
 };
 
-using TokenCallback = std::function<void(std::string_view)>;
+// One live event in the canonical output stream. Text and reasoning deltas carry
+// the provider's own block boundaries; tool events carry the boundary between a
+// model call and the result of running it. This is the only live surface above
+// the provider layer.
+struct OutputEvent {
+  enum class Kind { kText, kReasoning, kToolStart, kToolEnd };
 
-// A reasoning delta as the provider emitted it. `starts_block` is true only when
-// the provider opens a new reasoning block, so a caller can mirror the model's
-// own block boundaries without guessing from text or tool calls.
-struct ReasoningDelta {
-  std::string_view text;
+  std::string id;
+  Kind kind = Kind::kText;
+  std::string text;
   bool starts_block = false;
+  std::string signature;
+
+  ToolCall tool;
+  std::string tool_id;
+  std::string tool_name;
+  boost::json::value arguments;
+  std::string output;
+  std::string error;
+  boost::json::value page;
+  std::int64_t duration_ms = 0;
 };
-using ReasoningCallback = std::function<void(ReasoningDelta)>;
+
+inline OutputEvent TextOutputEvent(std::string text, bool starts_block, std::string id = {}) {
+  OutputEvent event;
+  event.id = id.empty() ? uuid::Generate() : std::move(id);
+  event.kind = OutputEvent::Kind::kText;
+  event.text = std::move(text);
+  event.starts_block = starts_block;
+  return event;
+}
+
+inline OutputEvent ReasoningOutputEvent(std::string text, bool starts_block,
+                                        std::string signature = {}, std::string id = {}) {
+  OutputEvent event;
+  event.id = id.empty() ? uuid::Generate() : std::move(id);
+  event.kind = OutputEvent::Kind::kReasoning;
+  event.text = std::move(text);
+  event.starts_block = starts_block;
+  event.signature = std::move(signature);
+  return event;
+}
+
+inline OutputEvent ToolStartOutputEvent(ToolCall call) {
+  OutputEvent event;
+  event.id = call.id.empty() ? uuid::Generate() : call.id;
+  event.kind = OutputEvent::Kind::kToolStart;
+  event.tool = std::move(call);
+  return event;
+}
+
+inline OutputEvent ToolEndOutputEvent(std::string id, std::string name,
+                                      boost::json::value arguments, std::string output,
+                                      std::string error, boost::json::value page,
+                                      std::int64_t duration_ms) {
+  OutputEvent event;
+  event.id = event.tool_id = id;
+  event.kind = OutputEvent::Kind::kToolEnd;
+  event.tool_name = std::move(name);
+  event.arguments = std::move(arguments);
+  event.output = std::move(output);
+  event.error = std::move(error);
+  event.page = std::move(page);
+  event.duration_ms = duration_ms;
+  return event;
+}
+
+using OutputCallback = std::function<void(const OutputEvent&)>;
 
 struct ChatResult {
   std::vector<OutputBlock> output_blocks;
@@ -103,32 +318,23 @@ struct ChatResult {
   std::string model;
   std::optional<std::string> response_id;
 
+  // What the provider sent this turn that no parser read, by dotted path with the value it
+  // carried (capped). The turn's record keeps it, so a vendor's new field is data rather
+  // than a silence.
+  boost::json::value unread;
+
   // What the provider had to change to get an answer, said once for the turn.
   std::string notice;
 
   // Derived views only; the ordered blocks are the single source of truth.
-  std::string Content() const {
-    std::string out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kText) out += block.text;
-    }
-    return out;
-  }
-
-  std::vector<ToolCall> ToolCalls() const {
-    std::vector<ToolCall> out;
-    for (const OutputBlock& block : output_blocks) {
-      if (block.kind == OutputBlock::Kind::kTool) out.push_back(block.tool);
-    }
-    return out;
-  }
+  std::string Content() const { return ConcatText(output_blocks); }
+  std::vector<ToolCall> ToolCalls() const { return ToolCallsOf(output_blocks); }
 };
 
 struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
-  TokenCallback on_content;
-  ReasoningCallback on_reasoning;
+  OutputCallback on_output;
   CancelToken cancel_token;
   std::optional<std::string> previous_response_id;
 
@@ -139,8 +345,8 @@ struct ChatRequest {
       : history(history_messages), tools(tool_definitions) {}
 
   ChatRequest(std::span<const ChatMessage> history_messages,
-              std::span<const ToolDefinition> tool_definitions, TokenCallback content)
-      : history(history_messages), tools(tool_definitions), on_content(std::move(content)) {}
+              std::span<const ToolDefinition> tool_definitions, OutputCallback output)
+      : history(history_messages), tools(tool_definitions), on_output(std::move(output)) {}
 };
 
 }  // namespace pu

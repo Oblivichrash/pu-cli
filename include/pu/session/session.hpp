@@ -10,7 +10,7 @@
 
 #include "pu/model/endpoint.hpp"
 #include "pu/session/graph.hpp"
-#include "pu/session/settings.hpp"
+#include "session/settings.hpp"
 #include "pu/session/usage.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
@@ -21,7 +21,6 @@ namespace pu {
 class Conversation {
  public:
   void Append(const ChatMessage& msg);
-  void Append(const std::string& role, const std::string& content);
   std::vector<ChatMessage> History() const;
   std::vector<const session::MessageNode*> Chain() const { return graph_.Chain(); }
   bool HasPendingToolCalls() const;
@@ -78,7 +77,7 @@ struct SessionSpec {
   }
 };
 
-inline constexpr int kSessionSchemaVersion = 12;
+inline constexpr int kSessionSchemaVersion = 13;
 
 struct Continuation {
   std::string response_id;

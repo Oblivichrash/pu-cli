@@ -6,26 +6,18 @@ Implemented. The handle is memory, not transcript.
 
 ## Decision
 
-The local session is the conversation's source of truth. A `responses` route may continue from
-the server's state: the handle one round earns is the next round's prefix, so a turn sends
-`previous_response_id` and only the input that follows the last assistant item. `instructions`
-is sent every turn — the system prompt is agent configuration, not remote state.
+The local session is the conversation's source of truth. A `responses` route may continue from the server's state: the handle one round earns is the next round's prefix, so a turn sends `previous_response_id` and only the input that follows the last assistant item. `instructions` is sent every turn — the system prompt is agent configuration, not remote state.
 
 ## Wiring
 
-- `Session` holds one `Continuation` — the `response_id` and the endpoint fingerprint it answers
-  for. Never serialized; a restart replays.
-- `Runtime` hands the slot to a turn only when the route's `server_state` capability is set, and
-  clears it on endpoint switch, agent switch, and rewind.
-- `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each
-  reply's `response_id` back. A failed round clears it.
+- `Session` holds one `Continuation` — the `response_id` and the endpoint fingerprint it answers for. Never serialized; a restart replays.
+- `Runtime` hands the slot to a turn only when the route's `server_state` capability is set, and clears it on endpoint switch, agent switch, and rewind.
+- `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each reply's `response_id` back. A failed round clears it.
 - `ResponsesProvider` is the only code that reads or writes the field on the wire.
 
 ## Refusal
 
-A product that refuses the handle — expired, or never implemented — costs one attempt: the
-provider replays the local history whole, and the reply earned that way earns no handle, so the
-refusal is paid once per session rather than every turn.
+A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle, so the refusal is paid once per session rather than every turn.
 
 ## Product support
 

@@ -11,7 +11,7 @@
 #include <iterator>
 #include <string>
 
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/llm/protocol_spec.hpp"

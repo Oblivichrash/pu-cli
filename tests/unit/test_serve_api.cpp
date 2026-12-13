@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "serve/serve_internal.hpp"
-#include "pu/app/cli.hpp"
+#include "pu/cli/cli.hpp"
 #include "pu/model/vendor.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/core/platform.hpp"
@@ -23,12 +23,23 @@
 
 namespace fs = std::filesystem;
 
+using pu::tests::Append;
 using pu::tests::HttpResponse;
 using pu::tests::ScopedEnvVar;
 using pu::tests::ServeHarness;
 using pu::tests::TestHttpClient;
 
 namespace {
+
+// The words a malformed body answers with: the parser's own, read from the same input.
+std::string JsonParserWords(const std::string& text) {
+  try {
+    boost::json::parse(text);
+  } catch (const boost::system::system_error& e) {
+    return e.what();
+  }
+  return "";
+}
 
 pu::OutputBlock ToolBlock(const std::string& id, const std::string& name,
                           boost::json::value arguments) {
@@ -131,9 +142,9 @@ TEST_CASE("serve API /api/rewind steps back a turn the page asked", "[serve][api
 
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "first");
-  session->Messages().Append("assistant", "second");
-  session->Messages().Append("user", "mine");
+  Append(session->Messages(), "user", "first");
+  Append(session->Messages(), "assistant", "second");
+  Append(session->Messages(), "user", "mine");
 
   const auto j = HistoryOf(client);
   REQUIRE(j.as_array().size() == 3);
@@ -159,7 +170,7 @@ TEST_CASE("serve API /api/history says how each tool call ended", "[serve][api]"
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -200,7 +211,7 @@ TEST_CASE("serve API /api/history names a call the turn never ran", "[serve][api
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -225,7 +236,7 @@ TEST_CASE("serve API /api/history keeps a result it cannot parse", "[serve][api]
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "run it");
+  Append(conversation, "user", "run it");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -254,7 +265,7 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "show the log");
+  Append(conversation, "user", "show the log");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";
@@ -751,7 +762,8 @@ TEST_CASE("serve API invalid JSON returns 400", "[serve][api]") {
   REQUIRE(res.status == 400);
   auto j = ParseJson(res.body);
   REQUIRE(j.at("success") == false);
-  REQUIRE(StartsWith(j.at("error"), "Invalid JSON"));
+  // The words are the parser's own; nothing relabels them on the way out.
+  REQUIRE(j.at("error").as_string() == JsonParserWords("not json"));
 }
 
 TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
@@ -761,9 +773,9 @@ TEST_CASE("serve API /api/rewind steps the session back", "[serve][api]") {
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "one");
-  conversation.Append("assistant", "two");
-  conversation.Append("user", "three");
+  Append(conversation, "user", "one");
+  Append(conversation, "assistant", "two");
+  Append(conversation, "user", "three");
 
   auto stepped = client.PostFull("/api/rewind", boost::json::object{{"turn", 3}});
   REQUIRE(stepped.status == 200);
@@ -783,7 +795,7 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
-  session->Messages().Append("user", "one");
+  Append(session->Messages(), "user", "one");
 
   auto missing = client.PostFull("/api/rewind", boost::json::object{});
   REQUIRE(missing.status == 400);
@@ -795,7 +807,7 @@ TEST_CASE("serve API /api/rewind refuses a turn that is not there", "[serve][api
 
   auto malformed = client.PostRaw("/api/rewind", "not json");
   REQUIRE(malformed.status == 400);
-  REQUIRE(StartsWith(ParseJson(malformed.body).at("error"), "Invalid JSON"));
+  REQUIRE(ParseJson(malformed.body).at("error").as_string() == JsonParserWords("not json"));
 
   REQUIRE(HistoryOf(client).as_array().size() == 1);
 }
@@ -807,7 +819,7 @@ TEST_CASE("serve API /api/rewind refuses while a tool call is pending", "[serve]
   auto session = harness.RuntimeRef().DefaultSession();
   REQUIRE(session != nullptr);
   pu::Conversation& conversation = session->Messages();
-  conversation.Append("user", "one");
+  Append(conversation, "user", "one");
 
   pu::ChatMessage assistant;
   assistant.role = "assistant";

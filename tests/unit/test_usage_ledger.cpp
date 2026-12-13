@@ -5,11 +5,16 @@
 
 #include <boost/json.hpp>
 
+#include <optional>
 #include <string>
 
 #include "pu/core/json.hpp"
 #include "pu/session/session.hpp"
 #include "pu/session/usage.hpp"
+
+#include "tests/mocks/test_helpers.hpp"
+
+using pu::tests::Append;
 
 namespace {
 
@@ -32,8 +37,8 @@ pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int promp
 
 TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
 
   const std::string node = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(node, /*rounds=*/2, /*prompt=*/18232, /*completion=*/204,
@@ -58,8 +63,8 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
 
 TEST_CASE("The conversation does not carry the usage with it", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
   const std::size_t before = session.Messages().History().size();
 
   session.Usage().Record(
@@ -71,8 +76,8 @@ TEST_CASE("The conversation does not carry the usage with it", "[session][usage]
 
 TEST_CASE("A session written before usage was kept still loads", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "hello");
-  session.Messages().Append("assistant", "hi");
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
 
   const boost::json::value saved = session.Serialize();
   REQUIRE_FALSE(saved.as_object().contains("usage"));
@@ -84,13 +89,13 @@ TEST_CASE("A session written before usage was kept still loads", "[session][usag
 
 TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][usage]") {
   pu::Session session;
-  session.Messages().Append("user", "first");
-  session.Messages().Append("assistant", "one");
+  Append(session.Messages(), "user", "first");
+  Append(session.Messages(), "assistant", "one");
   const std::string first = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(first, 1, 100, 10, 110, 0, 0.05));
 
-  session.Messages().Append("user", "second");
-  session.Messages().Append("assistant", "two");
+  Append(session.Messages(), "user", "second");
+  Append(session.Messages(), "assistant", "two");
   const std::string second = session.Messages().Chain().back()->id;
   session.Usage().Record(UsageOf(second, 3, 500, 40, 540, 200, 0.20));
 
@@ -124,4 +129,33 @@ TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
 
   ledger.Record(pu::session::TurnUsage{});
   REQUIRE(ledger.Entries().size() == 2);
+}
+
+TEST_CASE("A turn's unread record and reasoning count survive the ledger", "[usage]") {
+  pu::session::TurnUsage usage = UsageOf("n1", 1, 10, 5, 15, 0, 0.0);
+  usage.reasoning_tokens = 9;
+  usage.unread = pu::json::object{
+      {"delta.annotations", pu::json::array{}},
+      {"choice.finish_reason", "new_reason"},
+  };
+
+  const boost::json::value serialized = pu::session::UsageLedger::ToJson(usage);
+  REQUIRE(serialized.at("reasoning_tokens") == 9);
+  REQUIRE(serialized.at("unread").at("choice.finish_reason") == "new_reason");
+
+  pu::session::UsageLedger ledger;
+  ledger.Record(usage);
+  const pu::session::UsageLedger read_back = pu::session::UsageLedger::Deserialize(ledger.Serialize());
+  const std::optional<pu::session::TurnUsage> entry = read_back.For("n1");
+  REQUIRE(entry.has_value());
+  REQUIRE(entry->reasoning_tokens.value_or(0) == 9);
+  REQUIRE(entry->unread.at("delta.annotations").is_array());
+  REQUIRE(entry->unread.at("choice.finish_reason") == "new_reason");
+}
+
+TEST_CASE("A turn with nothing unread carries no unread record", "[usage]") {
+  pu::session::TurnUsage usage = UsageOf("n2", 1, 10, 5, 15, 0, 0.0);
+  const boost::json::value serialized = pu::session::UsageLedger::ToJson(usage);
+  REQUIRE_FALSE(serialized.as_object().contains("unread"));
+  REQUIRE_FALSE(serialized.as_object().contains("reasoning_tokens"));
 }

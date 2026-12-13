@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>pu-cli</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <script src="vendor/marked.min.js"></script>
 <script src="vendor/purify.min.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
 </head>
 <body>
 <div id="shell">
@@ -52,14 +54,6 @@
 
         <div id="attach-strip" hidden></div>
         <div id="composer-row">
-
-          <button id="voice" type="button" aria-label="Dictate a message" title="Dictate a message">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              <line x1="12" y1="19" x2="12" y2="22"/>
-            </svg>
-          </button>
 
           <button id="attach" type="button" aria-label="Attach a file" title="Attach an image or a file">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -211,7 +205,6 @@
 <script src="blocks/block-node.js"></script>
 <script src="blocks/attachment.js"></script>
 <script src="input/attach-input.js"></script>
-<script src="input/voice-input.js"></script>
 <script src="blocks/message.js"></script>
 <script src="stream/transcript.js"></script>
 <script src="shell/panel.js"></script>

@@ -2,6 +2,7 @@
 #include "pu/session/error.hpp"
 #include <system_error>
 #include "pu/session/session.hpp"
+#include "pu/core/json.hpp"
 
 #include <algorithm>
 
@@ -91,20 +92,8 @@ std::string CurrentTimestamp() {
 }  // namespace
 
 void Conversation::Append(const ChatMessage& msg) {
-  graph_.AppendAfterLeaf(ToPayload(Normalized(msg)), msg.timestamp);
-}
-
-void Conversation::Append(const std::string& role, const std::string& content) {
-  ChatMessage msg;
-  msg.timestamp = CurrentTimestamp();
-  msg.role = role;
-  if (role == kAssistantRole) {
-    msg.output_blocks.push_back(
-        OutputBlock{OutputBlock::Kind::kText, content, {}, {}, {}});
-  } else {
-    msg.SetText(content);
-  }
-  Append(msg);
+  const std::string stamp = msg.timestamp.empty() ? CurrentTimestamp() : msg.timestamp;
+  graph_.AppendAfterLeaf(ToPayload(Normalized(msg)), stamp);
 }
 
 std::vector<ChatMessage> Conversation::History() const {
