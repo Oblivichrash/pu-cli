@@ -54,8 +54,8 @@ T ValueOrDefault(const value& j, boost::json::string_view key, const T& def) {
   try {
     return boost::json::value_to<T>(it->value());
   } catch (const std::exception&) {
-    spdlog::warn("field '{}' carries {} and is read as another type; it is not used", key,
-                 KindName(it->value()));
+    spdlog::warn("field '{}' carries {} and is read as another type; it is not used",
+                 std::string(key), KindName(it->value()));
     return def;
   }
 }
@@ -91,8 +91,8 @@ std::optional<T> OptionalOrDefault(const value& j, boost::json::string_view key)
   try {
     return boost::json::value_to<T>(j.at(key));
   } catch (const std::exception&) {
-    spdlog::warn("field '{}' carries {} and is read as another type; it is not used", key,
-                 KindName(j.at(key)));
+    spdlog::warn("field '{}' carries {} and is read as another type; it is not used",
+                 std::string(key), KindName(j.at(key)));
     return std::nullopt;
   }
 }
@@ -107,7 +107,8 @@ inline std::vector<std::string> StringArrayOrEmpty(const value& j, boost::json::
     if (item.is_string()) {
       out.push_back(boost::json::value_to<std::string>(item));
     } else {
-      spdlog::warn("array '{}' carries an item that is {} ; it is skipped", key, KindName(item));
+      spdlog::warn("array '{}' carries an item that is {} ; it is skipped", std::string(key),
+                   KindName(item));
     }
   }
   return out;
