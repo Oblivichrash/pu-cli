@@ -405,7 +405,7 @@ main {
   position: relative;
 }
 
-#realtime, #voice, #attach {
+#attach {
   position: absolute;
   bottom: 8px;
   display: flex;
@@ -422,20 +422,15 @@ main {
   transition: color 0.2s;
 }
 #attach { right: 42px; }
-#voice { right: 74px; }
-#realtime { right: 106px; }
-#attach:hover, #voice:hover, #realtime:hover { color: var(--ink); }
-#attach .icon, #voice .icon, #realtime .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-#voice.listening { color: var(--accent); }
-#realtime.on { color: var(--accent); }
+#attach:hover { color: var(--ink); }
+#attach .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .msg-foot {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.msg-copy, .msg-play {
+.msg-copy {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -449,25 +444,8 @@ main {
   cursor: pointer;
   transition: color 0.2s;
 }
-.msg-copy:hover, .msg-play:hover { color: var(--muted); }
-.msg-copy .icon, .msg-play .icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.msg-play.synthesizing { animation: msg-play-pulse 1.1s ease-in-out infinite; }
-.msg-play.playing { color: var(--accent); }
-@keyframes msg-play-pulse { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .msg-play.synthesizing { animation: none; } }
-#voice.listening::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: voice-pulse 1.2s ease-in-out infinite;
-}
-@keyframes voice-pulse { 50% { opacity: 0.2; } }
-@media (prefers-reduced-motion: reduce) { #voice.listening::after { animation: none; } }
+.msg-copy:hover { color: var(--muted); }
+.msg-copy .icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 
 #attach-strip {

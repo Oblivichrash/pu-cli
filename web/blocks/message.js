@@ -103,20 +103,6 @@ function assistantFootNode(el, usage) {
     copyMessage(text);
   });
   foot.appendChild(copy);
-  const play = document.createElement("button");
-  play.type = "button";
-  play.className = "msg-play";
-  play.setAttribute("aria-label", "Read this message aloud");
-  play.title = "Read aloud";
-  play.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-      + '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'
-      + '<path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
-  play.addEventListener("click", (event) => {
-    event.stopPropagation();
-    if (typeof speakMessage !== "function") return;
-    speakMessage(messageText(blocksOf(el)), play);
-  });
-  foot.appendChild(play);
   if (usage) foot.appendChild(usageLineNode(usage));
   return foot;
 }
