@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/session/error.hpp"
 #include "pu/config/error.hpp"
-#include "pu/serve/error.hpp"
+#include "serve/error.hpp"
 #include <system_error>
 #include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
