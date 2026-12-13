@@ -323,6 +323,13 @@ void WebSocketConnection::RelayReadUpstream() {
         const bool text = self->upstream_->got_text();
         std::string frame = beast::buffers_to_string(self->relay_upstream_buf_.data());
         self->relay_upstream_buf_.consume(self->relay_upstream_buf_.size());
+        if (text) {
+          try {
+            self->RelayRecordEvent(boost::json::parse(frame));
+          } catch (const std::exception& e) {
+            spdlog::debug("realtime relay skipped an unparseable event: {}", e.what());
+          }
+        }
         self->ws_.text(text);
         self->ws_.async_write(
             net::buffer(frame),
@@ -334,6 +341,40 @@ void WebSocketConnection::RelayReadUpstream() {
               self->RelayReadUpstream();
             }));
       }));
+}
+
+// The stream is recorded as turns: the reply's words land in the session when the
+// response completes. The user's speech is not recorded yet -- the server names no
+// transcript for it, and storing the raw audio raises projection questions that the
+// audio-block design will answer.
+void WebSocketConnection::RelayRecordEvent(const boost::json::value& ev) {
+  if (!ev.is_object()) return;
+  const auto& obj = ev.as_object();
+  const auto type_it = obj.find("type");
+  if (type_it == obj.end() || !type_it->value().is_string()) return;
+  const std::string type = std::string(type_it->value().as_string());
+  if (type == "response.output_text.done") {
+    const auto text_it = obj.find("text");
+    if (text_it != obj.end() && text_it->value().is_string()) {
+      if (!relay_reply_text_.empty()) relay_reply_text_ += "\n";
+      relay_reply_text_ += std::string(text_it->value().as_string());
+    }
+    return;
+  }
+  if (type == "response.done") RelayRecordAssistantReply();
+}
+
+void WebSocketConnection::RelayRecordAssistantReply() {
+  if (relay_reply_text_.empty()) return;
+  auto session = runtime_.DefaultSession();
+  if (session == nullptr) return;
+  pu::ChatMessage reply;
+  reply.role = pu::kAssistantRole;
+  reply.output_blocks.push_back(
+      pu::OutputBlock{pu::OutputBlock::Kind::kText, relay_reply_text_, {}, {}, {}});
+  session->Messages().Append(reply);
+  relay_reply_text_.clear();
+  spdlog::debug("realtime relay recorded an assistant reply ({} chars)", relay_reply_text_.size());
 }
 
 void WebSocketConnection::RelayFail(const std::string& where, const std::string& message) {

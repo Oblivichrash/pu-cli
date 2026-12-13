@@ -109,6 +109,8 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   void RelayConnectUpstream();
   void RelayReadPage();
   void RelayReadUpstream();
+  void RelayRecordEvent(const boost::json::value& ev);
+  void RelayRecordAssistantReply();
   void RelayFail(const std::string& where, const std::string& message);
 
   websocket::stream<tcp::socket> ws_;
@@ -127,6 +129,7 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   beast::flat_buffer relay_page_buf_;
   beast::flat_buffer relay_upstream_buf_;
   bool relaying_ = false;
+  std::string relay_reply_text_;
 };
 
 class SessionRunner {
