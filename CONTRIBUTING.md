@@ -53,6 +53,7 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | The browser modules, and how the page is served | `docs/web/ui.md` |
 | Layer boundaries, the dependency stack, the CMake targets | `docs/layout.md` |
 | One `Runtime`: lifecycle, cancellation, streaming, the handler contract | `docs/runtime.md` |
+| Paged tool output: buffers, cursors, and what one call returns | `docs/paging.md` |
 | Exit statuses, the exception hierarchy, and where a catch is allowed | `docs/errors.md` |
 | Known limitations: what is absent, and which of it is by design | `docs/limitations.md` |
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
