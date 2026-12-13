@@ -14,7 +14,7 @@ The files are grouped by responsibility under `web/`, but the directories are on
 | :--- | :--- |
 | `web/core/state.js` | The `PU` object, the connection dot's state, and the small shared tables derived from server answers |
 | `web/core/api.js` | The page's one way out: `fetchJson`/`postJson` over `PU.self.origin`, and `ApiError`, which keeps the status a refusal arrived with. A caller that cannot tell `403` from a dropped connection cannot say which happened |
-| `web/blocks/block-thinking.js`, `web/blocks/block-tool.js` | The block custom elements and their own drawing |
+| `web/blocks/block-thinking.js`, `web/blocks/block-tool.js` | The block custom elements and their own drawing. A text block streams as raw text and renders through `renderMarkdown` when it completes: marked draws the shape, and the math between `$` signs goes to the vendored KaTeX, so a formula still arriving shows as its source rather than a half-built render |
 | `web/blocks/blocks.js` | The block kinds, and which kind a tool call is drawn as |
 | `web/blocks/block-node.js` | Picking the element a block type becomes, and the folding a block shares |
 | `web/blocks/message.js` | The frame around a message: role label, container, the press a reader makes on one — a user turn goes back into the composer to be edited, an assistant turn goes to the clipboard — and the guards that keep that press from firing on a link, a tool card, or a passage the reader has selected. A press that acted silently would look like nothing happened, so a copy with no text to copy says so in a system message |

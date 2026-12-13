@@ -2,6 +2,35 @@
 
 "use strict";
 
+function renderMath(text, display) {
+  if (typeof katex === "undefined") {
+    const escaped = String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return display ? `<span class="katex-display">${escaped}</span>` : escaped;
+  }
+  return katex.renderToString(text, {displayMode: display, throwOnError: false, strict: "ignore"});
+}
+
+marked.use({
+  extensions: [{
+    name: "math",
+    level: "inline",
+    start(src) {
+      const i = src.indexOf("$");
+      return i === -1 ? undefined : i;
+    },
+    tokenizer(src) {
+      const display = /^\$\$([\s\S]+?)\$\$/.exec(src);
+      const inline = !display && /^\$(?!\s)((?:\\.|[^$\\])+?)\$(?!\s)/.exec(src);
+      const m = display || inline;
+      if (!m) return undefined;
+      return {type: "math", raw: m[0], text: m[1].trim(), display: Boolean(display)};
+    },
+    renderer(token) {
+      return renderMath(token.text, token.display);
+    }
+  }]
+});
+
 function renderMarkdown(text) {
   const html = marked.parse(String(text || ""));
   const holder = document.createElement("div");
