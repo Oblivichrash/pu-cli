@@ -429,8 +429,10 @@ void SessionRunner::RunJob(Job& job) {
       const std::vector<const session::MessageNode*> chain = session->Messages().Chain();
       for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
         if (!std::holds_alternative<session::AssistantPayload>((*it)->payload)) continue;
+        usage["timestamp"] = (*it)->timestamp;
         if (const auto recorded = session->Usage().For((*it)->id)) {
           usage = session::UsageLedger::ToJson(*recorded).as_object();
+          usage["timestamp"] = (*it)->timestamp;
         }
         break;
       }

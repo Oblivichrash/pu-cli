@@ -48,6 +48,32 @@ function usageLineNode(usage) {
   return line;
 }
 
+function timeLineNode(timestamp) {
+  const time = document.createElement("time");
+  time.className = "msg-time";
+  time.dateTime = timestamp;
+  const when = new Date(timestamp);
+  if (Number.isNaN(when.getTime())) {
+    time.textContent = timestamp;
+    return time;
+  }
+  const clock = (date) => date.toLocaleTimeString(undefined, {
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  });
+  const full = `${when.toLocaleDateString()} ${clock(when)}`;
+  time.textContent = when.toDateString() === new Date().toDateString() ? clock(when) : full;
+  time.title = full;
+  return time;
+}
+
+function metadataLineNode(usage, timestamp) {
+  const line = document.createElement("span");
+  line.className = "msg-meta";
+  if (timestamp) line.appendChild(timeLineNode(timestamp));
+  if (usage) line.appendChild(usageLineNode(usage));
+  return line;
+}
+
 function messageText(blocks) {
   const parts = [];
   for (const block of blocks || []) {
@@ -89,7 +115,7 @@ function copyFallback(text) {
   return ok;
 }
 
-function assistantFootNode(el, usage) {
+function assistantFootNode(el, usage, timestamp) {
   const foot = document.createElement("div");
   foot.className = "msg-foot";
   const copy = document.createElement("button");
@@ -110,7 +136,7 @@ function assistantFootNode(el, usage) {
     copyMessage(text);
   });
   foot.appendChild(copy);
-  if (usage) foot.appendChild(usageLineNode(usage));
+  if (usage || timestamp) foot.appendChild(metadataLineNode(usage, timestamp));
   return foot;
 }
 
@@ -127,19 +153,10 @@ function createMessage(role, blocks, turn, text, usage, attachments, timestamp) 
   container.className = "blocks-container";
   bubble.appendChild(container);
 
-  if (timestamp) {
-    const time = document.createElement("time");
-    time.className = "msg-time";
-    time.dateTime = timestamp;
-    const when = new Date(timestamp);
-    time.textContent = Number.isNaN(when.getTime()) ? timestamp : when.toLocaleString();
-    bubble.appendChild(time);
-  }
-
   if (blocks) renderBlocks(blocks, container);
   renderAttachments(attachments, container);
 
-  if (role === "assistant" && usage) bubble.appendChild(assistantFootNode(el, usage));
+  if (role === "assistant" && (usage || timestamp)) bubble.appendChild(assistantFootNode(el, usage, timestamp));
 
   if (role === "user" && typeof turn === "number" && turn > 0) {
     el.dataset.turn = String(turn);

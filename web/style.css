@@ -242,12 +242,17 @@ main {
   white-space: pre-wrap;
 }
 
+.msg-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
 .msg-time {
-  display: block;
   color: var(--ink-light);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  margin-bottom: 2px;
 }
 
 .msg.system {

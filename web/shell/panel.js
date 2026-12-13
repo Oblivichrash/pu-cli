@@ -140,11 +140,13 @@ function attachUsageToOpenReply(payload) {
   const el = PU.currentAssistantEl;
   if (!el) return;
   const foot = el.querySelector(".msg-bubble > .msg-foot");
+  const meta = metadataLineNode(payload, payload.timestamp);
   if (foot) {
-    foot.querySelectorAll(".msg-usage").forEach((old) => old.remove());
-    foot.appendChild(usageLineNode(payload));
+    const old = foot.querySelector(".msg-meta");
+    if (old) old.remove();
+    foot.appendChild(meta);
   } else {
-    (el.querySelector(".msg-bubble") || el).appendChild(assistantFootNode(el, payload));
+    (el.querySelector(".msg-bubble") || el).appendChild(assistantFootNode(el, payload, payload.timestamp));
   }
 }
 
