@@ -68,7 +68,7 @@ The build is static libraries, one per module, each linking only the ones its ta
 
 ### Adding a module
 
-A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a directory beside the other integrations, one line in the `CMakeLists.txt` table, and a consumer in `runtime`. Nothing else moves: the sources are globbed, the public headers go in `include/pu/<module>/`, the error category it raises compiles into the lowest module that raises it, and the dependency edge names only what the module actually reads.
+A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a directory beside the other integrations, an `add_library` block in `CMakeLists.txt`, and a consumer in `runtime`. Nothing else moves: the sources are listed by hand in that block, the public headers go in `include/pu/<module>/`, the error category it raises compiles into the lowest module that raises it, and the dependency edge names only what the module actually reads.
 
 ## Dependency direction
 
@@ -101,5 +101,5 @@ A protocol stays what it was — the implementation of how a vendor talks. `open
 | What | Where it lands |
 |---|---|
 | A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
-| A new module directory | A directory under `src/`, one line in the `CMakeLists.txt` table with the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
-| A new file in an existing module | That module's directory. Nothing else changes. |
+| A new module directory | A directory under `src/`, an `add_library` block in `CMakeLists.txt` naming its sources and the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
+| A new file in an existing module | That module's directory, and a line for the file in the module's `add_library` source list. |
