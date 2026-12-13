@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- Added the multi-agent design note: explicit `agent_id`/`turn_id`, per-agent state, capability security, staged process isolation and an OIDC hook.
 - `thinking: default` is refused everywhere it can be named: `agents.json`, `/api/endpoint`, `/api/settings` and `/thinking`. `auto` is the only word for no override, and an endpoint saved with it carries no `thinking` key.
 - An unknown `agents.json` field is refused when the file is read, rather than reported by `pu check` as a warning; `pu check` now reports the values the build uses and nothing else.
 - A session file this build cannot read is discarded instead of being copied to `session.json.bak`; the reason is logged and a fresh conversation starts.

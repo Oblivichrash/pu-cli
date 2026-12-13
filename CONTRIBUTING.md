@@ -59,6 +59,7 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | What an endpoint puts on the wire | `docs/providers.md` |
 | Release history, and how a release is cut | `CHANGELOG.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
+| Direction for multi-agent serving, isolation and OIDC | `docs/design/multi-agent.md` |
 
 A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug.
 
