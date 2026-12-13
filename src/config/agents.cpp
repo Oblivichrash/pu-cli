@@ -663,6 +663,18 @@ const std::vector<std::string>& BuiltinToolNames() {
   return names;
 }
 
+bool EnablesTool(const AgentEntry& agent, const std::string& name) {
+  if (agent.tools.empty()) return true;
+  for (const std::string& entry : agent.tools) {
+    if (entry == name) return true;
+    if (name.size() > entry.size() && name.compare(0, entry.size(), entry) == 0 &&
+        name[entry.size()] == '.') {
+      return true;
+    }
+  }
+  return false;
+}
+
 AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
   AgentEntry entry = ParseAgentEntry(j);

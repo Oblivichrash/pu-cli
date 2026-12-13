@@ -178,7 +178,9 @@ TEST_CASE("The tools an agent has are printed, and all builtin is said out loud"
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
-  REQUIRE(out.find("tools        all builtin (bash, write_file, ask_dir)") != std::string::npos);
+  REQUIRE(out.find("tools        all builtins and every tool the configured mcp servers serve "
+                   "-- about ") != std::string::npos);
+  REQUIRE(out.find("tokens of definitions on the wire") != std::string::npos);
 }
 
 TEST_CASE("A file this build cannot load exits 1", "[check]") {

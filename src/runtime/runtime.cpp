@@ -506,37 +506,18 @@ bool Runtime::StopRequested() const {
   return platform::ShutdownRequested();
 }
 
-namespace {
-
-// The agent's tools list is the whole truth about what the model is given: builtin names
-// exactly, mcp.<server> for a whole server's tools, mcp.<server>.<tool> for one tool of it.
-// An empty list is every tool.
-bool ToolEnabled(const std::vector<std::string>& allowlist, const std::string& name) {
-  if (allowlist.empty()) return true;
-  for (const std::string& entry : allowlist) {
-    if (entry == name) return true;
-    if (name.size() > entry.size() && name.compare(0, entry.size(), entry) == 0 &&
-        name[entry.size()] == '.') {
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
-
 void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   pager_.SetBudget(agent.paging);
 
-  if (ToolEnabled(agent.tools, "bash")) {
+  if (config::EnablesTool(agent, "bash")) {
     toolbox_.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
   }
-  if (ToolEnabled(agent.tools, "write_file"))
+  if (config::EnablesTool(agent, "write_file"))
     toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
-  if (ToolEnabled(agent.tools, "read_file"))
+  if (config::EnablesTool(agent, "read_file"))
     toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
-  if (ToolEnabled(agent.tools, "ask_dir") && !delegated_) {
+  if (config::EnablesTool(agent, "ask_dir") && !delegated_) {
     toolbox_.RegisterTool(std::make_unique<tools::AskDirTool>(workspace_root_, agent.delegates,
                                                               &pager_, turn_cancel_));
   }
@@ -556,7 +537,7 @@ void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
     }
 
     for (const auto& t : tools) {
-      if (!ToolEnabled(agent.tools, "mcp." + server_name + "." + t.name)) continue;
+      if (!config::EnablesTool(agent, "mcp." + server_name + "." + t.name)) continue;
       auto mcp_tool = std::make_unique<runtime::McpTool>(client, t, server_name);
       if (!toolbox_.RegisterTool(std::move(mcp_tool))) {
         spdlog::warn("Skipping MCP tool '{}' from '{}' - the server reported no name", t.name,

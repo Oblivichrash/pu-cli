@@ -21,6 +21,12 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
+#include "pu/paging/paging.hpp"
+#include "pu/tools/ask_dir_tool.hpp"
+#include "pu/tools/bash.hpp"
+#include "pu/tools/read_file.hpp"
+#include "pu/tools/toolbox.hpp"
+#include "pu/tools/write_file.hpp"
 
 #include "cli/cli_status.hpp"
 
@@ -52,6 +58,32 @@ std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& w
     return resolved.string() + " (unresolved)";
   }
   return canonical.string();
+}
+
+// The estimate a reader acts on: the definitions' serialized size at roughly four characters
+// per token. The mcp servers connect at run time, so their tools are not counted.
+std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path& workspace) {
+  paging::Pager pager;
+  Toolbox box;
+  const std::string sandbox =
+      ResolveWorkspacePath(workspace, entry.security.sandbox_root).string();
+  if (config::EnablesTool(entry, "bash"))
+    box.RegisterTool(std::make_unique<tools::BashTool>(sandbox, pager));
+  if (config::EnablesTool(entry, "write_file"))
+    box.RegisterTool(std::make_unique<tools::WriteFileTool>());
+  if (config::EnablesTool(entry, "read_file"))
+    box.RegisterTool(std::make_unique<tools::ReadFileTool>(pager));
+  if (config::EnablesTool(entry, "ask_dir"))
+    box.RegisterTool(std::make_unique<tools::AskDirTool>(workspace, entry.delegates, &pager));
+
+  std::size_t chars = 0;
+  for (const auto& def : box.ToolDefinitions()) {
+    chars += boost::json::serialize(boost::json::value{{"name", def.name},
+                                                       {"description", def.description},
+                                                       {"parameters", def.parameters}})
+                 .size();
+  }
+  return (chars + 3) / 4;
 }
 
 std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspace,
@@ -93,10 +125,16 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   }
   out << "  tools        ";
   if (entry.tools.empty()) {
-    out << "all builtin (bash, write_file, ask_dir)\n";
+    out << "all builtins and every tool the configured mcp servers serve";
   } else {
-    out << text::Join(entry.tools) << "\n";
+    out << text::Join(entry.tools);
   }
+  out << " -- about " << ToolDefinitionTokens(entry, workspace)
+      << " tokens of definitions on the wire";
+  if (!entry.mcp_servers.empty()) {
+    out << " (mcp servers connect at run time; their tools are not counted)";
+  }
+  out << "\n";
   if (!entry.delegates.empty()) {
     out << "  delegates to " << text::Join(entry.delegates) << "\n";
     const bool has_ask_dir =
