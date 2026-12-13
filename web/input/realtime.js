@@ -105,6 +105,13 @@ function handleRealtimeEvent(ev) {
     playRealtimeAudio(ev.delta || "");
     return;
   }
+  if (type === "realtime.user_transcript") {
+    const text = ev.text || "";
+    if (text && typeof createMessage === "function") {
+      createMessage("user", [{id: newBlockId("text"), kind: "text", text, children: []}]);
+    }
+    return;
+  }
   if (type === "response.done") {
     finishAssistantMessage();
     return;

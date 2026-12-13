@@ -113,6 +113,7 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   void RelayReadUpstream();
   void RelayRecordEvent(const boost::json::value& ev);
   void RelayRecordAssistantReply();
+  void RelayCommitUserAudio();
   void RelayRunFunctionCall(const std::string& name, const std::string& args_json,
                             const std::string& call_id);
   void RelaySendUpstream(std::string frame);
@@ -138,6 +139,7 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   beast::flat_buffer relay_upstream_buf_;
   bool relaying_ = false;
   std::string relay_reply_text_;
+  std::string relay_input_pcm_;
   std::string relay_call_id_;
   std::string relay_call_name_;
   std::string relay_call_args_;
