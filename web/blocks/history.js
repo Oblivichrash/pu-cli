@@ -107,10 +107,10 @@ function groupHistory(history) {
 
     if (msg.role === "system") {
       closeReply();
-      turns.push({ role: "system", text: content });
+      turns.push({ role: "system", text: content, timestamp: msg.timestamp });
     } else if (msg.role === "user") {
       closeReply();
-      turns.push({ role: "user", text: content, turn: msg.id, attachments: msg.attachments });
+      turns.push({ role: "user", text: content, turn: msg.id, attachments: msg.attachments, timestamp: msg.timestamp });
     } else if (msg.role === "tool") {
       applyToolResult(currentReply().blocks, msg);
     } else if (msg.role === "assistant") {
@@ -122,6 +122,7 @@ function groupHistory(history) {
         for (const step of stepsFromMessage(msg)) bubble.blocks.push(step);
       }
       if (msg.usage) bubble.usage = msg.usage;
+      if (msg.timestamp) bubble.timestamp = msg.timestamp;
     }
   }
 

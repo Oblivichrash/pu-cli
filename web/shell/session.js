@@ -25,9 +25,9 @@ async function loadHistory() {
         createSystemMessage(turn.text);
       } else if (turn.role === "user") {
         createMessage("user", [{ id: newBlockId(BLOCK_TYPES.TEXT), kind: BLOCK_TYPES.TEXT, text: turn.text, children: [] }], turn.turn,
-                      turn.text, undefined, turn.attachments);
+                      turn.text, undefined, turn.attachments, turn.timestamp);
       } else {
-        createMessage("assistant", turn.blocks, undefined, undefined, turn.usage);
+        createMessage("assistant", turn.blocks, undefined, undefined, turn.usage, undefined, turn.timestamp);
       }
     }
     PU.chainLength = history.length;

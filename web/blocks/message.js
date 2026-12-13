@@ -31,6 +31,13 @@ function usageLine(usage) {
   }
   const duration = count(usage.duration_ms);
   if (duration !== null && duration > 0) parts.push(`${duration} ms`);
+  const reasoning = count(usage.reasoning_tokens);
+  if (reasoning !== null && reasoning > 0) parts.push(`${reasoning} reasoning`);
+  const unread = usage.unread;
+  if (unread && typeof unread === "object" && !Array.isArray(unread)) {
+    const values = Object.values(unread).filter((value) => value != null);
+    if (values.length) parts.push(`${values.length} unread ${values.length === 1 ? "field" : "fields"}`);
+  }
   return parts.join("  ·  ");
 }
 
@@ -107,7 +114,7 @@ function assistantFootNode(el, usage) {
   return foot;
 }
 
-function createMessage(role, blocks, turn, text, usage, attachments) {
+function createMessage(role, blocks, turn, text, usage, attachments, timestamp) {
   const el = document.createElement("div");
   el.className = "msg " + role;
   el._puBlocks = blocks || [];
@@ -119,6 +126,15 @@ function createMessage(role, blocks, turn, text, usage, attachments) {
   const container = document.createElement("div");
   container.className = "blocks-container";
   bubble.appendChild(container);
+
+  if (timestamp) {
+    const time = document.createElement("time");
+    time.className = "msg-time";
+    time.dateTime = timestamp;
+    const when = new Date(timestamp);
+    time.textContent = Number.isNaN(when.getTime()) ? timestamp : when.toLocaleString();
+    bubble.appendChild(time);
+  }
 
   if (blocks) renderBlocks(blocks, container);
   renderAttachments(attachments, container);

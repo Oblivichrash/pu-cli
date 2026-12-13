@@ -242,6 +242,14 @@ main {
   white-space: pre-wrap;
 }
 
+.msg-time {
+  display: block;
+  color: var(--ink-light);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+
 .msg.system {
   align-self: center;
   background: transparent;
