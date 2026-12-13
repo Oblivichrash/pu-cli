@@ -197,6 +197,10 @@ bool Runtime::RewindBefore(size_t turn) {
   return true;
 }
 
+const config::SecurityPolicy* Runtime::SecurityPolicy() const {
+  return executor_->SecurityPolicy();
+}
+
 std::shared_ptr<Session> Runtime::DefaultSession() {
   if (current_session_) return current_session_;
 

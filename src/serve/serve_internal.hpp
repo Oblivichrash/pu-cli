@@ -107,10 +107,18 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
 
   void StartRelay(http::request<http::string_body> req);
   void RelayConnectUpstream();
+  void RelayDeclareTools();
   void RelayReadPage();
+  bool RelayInterceptPageFrame(const std::string& frame);
   void RelayReadUpstream();
   void RelayRecordEvent(const boost::json::value& ev);
   void RelayRecordAssistantReply();
+  void RelayRunFunctionCall(const std::string& name, const std::string& args_json,
+                            const std::string& call_id);
+  void RelaySendUpstream(std::string frame);
+  void RelayDoWriteUpstream();
+  void RelaySendPage(std::string frame);
+  void RelayDoWritePage();
   void RelayFail(const std::string& where, const std::string& message);
 
   websocket::stream<tcp::socket> ws_;
@@ -130,6 +138,19 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   beast::flat_buffer relay_upstream_buf_;
   bool relaying_ = false;
   std::string relay_reply_text_;
+  std::string relay_call_id_;
+  std::string relay_call_name_;
+  std::string relay_call_args_;
+  bool relay_call_pending_ = false;
+  std::mutex relay_approval_mtx_;
+  std::condition_variable relay_approval_cv_;
+  bool relay_approval_answered_ = false;
+  bool relay_approval_allowed_ = false;
+  std::string relay_approval_note_;
+  std::deque<std::shared_ptr<const std::string>> upstream_write_queue_;
+  bool upstream_writing_ = false;
+  std::deque<std::shared_ptr<const std::string>> page_write_queue_;
+  bool page_writing_ = false;
 };
 
 class SessionRunner {

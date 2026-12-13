@@ -278,11 +278,33 @@ void WebSocketConnection::RelayConnectUpstream() {
                       return;
                     }
                     spdlog::info("realtime relay connected to {}", host);
-                    self->RelayReadPage();
-                    self->RelayReadUpstream();
+                    self->RelayDeclareTools();
                   }));
             }));
       }));
+}
+
+void WebSocketConnection::RelayDeclareTools() {
+  auto self = shared_from_this();
+  boost::json::array tools;
+  for (const Tool* tool : runtime_.Tools().Tools()) {
+    tools.push_back({{"type", "function"},
+                     {"name", tool->Name()},
+                     {"description", tool->Description()},
+                     {"parameters", tool->ParametersSchema()}});
+  }
+  const std::string body = boost::json::serialize(boost::json::object{
+      {"type", "session.update"}, {"session", {{"tools", std::move(tools)}}}});
+  upstream_->async_write(net::buffer(body),
+                         net::bind_executor(strand_, [self, body](beast::error_code ec, std::size_t) {
+                           if (ec) {
+                             self->RelayFail("tools declaration", ec.message());
+                             return;
+                           }
+                           spdlog::info("realtime relay declared the workspace tools");
+                           self->RelayReadPage();
+                           self->RelayReadUpstream();
+                         }));
 }
 
 void WebSocketConnection::RelayReadPage() {
@@ -297,17 +319,43 @@ void WebSocketConnection::RelayReadPage() {
                    const bool text = self->ws_.got_text();
                    std::string frame = beast::buffers_to_string(self->relay_page_buf_.data());
                    self->relay_page_buf_.consume(self->relay_page_buf_.size());
+                   if (text && self->RelayInterceptPageFrame(frame)) {
+                     self->RelayReadPage();
+                     return;
+                   }
                    self->upstream_->text(text);
-                   self->upstream_->async_write(
-                       net::buffer(frame),
-                       net::bind_executor(self->strand_, [self, frame](beast::error_code wec, std::size_t) {
-                         if (wec) {
-                           self->RelayFail("upstream write", wec.message());
-                           return;
-                         }
-                         self->RelayReadPage();
-                       }));
+                   self->RelaySendUpstream(std::move(frame));
+                   self->RelayReadPage();
                  }));
+}
+
+// Returns true when the frame was for pu -- an approval answer -- and must not reach the model.
+bool WebSocketConnection::RelayInterceptPageFrame(const std::string& frame) {
+  boost::system::error_code jec;
+  const auto ev = boost::json::parse(frame, jec);
+  if (jec || !ev.is_object()) return false;
+  const auto& obj = ev.as_object();
+  const auto type_it = obj.find("type");
+  if (type_it == obj.end() || !type_it->value().is_string()) return false;
+  if (type_it->value().as_string() != "resolve_approval") return false;
+  boost::json::value allow;
+  boost::json::value note;
+  const auto payload_it = obj.find("payload");
+  if (payload_it != obj.end() && payload_it->value().is_object()) {
+    const auto& payload = payload_it->value().as_object();
+    const auto allow_it = payload.find("allow");
+    if (allow_it != payload.end()) allow = allow_it->value();
+    const auto note_it = payload.find("text");
+    if (note_it != payload.end()) note = note_it->value();
+  }
+  {
+    std::lock_guard<std::mutex> lock(relay_approval_mtx_);
+    relay_approval_answered_ = true;
+    relay_approval_allowed_ = allow.is_bool() && allow.as_bool();
+    relay_approval_note_ = note.is_string() ? std::string(note.as_string()) : "";
+  }
+  relay_approval_cv_.notify_all();
+  return true;
 }
 
 void WebSocketConnection::RelayReadUpstream() {
@@ -331,28 +379,43 @@ void WebSocketConnection::RelayReadUpstream() {
           }
         }
         self->ws_.text(text);
-        self->ws_.async_write(
-            net::buffer(frame),
-            net::bind_executor(self->strand_, [self, frame](beast::error_code wec, std::size_t) {
-              if (wec) {
-                self->RelayFail("page write", wec.message());
-                return;
-              }
-              self->RelayReadUpstream();
-            }));
+        self->RelaySendPage(std::move(frame));
+        self->RelayReadUpstream();
       }));
 }
 
 // The stream is recorded as turns: the reply's words land in the session when the
 // response completes. The user's speech is not recorded yet -- the server names no
 // transcript for it, and storing the raw audio raises projection questions that the
-// audio-block design will answer.
+// audio-block design will answer. A function call in the response hands the turn to
+// the workspace's own tools, on a thread of their own: the approval ask must not
+// hold the strand that would deliver the page's answer.
 void WebSocketConnection::RelayRecordEvent(const boost::json::value& ev) {
   if (!ev.is_object()) return;
   const auto& obj = ev.as_object();
   const auto type_it = obj.find("type");
   if (type_it == obj.end() || !type_it->value().is_string()) return;
   const std::string type = std::string(type_it->value().as_string());
+  if (type == "response.output_item.done") {
+    const auto item_it = obj.find("item");
+    if (item_it == obj.end() || !item_it->value().is_object()) return;
+    const auto& item = item_it->value().as_object();
+    const auto item_type = item.find("type");
+    if (item_type == item.end() || !item_type->value().is_string() ||
+        item_type->value().as_string() != "function_call") {
+      return;
+    }
+    const auto read_str = [&item](const char* key) -> std::string {
+      const auto it = item.find(key);
+      return it != item.end() && it->value().is_string() ? std::string(it->value().as_string()) : "";
+    };
+    relay_call_id_ = read_str("call_id");
+    relay_call_name_ = read_str("name");
+    relay_call_args_ = read_str("arguments");
+    if (relay_call_args_.empty()) relay_call_args_ = "{}";
+    relay_call_pending_ = true;
+    return;
+  }
   if (type == "response.output_text.done") {
     const auto text_it = obj.find("text");
     if (text_it != obj.end() && text_it->value().is_string()) {
@@ -361,7 +424,14 @@ void WebSocketConnection::RelayRecordEvent(const boost::json::value& ev) {
     }
     return;
   }
-  if (type == "response.done") RelayRecordAssistantReply();
+  if (type == "response.done") {
+    RelayRecordAssistantReply();
+    if (relay_call_pending_) {
+      relay_call_pending_ = false;
+      RelayRunFunctionCall(relay_call_name_, relay_call_args_, relay_call_id_);
+    }
+    return;
+  }
 }
 
 void WebSocketConnection::RelayRecordAssistantReply() {
@@ -374,7 +444,111 @@ void WebSocketConnection::RelayRecordAssistantReply() {
       pu::OutputBlock{pu::OutputBlock::Kind::kText, relay_reply_text_, {}, {}, {}});
   session->Messages().Append(reply);
   relay_reply_text_.clear();
-  spdlog::debug("realtime relay recorded an assistant reply ({} chars)", relay_reply_text_.size());
+}
+
+void WebSocketConnection::RelayRunFunctionCall(const std::string& name,
+                                               const std::string& args_json,
+                                               const std::string& call_id) {
+  auto self = shared_from_this();
+  std::thread([self, name, args_json, call_id] {
+    {
+      std::lock_guard<std::mutex> lock(self->relay_approval_mtx_);
+      self->relay_approval_answered_ = false;
+      self->relay_approval_allowed_ = false;
+      self->relay_approval_note_.clear();
+    }
+    const std::string command = name + " " + args_json;
+    net::post(self->strand_, [self, command] {
+      self->RelaySendPage(boost::json::serialize(boost::json::object{
+          {"type", "approval_ask"}, {"payload", {{"command", command}}}}));
+    });
+
+    bool allowed = false;
+    bool released = false;
+    std::string note;
+    {
+      std::unique_lock<std::mutex> lock(self->relay_approval_mtx_);
+      released = self->relay_approval_cv_.wait_for(
+          lock, std::chrono::seconds(600),
+          [&] { return self->relay_approval_answered_; });
+      allowed = released && self->relay_approval_allowed_;
+      note = self->relay_approval_note_;
+    }
+    if (!released) note = "Nobody answered this approval request in time, so the tool did not run.";
+
+    std::string output;
+    if (allowed) {
+      boost::system::error_code jec;
+      const boost::json::value args = boost::json::parse(args_json, jec);
+      pu::ToolContext ctx;
+      ctx.security = self->runtime_.SecurityPolicy();
+      output = self->runtime_.Tools().ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
+    } else {
+      output = note.empty() ? "the tool call was not approved" : note;
+    }
+
+    self->RelaySendUpstream(boost::json::serialize(boost::json::object{
+        {"type", "conversation.item.create"},
+        {"item", {{"type", "function_call_output"}, {"call_id", call_id}, {"output", output}}}}));
+    self->RelaySendUpstream(boost::json::serialize(
+        boost::json::object{{"type", "response.create"}}));
+  }).detach();
+}
+
+void WebSocketConnection::RelaySendUpstream(std::string frame) {
+  auto self = shared_from_this();
+  net::post(strand_, [self, frame = std::make_shared<const std::string>(std::move(frame))] {
+    if (!self->upstream_) return;
+    self->upstream_write_queue_.push_back(std::move(frame));
+    if (!self->upstream_writing_) self->RelayDoWriteUpstream();
+  });
+}
+
+void WebSocketConnection::RelayDoWriteUpstream() {
+  if (!upstream_ || upstream_write_queue_.empty()) {
+    upstream_writing_ = false;
+    return;
+  }
+  upstream_writing_ = true;
+  auto self = shared_from_this();
+  upstream_->text(true);
+  upstream_->async_write(net::buffer(*upstream_write_queue_.front()),
+                         net::bind_executor(strand_, [self](beast::error_code ec, std::size_t) {
+                           self->upstream_write_queue_.pop_front();
+                           if (ec) {
+                             self->RelayFail("upstream write", ec.message());
+                             return;
+                           }
+                           self->RelayDoWriteUpstream();
+                         }));
+}
+
+void WebSocketConnection::RelaySendPage(std::string frame) {
+  auto self = shared_from_this();
+  net::post(strand_, [self, frame = std::make_shared<const std::string>(std::move(frame))] {
+    if (self->closed_) return;
+    self->page_write_queue_.push_back(std::move(frame));
+    if (!self->page_writing_) self->RelayDoWritePage();
+  });
+}
+
+void WebSocketConnection::RelayDoWritePage() {
+  if (closed_ || page_write_queue_.empty()) {
+    page_writing_ = false;
+    return;
+  }
+  page_writing_ = true;
+  auto self = shared_from_this();
+  ws_.text(true);
+  ws_.async_write(net::buffer(*page_write_queue_.front()),
+                  net::bind_executor(strand_, [self](beast::error_code ec, std::size_t) {
+                    self->page_write_queue_.pop_front();
+                    if (ec) {
+                      self->RelayFail("page write", ec.message());
+                      return;
+                    }
+                    self->RelayDoWritePage();
+                  }));
 }
 
 void WebSocketConnection::RelayFail(const std::string& where, const std::string& message) {
@@ -385,6 +559,12 @@ void WebSocketConnection::RelayFail(const std::string& where, const std::string&
     beast::error_code ignore;
     upstream_->next_layer().close(ignore);
   }
+  {
+    std::lock_guard<std::mutex> lock(relay_approval_mtx_);
+    relay_approval_answered_ = true;
+    relay_approval_allowed_ = false;
+  }
+  relay_approval_cv_.notify_all();
   Finish();
 }
 

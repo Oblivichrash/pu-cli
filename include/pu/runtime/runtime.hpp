@@ -64,6 +64,8 @@ class Runtime {
   std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
   const std::string& ConfigPath() const { return config_path_; }
 
+  const config::SecurityPolicy* SecurityPolicy() const;
+
   Toolbox& Tools() {
     assert(is_initialized_ && "Initialize() must run before any toolbox query");
     return toolbox_;

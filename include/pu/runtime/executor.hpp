@@ -106,6 +106,9 @@ class Executor {
   Executor();
 
   void SetSecurityPolicy(const config::SecurityPolicy& policy);
+  const config::SecurityPolicy* SecurityPolicy() const {
+    return security_policy_.has_value() ? &*security_policy_ : nullptr;
+  }
 
   void SetSystemPrompt(std::string prompt) { system_prompt_ = std::move(prompt); }
 
