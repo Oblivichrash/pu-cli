@@ -36,6 +36,12 @@ function approvalVisible() {
 function resolveApproval(allow) {
   if (approvalPending === null) return;
   const note = document.getElementById("approval-note").value.trim();
+  if (typeof realtimeActive === "function" && realtimeActive()) {
+    sendRealtime({type: "resolve_approval", payload: {allow, text: note}});
+    approvalPending = null;
+    hideApprovalBar();
+    return;
+  }
   if (sendFrame("resolve_approval", { allow, text: note })) {
     approvalPending = null;
     hideApprovalBar();

@@ -49,6 +49,7 @@ PU.composer.inputEl.addEventListener("input", resizeComposerInput);
 installAttachInput();
 installVoiceInput();
 installVoiceOutput();
+installRealtime();
 
 connectWebSocket();
 

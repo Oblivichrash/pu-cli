@@ -181,6 +181,10 @@ function installVoiceInput() {
   const mic = document.getElementById("voice");
   if (!mic) return;
   mic.addEventListener("click", () => {
+    if (typeof realtimeActive === "function" && realtimeActive()) {
+      toggleRealtimeMic();
+      return;
+    }
     if (PU.speech.listening) {
       stopListening();
       return;
