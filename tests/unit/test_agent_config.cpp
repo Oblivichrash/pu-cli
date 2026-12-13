@@ -223,6 +223,29 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.endpoint.address == model::DefaultAddressFor(model::VendorId::kOllama));
 }
 
+TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
+          "[agent_config][tools]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+    "name": "solo",
+    "tools": ["bash", "mcp.files", "mcp.files.search"],
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+
+  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
+  REQUIRE(cfg.tools == std::vector<std::string>{"bash", "mcp.files", "mcp.files.search"});
+
+  TempConfigFile bad;
+  for (const char* shape : {"mcp.", "mcp..x", "mcp.srv.", "nope"}) {
+    bad.write(std::string(R"({
+    "name": "solo",
+    "tools": [")") + shape + R"("],
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+    REQUIRE_THROWS_AS(config::LoadAgentConfig(bad.path.string()), std::system_error);
+  }
+}
+
 TEST_CASE("A single-agent file that does not name itself is refused", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({ "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })");

@@ -37,7 +37,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `endpoint` | Required object; see below |
 | `security` | Optional; see below |
 | `mcp_servers` | Optional; see below |
-| `tools` | Optional; which builtin tools this agent has, by name: `bash`, `write_file`, `read_file`, `ask_dir`. Absent means all of them, so an agent meant to be read-only has to say so. A name this build does not register is refused at load |
+| `tools` | Optional; which tools this agent has: builtins by name (`bash`, `write_file`, `read_file`, `ask_dir`), a whole MCP server as `mcp.<server>`, or one MCP tool as `mcp.<server>.<tool>`. Absent means all of them, so an agent meant to be read-only has to say so. A builtin name this build does not register is refused at load; an `mcp.` name is checked by shape, and a tool the server never serves simply registers nothing |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path; `ask_dir` resolves it under this workspace and that directory's `.pu/agents.json` must name the same agent. A file cannot check the directory before the question is asked, so a missing child is refused then, with the file a caller writes to recover |
 | `system_prompt` | Optional; this agent's system prompt, merged with the injected context. `persona` is the file form and `endpoint.system_prompt` the nested form; naming more than one is refused |
 | `persona` | Optional; path to a file whose text is this agent's system prompt, merged with the injected context |

@@ -103,7 +103,30 @@ TEST_CASE("An agent's tools list is what it is given, and an empty one is every 
                          {"write_file"});
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "write_file"));
     REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+  }
+  {
+    McpToolServer mcp("search");
+    FakeHttpServer mcp_http(mcp.ToResponder());
+    ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
+                         {"mcp.files"});
     REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
+  }
+  {
+    McpToolServer mcp("search");
+    FakeHttpServer mcp_http(mcp.ToResponder());
+    ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
+                         {"mcp.files.search"});
+    REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "write_file"));
+  }
+  {
+    McpToolServer mcp("search");
+    FakeHttpServer mcp_http(mcp.ToResponder());
+    ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
+                         {"mcp.other"});
+    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
   }
 }
 

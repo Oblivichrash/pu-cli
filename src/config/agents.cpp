@@ -241,11 +241,21 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (json::HasKey(j, "tools")) {
     const json::value& list = j.at("tools");
     if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
+    const auto& known = BuiltinToolNames();
     for (const auto& item : list.as_array()) {
       if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
       const std::string name = boost::json::value_to<std::string>(item);
-      const auto& known = BuiltinToolNames();
-      if (std::find(known.begin(), known.end(), name) == known.end()) {
+      // An mcp name is checked by shape only: the server connects after the file is read, and
+      // a tool it never serves simply registers nothing. mcp.<server> takes a whole server,
+      // mcp.<server>.<tool> takes one tool of it.
+      if (name.rfind("mcp.", 0) == 0) {
+        const std::string rest = name.substr(4);
+        if (rest.empty() || rest.front() == '.' || rest.back() == '.') {
+          throw std::system_error{
+              config::errc::invalid_config,
+              "tools name '" + name + "' is not a builtin tool or an mcp.<server>[.<tool>] name"};
+        }
+      } else if (std::find(known.begin(), known.end(), name) == known.end()) {
         std::string listed;
         for (const std::string& tool : known) listed += (listed.empty() ? "" : ", ") + tool;
         throw std::system_error{config::errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +

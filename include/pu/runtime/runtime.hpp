@@ -124,7 +124,7 @@ class Runtime {
   void RebuildToolbox(const config::AgentEntry& agent);
   void SaveCurrentSession();
   void RegisterBuiltinTools(const config::AgentEntry& agent);
-  void RegisterMcpTools();
+  void RegisterMcpTools(const config::AgentEntry& agent);
 
   bool is_initialized_ = false;
   std::unique_ptr<AgentManager> agent_manager_;

@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- **Breaking** The `tools` list is the whole truth about what the model is given. It names MCP tools now -- `mcp.<server>` takes a whole server, `mcp.<server>.<tool>` takes one -- and a tool not listed is not sent, where before a listed builtin still left every MCP tool on the wire. A workspace that kept a `tools` list beside an `mcp_servers` entry names the server's tools there.
 - Added the multi-agent design note: explicit `agent_id`/`turn_id`, per-agent state, capability security, staged process isolation and an OIDC hook.
 - `thinking: default` is refused everywhere it can be named: `agents.json`, `/api/endpoint`, `/api/settings` and `/thinking`. `auto` is the only word for no override, and an endpoint saved with it carries no `thinking` key.
 - An unknown `agents.json` field is refused when the file is read, rather than reported by `pu check` as a warning; `pu check` now reports the values the build uses and nothing else.
