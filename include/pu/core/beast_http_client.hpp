@@ -28,7 +28,8 @@ class BeastHttpClient : public HttpClient {
 
   unsigned StreamRequest(HttpMethod method, const std::string& url, const std::string& body,
                          const std::vector<std::string>& headers, WriteCallback write_cb,
-                         CancelToken cancel_token = nullptr) override;
+                         CancelToken cancel_token = nullptr,
+                         ResponseHeaderCallback header_cb = nullptr) override;
 
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 

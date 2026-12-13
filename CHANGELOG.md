@@ -87,7 +87,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Fixed
 
-- The CLI prints the model's text again. The output unification dropped the executor's fallback that wrote text tokens to stdout when no live callback was wired, so `pu ask` and `pu chat` answered with an empty line while the turn itself succeeded; the fallback is back, and the frame path that forwards to a callback is untouched.
+- An MCP server reached over HTTP keeps the session it names: the `Mcp-Session-Id` its initialize answer carries is echoed on every request that follows, beside `MCP-Protocol-Version`, so a server that scopes its session no longer refuses the second request. The handshake declares 2025-06-18, the version the streamable transport already speaks. The output unification dropped the executor's fallback that wrote text tokens to stdout when no live callback was wired, so `pu ask` and `pu chat` answered with an empty line while the turn itself succeeded; the fallback is back, and the frame path that forwards to a callback is untouched.
 - A mid-turn resync no longer reopens every block. The reconnect snapshot carries each block's `collapsed` and the page honors it now instead of forcing every collapsible block open, and the rendered nodes are reused rather than rebuilt, so a fold the reader made survives the resync.
 - A streamed reply is no longer replayed after output has reached the reader. A late failure now ends that turn with its original error instead of duplicating text, reasoning or a tool call; retries only happen before any output is visible.
 - Finished tool blocks fold as soon as their result arrives, and expanded tool output stays within the message width rather than widening the page.

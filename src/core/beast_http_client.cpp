@@ -223,11 +223,13 @@ template <typename Stream>
 class BodyStream {
  public:
   BodyStream(net::io_context& ioc, Stream& stream, beast::flat_buffer& buffer,
-             WriteCallback& write_cb, std::string& error_body, CancelToken cancel_token)
+             WriteCallback& write_cb, std::string& error_body, CancelToken cancel_token,
+             ResponseHeaderCallback& header_cb)
       : ioc_(ioc),
         stream_(stream),
         buffer_(buffer),
         write_cb_(write_cb),
+        header_cb_(header_cb),
         error_body_(error_body),
         cancel_token_(cancel_token) {
     parser_.body_limit(64 * 1024 * 1024);
@@ -256,6 +258,11 @@ class BodyStream {
           status_ = parser_.get().result_int();
           is_error_ = status_ >= 400;
           if (is_error_) retry_after_ = HeaderOf(parser_.get(), beast::http::field::retry_after);
+          if (header_cb_) {
+            for (const auto& field : parser_.get()) {
+              header_cb_(std::string(field.name_string()), std::string(field.value()));
+            }
+          }
           ReadPiece();
         });
   }
@@ -307,6 +314,7 @@ class BodyStream {
   HttpBudgets budgets_;
   beast::flat_buffer& buffer_;
   WriteCallback& write_cb_;
+  ResponseHeaderCallback& header_cb_;
   std::string& error_body_;
   std::string retry_after_;
   CancelToken cancel_token_;
@@ -420,7 +428,8 @@ http::Response BeastHttpClient::Get(const std::string& url,
 unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& url,
                                      const std::string& body,
                                      const std::vector<std::string>& headers,
-                                     WriteCallback write_cb, CancelToken cancel_token) {
+                                     WriteCallback write_cb, CancelToken cancel_token,
+                                     ResponseHeaderCallback header_cb) {
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
   auto start = std::chrono::steady_clock::now();
@@ -460,7 +469,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
       beast::flat_buffer buffer;
       BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
-                                         cancel_token);
+                                         cancel_token, header_cb);
       status = reader.Read();
       retry_after = reader.RetryAfter();
       if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
@@ -481,7 +490,7 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
       beast::flat_buffer buffer;
       BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
-                                         cancel_token);
+                                         cancel_token, header_cb);
       status = reader.Read();
       retry_after = reader.RetryAfter();
       if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};

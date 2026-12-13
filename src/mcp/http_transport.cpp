@@ -5,9 +5,24 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <cctype>
+#include <string_view>
 #include <utility>
 
 namespace pu::mcp {
+
+namespace {
+
+bool HeaderNamed(const std::string& name, std::string_view wanted) {
+  return name.size() == wanted.size() &&
+         std::equal(name.begin(), name.end(), wanted.begin(), [](char a, char b) {
+           return std::tolower(static_cast<unsigned char>(a)) ==
+                  std::tolower(static_cast<unsigned char>(b));
+         });
+}
+
+}  // namespace
 
 HttpTransport::HttpTransport(std::string url, std::map<std::string, std::string> headers)
     : url_(std::move(url)), headers_(std::move(headers)) {}
@@ -50,11 +65,15 @@ bool HttpTransport::WriteLine(const std::string& line) {
 
 std::vector<std::string> HttpTransport::BuildHeaders() const {
   std::vector<std::string> headers;
-  headers.reserve(headers_.size() + 2);
+  headers.reserve(headers_.size() + 4);
   headers.push_back("Content-Type: application/json");
   headers.push_back("Accept: application/json, text/event-stream");
   for (const auto& [key, value] : headers_) {
     headers.push_back(key + ": " + value);
+  }
+  if (!session_id_.empty()) {
+    headers.push_back("Mcp-Session-Id: " + session_id_);
+    headers.push_back("MCP-Protocol-Version: " + std::string(kMcpProtocolVersion));
   }
   return headers;
 }
@@ -101,10 +120,16 @@ void HttpTransport::WorkerLoop() {
 
     try {
       auto headers = BuildHeaders();
-      http_.PostStream(url_, body, headers, [this](char* data, size_t size) -> size_t {
-        DispatchChunk(data, size);
-        return size;
-      });
+      http_.PostStream(url_, body, headers,
+                       [this](char* data, size_t size) -> size_t {
+                         DispatchChunk(data, size);
+                         return size;
+                       },
+                       nullptr,
+                       [this](const std::string& name, const std::string& value) {
+                         if (HeaderNamed(name, "mcp-session-id") && !value.empty())
+                           session_id_ = value;
+                       });
       if (!leftover_.empty()) {
         EmitLine(leftover_);
         leftover_.clear();

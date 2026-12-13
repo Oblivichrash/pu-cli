@@ -123,7 +123,7 @@ void McpClient::Disconnect() {
 }
 
 bool McpClient::Handshake() {
-  boost::json::value init_params = {{"protocolVersion", "2024-11-05"},
+  boost::json::value init_params = {{"protocolVersion", std::string(kMcpProtocolVersion)},
                                     {"clientInfo", {{"name", "pu-cli"}, {"version", PU_VERSION}}},
                                     {"capabilities", {{"tools", true}}}};
   try {

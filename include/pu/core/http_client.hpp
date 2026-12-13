@@ -19,6 +19,7 @@ struct HttpBudgets {
 };
 
 using WriteCallback = std::function<size_t(char*, size_t)>;
+using ResponseHeaderCallback = std::function<void(const std::string&, const std::string&)>;
 
 inline std::string BearerHeader(const std::string& api_key) {
   return api_key.empty() ? std::string{} : "Authorization: Bearer " + api_key;
@@ -39,13 +40,15 @@ class HttpClient {
                                  const std::string& body,
                                  const std::vector<std::string>& headers,
                                  WriteCallback write_cb,
-                                 CancelToken cancel_token = nullptr) = 0;
+                                 CancelToken cancel_token = nullptr,
+                                 ResponseHeaderCallback header_cb = nullptr) = 0;
 
   unsigned PostStream(const std::string& url, const std::string& body,
                       const std::vector<std::string>& headers, WriteCallback write_cb,
-                      CancelToken cancel_token = nullptr) {
+                      CancelToken cancel_token = nullptr,
+                      ResponseHeaderCallback header_cb = nullptr) {
     return StreamRequest(HttpMethod::kPost, url, body, headers, std::move(write_cb),
-                         cancel_token);
+                         cancel_token, std::move(header_cb));
   }
 
   virtual Response Get(const std::string& url, const std::vector<std::string>& headers) = 0;
