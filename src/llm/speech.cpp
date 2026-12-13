@@ -11,7 +11,6 @@
 
 #include <boost/json.hpp>
 
-#include <stdfloat>
 #include <string>
 #include <system_error>
 #include <vector>
