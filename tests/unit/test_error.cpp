@@ -53,11 +53,12 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
 }
 
 TEST_CASE("A wire failure crosses as the library raised it", "[errors]") {
-  // No door relabels a foreign code: a connection refused arrives with the category the OS
-  // gave it, and the condition it answers to is the standard one a reader classifies by.
-  const std::error_code refused = std::error_code(ECONNREFUSED, std::system_category());
+  // No door relabels a foreign code: the condition it answers to is the standard one a
+  // reader classifies by. The generic category keeps an errno comparison portable to
+  // Windows, where system_category does not answer to std::errc for errno values.
+  const std::error_code refused = std::error_code(ECONNREFUSED, std::generic_category());
   REQUIRE(refused == std::errc::connection_refused);
-  REQUIRE_FALSE(refused.category() == std::generic_category());
+  REQUIRE(refused.category() == std::generic_category());
 
   // The code carries the reason; what() only carries what the throw site said, and
   // libraries differ on whether they append the category's message to it.

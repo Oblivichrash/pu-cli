@@ -62,7 +62,7 @@ TEST_CASE("A wire failure keeps its own code and is still worth repeating", "[re
       [&attempts] {
         ++attempts;
         if (attempts == 1) {
-          throw std::system_error{std::error_code(ECONNREFUSED, std::system_category()),
+          throw std::system_error{std::error_code(ECONNREFUSED, std::generic_category()),
                                   "connect"};
         }
       });

@@ -49,12 +49,6 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
   };
 }
 
-constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
-  return protocol == model::Protocol::kMessages
-             ? std::span<const std::string_view>(pu::llm::kBudgetKey)
-             : std::span<const std::string_view>(pu::llm::kLevelKey);
-}
-
 constexpr std::array<std::string_view, 9> kTencentRequestHeaders = {
     "X-Requested-With: XMLHttpRequest",
     "X-Domain: www.codebuddy.ai",
@@ -100,6 +94,12 @@ std::unique_ptr<pu::llm::ModelLister> MakeTencentListing() {
 }
 
 }  // namespace
+
+constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
+  return protocol == model::Protocol::kMessages
+             ? std::span<const std::string_view>(kBudgetKey)
+             : std::span<const std::string_view>(kLevelKey);
+}
 
 // The eight names a vendor's own field reads, as measured. A route absent from
 // this list has no record of one, so only "auto" and "none" answer there.
@@ -285,11 +285,7 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
         .static_headers = first.static_headers,
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,
-        .keys = [] (model::Protocol shape_protocol) {
-          return shape_protocol == model::Protocol::kMessages
-                     ? std::span<const std::string_view>(pu::llm::kBudgetKey)
-                     : std::span<const std::string_view>(pu::llm::kLevelKey);
-        }(protocol),
+        .keys = llm::KeysFor(protocol),
     };
   }
   return *slot;
