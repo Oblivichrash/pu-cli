@@ -636,7 +636,9 @@ const std::set<std::string>& ReadEndpointKeys() {
                                           "transcription_address",
                                           "transcription_path",
                                           "transcription_model",
-                                          "transcription_api_key"};
+                                          "transcription_api_key",
+                                          "speech_address",
+                                          "speech_voice"};
   return keys;
 }
 
