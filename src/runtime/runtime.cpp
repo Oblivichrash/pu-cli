@@ -122,6 +122,15 @@ void Runtime::Initialize(const std::string& config_path) {
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
+  // A delegated Runtime is the child's own boundary answering: its file decides whether it
+  // can be called at all, and silence is no.
+  if (delegated_ && agents_cfg.delegation != "open") {
+    throw std::system_error{
+        config::errc::invalid_config,
+        "the agent at '" + cfg_path + "' does not accept delegation (delegation: " +
+            agents_cfg.delegation + ")"};
+  }
+
   if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
     throw std::system_error{config::errc::invalid_config, "configuration at " + cfg_path + " describes '" + agents_cfg.name +
                        "', not requested agent '" + default_agent_override_ + "'"};

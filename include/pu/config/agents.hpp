@@ -23,6 +23,7 @@ struct AgentEntry {
   paging::Budget paging;
   std::vector<McpServerConfig> mcp_servers;
   std::vector<std::string> delegates;
+  std::string delegation = "closed";
   std::vector<std::string> tools;
   std::filesystem::path source_dir;
 };

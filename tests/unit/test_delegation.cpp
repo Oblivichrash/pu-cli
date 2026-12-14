@@ -74,6 +74,48 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   fs::remove_all(root);
 }
 
+TEST_CASE("a workspace that has not said yes is refused rather than answered", "[delegation]") {
+  const fs::path root = pu::tests::UniqueTempPath("pu_delegation_closed_child");
+  fs::create_directories(root / "reviewer" / ".pu");
+  std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
+  file << R"({"name":"reviewer","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
+  file.close();
+
+  pu::Runtime parent;
+  parent.SetWorkspaceRoot(root);
+
+  pu::Delegation request;
+  request.agent = "reviewer";
+  request.prompt = "hello";
+  const pu::DelegationResult result = parent.Delegate(request);
+
+  REQUIRE(Says(result.error, "does not accept delegation"));
+  REQUIRE(Says(result.error, "delegation: closed"));
+
+  fs::remove_all(root);
+}
+
+TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
+  const fs::path root = pu::tests::UniqueTempPath("pu_delegation_open_child");
+  fs::create_directories(root / "reviewer" / ".pu");
+  std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
+  file << R"({"name":"reviewer","delegation":"open","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme"}})";
+  file.close();
+
+  pu::Runtime parent;
+  parent.SetWorkspaceRoot(root);
+
+  pu::Delegation request;
+  request.agent = "reviewer";
+  request.prompt = "hello";
+  const pu::DelegationResult result = parent.Delegate(request);
+
+  // The gate is open: what fails is the unreachable endpoint, not the child's refusal.
+  REQUIRE_FALSE(Says(result.error, "does not accept delegation"));
+
+  fs::remove_all(root);
+}
+
 TEST_CASE("a named delegate refuses a path", "[delegation]") {
   pu::Runtime parent;
   parent.SetWorkspaceRoot(pu::tests::UniqueTempPath("pu_delegation_named_path"));

@@ -41,7 +41,8 @@ namespace {
 const std::set<std::string> kAgentKeys{"name",          "description", "endpoint",
                                        "security",      "paging",      "mcp_servers",
                                        "delegates",     "tools",       "system_prompt",
-                                       "persona",       "serve"};
+                                       "persona",       "serve",
+                                       "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -236,6 +237,14 @@ AgentEntry ParseAgentEntry(const json::value& j) {
       if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
       entry.delegates.push_back(boost::json::value_to<std::string>(item));
     }
+  }
+  if (json::HasKey(j, "delegation")) {
+    const std::string stance = boost::json::value_to<std::string>(j.at("delegation"));
+    if (stance != "open" && stance != "closed") {
+      throw std::system_error{config::errc::invalid_config,
+                              "delegation must be \"open\" or \"closed\", not '" + stance + "'"};
+    }
+    entry.delegation = stance;
   }
 
   if (json::HasKey(j, "tools")) {

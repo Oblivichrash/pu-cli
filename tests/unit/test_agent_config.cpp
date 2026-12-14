@@ -223,6 +223,32 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.endpoint.address == model::DefaultAddressFor(model::VendorId::kOllama));
 }
 
+TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config][delegation]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+    "name": "solo",
+    "delegation": "open",
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+  REQUIRE(config::LoadAgentConfig(tmp.path.string()).delegation == "open");
+
+  TempConfigFile silent;
+  silent.write(R"({
+    "name": "solo",
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+  REQUIRE(config::LoadAgentConfig(silent.path.string()).delegation == "closed");
+
+  TempConfigFile bad;
+  bad.write(R"({
+    "name": "solo",
+    "delegation": "maybe",
+    "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  })");
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(bad.path.string()),
+                      Catch::Matchers::ContainsSubstring("\"open\" or \"closed\""));
+}
+
 TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
           "[agent_config][tools]") {
   TempConfigFile tmp;

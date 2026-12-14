@@ -4,6 +4,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ## Unreleased
 
+### Changed
+
+- **Breaking** A workspace is asked as a sub-agent only if it says yes. `agents.json` gains `delegation`, `open` or `closed`, and silence means `closed`: a workspace that has not said yes is refused rather than answered, in its own words. A workspace that wants to be callable says so in its own file.
+
 ## 0.7.5
 
 ### Changed
