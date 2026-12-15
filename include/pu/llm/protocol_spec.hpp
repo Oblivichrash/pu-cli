@@ -16,7 +16,7 @@
 #include "llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/model/vendor.hpp"
 
 namespace pu::http {
@@ -51,8 +51,8 @@ struct ProtocolSpec {
   model::AttachmentFormat attachments;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
-  std::string (*probe_body)(const model::Endpoint&, std::string_view prompt);
-  std::unique_ptr<LLMProvider> (*make_provider)(const model::Endpoint&,
+  std::string (*probe_body)(const model::ModelBinding&, std::string_view prompt);
+  std::unique_ptr<LLMProvider> (*make_provider)(const model::ModelBinding&,
                                                 std::shared_ptr<http::HttpClient>);
   std::unique_ptr<ModelLister> (*make_listing)();
   std::vector<std::string> (*listing_headers)();
@@ -75,7 +75,7 @@ inline const ProtocolSpec& ShapeOf(const model::RouteSpec& route) {
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
-inline llm::RequestStyle RequestStyleFor(const model::Endpoint& cfg) {
+inline llm::RequestStyle RequestStyleFor(const model::ModelBinding& cfg) {
   const model::RouteSpec& route = cfg.Route();
   llm::RequestStyle style;
   for (const std::string_view line : route.static_headers) style.static_headers.emplace_back(line);
@@ -85,7 +85,7 @@ inline llm::RequestStyle RequestStyleFor(const model::Endpoint& cfg) {
 }
 
 template <typename Config>
-void FillProtocolConfig(Config& protocol, const model::Endpoint& cfg) {
+void FillProtocolConfig(Config& protocol, const model::ModelBinding& cfg) {
   protocol.address = cfg.address;
   protocol.endpoint_path = ShapeOf(cfg.Route()).endpoint_path;
   protocol.request_style = RequestStyleFor(cfg);

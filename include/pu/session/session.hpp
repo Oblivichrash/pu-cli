@@ -8,7 +8,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/session/graph.hpp"
 #include "session/settings.hpp"
 #include "pu/session/usage.hpp"
@@ -107,7 +107,7 @@ class Session {
 
   bool HasPendingToolCalls() const { return conversation_->HasPendingToolCalls(); }
 
-  std::unique_ptr<LLMProvider> CreateProvider(const model::Endpoint& endpoint,
+  std::unique_ptr<LLMProvider> CreateProvider(const model::ModelBinding& endpoint,
                                               std::shared_ptr<http::HttpClient> http) const;
 
   boost::json::value Serialize() const;

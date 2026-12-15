@@ -4,14 +4,14 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 namespace pu::config {
 
-model::Endpoint EndpointFromAgent(const std::string& vendor, const std::string& model,
+model::ModelBinding ModelBindingFromAgent(const std::string& vendor, const std::string& model,
                                 const std::string& agent, const config::AgentEntry& entry);
 
-model::Endpoint EndpointFromAgent(const std::string& vendor, const std::string& model,
+model::ModelBinding ModelBindingFromAgent(const std::string& vendor, const std::string& model,
                                 const std::string& agent, const std::string& config_path);
 
 }  // namespace pu::config

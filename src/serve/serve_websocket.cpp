@@ -295,7 +295,7 @@ void WebSocketConnection::StartRelay(http::request<http::string_body> req) {
 
 void WebSocketConnection::RelayConnectUpstream() {
   auto self = shared_from_this();
-  const auto parts = pu::http::Url::Parse(runtime_.CurrentEndpoint().address);
+  const auto parts = pu::http::Url::Parse(runtime_.CurrentModelBinding().address);
   if (parts.is_https()) {
     RelayFail("connect", "the endpoint is https; this relay reads ws only");
     return;
@@ -533,7 +533,7 @@ void WebSocketConnection::RelayCommitUserAudio() {
   relay_input_pcm_.clear();
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime_.CurrentEndpoint(), runtime_.Http(), wav, "audio/wav");
+    transcript = llm::Transcribe(runtime_.CurrentModelBinding(), runtime_.Http(), wav, "audio/wav");
   } catch (const std::exception& e) {
     spdlog::warn("realtime relay could not transcribe the user audio: {}", e.what());
     return;

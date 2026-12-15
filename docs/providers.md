@@ -4,7 +4,7 @@ What each endpoint puts on the wire, and what it does with what comes back. This
 
 ## Which provider a request reaches
 
-A vendor answers for an endpoint type. `src/llm/vendor_table.cpp` holds the vendor table, and a row states that vendor's name, default address, provider and catalogue read; `CreateEndpoint` and `ListModels` (`config/endpoint.hpp`) only look the type up in that table, so neither spells a vendor's endpoint or provider itself. Adding a vendor is a row, and removing one is the reverse. `Vendors()` is the list a build carries, so it is the answer to "which vendors does this build know" rather than any sentence here.
+A vendor answers for an endpoint type. `src/llm/vendor_table.cpp` holds the vendor table, and a row states that vendor's name, default address, provider and catalogue read; `CreateProvider` and `ListModels` (`model/model_binding.hpp`) only look the type up in that table, so neither spells a vendor's endpoint or provider itself. Adding a vendor is a row, and removing one is the reverse. `Vendors()` is the list a build carries, so it is the answer to "which vendors does this build know" rather than any sentence here.
 
 The OpenAI protocol itself is a layer below the vendor: `src/llm/openai_protocol.cpp` holds the endpoint, the request body, the SSE parse and the provider built on it; the address and headers are supplied by `FillProtocolConfig` and `RequestStyleFor`. So the `openai` and `tencent` vendors build the same protocol, and an agent of the `openai` vendor changes only the address, the headers and the response shape.
 
@@ -179,7 +179,7 @@ Reasoning is stored as an ordered list of blocks, not one string, so a turn that
 
 ### What each endpoint says about a context window
 
-Each was asked rather than assumed, and the answers are observations that drift rather than a contract to code against. `pu models --detail caps` prints them, and that is their whole use: the page's usage reading is drawn from `endpoint.context_window` in `agents.json` rather than from here. A number worth writing there is the one this table's endpoint reports — with Tencent's caveat below in mind, since it states 1M and enforces less.
+Each was asked rather than assumed, and the answers are observations that drift rather than a contract to code against. `pu models --detail caps` prints them, and that is their whole use: the page's usage reading is drawn from `model_binding.context_window` in `agents.json` rather than from here. A number worth writing there is the one this table's endpoint reports — with Tencent's caveat below in mind, since it states 1M and enforces less.
 
 | Endpoint | Endpoint | Answer |
 | --- | --- | --- |

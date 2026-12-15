@@ -19,9 +19,9 @@ namespace pu::llm {
 
 namespace {
 
-model::Protocol ProtocolOf(const model::Endpoint& endpoint) { return endpoint.ProtocolId(); }
+model::Protocol ProtocolOf(const model::ModelBinding& endpoint) { return endpoint.ProtocolId(); }
 
-std::vector<std::string> ProbeHeaders(const model::Endpoint& endpoint,
+std::vector<std::string> ProbeHeaders(const model::ModelBinding& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
   if (headers.empty()) headers = endpoint.Route().listing_headers();
@@ -35,7 +35,7 @@ std::vector<std::string> ProbeHeaders(const model::Endpoint& endpoint,
   return headers;
 }
 
-std::string ProbeBody(const model::Endpoint& endpoint, const std::string& prompt) {
+std::string ProbeBody(const model::ModelBinding& endpoint, const std::string& prompt) {
   return ShapeOf(endpoint.Route()).probe_body(endpoint, prompt);
 }
 
@@ -63,7 +63,7 @@ void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
 
 }  // namespace
 
-FieldCapture CaptureFields(const model::Endpoint& endpoint, pu::http::HttpClient& http,
+FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path) {
   FieldCapture report;
   report.vendor = model::VendorName(endpoint.vendor);
@@ -116,7 +116,7 @@ void CollectListingKeys(const boost::json::value& entry, std::map<std::string, s
 
 }  // namespace
 
-ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient& http) {
+ListingReport ProbeListing(const model::ModelBinding& endpoint, pu::http::HttpClient& http) {
   ListingReport report;
   report.vendor = model::VendorName(endpoint.vendor);
 

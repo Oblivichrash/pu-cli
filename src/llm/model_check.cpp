@@ -4,7 +4,7 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 #include <boost/json.hpp>
 
@@ -39,7 +39,7 @@ std::string MissingLevelReason(const model::ModelEntry& entry, const std::string
 
 }  // namespace
 
-std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
+std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
                                      const std::vector<model::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http) {
   std::vector<ModelCheck> checks;
@@ -60,12 +60,12 @@ std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
       continue;
     }
 
-    model::Endpoint probe = cfg;
+    model::ModelBinding probe = cfg;
     probe.model = entry.id;
     probe.max_tokens = kProbeMaxTokens;
 
     try {
-      std::unique_ptr<LLMProvider> provider = llm::CreateEndpoint(probe, http);
+      std::unique_ptr<LLMProvider> provider = llm::CreateProvider(probe, http);
       provider->Chat(ProbeRequest(history));
       check.answered = true;
     } catch (const std::exception& e) {

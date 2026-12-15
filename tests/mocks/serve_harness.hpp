@@ -331,7 +331,7 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
   boost::json::object agent;
   agent["name"] = JsonStr("chat");
   agent["description"] = JsonStr("Chat agent");
-  agent["endpoint"] = std::move(endpoint);
+  agent["model_binding"] = std::move(endpoint);
   agent["security"] = std::move(security);
 
   if (!tools.empty()) {

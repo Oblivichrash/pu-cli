@@ -100,9 +100,9 @@ TEST_CASE("serve API /api/session", "[serve][api]") {
   REQUIRE(j.at("success") == true);
   REQUIRE(j.at("agent_name") == "chat");
   REQUIRE(j.at("vendor") == "ollama");
-  REQUIRE(j.at("endpoint_model") == "test-model");
-  REQUIRE(j.as_object().if_contains("endpoint_address") != nullptr);
-  REQUIRE_FALSE(boost::json::value_to<std::string>(j.at("endpoint_address")).empty());
+  REQUIRE(j.at("model_binding_model") == "test-model");
+  REQUIRE(j.as_object().if_contains("model_binding_address") != nullptr);
+  REQUIRE_FALSE(boost::json::value_to<std::string>(j.at("model_binding_address")).empty());
 }
 
 TEST_CASE("serve API /api/session says how much context the model holds", "[serve][api]") {
@@ -123,7 +123,7 @@ TEST_CASE("serve API /api/session names the endpoint it is talking to", "[serve]
 
   REQUIRE(j.at("success") == true);
   REQUIRE(j.at("vendor") == "tencent");
-  REQUIRE(j.at("endpoint_model") == "test-model");
+  REQUIRE(j.at("model_binding_model") == "test-model");
 }
 
 TEST_CASE("serve API /api/transcribe names an endpoint that cannot listen", "[serve][api]") {
@@ -294,11 +294,11 @@ TEST_CASE("serve API /api/history replays a page as a page", "[serve][api]") {
   REQUIRE(turn.at("page").at("stored").at("dropped").as_int64() == 3420);
 }
 
-TEST_CASE("serve API /api/endpoint says what is in force", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding says what is in force", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto j = ParseJson(client.Get("/api/endpoint")).at("endpoint");
+  const auto j = ParseJson(client.Get("/api/model-binding")).at("model_binding");
 
   REQUIRE(j.at("vendor") == "ollama");
   REQUIRE(j.at("model") == "test-model");
@@ -324,15 +324,15 @@ TEST_CASE("serve API /api/catalogue asks the configured address, not the vendor 
 }
 
 namespace {
-boost::json::value EndpointInFile(const fs::path& home) {
+boost::json::value ModelBindingInFile(const fs::path& home) {
   std::ifstream file(home / ".pu" / "agents.json", std::ios::binary);
   REQUIRE(file.is_open());
   const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   INFO(text);
   const boost::json::value document = boost::json::parse(text);
   const boost::json::object& root = document.as_object();
-  REQUIRE(root.contains("endpoint"));
-  return root.at("endpoint");
+  REQUIRE(root.contains("model_binding"));
+  return root.at("model_binding");
 }
 
 }  // namespace
@@ -346,25 +346,25 @@ TEST_CASE("serve API /api/transcribe follows the endpoint's dictation address", 
 
   const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
   const auto set = client.PostFull(
-      "/api/endpoint", boost::json::object{
+      "/api/model-binding", boost::json::object{
                           {"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                           {"model", "test-model"},
                           {"transcription_address", dictation},
                       });
   REQUIRE(set.status == 200);
-  const boost::json::value& written = EndpointInFile(harness.Home());
+  const boost::json::value& written = ModelBindingInFile(harness.Home());
   CHECK(boost::json::value_to<std::string>(written.at("transcription_address")) == dictation);
   CHECK(boost::json::value_to<std::string>(written.at("transcription_path")) ==
         "/v1/audio/transcriptions");
 
   const auto cleared =
-      client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+      client.PostFull("/api/model-binding", boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                           {"model", "test-model"},
                                                           {"transcription_address", ""}});
   REQUIRE(cleared.status == 200);
-  const boost::json::value& after = EndpointInFile(harness.Home());
+  const boost::json::value& after = ModelBindingInFile(harness.Home());
   CHECK(after.as_object().if_contains("transcription_address") == nullptr);
   CHECK(after.as_object().if_contains("transcription_path") == nullptr);
 }
@@ -378,7 +378,7 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
 
   REQUIRE(client
-              .PostFull("/api/endpoint",
+              .PostFull("/api/model-binding",
                         boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                             {"model", "test-model"},
@@ -394,148 +394,148 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   CHECK(harness.EndpointRequests() == 0);
 }
 
-TEST_CASE("serve API /api/endpoint writes a thinking level into the agent file", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding writes a thinking level into the agent file", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
   for (const auto& [sent, expected] : std::vector<std::pair<std::string, std::string>>{
            {"none", "none"}, {"low", "low"}, {"medium", "medium"}, {"high", "high"}}) {
-    const auto res = client.PostFull("/api/endpoint",
+    const auto res = client.PostFull("/api/model-binding",
                                      boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                          {"model", "test-model"},
                                                          {"thinking", sent}});
     REQUIRE(res.status == 200);
-    const boost::json::value written = EndpointInFile(harness.Home());
+    const boost::json::value written = ModelBindingInFile(harness.Home());
     REQUIRE(written.is_object());
     CHECK(boost::json::value_to<std::string>(written.at("thinking")) == expected);
     const boost::json::value echoed = ParseJson(res.body);
-    CHECK(boost::json::value_to<std::string>(echoed.at("endpoint").at("thinking")) == expected);
+    CHECK(boost::json::value_to<std::string>(echoed.at("model_binding").at("thinking")) == expected);
   }
 }
 
-TEST_CASE("serve API /api/endpoint writes auto as the word the loader reads", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding writes auto as the word the loader reads", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  REQUIRE(client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+  REQUIRE(client.PostFull("/api/model-binding", boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                              {"model", "test-model"},
                                                              {"thinking", "high"}})
               .status == 200);
-  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+  const auto res = client.PostFull("/api/model-binding", boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
                                                                        {"thinking", "auto"}});
   REQUIRE(res.status == 200);
-  const boost::json::value written = EndpointInFile(harness.Home());
+  const boost::json::value written = ModelBindingInFile(harness.Home());
   REQUIRE(written.is_object());
   // "auto" is the absence of a level, so the file names none at all.
   CHECK_FALSE(written.as_object().contains("thinking"));
   CHECK(boost::json::value_to<std::string>(
-      ParseJson(res.body).at("endpoint").at("thinking")) == "auto");
+      ParseJson(res.body).at("model_binding").at("thinking")) == "auto");
 }
 
-TEST_CASE("serve API /api/endpoint keeps the word it was given, and writes it", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding keeps the word it was given, and writes it", "[serve][api]") {
   // Whether a word means anything is the vendor's answer, not this API's: an
   // unknown one is kept as written and refused by whoever reads it.
   ServeHarness harness;
   auto client = harness.Client();
 
   REQUIRE(client
-              .PostFull("/api/endpoint",
+              .PostFull("/api/model-binding",
                         boost::json::object{{"vendor", "deepseek"},
                                             {"protocol", "chat-completions"},
                                             {"model", "test-model"},
                                             {"thinking", "loud"}})
               .status == 200);
-  const boost::json::value written = EndpointInFile(harness.Home());
+  const boost::json::value written = ModelBindingInFile(harness.Home());
   REQUIRE(written.is_object());
   CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "loud");
 }
 
-TEST_CASE("serve API /api/endpoint refuses a thinking budget where no budget exists",
+TEST_CASE("serve API /api/model-binding refuses a thinking budget where no budget exists",
           "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "ollama"},
+  const auto res = client.PostFull("/api/model-binding", boost::json::object{{"vendor", "ollama"},
                                                                        {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
                                                                        {"thinking_budget", 4096}});
   CHECK(res.status != 200);
 }
 
-TEST_CASE("serve API /api/endpoint refuses a thinking level on a messages endpoint",
+TEST_CASE("serve API /api/model-binding refuses a thinking level on a messages endpoint",
           "[serve][api]") {
   ServeHarness harness("anthropic");
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/endpoint", boost::json::object{{"vendor", "anthropic"},
+  const auto res = client.PostFull("/api/model-binding", boost::json::object{{"vendor", "anthropic"},
                                                                        {"protocol", "messages"},
                                                                        {"model", "test-model"},
                                                                        {"thinking", "high"}});
   CHECK(res.status != 200);
 }
 
-TEST_CASE("serve API /api/endpoint writes a typed address into the agent file", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding writes a typed address into the agent file", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/endpoint",
+  const auto res = client.PostFull("/api/model-binding",
                                    boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                        {"model", "test-model"},
                                                        {"address", "http://10.0.0.7:11434"}});
   REQUIRE(res.status == 200);
 
-  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  const boost::json::value& endpoint = ModelBindingInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) == "http://10.0.0.7:11434");
   CHECK(boost::json::value_to<std::string>(endpoint.at("model")) == "test-model");
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("model_binding").at("address")) ==
         "http://10.0.0.7:11434");
 }
 
-TEST_CASE("serve API /api/endpoint writes a placeholder address as spelled", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding writes a placeholder address as spelled", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/endpoint",
+  const auto res = client.PostFull("/api/model-binding",
                                    boost::json::object{{"vendor", "openai"},
                       {"protocol", "chat-completions"},
                                                        {"model", "test-model"},
                                                        {"address", "${OPENAI_BASE_URL}"}});
   REQUIRE(res.status == 200);
-  const boost::json::value written = EndpointInFile(harness.Home());
+  const boost::json::value written = ModelBindingInFile(harness.Home());
   REQUIRE(written.is_object());
   CHECK(boost::json::value_to<std::string>(written.at("address")) == "${OPENAI_BASE_URL}");
 }
 
-TEST_CASE("serve API /api/endpoint emptied address returns the vendor's default", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding emptied address returns the vendor's default", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const auto res = client.PostFull("/api/endpoint",
+  const auto res = client.PostFull("/api/model-binding",
                                    boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                        {"model", "test-model"}, {"address", ""}});
   REQUIRE(res.status == 200);
-  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  const boost::json::value& endpoint = ModelBindingInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) ==
         pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("model_binding").at("address")) ==
         pu::model::DefaultAddressFor(pu::model::VendorId::kOllama));
 }
 
-TEST_CASE("serve API /api/endpoint refuses an address that is not a destination", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding refuses an address that is not a destination", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
   const std::string written =
-      boost::json::value_to<std::string>(EndpointInFile(harness.Home()).as_object().at("address"));
+      boost::json::value_to<std::string>(ModelBindingInFile(harness.Home()).as_object().at("address"));
 
-  const auto bare = client.PostFull("/api/endpoint",
+  const auto bare = client.PostFull("/api/model-binding",
                                     boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                         {"model", "test-model"},
@@ -543,7 +543,7 @@ TEST_CASE("serve API /api/endpoint refuses an address that is not a destination"
   CHECK(bare.status == 400);
   CHECK(StartsWith(ParseJson(bare.body).at("error"), "'address' must start with http:// or https://"));
 
-  const auto spaced = client.PostFull("/api/endpoint",
+  const auto spaced = client.PostFull("/api/model-binding",
                                       boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"},
                                                           {"model", "test-model"},
@@ -551,27 +551,27 @@ TEST_CASE("serve API /api/endpoint refuses an address that is not a destination"
   CHECK(spaced.status == 400);
 
   CHECK(boost::json::value_to<std::string>(
-            EndpointInFile(harness.Home()).as_object().at("address")) == written);
+            ModelBindingInFile(harness.Home()).as_object().at("address")) == written);
 }
 
-TEST_CASE("serve API /api/endpoint keeps no address across a vendor change", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding keeps no address across a vendor change", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
-  REQUIRE(client.PostFull("/api/endpoint",
+  REQUIRE(client.PostFull("/api/model-binding",
                           boost::json::object{{"vendor", "ollama"},
                       {"protocol", "ollama-native"}, {"model", "test-model"},
                                               {"address", "http://10.0.0.7:11434"}}).status == 200);
 
-  const auto res = client.PostFull("/api/endpoint",
+  const auto res = client.PostFull("/api/model-binding",
                                    boost::json::object{{"vendor", "openai"},
                       {"protocol", "chat-completions"},
                                                        {"model", "test-model"}});
   REQUIRE(res.status == 200);
-  const boost::json::value& endpoint = EndpointInFile(harness.Home());
+  const boost::json::value& endpoint = ModelBindingInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("vendor")) == "openai");
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) != "http://10.0.0.7:11434");
-  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("endpoint").at("address")) ==
+  CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("model_binding").at("address")) ==
         pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
@@ -625,15 +625,15 @@ TEST_CASE("serve API /api/vendors says what each vendor's address is",
         pu::model::DefaultAddressFor(pu::model::VendorId::kOpenAI));
 }
 
-TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that is none",
+TEST_CASE("serve API /api/model-binding names the vendors when it refuses a name that is none",
           "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
   const std::string written =
-      boost::json::value_to<std::string>(EndpointInFile(harness.Home()).as_object().at("address"));
+      boost::json::value_to<std::string>(ModelBindingInFile(harness.Home()).as_object().at("address"));
 
   const auto res = client.PostFull(
-      "/api/endpoint", boost::json::object{{"vendor", "gpt"}, {"model", "test-model"}});
+      "/api/model-binding", boost::json::object{{"vendor", "gpt"}, {"model", "test-model"}});
   REQUIRE(res.status == 400);
   const std::string error = boost::json::value_to<std::string>(ParseJson(res.body).at("error"));
   CHECK(error.find("Unknown vendor: gpt") != std::string::npos);
@@ -641,7 +641,7 @@ TEST_CASE("serve API /api/endpoint names the vendors when it refuses a name that
     CHECK(error.find(name) != std::string::npos);
   }
   CHECK(boost::json::value_to<std::string>(
-            EndpointInFile(harness.Home()).as_object().at("address")) == written);
+            ModelBindingInFile(harness.Home()).as_object().at("address")) == written);
 }
 
 TEST_CASE("serve API /api/settings names every setting and where it came from",

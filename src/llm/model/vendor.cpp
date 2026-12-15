@@ -3,7 +3,7 @@
 
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/core/text.hpp"
 
 #include <array>

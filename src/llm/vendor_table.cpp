@@ -5,7 +5,7 @@
 #include <system_error>
 #include "pu/model/vendor.hpp"
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 
 #include "pu/llm/model_listing.hpp"

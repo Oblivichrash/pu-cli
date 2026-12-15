@@ -39,7 +39,7 @@ void ValidateSetupChoice(const SetupChoice& choice) {
 
   const std::string model = Trimmed(choice.model);
   if (model.empty()) {
-    throw std::system_error{config::errc::invalid_config, "an endpoint needs a model: run the listing and pick one, or type its id"};
+    throw std::system_error{config::errc::invalid_config, "a model binding needs a model: run the listing and pick one, or type its id"};
   }
 
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
@@ -58,7 +58,7 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
 
   json::object root;
   root["name"] = Trimmed(choice.agent_name);
-  root["endpoint"] = std::move(endpoint);
+  root["model_binding"] = std::move(endpoint);
 
   std::string text = boost::json::serialize(root);
   text += '\n';

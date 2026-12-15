@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "llm/openai_protocol.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/llm_provider.hpp"
@@ -41,14 +41,14 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 }  // namespace
 
 TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent]") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
   auto [mock_http, mock_ptr] = MakeMockHttpClient();
-  auto provider = llm::CreateEndpoint(cfg, std::move(mock_http));
+  auto provider = llm::CreateProvider(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
   ChatMessage hello;
@@ -80,14 +80,14 @@ TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent
 }
 
 TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[tencent]") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
   auto [mock_http, mock_ptr] = MakeMockHttpClient();
-  auto provider = llm::CreateEndpoint(cfg, std::move(mock_http));
+  auto provider = llm::CreateProvider(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
   ChatMessage hello;
@@ -107,14 +107,14 @@ TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[
 }
 
 TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencent]") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
   auto [mock_http, mock_ptr] = MakeMockHttpClient();
-  auto provider = llm::CreateEndpoint(cfg, std::move(mock_http));
+  auto provider = llm::CreateProvider(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
   ChatMessage hello;
@@ -137,16 +137,16 @@ TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencen
 }
 
 TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
   auto [first_http, first_ptr] = MakeMockHttpClient();
-  auto first = llm::CreateEndpoint(cfg, std::move(first_http));
+  auto first = llm::CreateProvider(cfg, std::move(first_http));
   auto [second_http, second_ptr] = MakeMockHttpClient();
-  auto second = llm::CreateEndpoint(cfg, std::move(second_http));
+  auto second = llm::CreateProvider(cfg, std::move(second_http));
 
   ChatMessage hello;
   hello.id = 1;
@@ -166,14 +166,14 @@ TEST_CASE("Every endpoint type carries a thinking level", "[tencent][openai][oll
 }
 
 TEST_CASE("A configured address is not overridden", "[tencent]") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.address = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
   auto [mock_http, mock_ptr] = MakeMockHttpClient();
-  auto provider = llm::CreateEndpoint(cfg, std::move(mock_http));
+  auto provider = llm::CreateProvider(cfg, std::move(mock_http));
   REQUIRE(provider != nullptr);
 
   ChatMessage hello;
@@ -188,11 +188,11 @@ TEST_CASE("A configured address is not overridden", "[tencent]") {
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Domain"));
 }
 
-TEST_CASE("CreateEndpoint refuses an endpoint that names no address", "[tencent]") {
-  model::Endpoint cfg;
+TEST_CASE("CreateProvider refuses an endpoint that names no address", "[tencent]") {
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kTencent;
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();
-  REQUIRE_THROWS_AS(llm::CreateEndpoint(cfg, std::move(mock_http)), std::system_error);
+  REQUIRE_THROWS_AS(llm::CreateProvider(cfg, std::move(mock_http)), std::system_error);
 }

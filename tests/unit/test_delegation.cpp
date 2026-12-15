@@ -57,7 +57,7 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   const fs::path root = pu::tests::UniqueTempPath("pu_delegation_wrong_child");
   fs::create_directories(root / "reviewer" / ".pu");
   std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"other","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
+  file << R"({"name":"other","model_binding":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
   file.close();
 
   pu::Runtime parent;
@@ -78,7 +78,7 @@ TEST_CASE("a workspace that has not said yes is refused rather than answered", "
   const fs::path root = pu::tests::UniqueTempPath("pu_delegation_closed_child");
   fs::create_directories(root / "reviewer" / ".pu");
   std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"reviewer","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
+  file << R"({"name":"reviewer","model_binding":{"vendor": "ollama", "protocol": "ollama-native","model":"unused"}})";
   file.close();
 
   pu::Runtime parent;
@@ -99,7 +99,7 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
   const fs::path root = pu::tests::UniqueTempPath("pu_delegation_open_child");
   fs::create_directories(root / "reviewer" / ".pu");
   std::ofstream file(root / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"reviewer","delegation":"open","endpoint":{"vendor": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme"}})";
+  file << R"({"name":"reviewer","delegation":"open","model_binding":{"vendor": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme"}})";
   file.close();
 
   pu::Runtime parent;

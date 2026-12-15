@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/model/vendor.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
@@ -37,7 +37,7 @@ namespace {
 namespace fs = std::filesystem;
 
 
-std::string ApiKeyState(const model::Endpoint& endpoint, std::vector<std::string>& warnings) {
+std::string ApiKeyState(const model::ModelBinding& endpoint, std::vector<std::string>& warnings) {
   const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
   if (!endpoint.api_key) {
     if (model::VendorKeyRequired(endpoint.vendor)) warnings.push_back(env_name + " is not set");
@@ -92,21 +92,21 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
-  out << "  vendor      " << model::VendorName(entry.endpoint.vendor) << "\n";
-  out << "  address         " << entry.endpoint.address << "\n";
-  out << "  model        " << entry.endpoint.model << "\n";
-  out << "  api_key      " << ApiKeyState(entry.endpoint, warnings) << "\n";
-  if (const std::string level = entry.endpoint.Thinking(); !level.empty()) {
+  out << "  vendor      " << model::VendorName(entry.model_binding.vendor) << "\n";
+  out << "  address         " << entry.model_binding.address << "\n";
+  out << "  model        " << entry.model_binding.model << "\n";
+  out << "  api_key      " << ApiKeyState(entry.model_binding, warnings) << "\n";
+  if (const std::string level = entry.model_binding.Thinking(); !level.empty()) {
     out << "  thinking     " << level << "\n";
   }
-  if (const int budget = entry.endpoint.ThinkingBudget(); budget > 0) {
+  if (const int budget = entry.model_binding.ThinkingBudget(); budget > 0) {
     out << "  budget       " << budget << "\n";
   }
-  if (entry.endpoint.max_tokens) {
-    out << "  max_tokens   " << *entry.endpoint.max_tokens << "\n";
+  if (entry.model_binding.max_tokens) {
+    out << "  max_tokens   " << *entry.model_binding.max_tokens << "\n";
   }
-  if (entry.endpoint.context_window) {
-    out << "  context      " << *entry.endpoint.context_window << "\n";
+  if (entry.model_binding.context_window) {
+    out << "  context      " << *entry.model_binding.context_window << "\n";
   }
   out << "  sandbox      " << SandboxState(entry.security, workspace, warnings) << "\n";
   if (!entry.security.forbidden_patterns.empty()) {

@@ -15,7 +15,7 @@ constexpr std::string_view kContainers[] = {"message", "delta", "content_block",
 
 constexpr ReplyShape kReply{.containers = kContainers};
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
   AnthropicProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
@@ -29,7 +29,7 @@ std::vector<std::string> ListingHeaders() {
   return {std::string("anthropic-version: ") + AnthropicProvider::kApiVersion};
 }
 
-std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
+std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},

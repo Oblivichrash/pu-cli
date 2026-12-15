@@ -12,7 +12,7 @@
 #include <map>
 #include <set>
 #include "llm/anthropic_provider.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 #include <boost/json.hpp>
 
@@ -317,7 +317,7 @@ std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::stri
   return model::ListingTarget{address + OpenAIShape().path, OpenAIShape()};
 }
 
-std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint) {
+std::optional<model::ListingTarget> ListingTargetForVendor(const model::ModelBinding& endpoint) {
   const std::unique_ptr<pu::llm::ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
@@ -357,7 +357,7 @@ std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string&
   return ReadTencentCatalog(FetchListing(url, api_key, headers_, http), TencentCatalogShape(), url);
 }
 
-std::vector<std::string> UnreadCatalogueKeys(const model::Endpoint& endpoint,
+std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint,
                                              const std::vector<model::ModelEntry>& models) {
   const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
   if (!target) return {};

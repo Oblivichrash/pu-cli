@@ -9,7 +9,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 namespace pu::cli {
 
@@ -23,7 +23,7 @@ struct ModelsOptions {
   bool verify = false;
 };
 
-int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
+int RunModels(const ModelsOptions& options, const model::ModelBinding& endpoint,
               http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
               const std::string& config_path, const std::string& agent_name);
 

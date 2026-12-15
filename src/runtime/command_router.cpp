@@ -6,7 +6,7 @@
 #include "pu/config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/llm/model_listing.hpp"
 
 #include <sstream>
@@ -15,9 +15,9 @@ namespace pu {
 
 namespace {
 
-constexpr const char* kEndpointHelp =
-    "  /endpoint              Report the current agent's endpoint\n"
-    "  /endpoint <type> <model> [address]  Rebuild this agent's endpoint\n";
+constexpr const char* kModelBindingHelp =
+    "  /model-binding              Report the current agent’s model binding\n"
+    "  /model-binding <type> <model> [address]  Rebuild this agent's endpoint\n";
 
 std::string DescribeError(const std::exception& e) {
   return std::string("Error: ") + e.what();
@@ -45,7 +45,7 @@ std::string CommandRouter::FormatUsage(const std::string& cmd, const std::string
 }
 
 const std::vector<std::string>& CommandRouter::CommandOrder() {
-  static const std::vector<std::string> order = {"/help",     "/endpoint", "/agents",
+  static const std::vector<std::string> order = {"/help",     "/model-binding", "/agents",
                                                  "/models",   "/clear",   "/rewind",
                                                  "/thinking"};
   return order;
@@ -56,14 +56,14 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
       {"/help",
        {"  /help                  Show this help message\n",
         [this](Args, Session&) { return Replied(Help()); }}},
-      {"/endpoint",
-       {kEndpointHelp, [this](Args args, Session&) { return HandleEndpoint(args); }}},
+      {"/model-binding",
+       {kModelBindingHelp, [this](Args args, Session&) { return HandleModelBinding(args); }}},
       {"/agents",
        {"  /agents                Show the configured agent\n",
         [this](Args args, Session& session) { return HandleAgents(args, session); }}},
       {"/models",
-       {"  /models                List the models the active agent's endpoint reports\n"
-        "  /models <agent>        List the models a named agent's endpoint reports\n",
+       {"  /models                List the models the active agent's model binding reports\n"
+        "  /models <agent>        List the models a named agent's model binding reports\n",
         [this](Args args, Session&) { return HandleModels(args); }}},
       {"/clear",
        {"  /clear                 Clear conversation history\n",
@@ -77,7 +77,7 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
       {"/thinking",
        {"  /thinking              Show the thinking level this session asks for\n"
         "  /thinking <level>      none, minimal, low, medium, high, xhigh, max, ultra,\n"
-        "                         or auto (the endpoint decides)\n"
+        "                         or auto (the model binding decides)\n"
         "  /thinking auto         Follow the agent's configuration again\n",
         [this](Args args, Session&) { return HandleThinking(args); }}},
   };
@@ -120,10 +120,10 @@ std::string CommandRouter::Help() {
   return oss.str();
 }
 
-CommandReply CommandRouter::HandleEndpoint(Args args) {
+CommandReply CommandRouter::HandleModelBinding(Args args) {
   if (args.empty()) {
-    const model::Endpoint cfg = runtime_.CurrentEndpoint();
-    return Replied("Current endpoint: " + std::string(model::VendorName(cfg.vendor)) +
+    const model::ModelBinding cfg = runtime_.CurrentModelBinding();
+    return Replied("Current model binding: " + std::string(model::VendorName(cfg.vendor)) +
                    " (model: " + cfg.model + ", address: " + cfg.address + ")");
   }
 
@@ -135,16 +135,16 @@ CommandReply CommandRouter::HandleEndpoint(Args args) {
       return Failed(DescribeError(e));
     }
     return Replied("Switched to agent: " + args[0] + " (" +
-                   std::string(model::VendorName(agent_config->endpoint.vendor)) + "/" +
-                   agent_config->endpoint.model + ")");
+                   std::string(model::VendorName(agent_config->model_binding.vendor)) + "/" +
+                   agent_config->model_binding.model + ")");
   }
 
   const CommandReply enough =
-      RequireMinArgs(args, 2, FormatUsage("/endpoint", "<type> <model> [address]"));
+      RequireMinArgs(args, 2, FormatUsage("/model-binding", "<type> <model> [address]"));
   if (!enough.text.empty()) return enough;
 
   if (args.size() > 3) {
-    return Failed("Usage: /endpoint <type> <model> [address]. A key is set in agents.json, not here.");
+    return Failed("Usage: /model-binding <type> <model> [address]. A key is set in agents.json, not here.");
   }
 
   const auto type = model::ParseVendorId(args[0]);
@@ -152,30 +152,30 @@ CommandReply CommandRouter::HandleEndpoint(Args args) {
     return Failed("Unknown type: " + args[0] + ". Use " + model::VendorNames() + ".");
   }
 
-  model::Endpoint new_cfg;
+  model::ModelBinding new_cfg;
   new_cfg.vendor = *type;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
   if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
 
   try {
-    runtime_.SwitchEndpoint(new_cfg);
+    runtime_.SwitchModelBinding(new_cfg);
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }
-  return Replied("Switched endpoint to: " + args[0] + " (model: " + new_cfg.model +
+  return Replied("Switched model binding to: " + args[0] + " (model: " + new_cfg.model +
                  ", address: " + new_cfg.address + ")");
 }
 
 CommandReply CommandRouter::HandleModels(Args args) {
-  if (args.empty()) return ReportModels(runtime_.CurrentEndpoint());
+  if (args.empty()) return ReportModels(runtime_.CurrentModelBinding());
 
   const config::AgentEntry* agent_config = runtime_.Agents().AgentConfig(args[0]);
   if (!agent_config) return Failed("Unknown agent: " + args[0]);
-  return ReportModels(agent_config->endpoint);
+  return ReportModels(agent_config->model_binding);
 }
 
-CommandReply CommandRouter::ReportModels(const model::Endpoint& cfg) {
+CommandReply CommandRouter::ReportModels(const model::ModelBinding& cfg) {
   try {
     const std::vector<model::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
     return Replied(

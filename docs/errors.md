@@ -95,7 +95,7 @@ An absent `agents.json` is an ordinary state, not a failure: `config::FindConfig
 
 `Runtime::Initialize` resolves the configuration in one order: an explicit path argument, then `PU_AGENTS_CONFIG`, then `./.pu/agents.json`, then the user configuration. The environment variable is checked before the conventional locations so a test or a packaged run can point at a fixture without a writable workspace, and it is an outright failure when the file it names is missing — falling back to the conventional path would silently run against the wrong configuration rather than the one the caller asked for.
 
-The same holds for invariants: `Runtime::ActiveAgent` and `ConfiguredEndpoint` do not check that `Initialize` ran, because every path reaching them passes through it. A test for a condition that cannot be false asserts that the code distrusts itself.
+The same holds for invariants: `Runtime::ActiveAgent` and `ConfiguredModelBinding` do not check that `Initialize` ran, because every path reaching them passes through it. A test for a condition that cannot be false asserts that the code distrusts itself.
 
 ## What a provider failure becomes
 

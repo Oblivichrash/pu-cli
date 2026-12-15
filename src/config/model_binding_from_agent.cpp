@@ -2,7 +2,7 @@
 
 #include "pu/config/error.hpp"
 #include "pu/core/error.hpp"
-#include "config/endpoint_from_agent.hpp"
+#include "config/model_binding_from_agent.hpp"
 
 #include <system_error>
 
@@ -24,23 +24,23 @@ const AgentEntry& FindAgent(const AgentEntry& entry, const std::string& wanted) 
 
 }  // namespace
 
-model::Endpoint EndpointFromAgent(const std::string& vendor, const std::string& model,
+model::ModelBinding ModelBindingFromAgent(const std::string& vendor, const std::string& model,
                                 const std::string& agent, const AgentEntry& entry) {
   if (!vendor.empty()) {
-    model::Endpoint endpoint = model::EndpointForVendor(vendor);
+    model::ModelBinding endpoint = model::ModelBindingForVendor(vendor);
     if (!model.empty()) endpoint.model = model;
     return endpoint;
   }
 
   const std::string wanted = agent.empty() ? entry.name : agent;
-  model::Endpoint endpoint = FindAgent(entry, wanted).endpoint;
+  model::ModelBinding endpoint = FindAgent(entry, wanted).model_binding;
   if (!model.empty()) endpoint.model = model;
   return endpoint;
 }
 
-model::Endpoint EndpointFromAgent(const std::string& vendor, const std::string& model,
+model::ModelBinding ModelBindingFromAgent(const std::string& vendor, const std::string& model,
                                 const std::string& agent, const std::string& config_path) {
-  return EndpointFromAgent(vendor, model, agent, LoadAgentConfig(config_path));
+  return ModelBindingFromAgent(vendor, model, agent, LoadAgentConfig(config_path));
 }
 
 }  // namespace pu::config

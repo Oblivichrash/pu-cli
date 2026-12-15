@@ -125,8 +125,8 @@ async function loadSession() {
     if (!data.success) return;
     const label = document.getElementById("server-current");
     if (label && data.server) label.textContent = data.server.name || "";
-    setEndpointLabel(data.vendor, data.endpoint_model, data.endpoint_address);
-    setContextWindow(data.vendor, data.endpoint_model, data.context_window);
+    setModelBindingLabel(data.vendor, data.model_binding_model, data.model_binding_address);
+    setContextWindow(data.vendor, data.model_binding_model, data.context_window);
     renderContextBar();
     renderSettings(data.settings);
     renderUsageTotal(data.usage_total);
@@ -181,11 +181,11 @@ function offeredModel(entry) {
   const { vendorSelect } = PU.composer;
   const listed = (name) => entry.models.some((m) => m.id === name);
   if (held && listed(held)) return held;
-  if (PU.endpointModelShown && listed(PU.endpointModelShown)) return PU.endpointModelShown;
+  if (PU.modelBindingModelShown && listed(PU.modelBindingModelShown)) return PU.modelBindingModelShown;
   if (vendorSelect && vendorSelect.value !== PU.vendorShown && entry.models.length > 0) {
-    if (!PU.endpointModelShown || !listed(PU.endpointModelShown)) return entry.models[0].id;
+    if (!PU.modelBindingModelShown || !listed(PU.modelBindingModelShown)) return entry.models[0].id;
   }
-  return held || PU.endpointModelShown;
+  return held || PU.modelBindingModelShown;
 }
 
 function modelQueryRoute(vendor) {
@@ -204,7 +204,7 @@ async function loadModelsFor(vendor, protocol) {
   const { vendorSelect } = PU.composer;
   const shownAtStart = vendorSelect ? vendorSelect.value : PU.vendorShown;
   if (vendor === shownAtStart && route === modelQueryRoute(vendor)) {
-    fillModelChoices([], PU.endpointModelShown || "", "", true);
+    fillModelChoices([], PU.modelBindingModelShown || "", "", true);
   }
   const entry = await requestCatalogue(vendor, route);
   if (!entry) return null;
@@ -213,7 +213,7 @@ async function loadModelsFor(vendor, protocol) {
   if (vendor !== shownVendor) return entry;
   if (route !== modelQueryRoute(vendor)) return entry;
   if (loadSeq !== PU.modelLoadSeq) return entry;
-  renderModels(entry.models, PU.endpointModelShown, entry.error);
+  renderModels(entry.models, PU.modelBindingModelShown, entry.error);
   fillModelChoices(entry.models, offeredModel(entry), entry.error, false);
   return entry;
 }
@@ -229,37 +229,37 @@ function pumpCatalogue() {
 async function loadEndpoints() {
   try {
     const [answer, catalogue] = await Promise.all([
-      fetchJson("/api/endpoint"),
+      fetchJson("/api/model-binding"),
       fetchJson("/api/vendors"),
     ]);
     refreshAttachCapabilities();
     if (!answer.success) {
-      setEndpointError(answer.error || "The endpoint in force could not be read.");
+      setModelBindingError(answer.error || "The endpoint in force could not be read.");
       return;
     }
-    const endpoint = answer.endpoint || {};
+    const binding = answer.model_binding || {};
     const vendors = catalogue.success ? catalogue.vendors || [] : [];
-    if (!catalogue.success) setEndpointError(catalogue.error || "The vendor list could not be read.");
+    if (!catalogue.success) setModelBindingError(catalogue.error || "The vendor list could not be read.");
     if (catalogue.success && catalogue.default_protocols) {
       PU.vendorDefaultProtocols = catalogue.default_protocols;
     }
     if (catalogue.success && catalogue.routes) PU.vendorRoutes = catalogue.routes;
-    PU.endpointParamsShown = {
-      temperature: endpoint.temperature === undefined ? null : endpoint.temperature,
-      max_tokens: endpoint.max_tokens === undefined ? null : endpoint.max_tokens,
-      top_p: endpoint.top_p === undefined ? null : endpoint.top_p,
-      seed: endpoint.seed === undefined ? null : endpoint.seed,
-      context_window: endpoint.context_window === undefined ? null : endpoint.context_window,
-      thinking: endpoint.thinking === undefined ? "auto" : endpoint.thinking,
+    PU.modelBindingParamsShown = {
+      temperature: binding.temperature === undefined ? null : binding.temperature,
+      max_tokens: binding.max_tokens === undefined ? null : binding.max_tokens,
+      top_p: binding.top_p === undefined ? null : binding.top_p,
+      seed: binding.seed === undefined ? null : binding.seed,
+      context_window: binding.context_window === undefined ? null : binding.context_window,
+      thinking: binding.thinking === undefined ? "auto" : binding.thinking,
     };
-    renderEndpointChoices(endpoint.vendor, vendors, endpoint.model, null, "", endpoint.address,
-                         endpoint.protocol || "");
+    renderModelBindingChoices(binding.vendor, vendors, binding.model, null, "", binding.address,
+                         binding.protocol || "");
     renderStatusTitles();
     PU.catalogueWanted = { vendor: PU.vendorShown, protocol: PU.protocolShown };
     pumpCatalogue();
   } catch (e) {
     console.error("loadEndpoints error:", e);
-    setEndpointError(String(e && e.message ? e.message : e));
+    setModelBindingError(String(e && e.message ? e.message : e));
   }
 }
 
@@ -279,19 +279,19 @@ function renderVendors(vendors, vendor) {
 }
 
 function renderModels(models, current, error) {
-  if (current) PU.endpointModelShown = current;
+  if (current) PU.modelBindingModelShown = current;
   if (Array.isArray(models)) PU.modelsShown = models.slice();
-  setEndpointError(error || "");
+  setModelBindingError(error || "");
 }
 
-function renderEndpointChoices(vendor, vendors, model, models, modelError, address, protocol) {
+function renderModelBindingChoices(vendor, vendors, model, models, modelError, address, protocol) {
   renderVendors(vendors, vendor);
   PU.protocolShown = protocol || "";
-  PU.endpointProtocolShown = protocol || "";
+  PU.modelBindingProtocolShown = protocol || "";
   renderProtocolChoices(vendor, PU.protocolShown);
-  if (model) PU.endpointModelShown = model;
+  if (model) PU.modelBindingModelShown = model;
   renderModels(models, model, modelError);
-  setEndpointLabel(vendor, null, address === undefined ? "" : address);
+  setModelBindingLabel(vendor, null, address === undefined ? "" : address);
 }
 
 function vendorRoutes(vendor) {
@@ -352,7 +352,7 @@ function renderProtocolChoices(vendor, protocol) {
   }
 }
 
-function setEndpointError(message) {
+function setModelBindingError(message) {
   const el = document.getElementById("gw-error");
   if (!el) return;
   el.textContent = message || "";
@@ -361,7 +361,7 @@ function setEndpointError(message) {
 
 async function postEndpoint(payload, what) {
   try {
-    const data = await postJson("/api/endpoint", payload);
+    const data = await postJson("/api/model-binding", payload);
     return data.success ? "" : data.error || what;
   } catch (e) {
     return (e && e.body && e.body.error) || `${what}: ${e.message}`;
@@ -372,7 +372,7 @@ async function saveSettings() {
   const { vendorSelect, addressInput, protocolSelect } = PU.composer;
   const vendor = vendorSelect ? vendorSelect.value : "";
   if (!vendor) {
-    setEndpointError("Pick a vendor.");
+    setModelBindingError("Pick a vendor.");
     return false;
   }
   const protocol = protocolSelect && !document.getElementById("protocol-field").hidden
@@ -402,7 +402,7 @@ async function saveSettings() {
     }
     const value = Number(text);
     if (!Number.isFinite(value)) {
-      setEndpointError(`${key} must be a number.`);
+      setModelBindingError(`${key} must be a number.`);
       return false;
     }
     payload[key] = value;
@@ -413,11 +413,11 @@ async function saveSettings() {
   }
   let failure = await postEndpoint(payload, "The settings could not be saved");
   if (failure) {
-    setEndpointError(failure);
+    setModelBindingError(failure);
     return false;
   }
   await loadEndpoints();
   await loadSession();
-  setEndpointError("");
+  setModelBindingError("");
   return true;
 }

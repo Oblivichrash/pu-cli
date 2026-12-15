@@ -123,7 +123,7 @@ function handleDone(payload) {
     createSystemMessage("Stopped.");
     PU.stopRequested = false;
   }
-  if (payload && payload.model) setEndpointLabel(PU.vendorShown, payload.model);
+  if (payload && payload.model) setModelBindingLabel(PU.vendorShown, payload.model);
   speakReply(replyBlocks);
 }
 

@@ -2,7 +2,7 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "vendor-select", address: "endpoint-address" };
+const ENDPOINT_FIELDS = { type: "vendor-select", address: "model-binding-address" };
 
 function setText(id, text) {
   const el = document.getElementById(id);
@@ -21,21 +21,21 @@ function setAddressValue(address) {
   if (document.activeElement !== el) el.value = address || "";
 }
 
-function setEndpointLabel(vendor, model, address) {
+function setModelBindingLabel(vendor, model, address) {
   if (vendor) PU.vendorShown = vendor;
   setSelectValue(ENDPOINT_FIELDS.type, PU.vendorShown);
   if (address !== undefined) {
     setAddressValue(address);
-    PU.endpointAddressShown = address || "";
+    PU.modelBindingAddressShown = address || "";
   }
-  if (model) PU.endpointModelShown = model;
+  if (model) PU.modelBindingModelShown = model;
   renderStatusBar();
   renderContextBar();
 }
 
 function renderStatusBar() {
   setText("status-vendor", PU.vendorShown || "");
-  setText("status-model", PU.endpointModelShown || "");
+  setText("status-model", PU.modelBindingModelShown || "");
 
   renderContextBar();
   renderStatusTitles();
@@ -45,8 +45,8 @@ function renderStatusTitles() {
   const vendorEl = document.getElementById("status-vendor");
   const modelEl = document.getElementById("status-model");
   const vendor = PU.vendorShown || "";
-  const protocol = PU.endpointProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
-  const address = PU.endpointAddressShown || routeAddress(vendor, protocol);
+  const protocol = PU.modelBindingProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
+  const address = PU.modelBindingAddressShown || routeAddress(vendor, protocol);
 
   if (vendorEl) {
     const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
@@ -55,7 +55,7 @@ function renderStatusTitles() {
   }
 
   if (modelEl) {
-    const lines = [`Model: ${PU.endpointModelShown || "—"}`];
+    const lines = [`Model: ${PU.modelBindingModelShown || "—"}`];
     const catalogue = modelCatalogueFor(vendor, protocol);
     const entry = modelEntryFor(vendor, protocol);
     if (!catalogue) {
@@ -72,7 +72,7 @@ function renderStatusTitles() {
       const offered = modelCapabilityNames(caps);
       if (offered) lines.push(`Supports: ${offered}`);
       if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
-      const configured = contextWindowFor(vendor, PU.endpointModelShown);
+      const configured = contextWindowFor(vendor, PU.modelBindingModelShown);
       const reported = Number(caps.max_input_tokens);
       if (configured) {
         lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
@@ -104,7 +104,7 @@ function modelCapabilityNames(caps) {
 function thinkingLevelsNow() {
   // A level is a word the model's own template renders, so the menu offers the
   // model's own list rather than one the page keeps beside it.
-  const entry = modelEntryFor(PU.vendorShown, PU.endpointProtocolShown || PU.protocolShown);
+  const entry = modelEntryFor(PU.vendorShown, PU.modelBindingProtocolShown || PU.protocolShown);
   const offered = entry && entry.capabilities ? entry.capabilities.efforts : null;
   const levels = Array.isArray(offered) ? offered : [];
   // A level is a word the model answers, and "none" is only one of them where the
@@ -120,10 +120,10 @@ function modelCatalogueFor(vendor, protocol) {
 }
 
 function modelEntryFor(vendor, protocol) {
-  if (!PU.endpointModelShown) return null;
+  if (!PU.modelBindingModelShown) return null;
   const catalogue = modelCatalogueFor(vendor, protocol);
   if (!catalogue) return null;
-  return catalogue.models.find((m) => m.id === PU.endpointModelShown) || null;
+  return catalogue.models.find((m) => m.id === PU.modelBindingModelShown) || null;
 }
 
 function tokenLine(prompt, cached) {
@@ -229,7 +229,7 @@ function renderContextBar() {
   // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
   const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                  PU.lastTurnModel || PU.endpointModelShown);
+                                  PU.lastTurnModel || PU.modelBindingModelShown);
   if (!Number.isFinite(prompt) || !window) {
     fill.style.width = "0";
     fill.className = "";
@@ -252,7 +252,7 @@ function renderUsageTitle() {
   const prompt = PU.lastTurnPrompt;
   if (Number.isFinite(prompt)) {
     const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                    PU.lastTurnModel || PU.endpointModelShown);
+                                    PU.lastTurnModel || PU.modelBindingModelShown);
     lines.push("This reply");
     lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
     lines.push(window

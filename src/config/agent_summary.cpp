@@ -4,7 +4,7 @@
 #include <sstream>
 
 #include "pu/config/agent_manager.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/model/vendor.hpp"
 
 namespace pu::config {
@@ -24,8 +24,8 @@ AgentView ViewOf(const AgentManager& agents) {
   view.name = names.front();
   if (const config::AgentEntry* entry = agents.AgentConfig(view.name); entry != nullptr) {
     view.description = entry->description;
-    view.vendor = model::VendorName(entry->endpoint.vendor);
-    view.model = entry->endpoint.model;
+    view.vendor = model::VendorName(entry->model_binding.vendor);
+    view.model = entry->model_binding.model;
   }
   return view;
 }

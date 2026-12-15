@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/logging.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/session/session.hpp"
 
 #include <atomic>
@@ -176,9 +176,9 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& address,
+inline model::ModelBinding ModelBindingOfType(model::VendorId type, const std::string& address,
                                      const std::string& key = "") {
-  model::Endpoint cfg;
+  model::ModelBinding cfg;
   cfg.vendor = type;
   cfg.protocol = model::DefaultRoute(type).protocol;
   cfg.address = address;
@@ -193,9 +193,9 @@ inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& a
   return cfg;
 }
 
-inline model::Endpoint EndpointOnProtocol(model::VendorId type, model::Protocol protocol,
+inline model::ModelBinding ModelBindingOnProtocol(model::VendorId type, model::Protocol protocol,
                                     const std::string& address, const std::string& key = "") {
-  model::Endpoint cfg = EndpointOfType(type, address, key);
+  model::ModelBinding cfg = ModelBindingOfType(type, address, key);
   cfg.protocol = protocol;
   return cfg;
 }

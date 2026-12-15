@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/config/mcp_server.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/config/security_policy.hpp"
@@ -18,7 +18,7 @@ namespace pu::config {
 struct AgentEntry {
   std::string name;
   std::string description;
-  model::Endpoint endpoint;
+  model::ModelBinding model_binding;
   SecurityPolicy security;
   paging::Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -53,7 +53,7 @@ std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_pa
 
 std::string FindConfigPath();
 
-struct EndpointUpdate {
+struct ModelBindingUpdate {
   std::string vendor;
   std::string protocol;
   std::string model;
@@ -69,7 +69,7 @@ struct EndpointUpdate {
   std::optional<int> thinking_budget;
 };
 
-void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update);
+void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
 
 const std::vector<std::string>& BuiltinToolNames();
 

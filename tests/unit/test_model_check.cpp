@@ -10,7 +10,7 @@
 
 #include "pu/llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -45,7 +45,7 @@ TEST_CASE("[model_check] a model that answers is reported as answered",
   AnswerWithContent(*mock, "p");
 
   const auto checks = llm::VerifyModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"m-one", "m-two"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -62,7 +62,7 @@ TEST_CASE("[model_check] the probe names the model under test, not the active on
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
       http);
 
   REQUIRE(mock->last_body.find("\"model\":\"org/two\"") != std::string::npos);
@@ -82,7 +82,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
   };
 
   const auto checks = llm::VerifyModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"dead", "live"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -97,7 +97,7 @@ TEST_CASE("[model_check] one token is asked for, and it rides the probe",
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
 
   REQUIRE(mock->last_body.find("\"max_tokens\":1") != std::string::npos);
 }
@@ -120,8 +120,8 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
 
   for (const std::string& level : {std::string("auto"), std::string("none")}) {
     calls = 0;
-    model::Endpoint cfg =
-        EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
+    model::ModelBinding cfg =
+        ModelBindingOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
     cfg.route_values["thinking"] = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
@@ -141,8 +141,8 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   auto [http, mock] = MakeMockHttpClient();
   AnswerWithContent(*mock, "p");
 
-  model::Endpoint cfg =
-      EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
+  model::ModelBinding cfg =
+      ModelBindingOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
   cfg.route_values["thinking"] = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};

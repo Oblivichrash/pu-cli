@@ -18,8 +18,8 @@ pu::AgentManager AgentManagerOf(const std::string& name, const std::string& desc
   pu::config::AgentEntry entry;
   entry.name = name;
   entry.description = description;
-  entry.endpoint.vendor = pu::model::VendorId::kTencent;
-  entry.endpoint.model = model;
+  entry.model_binding.vendor = pu::model::VendorId::kTencent;
+  entry.model_binding.model = model;
   pu::AgentManager agents;
   agents.LoadAgentConfigs({entry});
   return agents;

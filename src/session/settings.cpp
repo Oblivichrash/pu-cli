@@ -21,7 +21,7 @@ namespace {
 namespace json = pu::json;
 
 using Reader = std::function<boost::json::value(const boost::json::value&)>;
-using Writer = std::function<boost::json::value(const model::Endpoint&)>;
+using Writer = std::function<boost::json::value(const model::ModelBinding&)>;
 using Applier = std::function<void(InForce&, const boost::json::value&)>;
 
 struct Setting {
@@ -67,29 +67,29 @@ boost::json::value ReadMaxTokens(const boost::json::value& raw) {
 const std::array<Setting, 3>& Table() {
   static const std::array<Setting, 3> kSettings{{
       {"thinking", "enum", &ReadThinking,
-       [](const model::Endpoint& endpoint) { return boost::json::value(endpoint.Thinking()); },
+       [](const model::ModelBinding& endpoint) { return boost::json::value(endpoint.Thinking()); },
        [](InForce& in_force, const boost::json::value& value) {
          // A level belongs to the model, so it is only held where this route
          // asks for one; the messages route thinks through a budget instead.
-         if (model::RouteNamesKey(in_force.endpoint, "thinking")) {
-           in_force.endpoint.route_values["thinking"] = value;
+         if (model::RouteNamesKey(in_force.model_binding, "thinking")) {
+           in_force.model_binding.route_values["thinking"] = value;
          }
        }},
       {"temperature", "float", &ReadTemperature,
-       [](const model::Endpoint& endpoint) {
+       [](const model::ModelBinding& endpoint) {
          return boost::json::value(static_cast<double>(endpoint.temperature));
        },
        [](InForce& in_force, const boost::json::value& value) {
-         in_force.endpoint.temperature = value.is_double()
+         in_force.model_binding.temperature = value.is_double()
                                             ? static_cast<float>(value.as_double())
                                             : static_cast<float>(value.as_int64());
        }},
       {"max_tokens", "int", &ReadMaxTokens,
-       [](const model::Endpoint& endpoint) {
+       [](const model::ModelBinding& endpoint) {
          return endpoint.max_tokens ? boost::json::value(*endpoint.max_tokens) : boost::json::value();
        },
        [](InForce& in_force, const boost::json::value& value) {
-         in_force.endpoint.max_tokens = static_cast<int>(value.as_int64());
+         in_force.model_binding.max_tokens = static_cast<int>(value.as_int64());
        }},
   }};
   return kSettings;
@@ -118,7 +118,7 @@ boost::json::value ParseSetting(const std::string& name, const boost::json::valu
   return setting->read(raw);
 }
 
-std::vector<SettingView> ViewSettings(const model::Endpoint& agent_endpoint,
+std::vector<SettingView> ViewSettings(const model::ModelBinding& agent_endpoint,
                                       const Overrides& overrides) {
   std::vector<SettingView> views;
   for (const Setting& setting : Table()) {
@@ -139,7 +139,7 @@ std::vector<SettingView> ViewSettings(const model::Endpoint& agent_endpoint,
   return views;
 }
 
-InForce InForce::Resolve(const model::Endpoint& agent_endpoint, const Overrides& overrides) {
+InForce InForce::Resolve(const model::ModelBinding& agent_endpoint, const Overrides& overrides) {
   InForce in_force{agent_endpoint};
   for (const Setting& setting : Table()) {
     const auto it = overrides.find(setting.name);

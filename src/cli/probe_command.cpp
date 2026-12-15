@@ -11,7 +11,7 @@
 
 namespace pu::cli {
 
-int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
+int RunProbe(const ProbeOptions& options, const model::ModelBinding& endpoint,
              http::HttpClient& http) {
   if (!options.listing && endpoint.model.empty()) {
     std::cerr << "a probe needs a model: pass --model, or --listing to read the catalogue\n";

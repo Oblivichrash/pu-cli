@@ -2,7 +2,7 @@
 
 #include "llm/ollama_provider.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>
@@ -38,9 +38,9 @@ TEST_CASE("OllamaProvider request building", "[ollama]") {
   REQUIRE_FALSE(body.at("options").as_object().contains("num_predict"));
 }
 
-TEST_CASE("Endpoint leaves the token cap unset until it is asked for", "[config]") {
+TEST_CASE("A model binding leaves the token cap unset until it is asked for", "[config]") {
   const auto config_from = [](const char* text) {
-    return boost::json::value_to<pu::model::Endpoint>(boost::json::parse(text));
+    return boost::json::value_to<pu::model::ModelBinding>(boost::json::parse(text));
   };
 
   REQUIRE_FALSE(config_from(R"({"vendor": "ollama", "protocol": "ollama-native","model":"m"})").max_tokens.has_value());

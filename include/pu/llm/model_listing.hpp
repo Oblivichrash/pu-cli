@@ -13,7 +13,7 @@
 namespace pu {
 
 namespace model {
-struct Endpoint;
+struct ModelBinding;
 }
 
 }  // namespace pu
@@ -90,13 +90,13 @@ class AnthropicModelLister final : public ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-std::optional<model::ListingTarget> ListingTargetForVendor(const model::Endpoint& endpoint);
+std::optional<model::ListingTarget> ListingTargetForVendor(const model::ModelBinding& endpoint);
 
 std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
                                              const std::vector<std::string>& headers,
                                              http::HttpClient& http, const model::CatalogShape& shape);
 
-std::vector<std::string> UnreadCatalogueKeys(const model::Endpoint& endpoint,
+std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint,
                                              const std::vector<model::ModelEntry>& models);
 
 }  // namespace pu::llm

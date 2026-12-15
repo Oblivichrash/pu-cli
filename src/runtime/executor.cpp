@@ -521,7 +521,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
     result.has_error = true;
     result.error_message =
         "Model returned an empty response without any tool calls. "
-        "Please check the endpoint service or try again.";
+        "Please check the model binding service or try again.";
     return result;
   }
 

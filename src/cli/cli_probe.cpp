@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_output.hpp"
@@ -20,7 +20,7 @@ int RunProbe(const std::string& vendor, const std::string& model, const std::str
     options.out_dir = out_dir;
     options.save = save;
     options.listing = listing;
-    return cli::RunProbe(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http());
+    return cli::RunProbe(options, ReadOnlyModelBinding(vendor, model, runtime), runtime.Http());
   });
 }
 }  // namespace pu::cli

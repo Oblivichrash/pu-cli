@@ -67,7 +67,7 @@ add_library(pu_llm STATIC
     src/llm/speech.cpp
     src/llm/transcribe.cpp
     src/llm/vendor_table.cpp
-    src/llm/model/endpoint.cpp
+    src/llm/model/model_binding.cpp
     src/llm/model/vendor.cpp
     # One file per wire: its reply shape, its probe body, its factories and its catalogue.
     src/llm/protocols/chat_completions.cpp
@@ -82,7 +82,7 @@ add_library(pu_config STATIC
     src/config/agent_setup.cpp
     src/config/agents.cpp
     src/config/agent_summary.cpp
-    src/config/endpoint_from_agent.cpp
+    src/config/model_binding_from_agent.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_llm)
 

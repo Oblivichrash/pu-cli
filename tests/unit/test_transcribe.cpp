@@ -3,7 +3,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/transcribe.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/model/vendor.hpp"
 
 #include <algorithm>
@@ -20,8 +20,8 @@ using namespace pu;
 
 namespace {
 
-model::Endpoint LlamaCppEndpoint() {
-  model::Endpoint cfg;
+model::ModelBinding LlamaCppEndpoint() {
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kLlamaCpp;
   cfg.address = "http://localhost:8080/v1";
   cfg.model = "voxtral";
@@ -52,7 +52,7 @@ TEST_CASE("A vendor that does not transcribe names no route", "[transcribe]") {
 
 TEST_CASE("Transcribe refuses without sending when the vendor has no route", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::Endpoint cfg = LlamaCppEndpoint();
+  model::ModelBinding cfg = LlamaCppEndpoint();
   cfg.vendor = model::VendorId::kAnthropic;
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF....", "audio/wav"),
@@ -147,7 +147,7 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"bonjour"})");
 
-  model::Endpoint cfg = LlamaCppEndpoint();
+  model::ModelBinding cfg = LlamaCppEndpoint();
   cfg.vendor = model::VendorId::kTencent;  // A cloud row with no route of its own.
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4.1-flash";
@@ -163,7 +163,7 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
 
 TEST_CASE("A named dictation address without a path is not the chat row's path", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::Endpoint cfg = LlamaCppEndpoint();
+  model::ModelBinding cfg = LlamaCppEndpoint();
   cfg.vendor = model::VendorId::kTencent;
   cfg.transcription_address = "http://localhost:8099";
 
@@ -175,7 +175,7 @@ TEST_CASE("A named dictation key signs the upload", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"ok"})");
 
-  model::Endpoint cfg = LlamaCppEndpoint();
+  model::ModelBinding cfg = LlamaCppEndpoint();
   cfg.api_key = "chat-key";
   cfg.transcription_address = "http://localhost:8099";
   cfg.transcription_path = "/v1/audio/transcriptions";

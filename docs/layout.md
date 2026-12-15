@@ -1,6 +1,6 @@
 # Layout
 
-Where a file goes, which library it links, and which direction an `#include` may point. The endpoint and protocol contract is stated in [configuration.md](configuration.md#endpoint-and-protocol-contract). These are the three facts a contributor needs before writing the first line of a new module.
+Where a file goes, which library it links, and which direction an `#include` may point. The endpoint and protocol contract is stated in [configuration.md](configuration.md#model-binding-and-protocol-contract). These are the three facts a contributor needs before writing the first line of a new module.
 
 The layering is enforced by the linker and stated here so a build failure says where a new file belongs.
 

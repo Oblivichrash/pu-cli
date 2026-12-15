@@ -68,7 +68,7 @@ std::string ReadTranscript(const std::string& body) {
 
 }  // namespace
 
-std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
+std::string Transcribe(const model::ModelBinding& cfg, pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language) {
   const bool dedicated = cfg.transcription_address.has_value();

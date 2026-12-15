@@ -8,7 +8,7 @@
 #include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
@@ -68,10 +68,10 @@ int StatusForAsk(const ExecutionResult& result) {
 
 namespace pu::cli {
 
-model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
+model::ModelBinding ReadOnlyModelBinding(const std::string& vendor, const std::string& model,
                                Runtime& runtime) {
-  model::Endpoint endpoint =
-      vendor.empty() ? runtime.CurrentEndpoint() : model::EndpointForVendor(vendor);
+  model::ModelBinding endpoint =
+      vendor.empty() ? runtime.CurrentModelBinding() : model::ModelBindingForVendor(vendor);
   if (!model.empty()) endpoint.model = model;
   return endpoint;
 }

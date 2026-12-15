@@ -28,7 +28,7 @@ std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<Op
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
-std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
+std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -37,7 +37,7 @@ std::string ProbeBody(const model::Endpoint& cfg, std::string_view prompt) {
   });
 }
 
-pu::OpenAIProtocol::Config OpenAIConfig(const model::Endpoint& cfg) {
+pu::OpenAIProtocol::Config OpenAIConfig(const model::ModelBinding& cfg) {
   const model::RouteSpec& route = cfg.Route();
   pu::OpenAIProtocol::Config protocol;
   FillProtocolConfig(protocol, cfg);
@@ -48,7 +48,7 @@ pu::OpenAIProtocol::Config OpenAIConfig(const model::Endpoint& cfg) {
   return protocol;
 }
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::Endpoint& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
   return std::make_unique<pu::OpenAIProtocol>(OpenAIConfig(cfg), std::move(http));
 }

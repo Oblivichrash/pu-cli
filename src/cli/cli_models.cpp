@@ -6,7 +6,7 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/cli/models_command.hpp"
 
@@ -24,7 +24,7 @@ int RunModels(const std::string& vendor, const std::string& model, ModelShape sh
     options.entry_id = entry_id;
     options.verify = verify;
 
-    return cli::RunModels(options, ReadOnlyEndpoint(vendor, model, runtime), runtime.Http(),
+    return cli::RunModels(options, ReadOnlyModelBinding(vendor, model, runtime), runtime.Http(),
                             runtime.SharedHttp(), runtime.ConfigPath(),
                             runtime.ActiveAgent().name);
   });

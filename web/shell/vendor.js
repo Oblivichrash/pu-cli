@@ -8,18 +8,18 @@ function settingsFill() {
   renderProtocolChoices(PU.vendorShown || "",
                         PU.protocolShown || vendorDefaultProtocol(PU.vendorShown || ""));
   if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
-  if (addressInput) addressInput.value = PU.endpointAddressShown || "";
-  setEndpointError("");
+  if (addressInput) addressInput.value = PU.modelBindingAddressShown || "";
+  setModelBindingError("");
   const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
   const shownProtocol = PU.protocolShown || vendorDefaultProtocol(shownVendor);
   const cached = modelCatalogueFor(shownVendor, shownProtocol);
-  fillModelChoices(cached ? cached.models : [], PU.endpointModelShown || "", "", false);
+  fillModelChoices(cached ? cached.models : [], PU.modelBindingModelShown || "", "", false);
   const numbers = {
-    "md-temperature": PU.endpointParamsShown.temperature,
-    "md-max-tokens": PU.endpointParamsShown.max_tokens,
-    "md-top-p": PU.endpointParamsShown.top_p,
-    "md-seed": PU.endpointParamsShown.seed,
-    "md-context-window": PU.endpointParamsShown.context_window,
+    "md-temperature": PU.modelBindingParamsShown.temperature,
+    "md-max-tokens": PU.modelBindingParamsShown.max_tokens,
+    "md-top-p": PU.modelBindingParamsShown.top_p,
+    "md-seed": PU.modelBindingParamsShown.seed,
+    "md-context-window": PU.modelBindingParamsShown.context_window,
   };
   for (const [id, value] of Object.entries(numbers)) {
     const input = document.getElementById(id);
@@ -29,7 +29,7 @@ function settingsFill() {
   if (thinking) {
     thinking.replaceChildren();
     for (const level of thinkingLevelsNow()) thinking.append(new Option(level, level));
-    const level = PU.endpointParamsShown.thinking;
+    const level = PU.modelBindingParamsShown.thinking;
     const named = level === undefined || level === null || level === "" ? "auto" : String(level);
     const known = Array.from(thinking.options, (option) => option.value);
     thinking.value = known.includes(named) ? named : "auto";
@@ -58,7 +58,7 @@ function fillModelChoices(models, current, error, loading) {
   const loadingEl = document.getElementById("md-loading");
   if (!menu) return;
   const known = (models || []).slice();
-  const shown = current === undefined ? PU.endpointModelShown || "" : current;
+  const shown = current === undefined ? PU.modelBindingModelShown || "" : current;
   const empty = known.length === 0;
   if (shown && !known.some((m) => m.id === shown)) known.unshift({id: shown});
 

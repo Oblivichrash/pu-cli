@@ -296,7 +296,7 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
 
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
+    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.Http(), std::string(req.body()),
                                  type, language);
   } catch (const std::system_error& e) {
     SendError(res, ErrorStatus(e), e.what());
@@ -340,12 +340,12 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   auto session = runtime.DefaultSession();
   if (!session) throw std::system_error{errc::no_active_session, "No active session"};
 
-  const model::Endpoint endpoint = runtime.CurrentEndpoint();
+  const model::ModelBinding endpoint = runtime.CurrentModelBinding();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
   body["vendor"] = model::VendorName(endpoint.vendor);
-  body["endpoint_model"] = endpoint.model;
-  body["endpoint_address"] = endpoint.address;
+  body["model_binding_model"] = endpoint.model;
+  body["model_binding_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
   body["thinking"] = endpoint.Thinking();
   if (const auto override_level = runtime.ThinkingOverride()) {
@@ -423,8 +423,8 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
   return turns;
 }
 
-boost::json::value EndpointAsJson(Call& call) {
-  const model::Endpoint current = call.runtime.CurrentEndpoint();
+boost::json::value ModelBindingAsJson(Call& call) {
+  const model::ModelBinding current = call.runtime.CurrentModelBinding();
   boost::json::object body{
       {"vendor", model::VendorName(current.vendor)},
       {"model", current.model},
@@ -442,12 +442,12 @@ boost::json::value EndpointAsJson(Call& call) {
   return body;
 }
 
-boost::json::value HandleApiEndpoint(Call& call, const boost::json::value&) {
-  return EndpointAsJson(call);
+boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) {
+  return ModelBindingAsJson(call);
 }
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
-  const model::Endpoint current = call.runtime.CurrentEndpoint();
+  const model::ModelBinding current = call.runtime.CurrentModelBinding();
   const model::AttachmentFormat protocol = model::RouteAttachments(current.vendor, current.ProtocolId());
   boost::json::array kinds;
   std::string name;
@@ -548,10 +548,10 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
     const model::Protocol protocol = *parsed;
     protocol_answered = std::string(model::ProtocolName(protocol));
     const std::string default_address = model::DefaultAddressFor(vendor->id, protocol);
-    model::Endpoint endpoint;
+    model::ModelBinding endpoint;
     endpoint.vendor = vendor->id;
     endpoint.protocol = protocol;
-    const model::Endpoint current = call.runtime.CurrentEndpoint();
+    const model::ModelBinding current = call.runtime.CurrentModelBinding();
     const bool same_route = current.vendor == vendor->id && current.protocol == protocol;
     endpoint.address = same_route && !current.address.empty() ? current.address : default_address;
     if (endpoint.address.find("${") != std::string::npos) endpoint.address = default_address;
@@ -601,7 +601,7 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
   return address;
 }
 
-boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& body) {
+boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value& body) {
   const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
   if (vendor.empty()) throw std::system_error{errc::invalid_body, "Missing 'vendor'"};
@@ -611,7 +611,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     throw std::system_error{errc::invalid_body, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
   }
   const std::string address = AddressFromBody(body);
-  model::Endpoint next = call.runtime.CurrentEndpoint();
+  model::ModelBinding next = call.runtime.CurrentModelBinding();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
     throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
@@ -725,8 +725,8 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
                            model::RouteKeyList(next)};
     }
   }
-  call.runtime.SwitchEndpoint(next);
-  return EndpointAsJson(call);
+  call.runtime.SwitchModelBinding(next);
+  return ModelBindingAsJson(call);
 }
 
 
@@ -776,10 +776,10 @@ boost::json::value HandleApiResetSettings(Call& call, const boost::json::value&)
 constexpr Route kRoutes[] = {
     {"/api/session", http::verb::get, &HandleApiSession, "", Audience::kAnyone, 200, false},
     {"/api/history", http::verb::get, &HandleApiHistory, "messages", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "endpoint", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "endpoint", Audience::kAnyone, 200, true},
-    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "", Audience::kAnyone, 200, true},
+    {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "model_binding", Audience::kAnyone, 200, false},
+    {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "model_binding", Audience::kAnyone, 200, true},
+    {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "", Audience::kAnyone, 200, false},
+    {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
     {"/api/vendors", http::verb::get, &HandleApiVendors, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},
@@ -869,7 +869,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       if (!body.is_object() || !json::HasKey(body, "text") || !body.at("text").is_string()) {
         throw std::system_error{errc::invalid_body, "Missing or invalid 'text'"};
       }
-      const std::string wav = llm::Speak(runtime.CurrentEndpoint(), runtime.Http(),
+      const std::string wav = llm::Speak(runtime.CurrentModelBinding(), runtime.Http(),
                                          std::string(body.at("text").as_string()));
       res.set(http::field::content_type, "audio/wav");
       res.body() = wav;

@@ -220,20 +220,20 @@ const config::AgentEntry& Runtime::ActiveAgent() const {
   return *agent_manager_->AgentConfig(agent_manager_->ActiveAgentName());
 }
 
-model::Endpoint Runtime::ConfiguredEndpoint() const {
-  return ActiveAgent().endpoint;
+model::ModelBinding Runtime::ConfiguredModelBinding() const {
+  return ActiveAgent().model_binding;
 }
 
-model::Endpoint Runtime::CurrentEndpoint() const {
-  const model::Endpoint endpoint = ConfiguredEndpoint();
+model::ModelBinding Runtime::CurrentModelBinding() const {
+  const model::ModelBinding endpoint = ConfiguredModelBinding();
   if (!current_session_) return endpoint;
-  return session::InForce::Resolve(endpoint, Overrides()).endpoint;
+  return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
-std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().Thinking(); }
+std::string Runtime::CurrentThinkingLevel() const { return CurrentModelBinding().Thinking(); }
 
 int Runtime::ContextWindow() const {
-  return ConfiguredEndpoint().context_window.value_or(0);
+  return ConfiguredModelBinding().context_window.value_or(0);
 }
 
 std::optional<std::string> Runtime::ThinkingOverride() const {
@@ -253,7 +253,7 @@ session::Overrides Runtime::Overrides() const {
 }
 
 std::vector<session::SettingView> Runtime::Settings() const {
-  return session::ViewSettings(ConfiguredEndpoint(), Overrides());
+  return session::ViewSettings(ConfiguredModelBinding(), Overrides());
 }
 
 void Runtime::SetSetting(const std::string& name, const boost::json::value& raw) {
@@ -280,14 +280,14 @@ void Runtime::ClearSettings() {
 
 namespace {
 
-std::string ContinuationFingerprint(const model::Endpoint& endpoint) {
+std::string ContinuationFingerprint(const model::ModelBinding& endpoint) {
   return std::string(model::VendorName(endpoint.vendor)) + "|" +
          std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
-                     const model::Endpoint& endpoint) {
+                     const model::ModelBinding& endpoint) {
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
     if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
@@ -362,7 +362,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
       carried.push_back(std::move(block));
     }
 
-    const model::Endpoint endpoint = CurrentEndpoint();
+    const model::ModelBinding endpoint = CurrentModelBinding();
     auto provider = session->CreateProvider(endpoint, http_client_);
     Continuation* continuation = nullptr;
     if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
@@ -573,7 +573,7 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
 
   executor_->Configure(security, config::ComposeSystemPrompt(agent),
-                       agent.endpoint.context_window.value_or(0));
+                       agent.model_binding.context_window.value_or(0));
   agent_manager_->SetActiveAgent(agent.name);
 }
 
@@ -595,13 +595,13 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
   Activate(new_agent);
 }
 
-void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
+void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
-  switched.endpoint = endpoint;
+  switched.model_binding = endpoint;
   // The key belongs to the vendor: the endpoint in force takes the key of the
   // vendor it names, never the one the vendor it replaces was using.
-  switched.endpoint.api_key = model::ApiKeyFromEnvironment(switched.endpoint.vendor);
+  switched.model_binding.api_key = model::ApiKeyFromEnvironment(switched.model_binding.vendor);
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);
@@ -611,8 +611,8 @@ void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
 
 
   try {
-    config::UpdateAgentEndpoint(
-        config_path_, config::EndpointUpdate{
+    config::UpdateAgentModelBinding(
+        config_path_, config::ModelBindingUpdate{
                          .vendor = model::VendorName(endpoint.vendor),
                          .protocol = std::string(model::ProtocolName(endpoint.protocol)),
                          .model = endpoint.model,

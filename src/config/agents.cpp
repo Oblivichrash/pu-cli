@@ -38,7 +38,7 @@ namespace pu::config {
 
 namespace {
 
-const std::set<std::string> kAgentKeys{"name",          "description", "endpoint",
+const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
                                        "security",      "paging",      "mcp_servers",
                                        "delegates",     "tools",       "system_prompt",
                                        "persona",       "serve",
@@ -134,9 +134,9 @@ paging::Budget ParsePaging(const json::value& j) {
   return budget;
 }
 
-model::Endpoint ParseEndpoint(const json::value& j) {
-  model::Endpoint cfg;
-  model::ReadEndpointFields(cfg, j);
+model::ModelBinding ParseModelBinding(const json::value& j) {
+  model::ModelBinding cfg;
+  model::ReadModelBindingFields(cfg, j);
   cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
   cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
@@ -199,19 +199,19 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   AgentEntry entry;
   entry.name = json::ValueOrDefault<std::string>(j, "name", "");
   entry.description = json::ValueOrDefault<std::string>(j, "description", "");
-  if (!json::HasKey(j, "endpoint") || !j.at("endpoint").is_object())
-    throw std::system_error{config::errc::invalid_config, "Missing endpoint: an agent file describes one agent's endpoint"};
-  entry.endpoint = ParseEndpoint(j.at("endpoint"));
-  if (entry.endpoint.address.empty())
-    entry.endpoint.address = model::DefaultAddressFor(entry.endpoint.vendor, entry.endpoint.protocol);
-  if (entry.endpoint.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in endpoint"};
+  if (!json::HasKey(j, "model_binding") || !j.at("model_binding").is_object())
+    throw std::system_error{config::errc::invalid_config, "Missing model_binding: an agent file describes one agent's endpoint"};
+  entry.model_binding = ParseModelBinding(j.at("model_binding"));
+  if (entry.model_binding.address.empty())
+    entry.model_binding.address = model::DefaultAddressFor(entry.model_binding.vendor, entry.model_binding.protocol);
+  if (entry.model_binding.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in model_binding"};
   if (json::HasKey(j, "system_prompt")) {
     if (!j.at("system_prompt").is_string())
       throw std::system_error{config::errc::invalid_config, "system_prompt must be a string"};
-    if (entry.endpoint.system_prompt)
+    if (entry.model_binding.system_prompt)
       throw std::system_error{config::errc::invalid_config,
-                              "the agent names both system_prompt and endpoint.system_prompt; keep one"};
-    entry.endpoint.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
+                              "the agent names both system_prompt and model_binding.system_prompt; keep one"};
+    entry.model_binding.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
   }
 
   if (json::HasKey(j, "security")) {
@@ -300,7 +300,7 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
   if (src == nullptr) throw std::system_error{config::errc::invalid_config, "Cannot render an entry from something that is not an object"};
 
   const boost::json::object* endpoint = nullptr;
-  if (const auto it = src->find("endpoint"); it != src->end()) endpoint = it->value().if_object();
+  if (const auto it = src->find("model_binding"); it != src->end()) endpoint = it->value().if_object();
   if (endpoint == nullptr)
     throw std::system_error{config::errc::invalid_config, "The agent this command runs as carries no endpoint to copy"};
 
@@ -320,7 +320,7 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
     const std::string named = StringMember(copied, "thinking");
     if (named.empty() || named == "auto") copied["thinking"] = model.caps.efforts.back();
   }
-  entry["endpoint"] = std::move(copied);
+  entry["model_binding"] = std::move(copied);
 
   for (const char* key : {"security", "mcp_servers"}) {
     if (const auto it = src->find(key); it != src->end()) entry[key] = it->value();
@@ -455,7 +455,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
 #endif
 }
 
-void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update) {
+void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update) {
   ConfigLock lock(config_path);
   std::string original;
   {
@@ -468,9 +468,9 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
   json::value& root = *parsed;
   if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
-  if (!json::HasKey(root, "endpoint") || !root.at("endpoint").is_object())
+  if (!json::HasKey(root, "model_binding") || !root.at("model_binding").is_object())
     throw std::system_error{config::errc::invalid_config, config_path + " has no endpoint to change"};
-  boost::json::object& endpoint = root.at("endpoint").as_object();
+  boost::json::object& endpoint = root.at("model_binding").as_object();
   endpoint["vendor"] = update.vendor;
   endpoint["model"] = update.model;
   endpoint["protocol"] = update.protocol;
@@ -638,15 +638,15 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
 void ApplyPersona(AgentEntry& entry, const json::value& table,
                   const std::filesystem::path& table_dir) {
   const bool names_file = json::HasKey(table, "persona");
-  const bool inline_prompt = json::HasKey(table, "endpoint") &&
-                             json::HasKey(table.at("endpoint"), "system_prompt");
+  const bool inline_prompt = json::HasKey(table, "model_binding") &&
+                             json::HasKey(table.at("model_binding"), "system_prompt");
   if (!names_file) return;
   if (!table.at("persona").is_string() || table.at("persona").get_string().empty()) {
     throw std::system_error{config::errc::invalid_config, "persona must be a path, in the table of " + entry.name};
   }
   if (inline_prompt) {
     throw std::system_error{config::errc::invalid_config, "the table of " + entry.name +
-                           " names both persona and endpoint.system_prompt; keep one"};
+                           " names both persona and model_binding.system_prompt; keep one"};
   }
 
   const std::filesystem::path declared(boost::json::value_to<std::string>(table.at("persona")));
@@ -664,7 +664,7 @@ void ApplyPersona(AgentEntry& entry, const json::value& table,
   if (prompt.empty()) {
     throw std::system_error{config::errc::invalid_config, "persona file for " + entry.name + " is empty: " + path.string()};
   }
-  entry.endpoint.system_prompt = ExpandEnvVars(prompt);
+  entry.model_binding.system_prompt = ExpandEnvVars(prompt);
 }
 
 const std::vector<std::string>& BuiltinToolNames() {
@@ -685,7 +685,7 @@ bool EnablesTool(const AgentEntry& agent, const std::string& name) {
 }
 
 std::string ComposeSystemPrompt(const AgentEntry& agent) {
-  std::string prompt = agent.endpoint.system_prompt.value_or("");
+  std::string prompt = agent.model_binding.system_prompt.value_or("");
   std::string identity;
   if (!agent.name.empty()) identity += "Agent: " + agent.name + "\n";
   if (!agent.description.empty()) identity += "Role: " + agent.description + "\n";

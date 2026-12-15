@@ -54,7 +54,7 @@ int RunProbe(const std::string& vendor, const std::string& model, const std::str
              const std::string& out_dir, bool save, bool listing, Runtime& runtime);
 using ModelShape = pu::cli::ModelShape;
 
-model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
+model::ModelBinding ReadOnlyModelBinding(const std::string& vendor, const std::string& model,
                                Runtime& runtime);
 
 int RunModels(const std::string& vendor, const std::string& model, ModelShape shape,

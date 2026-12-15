@@ -46,7 +46,7 @@ class EndpointSourceFixture {
   void Write(float temperature) {
     boost::json::value cfg = {
         {"name", "chat"},
-        {"endpoint",
+        {"model_binding",
          {
              {"vendor", "openai"},
                       {"protocol", "chat-completions"},
@@ -66,23 +66,23 @@ class EndpointSourceFixture {
 
 }  // namespace
 
-TEST_CASE("An endpoint keeps a thinking level through a round trip", "[endpoint]") {
-  model::Endpoint cfg;
+TEST_CASE("A model binding keeps a thinking level through a round trip", "[model-binding]") {
+  model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kDeepSeek;
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
   cfg.route_values["thinking"] = "high";
 
-  const model::Endpoint read =
-      boost::json::value_to<model::Endpoint>(boost::json::value_from(cfg));
+  const model::ModelBinding read =
+      boost::json::value_to<model::ModelBinding>(boost::json::value_from(cfg));
 
   REQUIRE(read.Thinking() == "high");
   REQUIRE(read.model == "test-model");
 }
 
-TEST_CASE("A key the route does not name is refused when the endpoint is read",
-          "[endpoint]") {
+TEST_CASE("A key the route does not name is refused when the model binding is read",
+          "[model-binding]") {
   boost::json::value raw = {
       {"vendor", "anthropic"},
       {"protocol", "messages"},
@@ -93,7 +93,7 @@ TEST_CASE("A key the route does not name is refused when the endpoint is read",
 
   const auto refusal = [](const boost::json::value& endpoint) {
     try {
-      boost::json::value_to<model::Endpoint>(endpoint);
+      boost::json::value_to<model::ModelBinding>(endpoint);
     } catch (const std::system_error& e) {
       return std::string(e.what());
     }
@@ -116,7 +116,7 @@ TEST_CASE("A key the route does not name is refused when the endpoint is read",
       "it carries thinking"));
 }
 
-TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") {
+TEST_CASE("A level is a word the file names, whatever the route", "[model-binding]") {
   // Which words exist is the model's answer, read from its catalogue; the route
   // has no list of its own to check against, so the file's word is kept as written.
   boost::json::value raw = {
@@ -127,47 +127,47 @@ TEST_CASE("A level is a word the file names, whatever the route", "[endpoint]") 
       {"thinking", "ultra"},
   };
 
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "ultra");
+  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).Thinking() == "ultra");
 
   // A word this build has never heard of is not a reason to forget the word: the
   // vendor is the one that answers it, and the file keeps what its author wrote.
   raw.as_object()["thinking"] = "made-up-word";
-  REQUIRE(boost::json::value_to<model::Endpoint>(raw).Thinking() == "made-up-word");
+  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).Thinking() == "made-up-word");
 }
 
-TEST_CASE("An endpoint keeps its type through a round trip", "[endpoint]") {
+TEST_CASE("A model binding keeps its type through a round trip", "[model-binding]") {
   for (const model::VendorId type : {model::VendorId::kOllama, model::VendorId::kOpenAI,
                                          model::VendorId::kTencent}) {
-    model::Endpoint cfg;
+    model::ModelBinding cfg;
     cfg.vendor = type;
     cfg.address = "https://example.invalid/v1";
     cfg.model = "test-model";
 
-    const model::Endpoint read =
-        boost::json::value_to<model::Endpoint>(boost::json::value_from(cfg));
+    const model::ModelBinding read =
+        boost::json::value_to<model::ModelBinding>(boost::json::value_from(cfg));
 
     REQUIRE(read.vendor == type);
   }
 }
 
-TEST_CASE("A stored endpoint naming a vendor this build has not got is refused", "[endpoint]") {
+TEST_CASE("A stored endpoint naming a vendor this build has not got is refused", "[model-binding]") {
   const boost::json::value stored = {
       {"vendor", "some-vendor"}, {"address", "https://example.invalid/v1"}, {"model", "test-model"}};
 
-  REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
+  REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(stored), std::system_error);
 }
 
-TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted", "[endpoint]") {
+TEST_CASE("A stored endpoint naming no vendor is refused rather than defaulted", "[model-binding]") {
   for (const boost::json::value& stored :
        {boost::json::value{{"address", "https://example.invalid/v1"}, {"model", "test-model"}},
         boost::json::value{{"type", "openai"}, {"address", "https://example.invalid/v1"},
                            {"model", "test-model"}},
         boost::json::value{{"vendor", ""}, {"model", "test-model"}}}) {
-    REQUIRE_THROWS_AS(boost::json::value_to<model::Endpoint>(stored), std::system_error);
+    REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(stored), std::system_error);
   }
 }
 
-TEST_CASE("A type is named the same way in configuration and in an answer", "[endpoint]") {
+TEST_CASE("A type is named the same way in configuration and in an answer", "[model-binding]") {
   REQUIRE(model::ParseVendorId("tencent") == model::VendorId::kTencent);
   REQUIRE(model::ParseVendorId("openai") == model::VendorId::kOpenAI);
   REQUIRE(model::ParseVendorId("ollama") == model::VendorId::kOllama);
@@ -178,7 +178,7 @@ TEST_CASE("A type is named the same way in configuration and in an answer", "[en
   REQUIRE(std::string(model::VendorName(model::VendorId::kAnthropic)) == "anthropic");
 }
 
-TEST_CASE("A session spec carries only the agent and the thinking override", "[endpoint]") {
+TEST_CASE("A session spec carries only the agent and the thinking override", "[model-binding]") {
   SessionSpec chosen;
   chosen.agent_name = "chat";
 
@@ -195,14 +195,14 @@ TEST_CASE("A session spec carries only the agent and the thinking override", "[e
   REQUIRE(restored->ThinkingOverride() == "low");
 }
 
-TEST_CASE("Editing agents.json is enough to change the endpoint", "[endpoint]") {
+TEST_CASE("Editing agents.json is enough to change the model binding", "[model-binding]") {
   EndpointSourceFixture fixture;
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
     Runtime runtime;
     runtime.Initialize();
-    REQUIRE(runtime.CurrentEndpoint().temperature == Catch::Approx(0.3f));
+    REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.3f));
   }
 
   fixture.Write(0.9f);
@@ -211,30 +211,30 @@ TEST_CASE("Editing agents.json is enough to change the endpoint", "[endpoint]") 
     ScopedWorkingDir in_workspace(fixture.root());
     Runtime runtime;
     runtime.Initialize();
-    REQUIRE(runtime.CurrentEndpoint().temperature == Catch::Approx(0.9f));
+    REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.9f));
   }
 }
 
-TEST_CASE("Switching the endpoint keeps the agent and the tooling", "[endpoint]") {
+TEST_CASE("Switching the model binding keeps the agent and the tooling", "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
   Runtime runtime;
   runtime.Initialize();
 
-  REQUIRE(runtime.CurrentEndpoint().model == "test-model");
+  REQUIRE(runtime.CurrentModelBinding().model == "test-model");
   const auto names_before = runtime.Agents().AgentNames();
 
-  model::Endpoint replacement = runtime.CurrentEndpoint();
+  model::ModelBinding replacement = runtime.CurrentModelBinding();
   replacement.model = "other-model";
-  runtime.SwitchEndpoint(replacement);
+  runtime.SwitchModelBinding(replacement);
 
-  REQUIRE(runtime.CurrentEndpoint().model == "other-model");
+  REQUIRE(runtime.CurrentModelBinding().model == "other-model");
   REQUIRE(runtime.DefaultSession() != nullptr);
   REQUIRE(runtime.DefaultSession()->Spec().agent_name == "chat");
   REQUIRE(runtime.Agents().AgentNames() == names_before);
 }
 
-TEST_CASE("Switching the endpoint takes the key of the vendor it names", "[endpoint]") {
+TEST_CASE("Switching the model binding takes the key of the vendor it names", "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
   ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
@@ -242,17 +242,17 @@ TEST_CASE("Switching the endpoint takes the key of the vendor it names", "[endpo
 
   Runtime runtime;
   runtime.Initialize();
-  REQUIRE(runtime.CurrentEndpoint().api_key == "the-openai-key");
+  REQUIRE(runtime.CurrentModelBinding().api_key == "the-openai-key");
 
-  model::Endpoint replacement = runtime.CurrentEndpoint();
+  model::ModelBinding replacement = runtime.CurrentModelBinding();
   replacement.vendor = model::VendorId::kTencent;
   replacement.protocol = model::Protocol::kChatCompletions;
-  runtime.SwitchEndpoint(replacement);
+  runtime.SwitchModelBinding(replacement);
 
-  REQUIRE(runtime.CurrentEndpoint().api_key == "the-tencent-key");
+  REQUIRE(runtime.CurrentModelBinding().api_key == "the-tencent-key");
 }
 
-TEST_CASE("A session this build cannot read is discarded", "[endpoint]") {
+TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
   EndpointSourceFixture fixture;
   const fs::path session_path = fixture.root() / ".pu" / "session.json";
   const fs::path backup_path = fixture.root() / ".pu" / "session.json.bak";
@@ -275,7 +275,7 @@ TEST_CASE("A session this build cannot read is discarded", "[endpoint]") {
   REQUIRE_FALSE(fs::exists(session_path));
 }
 
-TEST_CASE("A vendor name is one product, and the table answers for all of them", "[endpoint]") {
+TEST_CASE("A vendor name is one product, and the table answers for all of them", "[model-binding]") {
   for (const char* name : {"ollama", "ollama-cloud", "openai", "deepseek", "nvidia", "tencent",
                           "anthropic", "llamacpp"}) {
     const std::optional<model::VendorId> id = model::ParseVendorId(name);
@@ -285,7 +285,7 @@ TEST_CASE("A vendor name is one product, and the table answers for all of them",
   }
 }
 
-TEST_CASE("A product names its routes, and only some have more than one", "[endpoint]") {
+TEST_CASE("A product names its routes, and only some have more than one", "[model-binding]") {
   for (const model::Vendor& vendor : model::Vendors()) {
     REQUIRE_FALSE(vendor.routes.empty());
     REQUIRE(model::CarriesProtocol(vendor.id, vendor.routes.front().protocol));
@@ -301,7 +301,7 @@ TEST_CASE("A product names its routes, and only some have more than one", "[endp
   }
 }
 
-TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[endpoint]") {
+TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[model-binding]") {
   REQUIRE(model::Vendors().size() == 8);
   REQUIRE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kChatCompletions));
   REQUIRE(model::DefaultAddressFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
@@ -312,7 +312,7 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
           "https://integrate.api.nvidia.com/v1");
 }
 
-TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
+TEST_CASE("A route the row does not list is still a route", "[model-binding]") {
   REQUIRE_FALSE(model::CarriesProtocol(model::VendorId::kOllama, model::Protocol::kMessages));
   const model::RouteSpec& derived =
       model::EffectiveRoute(model::VendorId::kOllama, model::Protocol::kMessages);
@@ -327,18 +327,18 @@ TEST_CASE("A route the row does not list is still a route", "[endpoint]") {
   REQUIRE(llm::ShapeOf(derived_responses).endpoint_path == "/responses");
 }
 
-TEST_CASE("Naming a vendor reaches it without an agents.json entry", "[endpoint]") {
-  const model::Endpoint nim = model::EndpointForVendor("nvidia");
+TEST_CASE("Naming a vendor reaches it without an agents.json entry", "[model-binding]") {
+  const model::ModelBinding nim = model::ModelBindingForVendor("nvidia");
   REQUIRE(nim.vendor == model::VendorId::kNim);
   REQUIRE(nim.address == "https://integrate.api.nvidia.com/v1");
 
-  REQUIRE(model::EndpointForVendor("deepseek").address == "https://api.deepseek.com/v1");
-  REQUIRE(model::EndpointForVendor("openai").address == "https://api.openai.com/v1");
+  REQUIRE(model::ModelBindingForVendor("deepseek").address == "https://api.deepseek.com/v1");
+  REQUIRE(model::ModelBindingForVendor("openai").address == "https://api.openai.com/v1");
 }
 
-TEST_CASE("Naming a vendor this build has not got says which it has", "[endpoint]") {
+TEST_CASE("Naming a vendor this build has not got says which it has", "[model-binding]") {
   try {
-    (void)model::EndpointForVendor("frobnicate");
+    (void)model::ModelBindingForVendor("frobnicate");
     FAIL("a vendor this build has not got was accepted");
   } catch (const std::system_error& e) {
     const std::string message = e.what();
@@ -349,26 +349,26 @@ TEST_CASE("Naming a vendor this build has not got says which it has", "[endpoint
 }
 
 TEST_CASE("A read-only command reads the session's endpoint until a vendor is named",
-          "[endpoint]") {
+          "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
   Runtime runtime;
   runtime.Initialize();
 
-  const model::Endpoint inherited = cli::ReadOnlyEndpoint("", "", runtime);
-  REQUIRE(inherited.vendor == runtime.CurrentEndpoint().vendor);
+  const model::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", runtime);
+  REQUIRE(inherited.vendor == runtime.CurrentModelBinding().vendor);
 
-  const model::Endpoint before = runtime.CurrentEndpoint();
-  const model::Endpoint named = cli::ReadOnlyEndpoint("nvidia", "", runtime);
+  const model::ModelBinding before = runtime.CurrentModelBinding();
+  const model::ModelBinding named = cli::ReadOnlyModelBinding("nvidia", "", runtime);
   REQUIRE(named.vendor == model::VendorId::kNim);
-  REQUIRE(runtime.CurrentEndpoint().vendor == before.vendor);
-  REQUIRE(runtime.CurrentEndpoint().model == before.model);
+  REQUIRE(runtime.CurrentModelBinding().vendor == before.vendor);
+  REQUIRE(runtime.CurrentModelBinding().model == before.model);
 
-  REQUIRE(cli::ReadOnlyEndpoint("", "chosen", runtime).model == "chosen");
-  REQUIRE(cli::ReadOnlyEndpoint("nvidia", "chosen", runtime).model == "chosen");
+  REQUIRE(cli::ReadOnlyModelBinding("", "chosen", runtime).model == "chosen");
+  REQUIRE(cli::ReadOnlyModelBinding("nvidia", "chosen", runtime).model == "chosen");
 }
 
-TEST_CASE("Every protocol declares what it can carry", "[endpoint][protocol]") {
+TEST_CASE("Every protocol declares what it can carry", "[model-binding][protocol]") {
   const std::span<const pu::llm::ProtocolSpec> specs = pu::llm::ProtocolSpecs();
   REQUIRE(specs.size() == static_cast<std::size_t>(model::kProtocolCount));
 

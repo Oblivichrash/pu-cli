@@ -9,7 +9,7 @@ PU.composer.inputEl = document.getElementById("input");
 PU.composer.sendBtn = document.getElementById("send");
 PU.composer.vendorSelect = document.getElementById("vendor-select");
 PU.composer.protocolSelect = document.getElementById("protocol-select");
-PU.composer.addressInput = document.getElementById("endpoint-address");
+PU.composer.addressInput = document.getElementById("model-binding-address");
 PU.composer.settingsRows = document.getElementById("settings-rows");
 PU.composer.settingsReset = document.getElementById("settings-reset");
 

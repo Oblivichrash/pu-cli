@@ -35,12 +35,12 @@ const PU = {
   vendorRoutes: {},
   vendorDefaultProtocols: {},
   protocolShown: "",
-  endpointProtocolShown: "",
-  endpointModelShown: "",
+  modelBindingProtocolShown: "",
+  modelBindingModelShown: "",
   modelTyped: false,
   modelLoadSeq: 0,
-  endpointAddressShown: "",
-  endpointParamsShown: {
+  modelBindingAddressShown: "",
+  modelBindingParamsShown: {
     temperature: null,
     max_tokens: null,
     top_p: null,

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/model/listing.hpp"
 
 namespace pu {
@@ -18,11 +18,11 @@ class HttpClient;
 
 namespace pu::llm {
 
-std::unique_ptr<pu::LLMProvider> CreateEndpoint(const model::Endpoint& cfg,
+std::unique_ptr<pu::LLMProvider> CreateProvider(const model::ModelBinding& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http);
 
-std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http);
-std::vector<model::ModelEntry> ListModels(const model::Endpoint& cfg, pu::http::HttpClient& http,
+std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http);
+std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http,
                                           const model::CatalogShape& shape);
 
 }  // namespace pu::llm

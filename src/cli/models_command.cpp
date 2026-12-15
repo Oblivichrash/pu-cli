@@ -28,7 +28,7 @@ model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
 
 }  // namespace
 
-int RunModels(const ModelsOptions& options, const model::Endpoint& endpoint,
+int RunModels(const ModelsOptions& options, const model::ModelBinding& endpoint,
               http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
               const std::string& config_path, const std::string& agent_name) {
   const std::vector<model::ModelEntry> models = llm::ListModels(endpoint, http);

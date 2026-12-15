@@ -26,7 +26,7 @@ class ModelLister;
 
 namespace pu::model {
 
-struct Endpoint;
+struct ModelBinding;
 
 enum class VendorId {
   kOllama,

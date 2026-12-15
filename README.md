@@ -29,7 +29,7 @@ mkdir -p .pu
 cat > .pu/agents.json <<'JSON'
 {
   "name": "local-assistant",
-  "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen3.5:2b" }
+  "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen3.5:2b" }
 }
 JSON
 ./build/pu check

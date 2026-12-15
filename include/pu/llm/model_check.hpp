@@ -16,7 +16,7 @@ struct ModelCheck {
   std::string detail;
 };
 
-std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
+std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
                                      const std::vector<model::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http);
 

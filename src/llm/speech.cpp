@@ -7,7 +7,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 #include <boost/json.hpp>
 
@@ -18,7 +18,7 @@
 namespace pu::llm {
 namespace {
 
-boost::json::object SpeechBody(const model::Endpoint& cfg, const std::string& text) {
+boost::json::object SpeechBody(const model::ModelBinding& cfg, const std::string& text) {
   boost::json::object body;
   body["model"] = cfg.model;
   body["input"] = text;
@@ -28,7 +28,7 @@ boost::json::object SpeechBody(const model::Endpoint& cfg, const std::string& te
 
 }  // namespace
 
-std::string Speak(const model::Endpoint& cfg, pu::http::HttpClient& http,
+std::string Speak(const model::ModelBinding& cfg, pu::http::HttpClient& http,
                   const std::string& text) {
   if (text.empty()) return {};
 

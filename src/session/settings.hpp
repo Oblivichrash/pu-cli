@@ -8,7 +8,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::session {
@@ -27,15 +27,15 @@ struct SettingView {
 using Overrides = boost::json::object;
 
 struct InForce {
-  model::Endpoint endpoint;
+  model::ModelBinding model_binding;
 
-  static InForce Resolve(const model::Endpoint& agent_endpoint,
+  static InForce Resolve(const model::ModelBinding& agent_endpoint,
                          const Overrides& overrides);
 };
 
 boost::json::value ParseSetting(const std::string& name, const boost::json::value& raw);
 
-std::vector<SettingView> ViewSettings(const model::Endpoint& agent_endpoint,
+std::vector<SettingView> ViewSettings(const model::ModelBinding& agent_endpoint,
                                       const Overrides& overrides);
 
 }  // namespace pu::session

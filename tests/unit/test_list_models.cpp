@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/cli/models_command.hpp"
@@ -72,7 +72,7 @@ int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  return cli::RunModels(options, EndpointOfType(model::VendorId::kOpenAI,
+  return cli::RunModels(options, ModelBindingOfType(model::VendorId::kOpenAI,
                                                      "https://x.example/v1"),
                               *http, http, "", "");
 }
@@ -86,7 +86,7 @@ TEST_CASE("[list_models] ollama reads /api/tags and the models' names", "[list_m
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOllama, "http://localhost:11434"), *mock);
+      ModelBindingOfType(model::VendorId::kOllama, "http://localhost:11434"), *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"gpt-oss:20b", "q:2b"});
   REQUIRE(mock->last_get_url == "http://localhost:11434/api/tags");
 }
@@ -98,7 +98,7 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"org/one", "org/two"});
   REQUIRE(mock->last_get_url == "https://x.example/v1/models");
 }
@@ -111,7 +111,7 @@ TEST_CASE("[list_models] ollama-cloud reads the cloud catalogue with a bearer ke
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOllamaCloud, "https://ollama.com/v1", "cloud-secret"),
+      ModelBindingOfType(model::VendorId::kOllamaCloud, "https://ollama.com/v1", "cloud-secret"),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"cloud/one", "cloud/two"});
   REQUIRE(mock->last_get_url == "https://ollama.com/v1/models");
@@ -132,7 +132,7 @@ TEST_CASE("[list_models] a model's own effort levels are what the listing report
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].caps.efforts ==
           std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
@@ -150,7 +150,7 @@ TEST_CASE("[list_models] a declared window is read when no capability field name
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].caps.max_input_tokens == 8192);
   REQUIRE(models[1].caps.max_input_tokens == 0);
@@ -165,7 +165,7 @@ TEST_CASE("[list_models] a schema's own display names feed the label and the sum
     ]})"};
   };
 
-  model::Endpoint endpoint = EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1");
+  model::ModelBinding endpoint = ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1");
   const model::CatalogShape named{
       .container = "data",
       .id_key = "id",
@@ -191,7 +191,7 @@ TEST_CASE("[list_models] an api key rides the request as a bearer header", "[lis
   };
 
   (void)llm::ListModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1", "nvapi-secret"),
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1", "nvapi-secret"),
       *mock);
   REQUIRE(mock->last_headers.size() == 1);
   REQUIRE(mock->last_headers[0] == "Authorization: Bearer nvapi-secret");
@@ -205,7 +205,7 @@ TEST_CASE("[list_models] a listing that names no model is empty, not an error",
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOllama, "http://localhost:11434"), *mock);
+      ModelBindingOfType(model::VendorId::kOllama, "http://localhost:11434"), *mock);
   REQUIRE(models.empty());
 }
 
@@ -217,7 +217,7 @@ TEST_CASE("[list_models] a body that does not parse is an Error, not a crash",
   };
 
   REQUIRE_THROWS_AS(llm::ListModels(
-                        EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+                        ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                         *mock),
                     std::system_error);
 }
@@ -235,7 +235,7 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
 
   const std::string address = model::DefaultAddressFor(model::VendorId::kTencent);
   const auto models =
-      llm::ListModels(EndpointOfType(model::VendorId::kTencent, address), *mock);
+      llm::ListModels(ModelBindingOfType(model::VendorId::kTencent, address), *mock);
 
   REQUIRE(mock->last_get_url == "https://copilot.tencent.com/v3/config");
   REQUIRE(IdsOf(models) ==
@@ -256,7 +256,7 @@ TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's c
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
+      ModelBindingOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"glm-5.2"});
   REQUIRE(models.at(0).caps.max_input_tokens == 128000);
@@ -274,7 +274,7 @@ TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
+      ModelBindingOfType(model::VendorId::kTencent, model::DefaultAddressFor(model::VendorId::kTencent)),
       *mock);
   REQUIRE(models.empty());
 }
@@ -287,7 +287,7 @@ TEST_CASE("[list_models] a tencent key rides the config read too", "[list_models
   };
 
   (void)llm::ListModels(
-      EndpointOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2", "ck_x"),
+      ModelBindingOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2", "ck_x"),
       *mock);
   REQUIRE(HasHeader(mock->last_headers, "Authorization"));
 }
@@ -300,11 +300,11 @@ TEST_CASE("[list_models] a container the answer does not carry is a refusal nami
   };
 
   REQUIRE_THROWS_AS(
-      llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock),
+      llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock),
       std::system_error);
 
   try {
-    (void)llm::ListModels(EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+    (void)llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
                              *mock);
   } catch (const std::system_error& e) {
     const std::string message = e.what();
@@ -321,7 +321,7 @@ TEST_CASE("[list_models] a container holding null is an empty listing, not a mis
   };
 
   const auto models = llm::ListModels(
-      EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.empty());
 }
 
@@ -339,12 +339,12 @@ TEST_CASE("[list_models] a listing that never arrives throws what the caller map
   cli::ModelsOptions options;
   options.verify = true;
   const QuietStdout quiet;
-  REQUIRE_THROWS_AS(llm::ListModels(EndpointOfType(model::VendorId::kOpenAI,
+  REQUIRE_THROWS_AS(llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI,
                                                   "https://x.example/v1"),
                                     *mock),
                     std::system_error);
   REQUIRE_THROWS_AS(cli::RunModels(options,
-                                         EndpointOfType(model::VendorId::kOpenAI,
+                                         ModelBindingOfType(model::VendorId::kOpenAI,
                                                        "https://x.example/v1"),
                                          *http, http, "", ""),
                     std::system_error);
@@ -370,7 +370,7 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
   options.verify = true;
   const QuietStdout quiet;
   const int code = cli::RunModels(
-      options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
+      options, ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
   REQUIRE(posts == 2);
@@ -389,7 +389,7 @@ TEST_CASE("[list_models] --entry with no table to copy from is a usage error",
   options.entry_id = "org/one";
   const QuietStdout quiet;
   const int code = cli::RunModels(
-      options, EndpointOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
+      options, ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *http, http,
       "", "");
 
   REQUIRE(code == 1);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
 #include <system_error>
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 #include "pu/core/json.hpp"
 
@@ -26,7 +26,7 @@ VendorId ReadVendor(const boost::json::value& j) {
 Protocol ReadProtocol(const boost::json::value& j) {
   const std::string name = json::ValueOrDefault<std::string>(j, "protocol", "");
   if (name.empty()) {
-    throw std::system_error{config::errc::invalid_config, "Missing protocol in endpoint; name one of " +
+    throw std::system_error{config::errc::invalid_config, "Missing protocol in model_binding; name one of " +
                        std::string(ProtocolNamesList())};
   }
   const std::optional<Protocol> parsed = ParseProtocol(name);
@@ -37,7 +37,7 @@ Protocol ReadProtocol(const boost::json::value& j) {
   return *parsed;
 }
 
-void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
+void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
   for (const std::string_view key : cfg.Route().keys) {
     if (!json::HasKey(j, key)) continue;
     cfg.route_values[std::string(key)] = j.at(key);
@@ -60,7 +60,7 @@ void ReadRouteValues(Endpoint& cfg, const boost::json::value& j) {
 
 }  // namespace
 
-void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
+void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.vendor = ReadVendor(j);
   cfg.protocol = ReadProtocol(j);
   cfg.address = json::ValueOrDefault<std::string>(j, "address", "");
@@ -89,26 +89,26 @@ void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j) {
   }
 }
 
-Endpoint ReadEndpoint(const boost::json::value& j) {
-  Endpoint cfg;
-  ReadEndpointFields(cfg, j);
+ModelBinding ReadModelBinding(const boost::json::value& j) {
+  ModelBinding cfg;
+  ReadModelBindingFields(cfg, j);
   return cfg;
 }
 
-const Vendor& VendorForConfig(const Endpoint& cfg) {
+const Vendor& VendorForConfig(const ModelBinding& cfg) {
   if (cfg.address.empty()) {
     throw std::system_error{config::errc::invalid_config, "Missing address for vendor: " + std::string(VendorName(cfg.vendor))};
   }
   return VendorForId(cfg.vendor);
 }
 
-Endpoint EndpointForVendor(std::string_view vendor) {
+ModelBinding ModelBindingForVendor(std::string_view vendor) {
   const std::optional<VendorId> id = ParseVendorId(vendor);
   if (!id) {
     throw std::system_error{config::errc::invalid_config, "Unknown vendor: " + std::string(vendor) + "; name one of " +
                            VendorNames()};
   }
-  Endpoint cfg;
+  ModelBinding cfg;
   cfg.vendor = *id;
   cfg.protocol = DefaultRoute(*id).protocol;
   cfg.address = DefaultAddressFor(*id, cfg.protocol);

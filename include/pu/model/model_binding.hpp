@@ -15,7 +15,7 @@
 
 namespace pu::model {
 
-struct Endpoint {
+struct ModelBinding {
   VendorId vendor = VendorId::kOllama;
   Protocol protocol = Protocol::kChatCompletions;
   std::string address;
@@ -71,7 +71,7 @@ struct Endpoint {
   Protocol ProtocolId() const { return protocol; }
 };
 
-inline std::string RouteKeyList(const Endpoint& cfg) {
+inline std::string RouteKeyList(const ModelBinding& cfg) {
   std::string names;
   for (const std::string_view named : cfg.Route().keys) {
     if (!names.empty()) names += ", ";
@@ -80,19 +80,19 @@ inline std::string RouteKeyList(const Endpoint& cfg) {
   return names.empty() ? std::string("no thinking key") : names;
 }
 
-inline bool RouteNamesKey(const Endpoint& cfg, std::string_view key) {
+inline bool RouteNamesKey(const ModelBinding& cfg, std::string_view key) {
   for (const std::string_view named : cfg.Route().keys) {
     if (named == key) return true;
   }
   return false;
 }
 
-void ReadEndpointFields(Endpoint& cfg, const boost::json::value& j);
-Endpoint ReadEndpoint(const boost::json::value& j);
-const Vendor& VendorForConfig(const Endpoint& cfg);
+void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j);
+ModelBinding ReadModelBinding(const boost::json::value& j);
+const Vendor& VendorForConfig(const ModelBinding& cfg);
 
 inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
-                       const Endpoint& cfg) {
+                       const ModelBinding& cfg) {
   j = {
       {"vendor", VendorName(cfg.vendor)},
       {"address", cfg.address},
@@ -113,11 +113,11 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
   if (cfg.context_window) j.as_object()["context_window"] = *cfg.context_window;
 }
 
-inline Endpoint tag_invoke(boost::json::value_to_tag<Endpoint>,
+inline ModelBinding tag_invoke(boost::json::value_to_tag<ModelBinding>,
                                 const boost::json::value& j) {
-  return ReadEndpoint(j);
+  return ReadModelBinding(j);
 }
 
-Endpoint EndpointForVendor(std::string_view vendor);
+ModelBinding ModelBindingForVendor(std::string_view vendor);
 
 }  // namespace pu::model

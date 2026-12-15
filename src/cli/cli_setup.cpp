@@ -154,7 +154,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     return std::nullopt;
   }
 
-  model::Endpoint probe;
+  model::ModelBinding probe;
   probe.vendor = choice.vendor;
   probe.protocol = choice.protocol;
   probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.vendor, choice.protocol) : choice.address;

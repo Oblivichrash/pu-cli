@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/model/model_binding.hpp"
 
 namespace pu::config {
 

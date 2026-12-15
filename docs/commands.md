@@ -15,7 +15,7 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 | `pu serve [--bind ADDR] [--port N]` | The local Web UI and WebSocket. |
 | `pu sse URL [--format text\|json\|raw]` | Events from any `text/event-stream` endpoint. |
 
-`ask` does not write the session. `chat` does; `/rewind` and `/endpoint` are chat commands. A prompt may be an argument, piped stdin, or `-` for stdin.
+`ask` does not write the session. `chat` does; `/rewind` and `/model-binding` are chat commands. A prompt may be an argument, piped stdin, or `-` for stdin.
 
 `delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
 
@@ -24,7 +24,7 @@ A minimal child file is:
 ```json
 {
   "name": "reviewer",
-  "endpoint": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
+  "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
 }
 ```
 

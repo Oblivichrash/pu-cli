@@ -79,7 +79,7 @@ class Runtime {
 
   void SetDefaultAgent(const std::string& agent_name);
   void SwitchAgent(const config::AgentEntry& new_agent);
-  void SwitchEndpoint(const model::Endpoint& endpoint);
+  void SwitchModelBinding(const model::ModelBinding& endpoint);
 
   std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
   const std::string& ConfigPath() const { return config_path_; }
@@ -125,7 +125,7 @@ class Runtime {
 
   bool RewindBefore(size_t turn);
 
-  model::Endpoint CurrentEndpoint() const;
+  model::ModelBinding CurrentModelBinding() const;
 
   std::string CurrentThinkingLevel() const;
   int ContextWindow() const;
@@ -139,7 +139,7 @@ class Runtime {
   void ClearSettings();
 
  private:
-  model::Endpoint ConfiguredEndpoint() const;
+  model::ModelBinding ConfiguredModelBinding() const;
   void Activate(const config::AgentEntry& agent);
   void RebuildToolbox(const config::AgentEntry& agent);
   void SaveCurrentSession();
