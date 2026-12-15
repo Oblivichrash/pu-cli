@@ -19,6 +19,8 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 
 `delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
 
+Several agents run side by side as several workspaces: each directory is one agent with its own `.pu/agents.json`, and each workspace that wants a page runs its own `pu serve --port N` -- one port per agent, one page per agent. The workspaces connect through delegation: the parent's `delegates` names the child directory, and the child's `delegation: "open"` says it accepts the call; both sides must agree, and [design/multi-agent.md](design/multi-agent.md) owns the model.
+
 A minimal child file is:
 
 ```json
