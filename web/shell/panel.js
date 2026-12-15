@@ -180,88 +180,127 @@ function showUsage(payload) {
   renderContextBar();
 }
 
+function spentTokens(total) {
+  if (!total) return null;
+  const value = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+  const all = value(total.total_tokens);
+  if (Number.isFinite(all) && all > 0) return all;
+  const prompt = value(total.prompt_tokens);
+  const completion = value(total.completion_tokens);
+  if (Number.isFinite(prompt) && Number.isFinite(completion)) return prompt + completion;
+  if (Number.isFinite(prompt) && prompt > 0) return prompt;
+  return Number.isFinite(all) ? all : null;
+}
+
+function sumUsage(value) {
+  return Number.isFinite(Number(value)) ? Number(value) : 0;
+}
+
+function elapsedLine(ms) {
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = ms / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${Math.round(seconds % 60)}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
+
 function renderContextBar() {
   const fill = document.getElementById("usage-fill");
   const barEl = document.getElementById("status-usage");
   if (!fill || !barEl) return;
-  const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                  PU.lastTurnModel || PU.endpointModelShown);
 
-  if (!Number.isFinite(prompt)) {
+  // The figure is what the session has spent, not what the last reply happened to
+  // carry. An empty last reply used to leave the status bar reading "0 tok" beside
+  // a tooltip holding the real total.
+  const spent = spentTokens(PU.usageTotal);
+  if (!Number.isFinite(spent)) {
     setText("usage-text", "—");
     fill.style.width = "0";
     fill.className = "";
     barEl.className = "status-item usage";
-    barEl.title = "How much context the last reply ran against";
+    barEl.title = "What this session has spent";
     return;
   }
+  setText("usage-text", `${spent.toLocaleString()} tok`);
 
-  setText("usage-text", window
-      ? `${prompt.toLocaleString()} / ${window.toLocaleString()}`
-      : `${prompt.toLocaleString()} tok`);
-
-  if (!window) {
+  // The bar still gauges one reply against the model's window: a session total is
+  // not bounded by a single window and would only ever read as full.
+  const prompt = PU.lastTurnPrompt;
+  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+                                  PU.lastTurnModel || PU.endpointModelShown);
+  if (!Number.isFinite(prompt) || !window) {
     fill.style.width = "0";
     fill.className = "";
     barEl.className = "status-item usage";
-    renderUsageTitle();
-    return;
+  } else {
+    const ratio = Math.min(prompt / window, 1);
+    fill.style.width = (ratio * 100).toFixed(1) + "%";
+    const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
+    fill.className = level;
+    barEl.className = "status-item usage" + (level ? " " + level : "");
   }
-
-  const ratio = Math.min(prompt / window, 1);
-  fill.style.width = (ratio * 100).toFixed(1) + "%";
-  const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
-  fill.className = level;
-  barEl.className = "status-item usage" + (level ? " " + level : "");
   renderUsageTitle();
 }
 
 function renderUsageTitle() {
   const barEl = document.getElementById("status-usage");
   if (!barEl) return;
+  const lines = [];
+
   const prompt = PU.lastTurnPrompt;
-  if (!Number.isFinite(prompt)) return;
-  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                  PU.lastTurnModel || PU.endpointModelShown);
-  const lines = [PU.lastTurnLine || `${prompt.toLocaleString()} tokens`];
-  if (window) {
-    lines.push(`${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`);
-  } else {
-    lines.push("this model reports no window to measure it against");
+  if (Number.isFinite(prompt)) {
+    const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+                                    PU.lastTurnModel || PU.endpointModelShown);
+    lines.push("This reply");
+    lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
+    lines.push(window
+        ? `${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`
+        : "this model reports no window to measure it against");
+    const cached = PU.lastTurnCached;
+    if (Number.isFinite(cached) && prompt > 0) {
+      const share = Math.min(cached / prompt, 1);
+      lines.push(
+          `${cached.toLocaleString()} came from the cache, so about ` +
+          `${Math.round((1 - share) * 100)}% of this prompt was billed at the full rate`);
+    }
   }
-  const cached = PU.lastTurnCached;
-  if (Number.isFinite(cached) && prompt > 0) {
-    const share = Math.min(cached / prompt, 1);
-    lines.push(
-        `${cached.toLocaleString()} came from the cache, so about ` +
-        `${Math.round((1 - share) * 100)}% of this prompt was billed at the full rate`);
-  }
+
   const total = PU.usageTotal;
   if (total) {
-    const sum = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
-    lines.push("");
+    const turns = sumUsage(total.turns);
+    if (lines.length > 0) lines.push("");
+    lines.push(`This session  ·  ${turns} turn${turns === 1 ? "" : "s"}`);
     lines.push(
-        `${sum(total.turns)} turn${sum(total.turns) === 1 ? "" : "s"}  ·  ` +
-        `${sum(total.prompt_tokens).toLocaleString()} prompt  ·  ` +
-        `${sum(total.completion_tokens).toLocaleString()} completion`);
-    if (sum(total.cached_tokens) > 0) {
-      lines.push(`${sum(total.cached_tokens).toLocaleString()} tokens came from the cache`);
+        `${sumUsage(total.prompt_tokens).toLocaleString()} prompt  ·  ` +
+        `${sumUsage(total.completion_tokens).toLocaleString()} completion  ·  ` +
+        `${sumUsage(total.total_tokens).toLocaleString()} total`);
+    if (sumUsage(total.rounds) > 0) {
+      lines.push(`${sumUsage(total.rounds)} provider calls`);
+    }
+    if (sumUsage(total.duration_ms) > 0) {
+      lines.push(`${elapsedLine(sumUsage(total.duration_ms))} elapsed`);
+    }
+    if (sumUsage(total.cached_tokens) > 0) {
+      lines.push(`${sumUsage(total.cached_tokens).toLocaleString()} tokens came from the cache`);
     }
     if (total.cost && Number.isFinite(Number(total.cost.amount))) {
       lines.push(`${Number(total.cost.amount)} ${total.cost.unit || ""}`.trim());
-    } else if (sum(total.priced_turns) > 0) {
-      lines.push(`price not summed (${sum(total.priced_turns)} of ${sum(total.turns)} turns priced)`);
+    } else if (sumUsage(total.priced_turns) > 0) {
+      lines.push(`price not summed (${sumUsage(total.priced_turns)} of ${turns} turns priced)`);
     } else {
       lines.push("no vendor here reported a price");
     }
   }
+
+  if (lines.length === 0) lines.push("What this session has spent");
   barEl.title = lines.join("\n");
 }
 
 function renderUsageTotal(total) {
   PU.usageTotal = total && Number.isFinite(Number(total.turns)) ? total : null;
-  renderUsageTitle();
+  renderContextBar();
 }
 
 function renderToolList(tools) {
