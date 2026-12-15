@@ -9,7 +9,7 @@ These rules apply to new work: every commit, pull request, and file added from h
 - Fill in every section of the [template](.github/pull_request_template.md).
 - A `Co-authored-by:` trailer is a record of a real co-author, never a requirement: no trailer is expected on a change you wrote alone.
 
-Work happens on a branch taken from `main` and lands through a pull request that is merged into `main`. There is no long-lived `develop` branch: a second line to keep in sync only drifts, and a rebase merge makes it drift silently because the commits it rewrites are no longer ancestors of `main`. Merge with a merge commit or a squash, never a rebase.
+Work happens on a branch taken from `develop` and lands through a pull request merged into `develop`. `develop` is cut from `main` and merges back into `main` through a pull request; `main` is the line a release builds from. Merge with a merge commit or a squash, never a rebase: a rebase rewrites commits that another line may already name as ancestors, so a second branch only drifts — and rebase-merged, it drifts silently.
 
 ## Commit Messages
 Follow [Conventional Commits](https://www.conventionalcommits.org/): one coherent change per commit, an imperative summary within 72 characters, and a body that says why.
