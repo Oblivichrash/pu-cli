@@ -143,6 +143,9 @@ std::string AskDirTool::Answer(const std::string& target, const std::string& pro
                            {"source", answer->source()},
                            {"rank", answer->rank()}}},
   };
+  if (!result.agent.empty()) {
+    extra["agent"] = boost::json::object{{"name", result.agent}, {"model", result.model}};
+  }
   return MakeToolResultJson(true, result.answer, "", 0, false, Refusal::kNone, &extra);
 }
 

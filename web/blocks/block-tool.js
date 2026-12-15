@@ -99,6 +99,13 @@ class ToolBlock extends HTMLElement {
       this.body.insertBefore(
           labelledPre("tool-args", label, text, ""), this.childrenEl);
     }
+    if (block.agent && block.agent.name) {
+      const who = block.agent.model
+        ? `${block.agent.name} (${block.agent.model})`
+        : String(block.agent.name);
+      this.body.insertBefore(
+          labelledPre("tool-args", "answered by", who, ""), this.childrenEl);
+    }
     if (block.status !== "running" && block.status !== "pending") {
       this.body.insertBefore(labelledPre(
           "tool-result",

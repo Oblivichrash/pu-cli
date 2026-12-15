@@ -87,6 +87,7 @@ function applyBlockFrame(blocks, type, payload) {
     block.error = String(body.error || "");
     if (body.duration_ms !== undefined) block.duration_ms = body.duration_ms;
     if (body.page !== undefined) block.page = body.page;
+    if (body.agent !== undefined) block.agent = body.agent;
     block.status = "done";
     block.collapsed = true;
   }

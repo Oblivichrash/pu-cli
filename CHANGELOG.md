@@ -4,6 +4,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ## Unreleased
 
+### Added
+
+- An `ask_dir` result names who answered: the child agent's name and model ride the tool result, and the tool card shows them beside the output, so a delegated answer says whose work it is.
+
 ### Changed
 
 - **Breaking** The configured model target is now `model_binding`, not `endpoint`, throughout the external contract: `agents.json` uses `"model_binding"`, the chat command is `/model-binding`, the Web API is `/api/model-binding`, and the session answer uses `model_binding_model` / `model_binding_address`. The C++ value object is `model::ModelBinding`; no endpoint alias is kept.

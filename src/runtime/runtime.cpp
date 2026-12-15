@@ -454,6 +454,12 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
     Runtime child(std::move(child_options));
     child.Initialize();
 
+    result.agent = child.agent_manager_->ActiveAgentName();
+    if (const config::AgentEntry* child_entry =
+            child.agent_manager_->AgentConfig(result.agent)) {
+      result.model = child_entry->model_binding.model;
+    }
+
     const ExecutionResult answered =
         child.ProcessInput(request.prompt, request.cancel_token);
     if (const auto session = child.DefaultSession()) {

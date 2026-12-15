@@ -31,6 +31,8 @@ struct DelegationRequest {
 struct DelegationReply {
   std::string answer;
   std::string error;
+  std::string agent;  // who answered: the child workspace's own agent name
+  std::string model;  // and the model that answered, from the child's own file
   std::optional<Cost> cost;
   int prompt_tokens = 0;
   int completion_tokens = 0;
@@ -95,6 +97,7 @@ struct ToolResult {
   std::string error;     // the tool layer's verdict: why it failed or was refused
   int exit_code = 0;     // the command's own exit code, or -1 when it never ran
   boost::json::value page;
+  boost::json::value agent;  // delegated asks: the child agent's name and model
 };
 
 inline std::string MakeToolResultJson(bool success, const std::string& output,
@@ -146,6 +149,7 @@ inline ToolResult ParseToolResult(const std::string& raw) {
       r.error = json::ValueOrDefault<std::string>(j, "error", "");
       r.exit_code = json::ValueOrDefault<int>(j, "exit_code", 0);
       const boost::json::object& obj = j.as_object();
+      if (obj.contains("agent")) r.agent = obj.at("agent");
       if (obj.contains("lines") || obj.contains("stored")) {
         boost::json::object page;
         for (const char* key : {"lines", "stored", "read_more", "buffer"}) {

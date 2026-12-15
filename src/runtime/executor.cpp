@@ -390,7 +390,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
       turn.output_callback(ToolEndOutputEvent(call.id, call.name, call.arguments,
                                               parsed.valid ? parsed.output : tool_result,
                                               parsed.valid ? parsed.error : std::string{},
-                                              page, tool_ms));
+                                              page, parsed.agent, tool_ms));
     }
 
     ChatMessage tool_msg;

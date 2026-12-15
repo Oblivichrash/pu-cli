@@ -112,6 +112,8 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
 
   // The gate is open: what fails is the unreachable endpoint, not the child's refusal.
   REQUIRE_FALSE(Says(result.error, "does not accept delegation"));
+  REQUIRE(result.agent == "reviewer");
+  REQUIRE(result.model == "unused");
 
   fs::remove_all(root);
 }

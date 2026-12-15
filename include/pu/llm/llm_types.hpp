@@ -262,6 +262,7 @@ struct OutputEvent {
   std::string output;
   std::string error;
   boost::json::value page;
+  boost::json::value agent;
   std::int64_t duration_ms = 0;
 };
 
@@ -296,7 +297,7 @@ inline OutputEvent ToolStartOutputEvent(ToolCall call) {
 inline OutputEvent ToolEndOutputEvent(std::string id, std::string name,
                                       boost::json::value arguments, std::string output,
                                       std::string error, boost::json::value page,
-                                      std::int64_t duration_ms) {
+                                      boost::json::value agent, std::int64_t duration_ms) {
   OutputEvent event;
   event.id = event.tool_id = id;
   event.kind = OutputEvent::Kind::kToolEnd;
@@ -305,6 +306,7 @@ inline OutputEvent ToolEndOutputEvent(std::string id, std::string name,
   event.output = std::move(output);
   event.error = std::move(error);
   event.page = std::move(page);
+  event.agent = std::move(agent);
   event.duration_ms = duration_ms;
   return event;
 }

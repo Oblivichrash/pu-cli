@@ -194,7 +194,7 @@ void ApplyToState(boost::json::object& state, const std::string& type,
       block = FindBlock(blocks.as_array(), id);
     }
     if (block == nullptr) return;
-    for (const char* key : {"output", "error", "page", "duration_ms"}) {
+    for (const char* key : {"output", "error", "page", "agent", "duration_ms"}) {
       if (const boost::json::value* found = body.if_contains(key)) (*block)[key] = *found;
     }
     (*block)["status"] = "done";

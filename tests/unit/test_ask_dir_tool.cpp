@@ -27,6 +27,17 @@ boost::json::value Ask(const std::string& who, const std::string& prompt) {
 
 }  // namespace
 
+TEST_CASE("an ask_dir result carries who answered", "[ask_dir]") {
+  const boost::json::object extra{
+      {"agent", boost::json::object{{"name", "reviewer"}, {"model", "qwen2.5:0.5b"}}}};
+  const std::string raw = pu::tools::MakeToolResultJson(true, "the answer", "", 0, false,
+                                                        pu::tools::Refusal::kNone, &extra);
+  const auto parsed = pu::tools::ParseToolResult(raw);
+  REQUIRE(parsed.valid);
+  REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("name")) == "reviewer");
+  REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("model")) == "qwen2.5:0.5b");
+}
+
 TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
   pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader", "reviewer"});
   REQUIRE(tool.Name() == "ask_dir");
