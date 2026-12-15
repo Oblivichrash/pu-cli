@@ -144,6 +144,25 @@ TEST_CASE("An agent's identity reaches the model", "[executor]") {
   REQUIRE(context.find("Role: Reviews a diff") != std::string::npos);
 }
 
+TEST_CASE("The system context is rendered on configuration changes", "[executor]") {
+  Executor executor;
+  const std::string initial = executor.BuildStaticSystemContext();
+  REQUIRE(executor.BuildStaticSystemContext() == initial);
+
+  config::SecurityPolicy policy;
+  policy.sandbox_root = "/tmp/rendered";
+  executor.SetSecurityPolicy(policy);
+  const std::string with_policy = executor.BuildStaticSystemContext();
+  REQUIRE(with_policy.find("Sandbox root: /tmp/rendered") != std::string::npos);
+  REQUIRE(executor.BuildStaticSystemContext() == with_policy);
+
+  executor.SetAgentIdentity("review", "Reviews a diff and reports what is wrong with it");
+  const std::string with_identity = executor.BuildStaticSystemContext();
+  REQUIRE(with_identity.find("Agent: review") != std::string::npos);
+  REQUIRE(with_identity.find("Sandbox root: /tmp/rendered") != std::string::npos);
+  REQUIRE(executor.BuildStaticSystemContext() == with_identity);
+}
+
 namespace {
 
 class MockLLM : public LLMProvider {

@@ -131,7 +131,7 @@ void Executor::ProbeStaticEnvironment() {
                 static_env_info_.kernel_version);
 }
 
-std::string Executor::BuildStaticSystemContext() const {
+void Executor::RefreshSystemContext() {
   std::ostringstream oss;
 
   if (!agent_name_.empty() || !agent_description_.empty()) {
@@ -184,7 +184,14 @@ std::string Executor::BuildStaticSystemContext() const {
   oss << "5. A conclusion a tool returns -- a delegated answer, a review, a summary -- is passed "
          "on, not restated: say what you asked, what you did with it, and what is still open.\n";
 
-  return oss.str();
+  const std::string rendered = oss.str();
+  std::lock_guard<std::mutex> lock(system_context_mtx_);
+  system_context_ = rendered;
+}
+
+std::string Executor::BuildStaticSystemContext() const {
+  std::lock_guard<std::mutex> lock(system_context_mtx_);
+  return system_context_;
 }
 
 Executor::Executor() {
@@ -192,10 +199,12 @@ Executor::Executor() {
     return AskApproval(command, note);
   };
   ProbeStaticEnvironment();
+  RefreshSystemContext();
 }
 
 void Executor::SetSecurityPolicy(const config::SecurityPolicy& policy) {
   security_policy_ = policy;
+  RefreshSystemContext();
 }
 
 bool Executor::AskApproval(const std::string& command, std::string& note) {

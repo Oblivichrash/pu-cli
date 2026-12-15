@@ -173,9 +173,8 @@ The tool loop holds no session state (`main()` injects its collaborators) and ru
 - Security policy (sandbox root, forbidden patterns)
 - Current working directory (the sandbox root)
 - Tool-use guidelines for the model
-- Whatever `context_digest` returns, when a caller set one
 
-It is merged with the agent's configured `system_prompt`, which comes from `agents.json` via `Runtime::RebuildToolbox` and is not session state, so switching the endpoint does not clear it.
+The generated context is rendered once when the executor is configured and reused for every provider round; changing the security policy or agent identity re-renders it. It is merged with the agent's configured `system_prompt`, which comes from `agents.json` via `Runtime::RebuildToolbox` and is not session state, so switching the endpoint does not clear it.
 
 **Structured tool output.** Tools return JSON through the schema in `include/pu/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the `refusal` that names why the policy refused a call when one did. The header is the field set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which is a configuration to fix. The executor stores the envelope verbatim so the model sees what the tool produced, and reads `output`/`error` out of it only for the tool callbacks. `Toolbox::ExecuteTool` answers with the same envelope when the named tool is absent, so callers never parse two shapes.
 

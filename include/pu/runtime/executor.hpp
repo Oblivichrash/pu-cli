@@ -110,13 +110,30 @@ class Executor {
     return security_policy_.has_value() ? &*security_policy_ : nullptr;
   }
 
-  void SetSystemPrompt(std::string prompt) { system_prompt_ = std::move(prompt); }
+  void SetSystemPrompt(std::string prompt) {
+    system_prompt_ = std::move(prompt);
+    RefreshSystemContext();
+  }
 
-  void SetContextWindow(int tokens) { context_window_ = tokens; }
+  void SetContextWindow(int tokens) {
+    context_window_ = tokens;
+    RefreshSystemContext();
+  }
 
   void SetAgentIdentity(std::string name, std::string description) {
     agent_name_ = std::move(name);
     agent_description_ = std::move(description);
+    RefreshSystemContext();
+  }
+
+  void Configure(const config::SecurityPolicy& policy, std::string system_prompt,
+                 std::string agent_name, std::string agent_description, int context_window) {
+    SetSecurityPolicy(policy);
+    system_prompt_ = std::move(system_prompt);
+    agent_name_ = std::move(agent_name);
+    agent_description_ = std::move(agent_description);
+    context_window_ = context_window;
+    RefreshSystemContext();
   }
 
   void SetStopCheck(std::function<bool()> check) { stop_check_ = std::move(check); }
@@ -202,6 +219,9 @@ class Executor {
     bool probed = false;
   };
   StaticEnvInfo static_env_info_;
+
+  mutable std::mutex system_context_mtx_;
+  std::string system_context_;
 };
 
 }  // namespace pu
