@@ -102,8 +102,10 @@ void Runtime::Initialize(const std::string& config_path) {
     pu::InitLogging(log_level);
   }
 
-  std::string cfg_path =
-      config_path.empty() ? (workspace_root_ / ".pu" / "agents.json").string() : config_path;
+  std::string cfg_path = config_path.empty() ? options_.config_path : config_path;
+  if (cfg_path.empty()) {
+    cfg_path = (workspace_root_ / ".pu" / "agents.json").string();
+  }
 
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
@@ -373,16 +375,14 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
         return buffer ? buffer->payload() : std::string{};
       });
     }
-    auto exec_result =
-        executor_->Execute(input, session->Messages(),
-                           {.provider = provider.get(),
-                            .toolbox = &toolbox_,
-                            .output_callback = output_callback,
-                            .cancel_token = cancel_token,
-                            .command_stop_token = command_stop_token,
-                            .continuation = continuation,
-                            .endpoint_fingerprint = ContinuationFingerprint(endpoint)},
-                           std::move(carried));
+    Executor::Turn turn = Executor::Turn::For(*provider, toolbox_);
+    turn.output_callback = output_callback;
+    turn.cancel_token = cancel_token;
+    turn.command_stop_token = command_stop_token;
+    turn.continuation = continuation;
+    turn.endpoint_fingerprint = ContinuationFingerprint(endpoint);
+    auto exec_result = executor_->Execute(input, session->Messages(), std::move(turn),
+                                          std::move(carried));
     result = std::move(exec_result);
     RecordTurnUsage(*session, result, endpoint);
     SaveCurrentSession();
@@ -440,15 +440,18 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
   }
 
   try {
-    Runtime child;
-    child.workspace_root_ = target;
-    child.SetEphemeral();
-    if (!request.agent.empty()) child.SetDefaultAgent(request.agent);
-    child.delegated_ = true;
-    child.turn_cancel_ = request.cancel_token;
-    if (request.timeout.count() > 0) {
-      child.turn_deadline_ = std::chrono::steady_clock::now() + request.timeout;
-    }
+    Runtime::Options child_options{
+        .workspace_root = target,
+        .config_path = {},
+        .default_agent = request.agent,
+        .cancel_token = request.cancel_token,
+        .deadline = request.timeout.count() > 0
+                        ? std::chrono::steady_clock::now() + request.timeout
+                        : std::chrono::steady_clock::time_point{},
+        .ephemeral = true,
+        .delegated = true,
+    };
+    Runtime child(std::move(child_options));
     child.Initialize();
 
     const ExecutionResult answered =
@@ -568,10 +571,8 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
 
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
-  executor_->SetSecurityPolicy(std::move(security));
-  executor_->SetSystemPrompt(agent.endpoint.system_prompt.value_or(""));
-  executor_->SetAgentIdentity(agent.name, agent.description);
-  executor_->SetContextWindow(agent.endpoint.context_window.value_or(0));
+  executor_->Configure(security, agent.endpoint.system_prompt.value_or(""), agent.name,
+                       agent.description, agent.endpoint.context_window.value_or(0));
   agent_manager_->SetActiveAgent(agent.name);
 }
 

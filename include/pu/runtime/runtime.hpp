@@ -34,6 +34,26 @@ class Runtime {
   Runtime(const Runtime&) = delete;
   Runtime& operator=(const Runtime&) = delete;
 
+  struct Options {
+    std::filesystem::path workspace_root;
+    std::string config_path;
+    std::string default_agent;
+    CancelToken cancel_token = nullptr;
+    std::chrono::steady_clock::time_point deadline{};
+    bool ephemeral = false;
+    bool delegated = false;
+  };
+
+  explicit Runtime(Options options) : options_(std::move(options)) {
+    workspace_root_ = options_.workspace_root;
+    ephemeral_ = options_.ephemeral;
+    delegated_ = options_.delegated;
+    default_agent_override_ = options_.default_agent;
+    turn_cancel_ = options_.cancel_token;
+    turn_deadline_ = options_.deadline;
+    config_path_ = options_.config_path;
+  }
+
   void SetWorkspaceRoot(std::filesystem::path root) { workspace_root_ = std::move(root); }
 
   void SetEphemeral(bool ephemeral = true) { ephemeral_ = ephemeral; }
@@ -148,6 +168,7 @@ class Runtime {
 
   std::string default_agent_override_;
   std::string config_path_;
+  Options options_;
 
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
 };

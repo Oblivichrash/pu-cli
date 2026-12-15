@@ -244,6 +244,13 @@ void Executor::AbandonApproval() {
 
 ExecutionResult Executor::Execute(const std::string& input, Conversation& conversation,
                                   Turn turn, std::vector<ContentBlock> attachments) {
+  ExecutionResult invalid;
+  if (!turn.provider || !turn.toolbox) {
+    invalid.has_error = true;
+    invalid.error_message = "Executor::Execute requires a provider and toolbox";
+    return invalid;
+  }
+
   ChatMessage user_turn;
   user_turn.role = kUserRole;
   user_turn.SetText(input);

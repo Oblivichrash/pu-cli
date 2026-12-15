@@ -162,6 +162,13 @@ class Executor {
     CancelToken command_stop_token = nullptr;
     Continuation* continuation = nullptr;
     std::string endpoint_fingerprint = "";
+
+    static Turn For(LLMProvider& provider, Toolbox& toolbox) {
+      Turn turn;
+      turn.provider = &provider;
+      turn.toolbox = &toolbox;
+      return turn;
+    }
   };
 
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
@@ -184,6 +191,7 @@ class Executor {
   ToolContext BuildToolContext(const Turn& turn);
 
   void ProbeStaticEnvironment();
+  void RefreshSystemContext();
 
   bool AskApproval(const std::string& command, std::string& note);
 
