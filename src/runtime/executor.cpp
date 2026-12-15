@@ -3,10 +3,8 @@
 #include "pu/core/error.hpp"
 #include "pu/runtime/executor.hpp"
 
-#include "pu/core/platform.hpp"
-#include "pu/core/text.hpp"
 #include "pu/core/logging.hpp"
-#include "pu/core/process.hpp"
+#include "pu/core/platform.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/session/request.hpp"
 #include "pu/tools/toolbox.hpp"
@@ -16,14 +14,8 @@
 #include <spdlog/spdlog.h>
 
 #include <chrono>
-#include <algorithm>
 #include <iostream>
 #include <sstream>
-
-#ifdef _WIN32
-#include <windows.h>
-#include <winternl.h>
-#endif
 
 namespace pu {
 
@@ -74,137 +66,16 @@ bool RefusedForSize(std::string_view what) {
           has("maximum context") || has("prompt is too long") || has("too many tokens"));
 }
 
-#ifdef _WIN32
-std::string WindowsKernelVersion() {
-  using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
-  auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(
-      ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
-  if (rtl_get_version) {
-    RTL_OSVERSIONINFOW info{};
-    info.dwOSVersionInfoSize = sizeof(info);
-    if (rtl_get_version(&info) == 0) {
-      return std::to_string(info.dwMajorVersion) + "." + std::to_string(info.dwMinorVersion) + "." +
-             std::to_string(info.dwBuildNumber);
-    }
-  }
-  return "unknown";
-}
-#endif
-
-#ifndef _WIN32
-std::string RunShellCapture(const std::string& cmd) {
-  std::string output = pu::core::Run(cmd, pu::CancelToken{}, "", 0).captured.text;
-  while (!output.empty() && (output.back() == '\n' || output.back() == '\r' ||
-                             output.back() == ' ' || output.back() == '\t')) {
-    output.pop_back();
-  }
-  return output;
-}
-#endif
-
-std::string OsName() {
-#ifdef _WIN32
-  return "Windows";
-#else
-  return RunShellCapture("uname -s");
-#endif
-}
-
-std::string OsKernelVersion() {
-#ifdef _WIN32
-  return WindowsKernelVersion();
-#else
-  return RunShellCapture("uname -r");
-#endif
-}
-
 }  // namespace
-
-void Executor::ProbeStaticEnvironment() {
-  if (static_env_info_.probed) return;
-
-  static_env_info_.os_name = OsName();
-  static_env_info_.kernel_version = OsKernelVersion();
-  static_env_info_.probed = true;
-
-  spdlog::debug("Probed environment: OS='{}' kernel='{}'", static_env_info_.os_name,
-                static_env_info_.kernel_version);
-}
-
-void Executor::RefreshSystemContext() {
-  std::ostringstream oss;
-
-  if (!agent_name_.empty() || !agent_description_.empty()) {
-    oss << "=== Identity ===\n";
-    if (!agent_name_.empty()) oss << "Agent: " << agent_name_ << "\n";
-    if (!agent_description_.empty()) oss << "Role: " << agent_description_ << "\n";
-  }
-
-  oss << "=== Environment ===\n";
-  oss << "OS: " << static_env_info_.os_name << "\n";
-  oss << "Kernel: " << static_env_info_.kernel_version << "\n";
-  oss << "Working directory: ";
-  if (security_policy_ && !security_policy_->sandbox_root.empty()) {
-    oss << security_policy_->sandbox_root << "\n";
-  } else {
-    oss << ".\n";
-  }
-
-  oss << "=== Security Policy ===\n";
-  if (security_policy_) {
-    oss << "Sandbox root: " << security_policy_->sandbox_root << "\n";
-    oss << "Forbidden patterns: ";
-    if (security_policy_->forbidden_patterns.empty()) {
-      oss << "(none)";
-    } else {
-      for (std::size_t i = 0; i < security_policy_->forbidden_patterns.size(); ++i) {
-        if (i > 0) oss << ", ";
-        oss << "'" << security_policy_->forbidden_patterns[i] << "'";
-      }
-    }
-    oss << "\n";
-  } else {
-    oss << "(no security policy set)\n";
-  }
-
-  oss << "=== Exit Codes ===\n";
-  oss << "0 ok, 1 bad invocation or configuration, 2 provider refused or unreachable, 3 sandbox "
-         "refused every call, 4 stopped by a person. A `bash` result carries the command's own "
-         "exit code, which is whatever the command meant by it.\n";
-
-  oss << "=== Tool Use Guidelines ===\n";
-  oss << "1. Plan in your reasoning; put a plan in the reply only when it tells the user "
-         "something the work itself would not.\n";
-  oss << "2. Read the end you need, not the whole file: a file you are about to edit from its "
-         "head, a log or a failure from its tail with at='tail'.\n";
-  oss << "3. Output comes back one page at a time. Pass page.later or page.earlier back as `at` "
-         "to read the next one instead of running the command again; a page is stored, and "
-         "`grep` is for what you have not stored.\n";
-  oss << "4. Make parallel tool calls when they do not depend on each other.\n";
-  oss << "5. A conclusion a tool returns -- a delegated answer, a review, a summary -- is passed "
-         "on, not restated: say what you asked, what you did with it, and what is still open.\n";
-
-  const std::string rendered = oss.str();
-  std::lock_guard<std::mutex> lock(system_context_mtx_);
-  system_context_ = rendered;
-}
-
-std::string Executor::BuildStaticSystemContext() const {
-  std::lock_guard<std::mutex> lock(system_context_mtx_);
-  return system_context_;
-}
 
 Executor::Executor() {
   approval_.ask = [this](const std::string& command, std::string& note) {
     return AskApproval(command, note);
   };
-  ProbeStaticEnvironment();
-  RefreshSystemContext();
 }
 
 void Executor::SetSecurityPolicy(const config::SecurityPolicy& policy) {
   security_policy_ = policy;
-  RefreshSystemContext();
 }
 
 bool Executor::AskApproval(const std::string& command, std::string& note) {
@@ -329,7 +200,6 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
                                     ExecutionResult& result) {
   session::RequestInputs inputs;
   inputs.system_prompt = system_prompt_;
-  inputs.environment = BuildStaticSystemContext();
 
   std::vector<ChatMessage> history = session::BuildRequestPath(conversation.Graph(), inputs);
   std::vector<ToolDefinition> tools = turn.toolbox->ToolDefinitions();

@@ -684,6 +684,16 @@ bool EnablesTool(const AgentEntry& agent, const std::string& name) {
   return false;
 }
 
+std::string ComposeSystemPrompt(const AgentEntry& agent) {
+  std::string prompt = agent.endpoint.system_prompt.value_or("");
+  std::string identity;
+  if (!agent.name.empty()) identity += "Agent: " + agent.name + "\n";
+  if (!agent.description.empty()) identity += "Role: " + agent.description + "\n";
+  if (identity.empty()) return prompt;
+  if (!prompt.empty()) prompt += "\n\n";
+  return prompt + "=== Identity ===\n" + identity;
+}
+
 AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
   AgentEntry entry = ParseAgentEntry(j);

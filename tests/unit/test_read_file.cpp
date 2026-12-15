@@ -61,6 +61,15 @@ boost::json::object EnvelopeOf(const std::string& reply) {
 
 }  // namespace
 
+TEST_CASE("read_file carries paging guidance in its description", "[read_file]") {
+  pu::paging::Pager pager;
+  pu::tools::ReadFileTool tool(pager);
+  REQUIRE(Says(tool.Description(), "at='tail'"));
+  REQUIRE(Says(tool.Description(), "page.later"));
+  REQUIRE(Says(tool.Description(), "page.earlier"));
+  REQUIRE(Says(tool.Description(), "`grep`"));
+}
+
 TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
   Workspace workspace;
   const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);

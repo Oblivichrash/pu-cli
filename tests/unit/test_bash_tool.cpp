@@ -63,6 +63,11 @@ TEST_CASE("execute_bash reports success for a command that worked", "[bash]") {
   BashTool tool(".", pager);
   ToolContext ctx;
 
+  REQUIRE(tool.Description().find("1 bad invocation") != std::string::npos);
+  REQUIRE(tool.Description().find("command's own exit code") != std::string::npos);
+  REQUIRE(tool.Description().find("parallel tool calls") != std::string::npos);
+  REQUIRE(tool.Description().find("commands here run on ") != std::string::npos);
+
   auto j = boost::json::parse(tool.Execute(boost::json::value{{"command", "echo hello"}}, ctx));
 
   REQUIRE(j.at("success") == true);

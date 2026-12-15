@@ -78,7 +78,9 @@ std::string AskDirTool::Name() const { return "ask_dir"; }
 std::string AskDirTool::Description() const {
   return "Ask another agent a question and get only its answer. `ask` names who answers: an "
          "agent this table configures, or a directory whose own agent answers there. You get "
-         "the conclusion and not the reading.\n"
+         "the conclusion and not the reading. A conclusion a tool returns -- a delegated "
+         "answer, a review, a summary -- is passed on, not restated: say what you asked, what "
+         "you did with it, and what is still open.\n"
          "A directory must already carry its own configuration before you ask it: write "
          "'<dir>/.pu/agents.json' with write_file first, holding {\"name\": \"name\", "
          "\"endpoint\": {\"vendor\": ..., \"model\": ...}} (the same shape as this workspace's "

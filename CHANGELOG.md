@@ -6,6 +6,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- The executor no longer prepends a generated environment, security-policy or working-directory preamble. The system message is the agent's own prompt with its identity folded in; the host OS moves into `execute_bash`, and tool guidance and sandbox constraints travel with the tools that enforce them, so a model reads them only when that tool is enabled or refuses a call.
 - **Breaking** A workspace is asked as a sub-agent only if it says yes. `agents.json` gains `delegation`, `open` or `closed`, and silence means `closed`: a workspace that has not said yes is refused rather than answered, in its own words. A workspace that wants to be callable says so in its own file.
 - The Web status bar shows what the session has spent instead of the last reply's prompt, so an empty reply no longer reads as `0 tok` beside a populated total. The bar beside it still gauges this reply against the model's window, and the tooltip names the two figures separately with turns, calls, elapsed time and price.
 

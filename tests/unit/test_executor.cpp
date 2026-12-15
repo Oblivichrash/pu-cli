@@ -27,142 +27,6 @@ using Catch::Approx;
 
 using namespace pu;
 
-TEST_CASE("BuildStaticSystemContext includes environment info", "[executor]") {
-  Executor executor;
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("=== Environment ===") != std::string::npos);
-  REQUIRE(msg.find("OS: ") != std::string::npos);
-  REQUIRE(msg.find("Kernel: ") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext includes security policy when set", "[executor]") {  Executor executor;
-  config::SecurityPolicy policy;
-  policy.sandbox_root = "/tmp/sandbox";
-  policy.forbidden_patterns = {"rm -rf", "sudo"};
-  executor.SetSecurityPolicy(policy);
-
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("=== Security Policy ===") != std::string::npos);
-  REQUIRE(msg.find("Sandbox root: /tmp/sandbox") != std::string::npos);
-  REQUIRE(msg.find("Forbidden patterns: ") != std::string::npos);
-  REQUIRE(msg.find("'rm -rf'") != std::string::npos);
-  REQUIRE(msg.find("'sudo'") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext shows empty forbidden patterns correctly", "[executor]") {
-  Executor executor;
-  config::SecurityPolicy policy;
-  policy.sandbox_root = ".";
-  executor.SetSecurityPolicy(policy);
-
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("Forbidden patterns: (none)") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext shows no-security-policy message when unset", "[executor]") {
-  Executor executor;
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("(no security policy set)") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext names the working directory", "[executor]") {
-  Executor executor;
-  config::SecurityPolicy policy;
-  policy.sandbox_root = "/home/user/project";
-  executor.SetSecurityPolicy(policy);
-
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("Working directory: /home/user/project") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext working directory defaults to dot", "[executor]") {
-  Executor executor;
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("Working directory: .\n") != std::string::npos);
-}
-
-TEST_CASE("BuildStaticSystemContext includes tool use guidelines", "[executor]") {
-  Executor executor;
-  std::string msg = executor.BuildStaticSystemContext();
-
-  REQUIRE(msg.find("=== Tool Use Guidelines ===") != std::string::npos);
-  REQUIRE(msg.find("Plan in your reasoning") != std::string::npos);
-  REQUIRE(msg.find("at='tail'") != std::string::npos);
-  REQUIRE(msg.find("page.later") != std::string::npos);
-  REQUIRE(msg.find("parallel tool calls") != std::string::npos);
-  REQUIRE(msg.find("passed on, not restated") != std::string::npos);
-}
-
-TEST_CASE("What the environment probe found reaches the request", "[executor]") {
-  Executor executor;
-  const std::string context = executor.BuildStaticSystemContext();
-
-  REQUIRE(context.find("=== Environment ===") != std::string::npos);
-  REQUIRE(context.find("OS: \n") == std::string::npos);
-  REQUIRE(context.find("Kernel: \n") == std::string::npos);
-}
-
-TEST_CASE("The exit code table reaches the model", "[executor]") {
-  Executor executor;
-  const std::string context = executor.BuildStaticSystemContext();
-
-  REQUIRE(context.find("=== Exit Codes ===") != std::string::npos);
-  for (const char* code : {"0 ok", "1 bad invocation", "2 provider refused", "3 sandbox",
-                           "4 stopped by a person"}) {
-    INFO(code);
-    REQUIRE(context.find(code) != std::string::npos);
-  }
-  REQUIRE(context.find("command's own exit code") != std::string::npos);
-}
-
-TEST_CASE("The static context stays short enough to re-send every turn", "[executor]") {
-  Executor executor;
-  config::SecurityPolicy policy;
-  policy.sandbox_root = "/home/user/project";
-  executor.SetSecurityPolicy(policy);
-  executor.SetAgentIdentity("review", "Reviews a diff and reports what is wrong with it");
-
-  const std::string context = executor.BuildStaticSystemContext();
-  INFO(context.size() << " bytes");
-  REQUIRE(context.size() < 1300);
-}
-
-TEST_CASE("An agent's identity reaches the model", "[executor]") {
-  Executor executor;
-  REQUIRE(executor.BuildStaticSystemContext().find("=== Identity ===") == std::string::npos);
-
-  executor.SetAgentIdentity("review", "Reviews a diff and reports what is wrong with it");
-  const std::string context = executor.BuildStaticSystemContext();
-  REQUIRE(context.find("=== Identity ===") != std::string::npos);
-  REQUIRE(context.find("Agent: review") != std::string::npos);
-  REQUIRE(context.find("Role: Reviews a diff") != std::string::npos);
-}
-
-TEST_CASE("The system context is rendered on configuration changes", "[executor]") {
-  Executor executor;
-  const std::string initial = executor.BuildStaticSystemContext();
-  REQUIRE(executor.BuildStaticSystemContext() == initial);
-
-  config::SecurityPolicy policy;
-  policy.sandbox_root = "/tmp/rendered";
-  executor.SetSecurityPolicy(policy);
-  const std::string with_policy = executor.BuildStaticSystemContext();
-  REQUIRE(with_policy.find("Sandbox root: /tmp/rendered") != std::string::npos);
-  REQUIRE(executor.BuildStaticSystemContext() == with_policy);
-
-  executor.SetAgentIdentity("review", "Reviews a diff and reports what is wrong with it");
-  const std::string with_identity = executor.BuildStaticSystemContext();
-  REQUIRE(with_identity.find("Agent: review") != std::string::npos);
-  REQUIRE(with_identity.find("Sandbox root: /tmp/rendered") != std::string::npos);
-  REQUIRE(executor.BuildStaticSystemContext() == with_identity);
-}
-
 namespace {
 
 class MockLLM : public LLMProvider {
@@ -555,18 +419,19 @@ TEST_CASE("A tool the registry no longer holds cannot be executed", "[executor][
   REQUIRE(parsed.error == "Tool not found: older_tool");
 }
 
-TEST_CASE("The executor sends the system inputs ahead of the stored turns", "[executor][request]") {
+TEST_CASE("The executor sends the configured prompt ahead of the stored turns",
+          "[executor][request]") {
   Toolbox toolbox;
   Executor executor;
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
-  executor.SetSecurityPolicy(policy);
-  executor.SetSystemPrompt("be brief");
+  executor.Configure(policy, "be brief", 0);
 
   Conversation ws;
 
   CapturingLLM provider;
-  ExecutionResult result = executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+  ExecutionResult result =
+      executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
 
   REQUIRE(result.has_error == false);
 
@@ -574,8 +439,7 @@ TEST_CASE("The executor sends the system inputs ahead of the stored turns", "[ex
   REQUIRE(sent.size() == 2);
 
   REQUIRE(sent[0].role == "system");
-  REQUIRE(sent[0].Text().find("be brief") == 0);
-  REQUIRE(sent[0].Text().find("=== Environment ===") != std::string::npos);
+  REQUIRE(sent[0].Text() == "be brief");
 
   REQUIRE(sent[1].role == "user");
   REQUIRE(sent[1].Text() == "hello");
@@ -594,8 +458,9 @@ TEST_CASE("The executor sends no prompt of its own", "[executor][request]") {
   executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
 
   const std::vector<ChatMessage>& sent = provider.captured();
-  REQUIRE(sent.size() == 2);
-  REQUIRE(sent[0].Text().find("=== Environment ===") == 0);
+  REQUIRE(sent.size() == 1);
+  REQUIRE(sent[0].role == "user");
+  REQUIRE(sent[0].Text() == "hello");
 }
 
 TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
@@ -855,15 +720,14 @@ TEST_CASE("A tool round keeps one user message and one reply",
   REQUIRE(result.content == "done");
 
   const std::vector<ChatMessage>& messages = provider.second_round();
-  REQUIRE(messages.size() == 5);
-  REQUIRE(messages[0].role == "system");
-  REQUIRE(messages[1].role == "user");
-  REQUIRE(messages[2].role == "assistant");
-  REQUIRE(pu::HasToolCalls(messages[2].output_blocks));
+  REQUIRE(messages.size() == 4);
+  REQUIRE(messages[0].role == "user");
+  REQUIRE(messages[1].role == "assistant");
+  REQUIRE(pu::HasToolCalls(messages[1].output_blocks));
+  REQUIRE(messages[2].role == "tool");
+  REQUIRE(messages[2].tool_call_id == "call_1");
   REQUIRE(messages[3].role == "tool");
-  REQUIRE(messages[3].tool_call_id == "call_1");
-  REQUIRE(messages[4].role == "tool");
-  REQUIRE(messages[4].tool_call_id == "call_2");
+  REQUIRE(messages[3].tool_call_id == "call_2");
   // The old code appended a user note after the receipts; it is gone.
   for (const ChatMessage& msg : messages) {
     REQUIRE(msg.Text().find("stopped: wrong file") == std::string::npos);

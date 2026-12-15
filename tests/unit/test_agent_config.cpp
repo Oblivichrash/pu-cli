@@ -527,6 +527,25 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   REQUIRE(loaded.endpoint.api_key == "secret");
 }
 
+TEST_CASE("ComposeSystemPrompt folds identity into an agent's prompt", "[agent_config]") {
+  config::AgentEntry agent;
+  agent.name = "review";
+  agent.description = "Reviews a diff and reports what is wrong with it";
+  agent.endpoint.system_prompt = "be brief";
+
+  const std::string prompt = config::ComposeSystemPrompt(agent);
+  REQUIRE(prompt.find("be brief") == 0);
+  REQUIRE(prompt.find("=== Identity ===\n") != std::string::npos);
+  REQUIRE(prompt.find("Agent: review\n") != std::string::npos);
+  REQUIRE(prompt.find("Role: Reviews a diff") != std::string::npos);
+}
+
+TEST_CASE("ComposeSystemPrompt leaves a bare agent's prompt alone", "[agent_config]") {
+  config::AgentEntry agent;
+  agent.endpoint.system_prompt = "be brief";
+  REQUIRE(config::ComposeSystemPrompt(agent) == "be brief");
+}
+
 TEST_CASE("CreateEndpoint creates OllamaEndpoint", "[agent_config]") {
   model::Endpoint cfg;
   cfg.vendor = model::VendorId::kOllama;

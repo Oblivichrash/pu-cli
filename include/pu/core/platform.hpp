@@ -19,6 +19,9 @@ void SetupSignalHandler();
 
 bool ShutdownRequested();
 
+// The host OS name, for text that has to name the shell it describes.
+std::string OsName();
+
 CancelToken& ShutdownToken();
 
 int CurrentProcessId();

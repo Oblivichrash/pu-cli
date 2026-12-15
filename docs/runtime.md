@@ -167,18 +167,11 @@ The tool loop holds no session state (`main()` injects its collaborators) and ru
 
 **Tool context lifetimes.** `ToolContext` holds raw pointers into values that must outlive the tool call, so the `Control` and `Approval` structs it points at are `Executor` members filled in by `BuildToolContext`, not locals. `Control` is present only when the caller supplied a stop token — the CLI has no channel to stop a command, so its pointer stays null there.
 
-**System context.** `Executor` prepends a system message built from:
+**System prompt.** `Executor` sends only the agent's configured `system_prompt`, with its identity folded in by `config::ComposeSystemPrompt` when `Runtime::RebuildToolbox` builds the toolbox. There is no generated environment, policy, working-directory or kernel preamble. `BashTool::Description()` names the host OS when that tool is enabled; the security policy stays in the executor as execution state for `BuildToolContext`, enforced by the tools and reported in their refusal receipts rather than described on every turn.
 
-- OS name and kernel version (probed once, see below)
-- Security policy (sandbox root, forbidden patterns)
-- Current working directory (the sandbox root)
-- Tool-use guidelines for the model
-
-The generated context is rendered once when the executor is configured and reused for every provider round; changing the security policy or agent identity re-renders it. It is merged with the agent's configured `system_prompt`, which comes from `agents.json` via `Runtime::RebuildToolbox` and is not session state, so switching the endpoint does not clear it.
+**Tool guidance travels with the tool.** The rules the model needs to use a tool are not global system text: they live in that tool's `Description()`, which `Toolbox::ToolDefinitions()` sends as part of the definition. A tool that is not enabled is not sent, so its guidance is not sent either — the model reads paging rules only when `read_file` or `execute_bash` is present, delegation rules only when `ask_dir` is present, and the exit-status table only beside `execute_bash`. The model learns a sandbox constraint when a tool refuses a call under that policy, rather than from a preamble it pays for on every request.
 
 **Structured tool output.** Tools return JSON through the schema in `include/pu/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the `refusal` that names why the policy refused a call when one did. The header is the field set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which is a configuration to fix. The executor stores the envelope verbatim so the model sees what the tool produced, and reads `output`/`error` out of it only for the tool callbacks. `Toolbox::ExecuteTool` answers with the same envelope when the named tool is absent, so callers never parse two shapes.
-
-**Environment probing.** `Executor::ProbeStaticEnvironment()` runs once during construction (`uname` on POSIX, the Windows kernel API elsewhere) and caches the result. No tool-binary detection is performed.
 
 **Paged tool output.** `execute_bash` answers with one page of what the command printed. That shape is four nouns and a budget, in `include/pu/paging/paging.hpp`:
 

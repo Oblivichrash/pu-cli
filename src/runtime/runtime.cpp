@@ -571,8 +571,9 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
 
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
-  executor_->Configure(security, agent.endpoint.system_prompt.value_or(""), agent.name,
-                       agent.description, agent.endpoint.context_window.value_or(0));
+
+  executor_->Configure(security, config::ComposeSystemPrompt(agent),
+                       agent.endpoint.context_window.value_or(0));
   agent_manager_->SetActiveAgent(agent.name);
 }
 

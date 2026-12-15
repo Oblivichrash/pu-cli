@@ -72,27 +72,26 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
 
 }  // namespace
 
-TEST_CASE("The system inputs come before the stored turns", "[request]") {
+TEST_CASE("The system prompt comes before the stored turns", "[request]") {
   session::MessageGraph graph;
   AppendUser(graph, "hello");
   graph.AppendAfterLeaf(Assistant("hi"));
 
   session::RequestInputs inputs;
   inputs.system_prompt = "be brief";
-  inputs.environment = "=== Environment ===";
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, inputs);
 
   REQUIRE(messages.size() == 3);
   REQUIRE(messages[0].role == "system");
-  REQUIRE(messages[0].Text() == "be brief\n\n=== Environment ===");
+  REQUIRE(messages[0].Text() == "be brief");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[1].Text() == "hello");
   REQUIRE(messages[2].role == "assistant");
   REQUIRE(messages[2].Text() == "hi");
 }
 
-TEST_CASE("Each system input is optional", "[request]") {
+TEST_CASE("The system prompt is optional", "[request]") {
   session::MessageGraph graph;
   AppendUser(graph, "hello");
 
@@ -101,12 +100,6 @@ TEST_CASE("Each system input is optional", "[request]") {
   auto messages = session::BuildRequestPath(graph, prompt_only);
   REQUIRE(messages.size() == 2);
   REQUIRE(messages[0].Text() == "be brief");
-
-  session::RequestInputs environment_only;
-  environment_only.environment = "=== Environment ===";
-  messages = session::BuildRequestPath(graph, environment_only);
-  REQUIRE(messages.size() == 2);
-  REQUIRE(messages[0].Text() == "=== Environment ===");
 
   messages = session::BuildRequestPath(graph, session::RequestInputs{});
   REQUIRE(messages.size() == 1);

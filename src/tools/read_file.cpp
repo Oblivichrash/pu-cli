@@ -55,7 +55,12 @@ std::string ReadFileTool::Description() const {
   return "Open a file into the conversation. A picture comes back attached to the next request "
          "so you can look at it; a text file comes back as text, one page at a time, and paging "
          "it costs no second read. The path is relative to this workspace's sandbox root, and a "
-         "path that resolves outside it is refused.";
+         "path that resolves outside it is refused.\n"
+         "Read the end you need, not the whole file: a file you are about to edit from its "
+         "head, a log or a failure from its tail with at='tail'.\n"
+         "Output comes back one page at a time. Pass page.later or page.earlier back as `at` "
+         "to read the next one instead of running the command again; a page is stored, and "
+         "`grep` is for what you have not stored.";
 }
 
 boost::json::value ReadFileTool::ParametersSchema() const {

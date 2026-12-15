@@ -78,6 +78,9 @@ const std::vector<std::string>& BuiltinToolNames();
 // list is every tool.
 bool EnablesTool(const AgentEntry& agent, const std::string& name);
 
+// The configured prompt with the agent's identity folded in, sent as the system prompt.
+std::string ComposeSystemPrompt(const AgentEntry& agent);
+
 std::optional<ServeOptions> FindServeOptions();
 
 AgentEntry LoadAgentConfig(const std::string& config_path);

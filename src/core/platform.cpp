@@ -73,6 +73,25 @@ void SetupSignalHandler() {
 
 bool ShutdownRequested() { return ShutdownToken()->load(std::memory_order_acquire); }
 
+std::string OsName() {
+#ifdef _WIN32
+  return "Windows";
+#else
+  std::ifstream release("/etc/os-release");
+  std::string line;
+  while (std::getline(release, line)) {
+    if (line.rfind("PRETTY_NAME=", 0) == 0) {
+      std::string name{text::Trim(line.substr(std::string("PRETTY_NAME=").size()))};
+      if (name.size() >= 2 && name.front() == '"' && name.back() == '"') {
+        name = name.substr(1, name.size() - 2);
+      }
+      if (!name.empty()) return name;
+    }
+  }
+  return "unknown";
+#endif
+}
+
 int CurrentProcessId() {
 #ifdef _WIN32
   return static_cast<int>(GetCurrentProcessId());

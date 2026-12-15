@@ -3,6 +3,7 @@
 #include "pu/tools/bash.hpp"
 
 #include "pu/core/json.hpp"
+#include "pu/core/platform.hpp"
 #include "pu/core/process.hpp"
 #include "tools/policy.hpp"
 
@@ -30,7 +31,13 @@ std::string BashTool::Description() const {
          "a new command does that, so read as much of one command's output as you need "
          "before running the next.\n"
          "A result of a command that a later run of the same command has replaced comes back "
-         "empty, with `superseded_by` naming the newer run.";
+         "empty, with `superseded_by` naming the newer run.\n"
+         "The commands here run on " + pu::platform::OsName() + ".\n"
+         "A `bash` result carries the command's own exit code, which is whatever the command "
+         "meant by it; the turn's separate status is a different thing. The turn's statuses "
+         "are 0 ok, 1 bad invocation or configuration, 2 provider refused or unreachable, "
+         "3 sandbox refused every call, 4 stopped by a person.\n"
+         "Make parallel tool calls when they do not depend on each other.";
 }
 
 boost::json::value BashTool::ParametersSchema() const {

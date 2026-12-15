@@ -31,6 +31,7 @@ TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
   pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader", "reviewer"});
   REQUIRE(tool.Name() == "ask_dir");
   REQUIRE(Says(tool.Description(), "only its answer"));
+  REQUIRE(Says(tool.Description(), "passed on, not restated"));
 
   const boost::json::value schema = tool.ParametersSchema();
   const boost::json::object& properties = schema.at("properties").as_object();

@@ -100,15 +100,10 @@ std::vector<ChatMessage> BuildRequestPath(const session::MessageGraph& graph,
                                           const RequestInputs& inputs) {
   std::vector<ChatMessage> messages;
 
-  std::string system_text = inputs.system_prompt;
-  if (!inputs.environment.empty()) {
-    if (!system_text.empty()) system_text += "\n\n";
-    system_text += inputs.environment;
-  }
-  if (!system_text.empty()) {
+  if (!inputs.system_prompt.empty()) {
     ChatMessage system;
     system.role = kSystemRole;
-    system.SetText(std::move(system_text));
+    system.SetText(inputs.system_prompt);
     messages.push_back(std::move(system));
   }
 
