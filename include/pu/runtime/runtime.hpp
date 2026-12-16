@@ -20,6 +20,7 @@
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
+#include "pu/model/constraints.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/session/session.hpp"
 #include "pu/tools/toolbox.hpp"
@@ -129,6 +130,10 @@ class Runtime {
 
   std::string CurrentThinkingLevel() const;
   int ContextWindow() const;
+  // What the catalogue says about the model in force: the entry named by the binding,
+  // read from the vendor's catalogue when it can be reached, and all-unstated when it
+  // cannot. Cached for the binding it was read for.
+  const model::ModelConstraints& CurrentConstraints() const;
   std::optional<std::string> ThinkingOverride() const;
 
   void SetThinkingWord(std::optional<std::string> level);
@@ -171,6 +176,10 @@ class Runtime {
   Options options_;
 
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
+
+  mutable std::mutex constraints_mutex_;
+  mutable std::optional<model::ModelConstraints> constraints_;
+  mutable std::string constraints_key_;
 };
 
 }  // namespace pu

@@ -18,6 +18,7 @@
 #include <boost/json.hpp>
 
 #include "pu/config/agents.hpp"
+#include "pu/model/constraints.hpp"
 
 #include "pu/llm/llm_provider.hpp"
 #include "pu/session/request.hpp"
@@ -110,14 +111,22 @@ class Executor {
     return security_policy_.has_value() ? &*security_policy_ : nullptr;
   }
 
-  void Configure(const config::SecurityPolicy& policy, std::string system_prompt,
-                 int context_window) {
+  void Configure(const config::SecurityPolicy& policy, std::string system_prompt) {
     security_policy_ = policy;
     system_prompt_ = std::move(system_prompt);
-    context_window_ = context_window;
   }
 
   void SetStopCheck(std::function<bool()> check) { stop_check_ = std::move(check); }
+
+  // What the catalogue said about the model this turn runs on. Unstated fields do not
+  // constrain the turn; a stated field is enforced before a request leaves.
+  void SetModelConstraints(model::ModelConstraints constraints) {
+    model_constraints_ = std::move(constraints);
+  }
+  int EffectiveContextWindow() const {
+    return model_constraints_.max_input_tokens > 0 ? model_constraints_.max_input_tokens
+                                                   : 0;
+  }
 
   void EnableApprovalGate() { approval_asks_ = true; }
   void SetOnApprovalAsk(std::function<void(const std::string& command)> cb) {
@@ -182,13 +191,12 @@ class Executor {
   std::string approval_answer_note_;
 
   std::optional<config::SecurityPolicy> security_policy_;
+  model::ModelConstraints model_constraints_;
   std::string system_prompt_;
   ToolContext::Spending spent_by_tools_;
   int next_tool_call_id_ = 0;
   // Ordered blocks seen so far in the current round, for interrupted turns.
   std::vector<OutputBlock> partial_blocks_;
-
-  int context_window_ = 0;
 
   std::function<bool()> stop_check_;
 

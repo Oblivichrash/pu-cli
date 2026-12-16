@@ -4,6 +4,7 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/core/text.hpp"
+#include "pu/model/constraints.hpp"
 #include "pu/model/model_binding.hpp"
 
 #include <boost/json.hpp>
@@ -24,15 +25,16 @@ bool SendsNoLevel(const std::string& level) {
   return level == "none" || level == "auto";
 }
 
-std::string MissingLevelReason(const model::ModelEntry& entry, const std::string& level) {
+std::string MissingLevelReason(const model::ModelConstraints& constraints,
+                               const std::string& level) {
   std::string reason =
       level == "none"
           ? "this model is answered only with a reasoning level and this endpoint turns "
             "reasoning off; name one of the levels the model lists"
           : "this model is answered only with a reasoning level and this endpoint names "
             "none; name one of the levels the model lists";
-  if (!entry.caps.efforts.empty()) {
-    reason += " (" + text::Join(entry.caps.efforts) + ")";
+  if (!constraints.levels.empty()) {
+    reason += " (" + text::Join(constraints.levels) + ")";
   }
   return reason;
 }
@@ -54,8 +56,10 @@ std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
     ModelCheck check;
     check.model = entry.id;
 
-    if (entry.caps.only_reasoning && SendsNoLevel(cfg.Thinking())) {
-      check.detail = MissingLevelReason(entry, cfg.Thinking());
+    const model::ModelConstraints constraints = model::ConstraintsOf(entry);
+    if (constraints.effort == model::ModelConstraints::Effort::kRequired &&
+        SendsNoLevel(cfg.Thinking())) {
+      check.detail = MissingLevelReason(constraints, cfg.Thinking());
       checks.push_back(std::move(check));
       continue;
     }

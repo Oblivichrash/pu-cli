@@ -129,3 +129,29 @@ TEST_CASE("a named delegate refuses a path", "[delegation]") {
 
   REQUIRE(Says(result.error, "child directory name, not a path"));
 }
+
+TEST_CASE("a delegate outside this workspace is asked at its own path", "[delegation]") {
+  const fs::path workspace = pu::tests::UniqueTempPath("pu_delegation_parent");
+  const fs::path elsewhere = pu::tests::UniqueTempPath("pu_delegation_elsewhere");
+  fs::create_directories(workspace);
+  fs::create_directories(elsewhere / ".pu");
+  std::ofstream file(elsewhere / ".pu" / "agents.json");
+  file << R"({"name":"helper","delegation":"open","model_binding":{"vendor":"ollama","protocol":"ollama-native","model":"unused","address":"no-scheme"}})";
+  file.close();
+
+  pu::Runtime parent;
+  parent.SetWorkspaceRoot(workspace);
+
+  pu::Delegation request;
+  request.dir = elsewhere;
+  request.prompt = "hello";
+  const pu::DelegationResult result = parent.Delegate(request);
+
+  // The gate is open: what fails is the unreachable endpoint, not the child's refusal.
+  REQUIRE_FALSE(Says(result.error, "does not accept delegation"));
+  REQUIRE(result.agent == "helper");
+  REQUIRE(result.model == "unused");
+
+  fs::remove_all(workspace);
+  fs::remove_all(elsewhere);
+}

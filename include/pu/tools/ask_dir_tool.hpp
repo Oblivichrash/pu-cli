@@ -4,6 +4,7 @@
 #include "pu/core/cancel.hpp"
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include <boost/json.hpp>
 
@@ -13,6 +14,8 @@
 
 namespace pu::tools {
 
+// A delegate named by the parent's `delegates` list is a directory beside this workspace,
+// or an absolute path to a directory elsewhere. A relative path resolves under root_.
 class AskDirTool : public pu::Tool {
  public:
   AskDirTool(std::filesystem::path root, std::vector<std::string> allowed,

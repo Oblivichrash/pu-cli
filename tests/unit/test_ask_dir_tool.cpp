@@ -141,16 +141,18 @@ TEST_CASE("ask_dir refuses a call naming neither an agent nor a directory", "[as
   REQUIRE(Says(reply, "Name who answers"));
 }
 
-TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
+TEST_CASE("ask_dir takes an absolute path as a directory of its own", "[ask_dir]") {
+  const fs::path elsewhere = pu::tests::UniqueTempPath("pu_ask_dir_absolute_target");
+  fs::create_directories(elsewhere);
   pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
-  const std::string absolute = fs::current_path().root_path().string();
-  REQUIRE(fs::path(absolute).is_absolute());
+  REQUIRE(elsewhere.is_absolute());
+  const std::string reply = tool.Execute(Ask(elsewhere.string(), "hi"), ctx);
+  REQUIRE(Says(reply, "no .pu/agents.json"));
+  REQUIRE_FALSE(Says(reply, "relative to this one"));
 
-  const std::string reply = tool.Execute(Ask(absolute, "hi"), ctx);
-  REQUIRE(Says(reply, "relative"));
-  REQUIRE(Says(reply, "leading '"));
+  fs::remove_all(elsewhere);
 }
 
 TEST_CASE("ask_dir will not climb out of the directory it was given", "[ask_dir]") {

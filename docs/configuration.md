@@ -62,12 +62,12 @@ The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tenc
 
 ### Asking a directory that is not an agent of yours
 
-`ask_dir` takes one `ask`: a name from the table's `delegates`, or a **directory relative to this one**. The second form reaches a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes it useful for a sub-agent created mid-conversation.
+`ask_dir` takes one `ask`: a name from the table's `delegates`, a **directory relative to this one**, or an **absolute path to a directory elsewhere**. The second and third forms reach a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes them useful for a sub-agent created mid-conversation or a workspace sitting beside this one.
 
 Three things are true of it, and the first is the one that surprises:
 
 - **The directory must already carry its own `.pu/agents.json`.** Nothing creates it: a directory without one is refused, not configured on the fly. The refusal names the file and the shape to write, so the recovery is one `write_file` followed by the same question again.
-- **The path is under here.** It is resolved against this workspace's sandbox root and must stay inside it; an absolute path is refused with the leading component it wants dropped, since an absolute path is the shape of a mistake rather than a request.
+- **A relative path is under here.** It is resolved against this workspace's sandbox root and must stay inside it. An absolute path names a directory this workspace does not own; there the target's own `.pu/agents.json` is the boundary, so the caller does not have to keep a delegate inside its own tree. The trade-off is deliberate: a path the caller's table does not name is a directory the model chose, and the only thing stopping it is the target's own `delegation: "open"`.
 - **The turn is one hop.** The delegated agent has no `ask_dir` of its own, so a question cannot travel further than the agent it was handed to. This is the current implementation rather than a depth limit to tune: the child's toolbox simply never registers the tool, so nothing would carry over to a second hop.
 - **A tool that needs approval fails inside a child.** A delegated `Runtime` has no approval gate, so any call its own `approval_patterns` cover comes back `kNobodyToAsk` even with a user at the page: the gate belongs to the parent's toolbox. A tool you expect to be approved is not available to a sub-agent, and there is no flag that changes that. See [limitations.md](limitations.md) for why the boundary is drawn there.
 

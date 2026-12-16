@@ -26,6 +26,7 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
+#include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/tools/bash.hpp"
@@ -232,8 +233,35 @@ model::ModelBinding Runtime::CurrentModelBinding() const {
 
 std::string Runtime::CurrentThinkingLevel() const { return CurrentModelBinding().Thinking(); }
 
+const model::ModelConstraints& Runtime::CurrentConstraints() const {
+  const model::ModelBinding endpoint = CurrentModelBinding();
+  const std::string key = std::string(model::VendorName(endpoint.vendor)) + "\x1f" +
+                          std::string(model::ProtocolName(endpoint.protocol)) + "\x1f" +
+                          endpoint.address + "\x1f" + endpoint.model;
+  std::lock_guard<std::mutex> lock(constraints_mutex_);
+  if (constraints_.has_value() && constraints_key_ == key) return *constraints_;
+
+  model::ModelConstraints read;
+  try {
+    for (const model::ModelEntry& entry : llm::ListModels(endpoint, *http_client_)) {
+      if (entry.id != endpoint.model) continue;
+      read = model::ConstraintsOf(entry);
+      break;
+    }
+  } catch (const std::exception& e) {
+    spdlog::debug("catalogue unreadable for {}; model constraints stay unstated: {}",
+                  endpoint.model, e.what());
+  }
+  constraints_ = std::move(read);
+  constraints_key_ = key;
+  return *constraints_;
+}
+
 int Runtime::ContextWindow() const {
-  return ConfiguredModelBinding().context_window.value_or(0);
+  const model::ModelBinding current = CurrentModelBinding();
+  if (current.context_window) return *current.context_window;
+  const model::ModelConstraints& constraints = CurrentConstraints();
+  return constraints.max_input_tokens > 0 ? constraints.max_input_tokens : 0;
 }
 
 std::optional<std::string> Runtime::ThinkingOverride() const {
@@ -257,7 +285,8 @@ std::vector<session::SettingView> Runtime::Settings() const {
 }
 
 void Runtime::SetSetting(const std::string& name, const boost::json::value& raw) {
-  const boost::json::value value = session::ParseSetting(name, raw);
+  const boost::json::value value =
+      session::ParseSetting(name, raw, CurrentModelBinding(), CurrentConstraints());
   {
     std::lock_guard<std::mutex> lock(overrides_mutex_);
     auto& overrides = DefaultSession()->Spec().overrides;
@@ -421,7 +450,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         "'" + target.string() +
         "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
-        "\"endpoint\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+        "\"model_binding\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
     return result;
   }
 
@@ -578,8 +607,7 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
 
-  executor_->Configure(security, config::ComposeSystemPrompt(agent),
-                       agent.model_binding.context_window.value_or(0));
+  executor_->Configure(security, config::ComposeSystemPrompt(agent));
   agent_manager_->SetActiveAgent(agent.name);
 }
 

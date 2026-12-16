@@ -109,13 +109,48 @@ std::string KnownNames() {
 
 }  // namespace
 
-boost::json::value ParseSetting(const std::string& name, const boost::json::value& raw) {
+namespace {
+
+// What the catalogue said about the model, checked against the level a session asks
+// for. A model whose own list of words is published accepts only those words; a model
+// that answers only with a level refuses `none` and `auto`. A model the catalogue
+// listed nothing for accepts the word as written, as before.
+std::string RefusedThinking(const model::ModelConstraints& constraints,
+                            const std::string& level) {
+  if (constraints.effort == model::ModelConstraints::Effort::kRequired &&
+      (level == "none" || level == "auto")) {
+    return "the model is answered only with a reasoning level; name one of the levels it lists";
+  }
+  if (!constraints.levels.empty()) {
+    for (const std::string& word : constraints.levels) {
+      if (word == level) return "";
+    }
+    std::string listed;
+    for (const std::string& word : constraints.levels) listed += (listed.empty() ? "" : ", ") + word;
+    return "the model lists reasoning levels (" + listed + "), not '" + level + "'";
+  }
+  return "";
+}
+
+}  // namespace
+
+boost::json::value ParseSetting(const std::string& name, const boost::json::value& raw,
+                                const model::ModelBinding& binding,
+                                const model::ModelConstraints& constraints) {
   const Setting* setting = FindSetting(name);
   if (setting == nullptr) {
     throw std::system_error{session::errc::invalid_value, "Unknown setting '" + name + "': " + KnownNames()};
   }
   if (raw.is_null()) return boost::json::value{};
-  return setting->read(raw);
+  boost::json::value value = setting->read(raw);
+  if (name == "thinking" && value.is_string() &&
+      model::RouteNamesKey(binding, "thinking")) {
+    const std::string refused = RefusedThinking(constraints, boost::json::value_to<std::string>(value));
+    if (!refused.empty()) {
+      throw std::system_error{session::errc::invalid_value, refused};
+    }
+  }
+  return value;
 }
 
 std::vector<SettingView> ViewSettings(const model::ModelBinding& agent_endpoint,

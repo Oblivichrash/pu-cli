@@ -425,7 +425,7 @@ TEST_CASE("The executor sends the configured prompt ahead of the stored turns",
   Executor executor;
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
-  executor.Configure(policy, "be brief", 0);
+  executor.Configure(policy, "be brief");
 
   Conversation ws;
 

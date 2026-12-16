@@ -122,6 +122,18 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
     return invalid;
   }
 
+  if (model_constraints_.images.has_value() && !*model_constraints_.images) {
+    for (const ContentBlock& block : attachments) {
+      if (block.kind != BlockKind::kImage) continue;
+      invalid.has_error = true;
+      invalid.error_code = core::errc::invalid_request;
+      invalid.error_message =
+          "this model is marked as not accepting pictures in the vendor's catalogue, so the "
+          "picture was not sent. Remove it, or pick a model whose catalogue offers images";
+      return invalid;
+    }
+  }
+
   ChatMessage user_turn;
   user_turn.role = kUserRole;
   user_turn.SetText(input);
@@ -331,7 +343,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     }
     result.has_error = true;
     result.error_code = e.code();
-    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), context_window_)
+    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), EffectiveContextWindow())
                                                     : "Request failed: " + std::string(e.what());
     close_reasoning();
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
@@ -478,7 +490,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
       result.notice = notice;
       if (result.notice.empty()) result.notice = StopNotice(finish_reason);
       if (result.notice.empty() && result.usage) {
-        result.notice = WindowNotice(result.usage->prompt_tokens, context_window_);
+        result.notice = WindowNotice(result.usage->prompt_tokens, EffectiveContextWindow());
       }
       if (!model.empty()) {
         result.model = model;

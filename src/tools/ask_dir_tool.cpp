@@ -44,7 +44,7 @@ std::string NoDelegate(const std::string& target, const std::string& agent) {
   const std::string what = agent.empty() ? target : agent;
   return "'" + what + "' configures no agent: it has no .pu/agents.json. Write one with "
          "write_file, in the shape of this workspace's own .pu/agents.json ({\"name\": "
-         "\"<name>\", \"endpoint\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+         "\"<name>\", \"model_binding\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
 }
 
 void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
@@ -77,15 +77,16 @@ std::string AskDirTool::Name() const { return "ask_dir"; }
 
 std::string AskDirTool::Description() const {
   return "Ask another agent a question and get only its answer. `ask` names who answers: an "
-         "agent this table configures, or a directory whose own agent answers there. You get "
-         "the conclusion and not the reading. A conclusion a tool returns -- a delegated "
-         "answer, a review, a summary -- is passed on, not restated: say what you asked, what "
-         "you did with it, and what is still open.\n"
+         "agent this table configures, a directory under this one (relative), or an absolute "
+         "path to a directory elsewhere. You get the conclusion and not the reading. A "
+         "conclusion a tool returns -- a delegated answer, a review, a summary -- is passed "
+         "on, not restated: say what you asked, what you did with it, and what is still "
+         "open.\n"
          "A directory must already carry its own configuration before you ask it: write "
          "'<dir>/.pu/agents.json' with write_file first, holding {\"name\": \"name\", "
-         "\"endpoint\": {\"vendor\": ..., \"model\": ...}} (the same shape as this workspace's "
-         "own .pu/agents.json). It is not created for you, and a directory without one is "
-         "refused rather than answered.";
+         "\"model_binding\": {\"vendor\": ..., \"model\": ...}} (the same shape as this "
+         "workspace's own .pu/agents.json). It is not created for you, and a directory "
+         "without one is refused rather than answered.";
 }
 
 boost::json::value AskDirTool::ParametersSchema() const {
@@ -97,9 +98,10 @@ boost::json::value AskDirTool::ParametersSchema() const {
         "asking; nothing creates it for you.";
   } else {
     ask_description = std::string("Who answers: one of ") + Listed(allowed_) +
-                      ", or a directory to ask in, relative to this one, for what it knows "
-                      "about its own files. That directory must already have .pu/agents.json "
-                      "-- write it with write_file before asking; nothing creates it for you.";
+                      ", a directory to ask in relative to this one, or an absolute path to "
+                      "a directory elsewhere, for what it knows about its own files. That "
+                      "directory must already have .pu/agents.json -- write it with write_file "
+                      "before asking; nothing creates it for you.";
   }
 
   boost::json::object properties{
@@ -171,29 +173,32 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   }
 
   const std::filesystem::path relative(ask);
-  if (relative.is_absolute()) {
-    return MakeRefusal(
-        "a directory to ask is relative to this one, not absolute: drop the leading '" +
-            relative.root_path().string() + "' and give the path from here, or name the " +
-            "directory from a workspace that can already see it",
-        true);
-  }
-
   std::error_code ec;
-  const std::filesystem::path target = std::filesystem::weakly_canonical(root_ / relative, ec);
-  if (ec) {
-    return MakeRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
-  }
-  const std::filesystem::path base = std::filesystem::weakly_canonical(root_, ec);
-  if (!ec && !Inside(base, target)) {
-    return MakeRefusal("'" + ask +
-                           "' is outside this directory's own tree, so it is not a directory "
-                           "this agent may ask. What is reachable is a path under here, or an "
-                           "agent this table's `delegates` names",
-                       true);
-  }
-  if (target == base) {
-    return MakeRefusal("'" + ask + "' is this directory; ask the question here instead", true);
+  std::filesystem::path target;
+  if (relative.is_absolute()) {
+    // An absolute path names a workspace this one does not own. It is allowed on purpose:
+    // the target's own .pu/agents.json is the boundary, not the parent's tree.
+    target = std::filesystem::weakly_canonical(relative, ec);
+    if (ec) {
+      return MakeRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
+    }
+  } else {
+    target = std::filesystem::weakly_canonical(root_ / relative, ec);
+    if (ec) {
+      return MakeRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
+    }
+    const std::filesystem::path base = std::filesystem::weakly_canonical(root_, ec);
+    if (!ec && !Inside(base, target)) {
+      return MakeRefusal("'" + ask +
+                             "' is outside this directory's own tree, so it is not a directory "
+                             "this agent may ask. What is reachable is a path under here, an "
+                             "absolute path with its own .pu/agents.json, or an agent this "
+                             "table's `delegates` names",
+                         true);
+    }
+    if (target == base) {
+      return MakeRefusal("'" + ask + "' is this directory; ask the question here instead", true);
+    }
   }
   request.dir = target;
 

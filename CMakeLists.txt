@@ -67,6 +67,7 @@ add_library(pu_llm STATIC
     src/llm/speech.cpp
     src/llm/transcribe.cpp
     src/llm/vendor_table.cpp
+    src/llm/model/constraints.cpp
     src/llm/model/model_binding.cpp
     src/llm/model/vendor.cpp
     # One file per wire: its reply shape, its probe body, its factories and its catalogue.
