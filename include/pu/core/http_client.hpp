@@ -14,6 +14,7 @@ namespace pu::http {
 
 struct HttpBudgets {
   std::chrono::milliseconds connect{10000};
+  std::chrono::milliseconds header_idle{30000};
   std::chrono::milliseconds stream_idle{300000};
   std::chrono::milliseconds read_idle{30000};
 };

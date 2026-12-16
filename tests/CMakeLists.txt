@@ -76,6 +76,7 @@ add_executable(pu_tests
     unit/test_tls.cpp
     unit/test_usage_ledger.cpp
     unit/test_usage_total.cpp
+    unit/test_upstream_failure.cpp
 )
 
 target_include_directories(pu_tests PRIVATE

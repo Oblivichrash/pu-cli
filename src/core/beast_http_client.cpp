@@ -7,6 +7,7 @@
 #include "pu/core/status_error.hpp"
 #include "pu/core/text.hpp"
 #include "core/url.hpp"
+#include "pu/core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/core/error.hpp"
 #include <system_error>
@@ -239,20 +240,23 @@ class BodyStream {
     ioc_.restart();
     ReadHeader();
     ioc_.run();
-    if (reported_) ThrowDeadline(reported_, "read", budgets_.stream_idle);
+    if (reported_) ThrowDeadline(reported_, "read", header_failed_ ? budgets_.header_idle : budgets_.stream_idle);
     if (is_error_) error_body_ = std::move(collected_);
     return status_;
   }
 
  private:
-  void Arm() { beast::get_lowest_layer(stream_).expires_after(budgets_.stream_idle); }
+  void Arm(std::chrono::milliseconds budget) {
+    beast::get_lowest_layer(stream_).expires_after(budget);
+  }
 
   void ReadHeader() {
-    Arm();
+    Arm(budgets_.header_idle);
     beast::http::async_read_header(
         stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
           if (ec) {
             reported_ = ec;
+            header_failed_ = true;
             return;
           }
           status_ = parser_.get().result_int();
@@ -272,7 +276,7 @@ class BodyStream {
 
     parser_.get().body().data = piece_;
     parser_.get().body().size = sizeof(piece_);
-    Arm();
+    Arm(budgets_.stream_idle);
     beast::http::async_read_some(
         stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
           if (ec == beast::http::error::need_buffer) ec = {};
@@ -325,6 +329,7 @@ class BodyStream {
   unsigned status_ = 0;
   bool is_error_ = false;
   bool refused_ = false;
+  bool header_failed_ = false;
 };
 
 }  // namespace
@@ -379,7 +384,8 @@ std::string SummarizeErrorBody(const std::string& body) {
       : status >= 500                ? std::error_code(::pu::llm::errc::provider_unavailable)
                                      : std::error_code(::pu::llm::errc::provider_refused);
   if (!body.empty()) spdlog::debug("HTTP {} error body: {}", status, body);
-  throw StatusError(kind, status, SummarizeErrorBody(body), url, body, retry_after);
+  throw StatusError(kind, status, SummarizeErrorBody(body), url, body, retry_after,
+                    llm::ParseUpstreamFailure(body).code);
 }
 
 }  // namespace

@@ -38,6 +38,7 @@ add_library(pu_core STATIC
     src/core/process.cpp
     src/core/retry.cpp
     src/core/sse_parser.cpp
+    src/core/upstream_failure.cpp
     src/core/workspace_path.cpp
 )
 target_link_libraries(pu_core PUBLIC

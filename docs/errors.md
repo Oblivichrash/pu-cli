@@ -48,7 +48,10 @@ One failure carries fields beside its code. `pu::http::StatusError` is what the 
 ```cpp
 if (const unsigned status = http::StatusOf(e); status == 404) hint_the_model();
 const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named none
+const std::string& code = http::BusinessCodeOf(e);   // empty when the body named none
 ```
+
+A vendor that puts its own code in the body names it on `StatusError` too. The retry layer repeats the codes that say the same request can be sent again and leaves context overflow as a caller-visible refusal.
 
 ### A category per module
 
@@ -57,7 +60,7 @@ Each module owns its errc and its category beside the code that raises it, so a 
 ```
 pu::core::errc    cancelled, interrupted, invalid_url, sandbox_refused, timed_out, tls_failed, invalid_request
 pu::config::errc  invalid_config
-pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call
+pu::llm::errc     provider_refused, provider_unavailable, rate_limited, bad_response, not_supported, incomplete_tool_call, request_too_large, upstream_busy
 pu::serve::errc   invalid_body, no_such_turn, no_active_session
 pu::mcp::errc     not_connected, request_timeout, malformed_reply, server_refused
 pu::session::errc invalid_value, state_conflict

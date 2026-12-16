@@ -4,6 +4,7 @@
 #include "pu/core/error.hpp"
 #include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/core/upstream_failure.hpp"
 #include <system_error>
 
 #include <algorithm>
@@ -58,6 +59,20 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
 // reader sees the whole retry posture in one switch and no category has to answer for it.
 // A wire failure keeps the code its library gave it; the conditions it answers to are what
 // this set reads, the same ones a refused connect names.
+std::optional<std::chrono::milliseconds> BusinessRetryAfter(const std::system_error& e) {
+  const std::string& code = pu::http::BusinessCodeOf(e);
+  if (!pu::llm::RepeatableBusinessCode(code)) return std::nullopt;
+  const std::string& named = pu::http::RetryAfterOf(e);
+  if (!named.empty()) {
+    if (auto asked = AskedDelay(named); asked.has_value()) return asked;
+  }
+  if (const auto body_wait = pu::llm::ParseUpstreamFailure(pu::http::BodyOf(e)).retry_after;
+      body_wait.has_value()) {
+    return *body_wait;
+  }
+  return std::chrono::milliseconds{500};
+}
+
 bool WorthRepeating(const std::error_code& code) noexcept {
   return code == errc::timed_out || code == std::errc::timed_out ||
          code == std::errc::connection_refused || code == std::errc::connection_reset ||
@@ -77,6 +92,14 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       attempt();
       return;
     } catch (const std::system_error& e) {
+    if (auto business_delay = BusinessRetryAfter(e); business_delay.has_value()) {
+      if (i + 1 < attempts && (!may_retry || may_retry())) {
+        if (on_retry) on_retry(i, e.what(), *business_delay);
+        std::this_thread::sleep_for(*business_delay);
+        continue;
+      }
+      throw;
+    }
       // A failure this loop does not own -- one raised before a turn started, or by a tool
       // the turn ran -- carries its own code and passes straight through. A guard can also
       // stop a retry after output has reached the reader; the original failure stands.

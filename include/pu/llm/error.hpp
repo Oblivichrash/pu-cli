@@ -17,6 +17,8 @@ enum class errc {
   bad_response,            // the provider answered something this protocol has no shape for
   not_supported,           // the vendor, or this build of its protocol, cannot carry the turn
   incomplete_tool_call,    // output tokens ran out before a tool call was complete
+  request_too_large,       // the model or the upstream rejects the context as too long
+  upstream_busy,           // the upstream says the request can be repeated later
 };
 //
 // The enumerators start at one: zero is what a default-constructed error_code carries,

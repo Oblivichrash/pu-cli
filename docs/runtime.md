@@ -35,6 +35,10 @@ Key responsibilities:
 6. A run is queued to a single `SessionRunner` worker, which runs `ProcessInput` and posts each frame back through the connection. The runner holds only the token that steers the turn; the worker reads it by value, so a `cancel` on the strand reaches a turn in flight without waiting for it. The message schema, the REST route table, and the status each refusal carries are in [web/api.md](web/api.md).
 7. On Ctrl+C the acceptor is closed, the `io_context` is stopped — which aborts every pending read and write, so no connection thread is left blocked — the runner is stopped, the server removes its line from the registry, and `Runtime::Shutdown()` persists the session.
 
+### Upstream timeouts
+
+An upstream chat request uses a connect budget, a header/first-byte budget, and a stream idle budget. A stream that keeps producing data is not cut off by a total-duration timer.
+
 ### Cancellation contract
 
 A turn is steered by tokens, never by a process-wide flag, so two turns in one process cannot stop each other.

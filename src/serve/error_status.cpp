@@ -23,7 +23,8 @@ unsigned status_for(const std::error_code& code) noexcept {
     return 504;
   }
   if (code == llm::errc::provider_refused || code == llm::errc::provider_unavailable ||
-      code == llm::errc::rate_limited || code == llm::errc::bad_response ||
+      code == llm::errc::rate_limited || code == llm::errc::upstream_busy ||
+      code == llm::errc::request_too_large || code == llm::errc::bad_response ||
       code == llm::errc::incomplete_tool_call || code == core::errc::tls_failed ||
       code == mcp::errc::not_connected || code == mcp::errc::malformed_reply ||
       code == mcp::errc::server_refused) {

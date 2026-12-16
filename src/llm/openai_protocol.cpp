@@ -9,6 +9,7 @@
 #include "pu/core/platform.hpp"
 
 #include "pu/core/json.hpp"
+#include "pu/core/upstream_failure.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
@@ -97,6 +98,16 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   if (json::HasKey(j, "error")) {
     throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
+  }
+  const std::string business_code =
+      llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
+  if (!business_code.empty() &&
+      (llm::ContextOverflowCode(business_code) || llm::RepeatableBusinessCode(business_code))) {
+    const std::error_code kind = llm::ContextOverflowCode(business_code)
+                                     ? llm::make_error_code(llm::errc::request_too_large)
+                                     : llm::make_error_code(llm::errc::upstream_busy);
+    throw std::system_error{kind, "upstream code " + business_code + ": " +
+                                      json::UserFacingError(j)};
   }
 
   bool is_final = false;
