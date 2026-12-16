@@ -30,7 +30,6 @@
 #endif
 
 #include "pu/config/agents.hpp"
-#include "serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 
@@ -81,6 +80,23 @@ void SendError(http::response<http::string_body>& res, unsigned status, std::str
 
 unsigned ErrorStatus(const std::system_error& e) {
   return status_for(e.code());
+}
+
+std::vector<std::string> Segments(const std::string& directory) {
+  std::vector<std::string> parts;
+  for (const auto& part : std::filesystem::path(directory).lexically_normal()) {
+    const std::string text = part.string();
+    if (text.empty() || text == "/" || text == "." || text == "..") continue;
+    parts.push_back(text);
+  }
+  return parts;
+}
+
+std::string WorkspaceLabel(const std::string& directory) {
+  const std::vector<std::string> parts = Segments(directory);
+  if (parts.empty()) return directory;
+  if (parts.size() == 1) return parts.front();
+  return parts[parts.size() - 2] + "/" + parts.back();
 }
 
 void SendRefusal(http::response<http::string_body>& res, Admission admission,
@@ -352,7 +368,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
     body["thinking_override"] = *override_level;
   }
   body["server"] = boost::json::object{
-      {"name", serve::WorkspaceLabel(runtime.WorkspaceRoot().string())},
+      {"name", WorkspaceLabel(runtime.WorkspaceRoot().string())},
       {"port", call.port},
   };
   body["settings"] = SettingsArray(runtime);

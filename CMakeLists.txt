@@ -128,7 +128,6 @@ add_library(pu_serve STATIC
     src/serve/error_status.cpp
     src/serve/output_frames.cpp
     src/serve/serve_http_routes.cpp
-    src/serve/serve_registry.cpp
     src/serve/serve_server.cpp
     src/serve/serve_runner.cpp
     src/serve/serve_websocket.cpp
