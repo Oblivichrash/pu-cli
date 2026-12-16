@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <boost/json.hpp>
@@ -71,13 +72,21 @@ class OpenAIProtocol : public StreamingProvider {
  private:
   void HandleJsonToken(const boost::json::value& j, const ChatRequest& request);
   void FlushPendingToolCalls();
+  void StreamSentinel() override;
+  std::size_t ToolSlot(const boost::json::value& call);
+  int NextToolSortKey() const;
 
   Config config_;
 
   struct ToolCallAccumulator {
+    int sort_key = 0;
+    std::optional<int> index;
     std::string id, name, arguments;
   };
   std::vector<ToolCallAccumulator> pending_tools_;
+  std::map<int, std::size_t> pending_tool_indexes_;
+  std::unordered_map<std::string, std::size_t> pending_tool_ids_;
+  bool saw_done_ = false;
 
 
   int reply_choice_index_ = -1;

@@ -94,7 +94,14 @@ UpstreamFailure ParseUpstreamFailure(const std::string& body) {
 
 bool RepeatableBusinessCode(std::string_view code) {
   static constexpr std::string_view kCodes[] = {
-      "14003", "6001", "6002", "6005", "6006", "6020", "6021", "6022",
+      "14003", "6001", "6002", "6005", "6006", "6020",
+  };
+  return std::find(std::begin(kCodes), std::end(kCodes), code) != std::end(kCodes);
+}
+
+bool RefusalBusinessCode(std::string_view code) {
+  static constexpr std::string_view kCodes[] = {
+      "6021", "6022", "6004", "11128", "11140", "12153",
   };
   return std::find(std::begin(kCodes), std::end(kCodes), code) != std::end(kCodes);
 }

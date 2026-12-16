@@ -25,8 +25,14 @@ TEST_CASE("an upstream business code is read from nested failure shapes", "[upst
   CHECK(flat.message == "too long");
 
   CHECK(pu::llm::RepeatableBusinessCode("6002"));
+  CHECK(pu::llm::RepeatableBusinessCode("6020"));
+  CHECK_FALSE(pu::llm::RepeatableBusinessCode("6021"));
+  CHECK_FALSE(pu::llm::RepeatableBusinessCode("6022"));
   CHECK_FALSE(pu::llm::RepeatableBusinessCode("11115"));
   CHECK(pu::llm::ContextOverflowCode("11115"));
+  CHECK(pu::llm::RefusalBusinessCode("6021"));
+  CHECK(pu::llm::RefusalBusinessCode("6022"));
+  CHECK(pu::llm::RefusalBusinessCode("6004"));
 }
 
 TEST_CASE("a repeatable business code asks for another attempt", "[upstream][retry]") {

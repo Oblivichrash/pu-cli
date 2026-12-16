@@ -12,6 +12,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- OpenAI-compatible streams merge parallel tool calls by index, stop at `[DONE]`, and drop truncated tool calls when the sentinel is absent.
+- Upstream business codes now distinguish retryable queue/load failures from capacity, quota and refusal codes.
 - Upstream conversation ids persist per endpoint, protocol, model and address for routes that send them; they expire after seven days and clear with conversation history.
 - WorkBuddy-shaped chat history now merges adjacent tool calls, moves non-tool messages behind tool results and drops orphaned tool calls or results before it reaches the upstream.
 - WorkBuddy-shaped chat payloads normalize the upstream subset: token-cap aliases, tool-choice objects, developer roles, image URLs and reasoning content parts, without changing other OpenAI-compatible vendors.

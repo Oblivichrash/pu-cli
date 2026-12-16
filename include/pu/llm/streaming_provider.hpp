@@ -39,6 +39,7 @@ class StreamingProvider : public LLMProvider {
   virtual std::string BuildRequest(const ChatRequest& request) const = 0;
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
+  virtual void StreamSentinel() {}
 
   // What a provider's own status means for this route. The status itself is not kept on the
   // failure -- an error is what a caller does next, not a number -- so the route that has a

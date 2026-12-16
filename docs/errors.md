@@ -53,7 +53,7 @@ const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named
 const std::string& code = http::BusinessCodeOf(e);   // empty when the body named none
 ```
 
-A vendor that puts its own code in the body names it on `StatusError` too. The retry layer repeats the codes that say the same request can be sent again and leaves context overflow as a caller-visible refusal.
+A vendor that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.
 
 ### A category per module
 

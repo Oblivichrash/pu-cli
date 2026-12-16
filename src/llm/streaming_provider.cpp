@@ -254,7 +254,11 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   std::vector<std::string> headers = Headers();
 
   core::SseParser parser([&](const core::SseEvent& event) {
-    if (event.data.empty() || event.data == "[DONE]") return;
+    if (event.data.empty()) return;
+    if (event.data == "[DONE]") {
+      StreamSentinel();
+      return;
+    }
     if (!ParseableJson(event.data)) return;
     saw_data_event_ = true;
     ParseData(event.event, event.data, request);
@@ -264,8 +268,6 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   bool wrote = false;
   auto write_cb = [&](char* ptr, size_t total) -> size_t {
     wrote = true;
-    delivered_this_attempt_ = true;
-    delivered_this_turn_ = true;
     parser.Feed(ptr, total);
     if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) return 0;
     return total;

@@ -56,6 +56,10 @@ The upstream client path applies DeepSeek `thinking` rewriting first, then effor
 
 `pu` already sends a chosen word unchanged, which is the right direction. It still needs model-aware effort normalisation and the DeepSeek `thinking.type` rewrite.
 
+## Stream normalization
+
+Parallel tool calls are accumulated by their stream `index`; a missing index falls back to the call id, and arguments accumulate in the right slot. The first `[DONE]` ends the visible stream, and a tool call whose arguments never became valid JSON is dropped when the stream ends without that sentinel. Upstream business codes are classified before they become errors: queue and load codes may be repeated after their own wait hint, while capacity, quota and refusal codes are surfaced to the caller.
+
 ## Chat history normalization
 
 The Tencent chat payload normalizes history before it leaves: adjacent assistant tool calls merge, non-tool messages that sit between a call and its result move behind the result, and orphaned calls or results are dropped.

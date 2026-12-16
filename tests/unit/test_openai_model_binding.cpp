@@ -5,6 +5,7 @@
 #include "tests/mocks/provider_harness.hpp"
 
 #include "pu/llm/error.hpp"
+#include "pu/core/status_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -554,6 +555,107 @@ TEST_CASE("OpenAIProtocol keeps a tool call that arrives without an index", "[op
   REQUIRE(result.ToolCalls().size() == 1);
   REQUIRE(result.ToolCalls()[0].id == "call_7");
   REQUIRE(result.ToolCalls()[0].arguments.is_object());
+}
+
+
+TEST_CASE("OpenAIProtocol merges parallel tool calls by index", "[openai][tools]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+  Harness harness(std::move(config));
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    std::string chunk =
+        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_b","function":{"name":"two","arguments":"{\"y\":"}},{"index":1,"id":"call_a","function":{"name":"one","arguments":"{\"x\":"}}]}}]})" +
+        std::string("\n") +
+        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"arguments":"1}"}},{"index":0,"function":{"arguments":"2}"}}]}}]})" +
+        std::string("\n") +
+        "data: [DONE]\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("list");
+  std::vector<ChatMessage> history = {message};
+  auto result = harness->Chat(ChatRequest(history, {}));
+
+  REQUIRE(result.ToolCalls().size() == 2);
+  REQUIRE(result.ToolCalls()[0].id == "call_b");
+  REQUIRE(result.ToolCalls()[0].arguments.at("y") == 2);
+  REQUIRE(result.ToolCalls()[1].id == "call_a");
+  REQUIRE(result.ToolCalls()[1].arguments.at("x") == 1);
+}
+
+TEST_CASE("OpenAIProtocol ignores frames after the stream sentinel", "[openai][tools]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+  Harness harness(std::move(config));
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    std::string chunk =
+        R"(data: {"choices":[{"delta":{"content":"before"}}]})" + std::string("\n") +
+        "data: [DONE]\n" +
+        R"(data: {"choices":[{"delta":{"content":"after"}}]})" + std::string("\n");
+    cb(chunk.data(), chunk.size());
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  auto result = harness->Chat(ChatRequest(history, {}));
+  REQUIRE(result.Content() == "before");
+}
+
+TEST_CASE("OpenAIProtocol drops a truncated tool call when the stream has no sentinel",
+          "[openai][tools]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+  Harness harness(std::move(config));
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    std::string chunk =
+        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\"path\":"}}]}}]})" +
+        std::string("\n");
+    cb(chunk.data(), chunk.size());
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("write");
+  std::vector<ChatMessage> history = {message};
+  auto result = harness->Chat(ChatRequest(history, {}));
+  REQUIRE(result.ToolCalls().empty());
+}
+
+TEST_CASE("OpenAIProtocol refuses a capacity-full business code without retry",
+          "[openai][upstream]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+  Harness harness(std::move(config));
+  int responses = 0;
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback) {
+    ++responses;
+    throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::provider_refused), 200,
+                                "capacity full", "", R"({"code":6021,"message":"full"})", "",
+                                "6021"};
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
+  REQUIRE(responses == 1);
 }
 
 TEST_CASE("OpenAIProtocol reads a frame that carries message instead of delta",

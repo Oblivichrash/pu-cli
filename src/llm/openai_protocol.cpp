@@ -10,6 +10,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/core/upstream_failure.hpp"
+#include "pu/core/status_error.hpp"
 #include "llm/payload_normalization.hpp"
 
 #include <boost/json.hpp>
@@ -50,9 +51,53 @@ OpenAIProtocol::OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::H
 
 void OpenAIProtocol::ResetTurnState() {
   pending_tools_.clear();
+  pending_tool_indexes_.clear();
+  pending_tool_ids_.clear();
+  saw_done_ = false;
   refusal_.clear();
   reply_choice_index_ = -1;
   reported_extra_choice_ = false;
+}
+
+void OpenAIProtocol::StreamSentinel() { saw_done_ = true; }
+
+int OpenAIProtocol::NextToolSortKey() const {
+  for (int key = 0;; ++key) {
+    if (std::none_of(pending_tools_.begin(), pending_tools_.end(),
+                     [&](const ToolCallAccumulator& tool) { return tool.sort_key == key; })) {
+      return key;
+    }
+  }
+}
+
+std::size_t OpenAIProtocol::ToolSlot(const boost::json::value& call) {
+  if (json::HasKey(call, "index") && call.at("index").is_number()) {
+    const int index = json::ValueOrDefault<int>(call, "index", 0);
+    if (const auto found = pending_tool_indexes_.find(index);
+        found != pending_tool_indexes_.end()) {
+      return found->second;
+    }
+    const std::size_t slot = pending_tools_.size();
+    pending_tools_.push_back({index, index, {}, {}, {}});
+    pending_tool_indexes_.emplace(index, slot);
+    return slot;
+  }
+
+  const std::string id = json::ValueOrDefault<std::string>(call, "id", "");
+  if (!id.empty()) {
+    if (const auto found = pending_tool_ids_.find(id); found != pending_tool_ids_.end()) {
+      return found->second;
+    }
+    const std::size_t slot = pending_tools_.size();
+    pending_tools_.push_back({NextToolSortKey(), std::nullopt, id, {}, {}});
+    pending_tool_ids_.emplace(id, slot);
+    return slot;
+  }
+
+  if (!pending_tools_.empty()) return pending_tools_.size() - 1;
+  const std::size_t slot = pending_tools_.size();
+  pending_tools_.push_back({NextToolSortKey(), std::nullopt, {}, {}, {}});
+  return slot;
 }
 
 std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
@@ -100,18 +145,24 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
 }
 
 void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
-  if (json::HasKey(j, "error")) {
-    throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
-  }
+  if (saw_done_) return;
   const std::string business_code =
       llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
   if (!business_code.empty() &&
-      (llm::ContextOverflowCode(business_code) || llm::RepeatableBusinessCode(business_code))) {
-    const std::error_code kind = llm::ContextOverflowCode(business_code)
-                                     ? llm::make_error_code(llm::errc::request_too_large)
-                                     : llm::make_error_code(llm::errc::upstream_busy);
-    throw std::system_error{kind, "upstream code " + business_code + ": " +
-                                      json::UserFacingError(j)};
+      (llm::ContextOverflowCode(business_code) || llm::RepeatableBusinessCode(business_code) ||
+       llm::RefusalBusinessCode(business_code))) {
+    std::error_code kind = llm::make_error_code(llm::errc::upstream_busy);
+    if (llm::ContextOverflowCode(business_code)) {
+      kind = llm::make_error_code(llm::errc::request_too_large);
+    } else if (llm::RefusalBusinessCode(business_code)) {
+      kind = llm::make_error_code(llm::errc::provider_refused);
+    }
+    throw http::StatusError{kind, 200, "upstream code " + business_code + ": " +
+                                        json::UserFacingError(j), "", boost::json::serialize(j),
+                            "", business_code};
+  }
+  if (json::HasKey(j, "error")) {
+    throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
 
   bool is_final = false;
@@ -162,13 +213,16 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
         if (json::HasKey(*piece, "tool_calls") && piece->at("tool_calls").is_array()) {
           for (const auto& tc : piece->at("tool_calls").as_array()) {
             if (!tc.is_object()) continue;
-            const std::string id = json::ValueOrDefault<std::string>(tc, "id", "");
-            if (!id.empty() || pending_tools_.empty()) pending_tools_.emplace_back();
-            ToolCallAccumulator& acc = pending_tools_.back();
-            if (!id.empty()) acc.id = id;
+            const std::size_t slot = ToolSlot(tc);
+            ToolCallAccumulator& acc = pending_tools_[slot];
+            if (const std::string id = json::ValueOrDefault<std::string>(tc, "id", "");
+                !id.empty()) {
+              acc.id = id;
+              pending_tool_ids_[id] = slot;
+            }
             if (json::HasKey(tc, "function") && tc.at("function").is_object()) {
-              auto name = json::ValueOrDefault<std::string>(tc.at("function"), "name", "");
-              if (!name.empty()) acc.name = name;
+              const auto name = json::ValueOrDefault<std::string>(tc.at("function"), "name", "");
+              if (acc.name.empty() && !name.empty()) acc.name = name;
               acc.arguments +=
                   json::ValueOrDefault<std::string>(tc.at("function"), "arguments", "");
             }
@@ -258,6 +312,10 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
 }
 
 void OpenAIProtocol::FlushPendingToolCalls() {
+  std::stable_sort(pending_tools_.begin(), pending_tools_.end(),
+                   [](const ToolCallAccumulator& left, const ToolCallAccumulator& right) {
+                     return left.sort_key < right.sort_key;
+                   });
   for (ToolCallAccumulator& acc : pending_tools_) {
     ToolCall call;
     call.id = acc.id;
@@ -269,12 +327,18 @@ void OpenAIProtocol::FlushPendingToolCalls() {
         if (acc_.finish_reason == "length") {
           throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
+        if (!saw_done_) {
+          spdlog::warn("Dropping truncated tool call '{}' because the stream ended without [DONE]", acc.name);
+          continue;
+        }
         call.arguments = acc.arguments;
       }
     }
     AppendToolCall(std::move(call));
   }
   pending_tools_.clear();
+  pending_tool_indexes_.clear();
+  pending_tool_ids_.clear();
 }
 
 void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
