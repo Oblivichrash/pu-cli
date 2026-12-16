@@ -14,6 +14,8 @@ Every subcommand answers with the same five numeric statuses. The CLI owns them 
 | `3` | the sandbox refused every tool call the turn made | change the command or the policy |
 | `4` | a person stopped it | neither retry nor fix |
 
+An SSE reply whose frames contain no parseable data is a provider `bad_response`: the turn did not answer, even if the transport returned `200`.
+
 A turn whose code says the ask itself could not be carried -- an address this build refuses before sending, a request the vendor or its protocol cannot carry -- is `1`: the provider never saw it, and no retry mends it.
 
 A turn the sandbox refused and the model recovered from is `0`: the refusal is advice the model read, not the turn's outcome. A refusal whose reason is that no channel could ask for approval is `1`, not `3`, because the command is fine and the configuration is not.

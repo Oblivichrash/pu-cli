@@ -12,6 +12,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- WorkBuddy-shaped chat payloads normalize the upstream subset: token-cap aliases, tool-choice objects, developer roles, image URLs and reasoning content parts, without changing other OpenAI-compatible vendors.
+- A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; cached-token usage reads every alias this build already recognizes.
 - The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
 - Tencent catalogue entries read nested `reasoning` fields, `can_disable_thinking`, supported levels and image modalities, and serve them through `/api/catalogue` for the Web thinking menu.
 - **Breaking** `system_prompt` is agent-level only; a prompt nested inside `model_binding` is refused. The agent file stays the one place for the persistent instruction, and short-lived workspace state belongs in `.pu/memory/`.

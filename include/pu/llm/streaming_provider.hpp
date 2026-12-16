@@ -103,6 +103,7 @@ class StreamingProvider : public LLMProvider {
   Accumulators acc_;
   bool delivered_this_attempt_ = false;
   bool delivered_this_turn_ = false;
+  bool saw_data_event_ = false;
 
  private:
   boost::json::object unread_;

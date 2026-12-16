@@ -180,6 +180,7 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
         .per_turn_headers = &TencentTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
         .keys = kLevelKey,
+        .workbuddy_payload = true,
         .effort_names = CloudEfforts,
     },
 }};

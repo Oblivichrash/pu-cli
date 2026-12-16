@@ -24,6 +24,12 @@ namespace pu {
 
 namespace {
 
+bool ParseableJson(std::string_view data) {
+  boost::system::error_code ec;
+  boost::json::parse(data, ec);
+  return !ec;
+}
+
 // The endpoint keys a model may fix and refuse. A refusal that names one of
 // them is answered by replaying the turn without it: the model fixes the key,
 // and the endpoint cannot know that until the model says so.
@@ -237,6 +243,7 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
 void StreamingProvider::Attempt(const ChatRequest& request) {
   acc_ = Accumulators{};
   delivered_this_attempt_ = false;
+  saw_data_event_ = false;
   ResetTurnState();
   text_start_pending_ = false;
   text_start_pending_id_.clear();
@@ -248,6 +255,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
   core::SseParser parser([&](const core::SseEvent& event) {
     if (event.data.empty() || event.data == "[DONE]") return;
+    if (!ParseableJson(event.data)) return;
+    saw_data_event_ = true;
     ParseData(event.event, event.data, request);
   });
   parser.SetBareLinesAreEvents(FramesBareLines());
@@ -295,6 +304,9 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
   parser.Finish();
   FinishStream(request);
+  if (!saw_data_event_) {
+    throw std::system_error{llm::errc::bad_response, "upstream stream contained no valid data events"};
+  }
 }
 
 }  // namespace pu

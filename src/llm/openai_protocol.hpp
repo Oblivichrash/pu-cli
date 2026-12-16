@@ -54,6 +54,7 @@ class OpenAIProtocol : public StreamingProvider {
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
     model::Billing billing;
+    bool normalize_workbuddy_payload = false;
   };
 
   explicit OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);

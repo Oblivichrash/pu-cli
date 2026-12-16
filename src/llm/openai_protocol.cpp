@@ -10,6 +10,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/core/upstream_failure.hpp"
+#include "llm/payload_normalization.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
@@ -91,6 +92,9 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
       tools_json.push_back(boost::json::value{{"type", "function"}, {"function", function_obj}});
     }
     req.as_object()["tools"] = tools_json;
+  }
+  if (config_.normalize_workbuddy_payload) {
+    req = llm::NormalizeChatPayload(std::move(req));
   }
   return boost::json::serialize(req);
 }
@@ -204,9 +208,19 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
       counted.cached_tokens = json::ValueOrDefault<int>(usage.at(shape.cached_tokens_parent),
                                                         shape.cached_tokens_nested_field, 0);
     }
-    if (counted.cached_tokens == 0 && !shape.cached_tokens_top_level_field.empty()) {
+    if (counted.cached_tokens <= 0 && !shape.cached_tokens_top_level_field.empty()) {
       counted.cached_tokens =
           json::ValueOrDefault<int>(usage, shape.cached_tokens_top_level_field, 0);
+    }
+    if (counted.cached_tokens <= 0) {
+      counted.cached_tokens = json::ValueOrDefault<int>(usage, "cache_read_input_tokens", 0);
+    }
+    if (counted.cached_tokens <= 0 && json::HasKey(usage, "input_tokens_details")) {
+      counted.cached_tokens = json::ValueOrDefault<int>(
+          usage.at("input_tokens_details"), "cached_tokens", 0);
+    }
+    if (counted.cached_tokens <= 0) {
+      counted.cached_tokens = json::ValueOrDefault<int>(usage, "cached_tokens", 0);
     }
     NoteUnreadKeys(usage, "usage",
                    {shape.prompt_tokens_field, shape.completion_tokens_field,

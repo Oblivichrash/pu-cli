@@ -88,6 +88,7 @@ struct RouteSpec {
   // does not name is refused rather than ignored, so a value cannot sit in the
   // file meaning nothing.
   std::span<const std::string_view> keys{};
+  bool workbuddy_payload = false;
   // Words a route reads where its catalogue publishes none. This is the route's
   // measured vocabulary, not a model capability: a catalogue entry that names
   // levels still decides first.

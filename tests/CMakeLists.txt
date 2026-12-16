@@ -56,6 +56,7 @@ add_executable(pu_tests
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
+    unit/test_payload_normalization.cpp
     unit/test_project_rules.cpp
     unit/test_projection.cpp
     unit/test_reply_keys.cpp
@@ -70,6 +71,7 @@ add_executable(pu_tests
     unit/test_serve_ws.cpp
     unit/test_session_schema.cpp
     unit/test_sse.cpp
+    unit/test_stream_empty.cpp
     unit/test_transcript_chain.cpp
     unit/test_speech.cpp
     unit/test_transcribe.cpp

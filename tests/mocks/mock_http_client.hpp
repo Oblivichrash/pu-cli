@@ -28,6 +28,9 @@ class MockHttpClient : public pu::http::HttpClient {
     last_cancel_token = cancel_token;
     if (simulate_response) {
       simulate_response(url, body, headers, write_cb);
+    } else {
+      static std::string empty_data_event = "data: {}\n\n";
+      write_cb(empty_data_event.data(), empty_data_event.size());
     }
     return simulated_status;
   }
