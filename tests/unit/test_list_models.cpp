@@ -237,7 +237,7 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
   const auto models =
       llm::ListModels(ModelBindingOfType(model::VendorId::kTencent, address), *mock);
 
-  REQUIRE(mock->last_get_url == "https://copilot.tencent.com/v3/config");
+  REQUIRE(mock->last_get_url == "https://www.workbuddy.cn/v3/config");
   REQUIRE(IdsOf(models) ==
           std::vector<std::string>{"glm-5.2", "hunyuan-image-alpha", "hy3"});
   REQUIRE(HasHeader(mock->last_headers, "User-Agent"));

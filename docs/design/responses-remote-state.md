@@ -27,5 +27,5 @@ Observed against the live products, not assumed:
 | --- | --- | --- |
 | openai | yes | The protocol's own; state is stored server-side |
 | nvidia | no | 501 `previous_response_id is not supported`. The route also answers per model: a model the product does not route there answers 404 |
-| tencent | — | No route declares `responses` or `messages` for this product in the current build. Both are migration targets that translate into the upstream chat flow; see [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md) |
+| tencent | — | No route declares either protocol for this product in the current build; the declared route is chat completions |
 | others | — | The protocol has no such field |

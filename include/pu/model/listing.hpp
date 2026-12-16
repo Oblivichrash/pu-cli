@@ -13,7 +13,11 @@ struct Capabilities {
   bool supports_images = false;
   bool supports_reasoning = false;
   bool only_reasoning = false;
+  bool can_disable_thinking = false;
   std::vector<std::string> efforts;
+  std::vector<std::string> supported_reasoning_levels;
+  std::string default_effort;
+  std::vector<std::string> modalities_input;
   int max_input_tokens = 0;
   std::string credits;
 };

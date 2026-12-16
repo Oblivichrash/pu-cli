@@ -73,15 +73,15 @@ Its sandbox is its own, taken from its own table, so what it may read is decided
 
 The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
 
-`tencent` is the direct WorkBuddy / Tencent upstream, and this build currently carries one route for it: `chat-completions` at `/chat/completions` on the base URL, with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the vendor default is `https://copilot.tencent.com/v2`, and the request goes to `https://copilot.tencent.com/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
+`tencent` is the direct WorkBuddy / Tencent upstream, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the vendor default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
 
-The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate and `https://wb.tencentbuddy.com` as a fallback. Anthropic Messages and OpenAI Responses are protocol targets for `tencent` routes that translate into the upstream chat flow; they are not current behavior. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the upstream facts and migration order.
+The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate and `https://wb.tencentbuddy.com` as a fallback. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the upstream contract.
 
 ```json
 "model_binding": {
   "vendor": "tencent",
   "protocol": "chat-completions",
-  "address": "https://copilot.tencent.com/v2",
+  "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4-flash"
 }
 ```
@@ -95,7 +95,7 @@ Speech input is a route rather than a model property, and this build ships one: 
 ```json
 "model_binding": {
   "vendor": "tencent",
-  "address": "https://copilot.tencent.com/v2",
+  "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4.1-flash",
   "transcription_address": "http://localhost:8099",
   "transcription_path": "/v1/audio/transcriptions",
@@ -184,7 +184,7 @@ session  /home/me/work/.pu/session.json
 
 fast
   vendor      tencent
-  address         https://copilot.tencent.com/v2   (default for this vendor)
+  address         https://www.workbuddy.cn/v2   (default for this vendor)
   model        deepseek-v4.1-flash
   api_key      (from TENCENT_API_KEY: set, 59 characters)
   thinking     auto

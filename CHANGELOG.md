@@ -12,6 +12,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
+- Tencent catalogue entries read nested `reasoning` fields, `can_disable_thinking`, supported levels and image modalities, and serve them through `/api/catalogue` for the Web thinking menu.
 - **Breaking** `system_prompt` is agent-level only; a prompt nested inside `model_binding` is refused. The agent file stays the one place for the persistent instruction, and short-lived workspace state belongs in `.pu/memory/`.
 - **Breaking** The `persona` agent field is gone; a system prompt is configured as `system_prompt`, not as a second file form. Persistent instructions belong in the system prompt and short-lived workspace state belongs in `.pu/memory/`.
 - **Breaking** The configured model target is now `model_binding`, not `endpoint`, throughout the external contract: `agents.json` uses `"model_binding"`, the chat command is `/model-binding`, the Web API is `/api/model-binding`, and the session answer uses `model_binding_model` / `model_binding_address`. The C++ value object is `model::ModelBinding`; no endpoint alias is kept.

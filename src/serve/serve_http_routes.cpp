@@ -583,7 +583,11 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
             {"images", entry.caps.supports_images},
             {"reasoning", entry.caps.supports_reasoning},
             {"only_reasoning", entry.caps.only_reasoning},
+            {"can_disable_thinking", entry.caps.can_disable_thinking},
             {"efforts", boost::json::value_from(entry.caps.efforts)},
+            {"supported_reasoning_levels", boost::json::value_from(entry.caps.supported_reasoning_levels)},
+            {"default_effort", entry.caps.default_effort},
+            {"modalities", boost::json::object{{"input", boost::json::value_from(entry.caps.modalities_input)}}},
             {"max_input_tokens", entry.caps.max_input_tokens},
             {"credits", entry.caps.credits},
         };

@@ -200,6 +200,27 @@ std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed, const 
   return models;
 }
 
+void ApplyTencentReasoning(const boost::json::object& fields, model::Capabilities& caps) {
+  const boost::json::value* reasoning = Field(fields, "reasoning");
+  if (reasoning == nullptr || !reasoning->is_object()) return;
+  const boost::json::object& object = reasoning->as_object();
+  if (const boost::json::value* disable = Field(object, "canDisableThinking");
+      disable != nullptr && disable->is_bool()) {
+    caps.can_disable_thinking = disable->as_bool();
+  }
+  caps.default_effort = StringField(object, "defaultEffort");
+  if (caps.default_effort.empty()) caps.default_effort = StringField(object, "effort");
+  if (const boost::json::value* efforts = Field(object, "supportedEfforts");
+      efforts != nullptr && efforts->is_array()) {
+    caps.efforts = ReadStrings(*efforts);
+  }
+  for (const std::string& level : caps.efforts) {
+    if (level.empty() || level == "off" || level == "none") continue;
+    caps.supported_reasoning_levels.push_back(level);
+  }
+  if (caps.supports_images) caps.modalities_input = {"text", "image"};
+}
+
 std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& parsed, const model::CatalogShape& shape,
                                      const std::string& url) {
   const boost::json::object* top = parsed.if_object();
@@ -225,6 +246,7 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
       if (id.empty()) continue;
       listed.push_back(id);
       model::ModelEntry model{id, ReadCapabilities(fields, shape), {}, {}, item};
+      ApplyTencentReasoning(fields, model.caps);
       FillDisplay(shape, model);
       models.push_back(std::move(model));
     }
@@ -381,6 +403,11 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   flag(caps.supports_images, "images");
   flag(caps.supports_reasoning, "reasoning");
   flag(caps.only_reasoning, "only-reasoning");
+  flag(caps.can_disable_thinking, "thinking-disable");
+  if (!caps.default_effort.empty()) {
+    if (line.tellp() > 0) line << " ";
+    line << "default=" << caps.default_effort;
+  }
   if (!caps.efforts.empty()) {
     if (line.tellp() > 0) line << " ";
     line << "levels=" << text::Join(caps.efforts);

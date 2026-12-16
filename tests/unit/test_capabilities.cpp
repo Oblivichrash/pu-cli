@@ -18,7 +18,7 @@ std::string TencentBody() {
   body += "\"models\":[";
   body += "{\"id\":\"glm-5.1\",\"name\":\"GLM-5.1\",\"supportsToolCall\":true,";
   body += "\"supportsImages\":false,\"supportsReasoning\":true,\"onlyReasoning\":true,";
-  body += "\"reasoning\":{\"effort\":\"medium\"},\"maxInputTokens\":200000},";
+  body += "\"reasoning\":{\"effort\":\"medium\",\"defaultEffort\":\"high\",\"canDisableThinking\":true,\"supportedEfforts\":[\"off\",\"high\",\"max\"]},\"maxInputTokens\":200000},";
   body += "{\"id\":\"glm-5.3\",\"name\":\"GLM-5.3\",\"supportsToolCall\":true,";
   body += "\"supportsImages\":true,\"supportsReasoning\":true,\"onlyReasoning\":true,";
   body += "\"reasoning\":{\"effort\":\"high\"},\"maxInputTokens\":1000000}";
@@ -47,11 +47,16 @@ TEST_CASE("[capabilities] a tencent entry carries what the address says about it
   REQUIRE_FALSE(models[0].caps.supports_images);
   REQUIRE(models[0].caps.supports_reasoning);
   REQUIRE(models[0].caps.only_reasoning);
-  REQUIRE(models[0].caps.efforts.empty());
+  REQUIRE(models[0].caps.efforts == std::vector<std::string>{"off", "high", "max"});
+  REQUIRE(models[0].caps.supported_reasoning_levels == std::vector<std::string>{"high", "max"});
+  REQUIRE(models[0].caps.default_effort == "high");
+  REQUIRE(models[0].caps.can_disable_thinking);
+  REQUIRE(models[0].caps.modalities_input.empty());
   REQUIRE(models[0].caps.max_input_tokens == 200000);
 
   REQUIRE(models[1].id == "glm-5.3");
   REQUIRE(models[1].caps.supports_images);
+  REQUIRE(models[1].caps.modalities_input == std::vector<std::string>{"text", "image"});
   REQUIRE(models[1].caps.efforts.empty());
   REQUIRE(models[1].caps.max_input_tokens == 1000000);
 }

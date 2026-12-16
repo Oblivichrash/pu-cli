@@ -10,7 +10,7 @@ This records the upstream facts that `pu` targets directly. It is a design note,
 
 The upstream client uses the first two as front doors and switches to the fallback when a front door fails. DNS failures switch IP first; `408`, `502`, `503` and errors without an HTTP status switch entrance first. Each entrance has its own failure budget. This history explains why `copilot.tencent.com` appears in older configurations; it is not the current domestic default.
 
-`pu` currently names `https://copilot.tencent.com/v2` as the Tencent default address. That is a chat base on an alternate entrance, not the full chat URL and not the current domestic default. The migration should either move the default to `https://www.workbuddy.cn/v2` or keep the alternate address but state explicitly that it is a fallback.
+`pu` names `https://www.workbuddy.cn/v2` as the Tencent default address. `https://copilot.tencent.com/v2` remains usable as an explicit alternate base, but is not the default.
 
 ## Direct paths
 
@@ -19,19 +19,11 @@ The upstream client uses the first two as front doors and switches to the fallba
 - Enterprise catalogue: merge `GET /console/enterprises/{enterpriseId}/config/models` with `/v3/config`
 - Catalogue cache: one hour on success; five minutes with an empty list on failure
 
-`pu` builds the chat URL by appending `/chat/completions` to the configured base. With `https://copilot.tencent.com/v2` that becomes `https://copilot.tencent.com/v2/chat/completions`. `TencentCatalogUrl` replaces the `/v2` suffix with `/v3/config`, which matches the upstream catalogue path. Enterprise catalogue merging, caching and cross-realm capability intersection are still migration work.
+`pu` builds the chat URL by appending `/chat/completions` to the configured base. With `https://www.workbuddy.cn/v2` that becomes `https://www.workbuddy.cn/v2/chat/completions`. `TencentCatalogUrl` replaces the `/v2` suffix with `/v3/config`, which matches the upstream catalogue path. Enterprise catalogue merging, caching and cross-realm capability intersection are still migration work.
 
-## Protocol targets
+## Protocol target
 
-`pu` targets the upstream directly. It does not route through another local service and does not depend on any client-facing `/v1/*` surface.
-
-| `pu` protocol | Upstream shape | Notes |
-|---|---|---|
-| `chat-completions` | `POST {base}/chat/completions` | Already present; the protocol owns the body and stream shape |
-| `messages` | Anthropic Messages client shape translated into the upstream chat request | Target route; translation belongs to `pu` |
-| `responses` | OpenAI Responses client shape translated into the upstream chat request | Target route; translation belongs to `pu` |
-
-All three protocols converge on the same upstream chat flow. A client protocol is not a second upstream transport: `pu` translates its request into the chat body, sends it to the upstream, and translates the streamed reply back to the client protocol.
+`pu` targets the upstream directly. It does not route through another local service and does not depend on any client-facing `/v1/*` surface. The supported route is `chat-completions`: `POST {base}/chat/completions`. With the default base that is `https://www.workbuddy.cn/v2/chat/completions`.
 
 ## Catalogue fields
 
@@ -64,32 +56,18 @@ The upstream client path applies DeepSeek `thinking` rewriting first, then effor
 
 `pu` already sends a chosen word unchanged, which is the right direction. It still needs model-aware effort normalisation and the DeepSeek `thinking.type` rewrite.
 
-## Translation boundaries
-
-`messages` and `responses` requests have fields that should not be copied blindly to the upstream chat body:
-
-- Anthropic `cache_control`, `metadata.user_id`, `context_management` and thinking blocks are client-side details.
-- OpenAI Responses `store`, `include`, `prompt_cache_key` and built-in `web_search` are client-side details.
-- Codex `apply_patch` can become a function call and be restored in the reply.
-- Images become `image_url` items after translation.
-- Search is a separate capability and must not be confused with an upstream protocol field.
-
-The current `messages` provider follows `api.anthropic.com` semantics, including thinking blocks and a required `max_tokens`. The Tencent `messages` route must follow the translation boundaries above instead.
-
 ## Errors and model names
 
 `pu` selects models from the upstream catalogue by the `model` named in `agents.json`. It does not maintain a client-default-model rewrite table. A caller that needs a different upstream model names it explicitly.
 
-Errors are returned in the protocol the caller used: Anthropic-shaped errors for `messages`, Responses-shaped errors for `responses`, and the corresponding stream error events after a stream has started. That structured error translation is not complete yet.
+Structured error translation remains future work.
 
 ## Migration order
 
 1. Make this page the upstream fact source and keep `providers.md` about the current `pu` implementation.
 2. Read the catalogue fields above directly from `/v3/config` into `Capabilities` and `/api/catalogue`.
-3. Add explicit `chat-completions`, `messages` and `responses` routes to `tencent`.
-4. Translate `messages` and `responses` into the upstream chat body at the protocol layer.
-5. Add catalogue caching, enterprise merging and cross-realm capability intersection.
-6. Add model-aware effort normalisation and the DeepSeek `thinking` rewrite.
-7. Add structured errors for `messages` and `responses`.
+3. Add catalogue caching, enterprise merging and cross-realm capability intersection.
+4. Add model-aware effort normalisation and the DeepSeek `thinking` rewrite.
+5. Add structured error translation when a second client protocol is introduced.
 
-Until steps 1—3 are done, target state must not be described as implemented.
+Until steps 1—2 are done, target state must not be described as implemented.

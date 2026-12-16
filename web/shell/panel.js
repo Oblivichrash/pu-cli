@@ -122,8 +122,10 @@ function thinkingLevelsNow() {
     .filter((level) => level !== "auto");
   // A level is a word the route and model answer. "auto" clears a choice, and
   // "none" is only a word here when the model or route lists it.
+  const canDisable = !caps || caps.can_disable_thinking !== false;
+  const available = canDisable ? offered : offered.filter((level) => level !== "none");
   const levels = caps && caps.only_reasoning
-    ? offered.filter((level) => level !== "none") : ["auto"].concat(offered);
+    ? available.filter((level) => level !== "none") : ["auto"].concat(available);
   if (levels.length > 0) return levels;
   const named = String(PU.modelBindingParamsShown.thinking || "");
   if (caps && caps.only_reasoning && named && named !== "auto" && named !== "none") return [named];

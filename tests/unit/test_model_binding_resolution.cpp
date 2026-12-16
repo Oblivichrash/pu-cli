@@ -305,7 +305,7 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
   REQUIRE(model::Vendors().size() == 8);
   REQUIRE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kChatCompletions));
   REQUIRE(model::DefaultAddressFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
-          "https://copilot.tencent.com/v2");
+          "https://www.workbuddy.cn/v2");
   REQUIRE(model::CarriesProtocol(model::VendorId::kOpenAI, model::Protocol::kResponses));
   REQUIRE(model::CarriesProtocol(model::VendorId::kNim, model::Protocol::kResponses));
   REQUIRE(model::DefaultAddressFor(model::VendorId::kNim, model::Protocol::kResponses) ==

@@ -171,7 +171,7 @@ const std::array<model::RouteSpec, 2> kNimRoutes = {{
 const std::array<model::RouteSpec, 1> kTencentRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
-        .default_address = "https://copilot.tencent.com/v2",
+        .default_address = "https://www.workbuddy.cn/v2",
         .make_listing = &MakeTencentListing,
         .listing_headers = &TencentListingHeaders,
         .transcription_path = {},
