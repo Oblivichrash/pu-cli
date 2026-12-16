@@ -60,6 +60,10 @@ class StreamingProvider : public LLMProvider {
   void SetPayloadLookup(llm::PayloadLookup lookup) { payload_lookup_ = std::move(lookup); }
   const llm::PayloadLookup& PayloadForTurn() const { return payload_lookup_; }
 
+  void SetConversationId(std::string conversation_id) {
+    request_style_.conversation_id = std::move(conversation_id);
+  }
+
   void SetRetryPolicy(core::RetryPolicy policy) { retry_ = policy; }
   const core::RetryPolicy& RetryPolicyForTurn() const { return retry_; }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <chrono>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -78,6 +80,12 @@ struct SessionSpec {
 };
 
 inline constexpr int kSessionSchemaVersion = 13;
+inline constexpr std::chrono::hours kConversationIdLifetime{24 * 7};
+
+struct ConversationIdentity {
+  std::string id;
+  std::int64_t updated_at_ms = 0;
+};
 
 struct Continuation {
   std::string response_id;
@@ -103,12 +111,18 @@ class Session {
 
   Continuation& ContinuationState() { return continuation_; }
 
+  std::string ConversationIdFor(
+      const model::ModelBinding& endpoint,
+      std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
+  void ClearConversationIds() { conversation_ids_.clear(); }
+
   void SetAgent(const std::string& agent_name);
 
   bool HasPendingToolCalls() const { return conversation_->HasPendingToolCalls(); }
 
-  std::unique_ptr<LLMProvider> CreateProvider(const model::ModelBinding& endpoint,
-                                              std::shared_ptr<http::HttpClient> http) const;
+  std::unique_ptr<LLMProvider> CreateProvider(
+      const model::ModelBinding& endpoint, std::shared_ptr<http::HttpClient> http,
+      std::optional<std::string> conversation_id = std::nullopt) const;
 
   boost::json::value Serialize() const;
   static std::unique_ptr<Session> Deserialize(const boost::json::value& j);
@@ -118,6 +132,7 @@ class Session {
   SessionSpec spec_;
   session::UsageLedger usage_;
   Continuation continuation_;
+  std::map<std::string, ConversationIdentity> conversation_ids_;
 };
 
 }  // namespace pu

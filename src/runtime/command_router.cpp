@@ -69,6 +69,7 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
        {"  /clear                 Clear conversation history\n",
         [](Args, Session& session) {
           session.Messages().ClearHistory();
+          session.ClearConversationIds();
           return Replied("Conversation history cleared.");
         }}},
       {"/rewind",

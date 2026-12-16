@@ -392,7 +392,8 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
     }
 
     const model::ModelBinding endpoint = CurrentModelBinding();
-    auto provider = session->CreateProvider(endpoint, http_client_);
+    const std::string conversation_id = session->ConversationIdFor(endpoint);
+    auto provider = session->CreateProvider(endpoint, http_client_, conversation_id);
     Continuation* continuation = nullptr;
     if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
             .capabilities.server_state) {
