@@ -815,6 +815,18 @@ TEST_CASE("An unknown agent field is refused", "[agent_config]") {
                       Catch::Matchers::ContainsSubstring("'output' in agent is not read"));
 }
 
+TEST_CASE("persona is refused as an unknown agent field", "[agent_config]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+        "name": "chat",
+        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
+        "persona": "persona.md"
+      })");
+
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
+                      Catch::Matchers::ContainsSubstring("'persona' in agent is not read"));
+}
+
 TEST_CASE("An endpoint write keeps the file's own spelling of every key it was not asked to change",
           "[agent_config][write]") {
   TempConfigFile tmp;

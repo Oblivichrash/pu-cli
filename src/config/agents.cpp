@@ -41,8 +41,7 @@ namespace {
 const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
                                        "security",      "paging",      "mcp_servers",
                                        "delegates",     "tools",       "system_prompt",
-                                       "persona",       "serve",
-                                       "delegation"};
+                                       "serve",         "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -635,38 +634,6 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
   return std::move(*parsed);
 }
 
-void ApplyPersona(AgentEntry& entry, const json::value& table,
-                  const std::filesystem::path& table_dir) {
-  const bool names_file = json::HasKey(table, "persona");
-  const bool inline_prompt = json::HasKey(table, "model_binding") &&
-                             json::HasKey(table.at("model_binding"), "system_prompt");
-  if (!names_file) return;
-  if (!table.at("persona").is_string() || table.at("persona").get_string().empty()) {
-    throw std::system_error{config::errc::invalid_config, "persona must be a path, in the table of " + entry.name};
-  }
-  if (inline_prompt) {
-    throw std::system_error{config::errc::invalid_config, "the table of " + entry.name +
-                           " names both persona and model_binding.system_prompt; keep one"};
-  }
-
-  const std::filesystem::path declared(boost::json::value_to<std::string>(table.at("persona")));
-  const std::filesystem::path path = declared.is_absolute() ? declared : table_dir / declared;
-
-  std::ifstream file(path, std::ios::binary);
-  if (!file.is_open()) {
-    throw std::system_error{config::errc::invalid_config, "persona file not found for " +
-                                entry.name + ": " + path.string() + OsReason()};
-  }
-  std::ostringstream text;
-  text << file.rdbuf();
-  std::string prompt = text.str();
-  while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) prompt.pop_back();
-  if (prompt.empty()) {
-    throw std::system_error{config::errc::invalid_config, "persona file for " + entry.name + " is empty: " + path.string()};
-  }
-  entry.model_binding.system_prompt = ExpandEnvVars(prompt);
-}
-
 const std::vector<std::string>& BuiltinToolNames() {
   static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
   return names;
@@ -703,7 +670,6 @@ AgentEntry LoadAgentConfig(const std::string& config_path) {
   }
   const std::filesystem::path dir = std::filesystem::path(config_path).parent_path();
   entry.source_dir = dir;
-  ApplyPersona(entry, j, dir);
   for (config::McpServerConfig& server : entry.mcp_servers) {
     server.command = ResolveAgainst(dir, server.command);
     for (std::string& arg : server.args) arg = ResolveAgainst(dir, arg);

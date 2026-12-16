@@ -10,6 +10,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- **Breaking** The `persona` agent field is gone; a system prompt is configured as `system_prompt`, not as a second file form. Persistent instructions belong in the system prompt and short-lived workspace state belongs in `.pu/memory/`.
 - **Breaking** The configured model target is now `model_binding`, not `endpoint`, throughout the external contract: `agents.json` uses `"model_binding"`, the chat command is `/model-binding`, the Web API is `/api/model-binding`, and the session answer uses `model_binding_model` / `model_binding_address`. The C++ value object is `model::ModelBinding`; no endpoint alias is kept.
 - The executor no longer prepends a generated environment, security-policy or working-directory preamble. The system message is the agent's own prompt with its identity folded in; the host OS moves into `execute_bash`, and tool guidance and sandbox constraints travel with the tools that enforce them, so a model reads them only when that tool is enabled or refuses a call.
 - **Breaking** A workspace is asked as a sub-agent only if it says yes. `agents.json` gains `delegation`, `open` or `closed`, and silence means `closed`: a workspace that has not said yes is refused rather than answered, in its own words. A workspace that wants to be callable says so in its own file.
