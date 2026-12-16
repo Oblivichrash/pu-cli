@@ -56,6 +56,10 @@ The upstream client path applies DeepSeek `thinking` rewriting first, then effor
 
 `pu` already sends a chosen word unchanged, which is the right direction. It still needs model-aware effort normalisation and the DeepSeek `thinking.type` rewrite.
 
+## Chat history normalization
+
+The Tencent chat payload normalizes history before it leaves: adjacent assistant tool calls merge, non-tool messages that sit between a call and its result move behind the result, and orphaned calls or results are dropped.
+
 ## Errors and model names
 
 `pu` selects models from the upstream catalogue by the `model` named in `agents.json`. It does not maintain a client-default-model rewrite table. A caller that needs a different upstream model names it explicitly.

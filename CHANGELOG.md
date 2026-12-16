@@ -12,6 +12,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- Upstream conversation ids persist per endpoint, protocol, model and address for routes that send them; they expire after seven days and clear with conversation history.
+- WorkBuddy-shaped chat history now merges adjacent tool calls, moves non-tool messages behind tool results and drops orphaned tool calls or results before it reaches the upstream.
 - WorkBuddy-shaped chat payloads normalize the upstream subset: token-cap aliases, tool-choice objects, developer roles, image URLs and reasoning content parts, without changing other OpenAI-compatible vendors.
 - A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; cached-token usage reads every alias this build already recognizes.
 - The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
