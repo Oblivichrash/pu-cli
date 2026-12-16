@@ -83,7 +83,6 @@ add_library(pu_config STATIC
     src/config/agent_setup.cpp
     src/config/agents.cpp
     src/config/agent_summary.cpp
-    src/config/model_binding_from_agent.cpp
 )
 target_link_libraries(pu_config PUBLIC pu_llm)
 
