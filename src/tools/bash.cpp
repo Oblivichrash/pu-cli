@@ -20,26 +20,14 @@ std::string BashTool::Name() const { return "execute_bash"; }
 
 std::string BashTool::Description() const {
   return "Run a shell command, or read more of the last command's output.\n"
-         "Running: omit `at` to start at the last line, which is where a log's outcome or a "
-         "build's failure is; set it to 'head' to start at the first line instead.\n"
-         "Output too long to show is kept, and you can read the rest without running "
-         "anything: call this tool again with `at` set to a line number to see those lines, "
-         "or with `query` set to a word to get the lines that contain it. A result says how "
-         "many lines and bytes the command printed and how many were dropped, so you can "
-         "tell when the part you want is gone rather than merely further down.\n"
-         "Reading never re-runs the command and never replaces what is stored. Only running "
-         "a new command does that, so read as much of one command's output as you need "
-         "before running the next.\n"
-         "A result of a command that a later run of the same command has replaced comes back "
-         "empty, with `superseded_by` naming the newer run.\n"
-         "The commands here run on " + pu::platform::OsName() + ".\n"
-         "A workspace may keep short-lived notes in `.pu/memory/`; list that directory here "\
-         "when you need earlier context, then open the files with `read_file`.\n"
-         "A `bash` result carries the command's own exit code, which is whatever the command "
-         "meant by it; the turn's separate status is a different thing. The turn's statuses "
-         "are 0 ok, 1 bad invocation or configuration, 2 provider refused or unreachable, "
-         "3 sandbox refused every call, 4 stopped by a person.\n"
-         "Make parallel tool calls when they do not depend on each other.";
+         "Omit `at` to run and read from the end; use `at='head'` for the first lines. "
+         "Use `at=<line>` or `query=<text>` to read stored output without re-running the command.\n"
+         "Long output is paginated; the result reports what was kept and dropped. "
+         "A newer run of the same command supersedes older pages.\n"
+         "The commands here run on " + pu::platform::OsName() + ". "
+         "Short-lived workspace notes may be in `.pu/memory/`; list them here, then use `read_file`.\n"
+         "A result carries the command's own exit code; the turn's status is a different thing. "
+         "Make parallel tool calls only when they do not depend on each other.";
 }
 
 boost::json::value BashTool::ParametersSchema() const {
