@@ -101,16 +101,33 @@ function modelCapabilityNames(caps) {
   return offered.join(", ");
 }
 
+function routeEffortsNow(vendor, protocol) {
+  const route = vendorRoutes(vendor).find((item) => item.protocol === protocol);
+  return route && Array.isArray(route.efforts) ? route.efforts : [];
+}
+
 function thinkingLevelsNow() {
-  // A level is a word the model's own template renders, so the menu offers the
-  // model's own list rather than one the page keeps beside it.
-  const entry = modelEntryFor(PU.vendorShown, PU.modelBindingProtocolShown || PU.protocolShown);
-  const offered = entry && entry.capabilities ? entry.capabilities.efforts : null;
-  const levels = Array.isArray(offered) ? offered : [];
-  // A level is a word the model answers, and "none" is only one of them where the
-  // model says so; a route with no level at all offers nothing but auto.
-  if (levels.length === 0) return ["auto"];
-  return ["auto"].concat(levels.includes("none") ? levels : ["none"].concat(levels));
+  const vendor = (PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "") || PU.vendorShown;
+  const route = modelQueryRoute(vendor);
+  const catalogue = modelCatalogueFor(vendor, route);
+  const menu = document.getElementById("md-name");
+  const typed = document.getElementById("md-typed");
+  const model = PU.modelTyped ? (typed ? typed.value.trim() : "")
+    : (menu ? menu.value : PU.modelBindingModelShown);
+  const entry = catalogue && model ? catalogue.models.find((item) => item.id === model) : null;
+  const caps = entry && entry.capabilities ? entry.capabilities : null;
+  const fromCatalogue = caps && Array.isArray(caps.efforts) ? caps.efforts : [];
+  const fromRoute = routeEffortsNow(vendor, route);
+  const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
+    .filter((level) => level !== "auto");
+  // A level is a word the route and model answer. "auto" clears a choice, and
+  // "none" is only a word here when the model or route lists it.
+  const levels = caps && caps.only_reasoning
+    ? offered.filter((level) => level !== "none") : ["auto"].concat(offered);
+  if (levels.length > 0) return levels;
+  const named = String(PU.modelBindingParamsShown.thinking || "");
+  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "none") return [named];
+  return ["auto"];
 }
 
 function modelCatalogueFor(vendor, protocol) {

@@ -523,6 +523,7 @@ boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
       variants.emplace_back(boost::json::object{
           {"protocol", model::ProtocolName(variant.protocol)},
           {"address", std::string(variant.default_address)},
+          {"efforts", boost::json::value_from(model::RouteEffortNames(vendor.id, variant.protocol))},
           {"capabilities", boost::json::object{
                                {"streaming", caps.streaming},
                                {"tool_calls", caps.tool_calls},

@@ -86,9 +86,12 @@ struct RouteSpec {
   Billing billing{};
   // The keys this route reads from agents.json's endpoint object. A key a route
   // does not name is refused rather than ignored, so a value cannot sit in the
-  // file meaning nothing. The vocabulary of a level is not here: which words a
-  // model answers is the model's own answer, read from its catalogue.
+  // file meaning nothing.
   std::span<const std::string_view> keys{};
+  // Words a route reads where its catalogue publishes none. This is the route's
+  // measured vocabulary, not a model capability: a catalogue entry that names
+  // levels still decides first.
+  std::vector<std::string> (*effort_names)() = nullptr;
 };
 
 // The levels a model says its own chat template renders, highest-alias only.

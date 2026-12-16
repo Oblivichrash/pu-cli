@@ -27,6 +27,16 @@ namespace pu::llm {
 constexpr std::string_view kLevelKey[] = {"thinking"};
 constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
 
+constexpr std::string_view kOllamaEfforts[] = {
+    "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
+};
+constexpr std::string_view kNvidiaEfforts[] = {
+    "none", "minimal", "low", "medium", "high", "xhigh", "max",
+};
+constexpr std::string_view kCloudEfforts[] = {
+    "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
+};
+
 namespace {
 
 const ProtocolSpec& Spec(model::Protocol protocol) {
@@ -34,9 +44,20 @@ const ProtocolSpec& Spec(model::Protocol protocol) {
 }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
+std::vector<std::string> Words(std::span<const std::string_view> source) {
+  std::vector<std::string> out;
+  out.reserve(source.size());
+  for (const std::string_view word : source) out.emplace_back(word);
+  return out;
+}
+
+std::vector<std::string> OllamaEfforts() { return Words(kOllamaEfforts); }
+std::vector<std::string> NvidiaEfforts() { return Words(kNvidiaEfforts); }
+std::vector<std::string> CloudEfforts() { return Words(kCloudEfforts); }
 
 model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address,
-                            std::span<const std::string_view> keys = {}) {
+                            std::span<const std::string_view> keys = {},
+                            std::vector<std::string> (*effort_names)() = nullptr) {
   const ProtocolSpec& shape = Spec(protocol);
   return model::RouteSpec{
       .protocol = protocol,
@@ -46,6 +67,7 @@ model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_
       .transcription_path = {},
       .attachments = shape.attachments,
       .keys = keys,
+      .effort_names = effort_names,
   };
 }
 
@@ -101,14 +123,14 @@ constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
              : std::span<const std::string_view>(kLevelKey);
 }
 
-// The eight names a vendor's own field reads, as measured. A route absent from
-// this list has no record of one, so only "auto" and "none" answer there.
 const std::array<model::RouteSpec, 1> kOllamaRoutes = {{
-    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey),
+    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey,
+                OllamaEfforts),
 }};
 
 const std::array<model::RouteSpec, 1> kOllamaCloudRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1", kLevelKey),
+    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1", kLevelKey,
+                CloudEfforts),
 }};
 
 const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
@@ -120,6 +142,7 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
         .transcription_path = {},
         .attachments = Spec(model::Protocol::kChatCompletions).attachments,
         .keys = kLevelKey,
+        .effort_names = CloudEfforts,
     },
     {
         .protocol = model::Protocol::kResponses,
@@ -129,17 +152,20 @@ const std::array<model::RouteSpec, 2> kOpenAIRoutes = {{
         .transcription_path = {},
         .attachments = Spec(model::Protocol::kResponses).attachments,
         .keys = kLevelKey,
+        .effort_names = CloudEfforts,
     },
 }};
 
 const std::array<model::RouteSpec, 1> kDeepSeekRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1", kLevelKey),
+    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1", kLevelKey,
+                CloudEfforts),
 }};
 
 const std::array<model::RouteSpec, 2> kNimRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
-                kLevelKey),
-    ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1", kLevelKey),
+                kLevelKey, NvidiaEfforts),
+    ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1", kLevelKey,
+                NvidiaEfforts),
 }};
 
 const std::array<model::RouteSpec, 1> kTencentRoutes = {{
@@ -154,6 +180,7 @@ const std::array<model::RouteSpec, 1> kTencentRoutes = {{
         .per_turn_headers = &TencentTurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
         .keys = kLevelKey,
+        .effort_names = CloudEfforts,
     },
 }};
 
@@ -166,6 +193,7 @@ const std::array<model::RouteSpec, 1> kLlamaRoutes = {{
         .transcription_path = "/audio/transcriptions",
         .attachments = Spec(model::Protocol::kChatCompletions).attachments,
         .keys = kLevelKey,
+        .effort_names = CloudEfforts,
     },
 }};
 
@@ -251,6 +279,11 @@ const Vendor& VendorForId(VendorId id) {
   throw std::system_error{config::errc::invalid_config, "No vendor answers for " + std::to_string(static_cast<int>(id))};
 }
 
+std::vector<std::string> RouteEffortNames(VendorId id, Protocol protocol) {
+  const RouteSpec& route = EffectiveRoute(id, protocol);
+  return route.effort_names ? route.effort_names() : std::vector<std::string>{};
+}
+
 const RouteSpec& RouteSpecFor(VendorId id, std::optional<Protocol> protocol) {
   const std::span<const RouteSpec> protocols = VendorForId(id).routes;
   if (protocol.has_value()) {
@@ -286,6 +319,7 @@ const RouteSpec& EffectiveRoute(VendorId id, Protocol protocol) {
         .per_turn_headers = first.per_turn_headers,
         .billing = first.billing,
         .keys = llm::KeysFor(protocol),
+        .effort_names = protocol == model::Protocol::kOllamaNative ? llm::OllamaEfforts : nullptr,
     };
   }
   return *slot;

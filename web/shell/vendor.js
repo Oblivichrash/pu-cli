@@ -13,6 +13,7 @@ function settingsFill() {
   const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
   const shownProtocol = PU.protocolShown || vendorDefaultProtocol(shownVendor);
   const cached = modelCatalogueFor(shownVendor, shownProtocol);
+  PU.thinkingChoiceTouched = false;
   fillModelChoices(cached ? cached.models : [], PU.modelBindingModelShown || "", "", false);
   const numbers = {
     "md-temperature": PU.modelBindingParamsShown.temperature,
@@ -25,15 +26,7 @@ function settingsFill() {
     const input = document.getElementById(id);
     if (input) input.value = showNumber(value);
   }
-  const thinking = document.getElementById("md-thinking");
-  if (thinking) {
-    thinking.replaceChildren();
-    for (const level of thinkingLevelsNow()) thinking.append(new Option(level, level));
-    const level = PU.modelBindingParamsShown.thinking;
-    const named = level === undefined || level === null || level === "" ? "auto" : String(level);
-    const known = Array.from(thinking.options, (option) => option.value);
-    thinking.value = known.includes(named) ? named : "auto";
-  }
+  renderThinkingChoices();
   modelError("");
   loadModelsFor(shownVendor, shownProtocol);
 }
@@ -48,6 +41,30 @@ function showNumber(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return "";
   return String(Math.round(n * 1e6) / 1e6);
+}
+
+function renderThinkingChoices() {
+  const select = document.getElementById("md-thinking");
+  if (!select) return;
+  const levels = thinkingLevelsNow();
+  const held = select.value;
+  const named = String(PU.modelBindingParamsShown.thinking || "");
+  const wanted = PU.thinkingChoiceTouched && levels.includes(held) ? held : named;
+  const target = levels.includes(wanted) ? wanted : levels[0];
+  select.replaceChildren();
+  for (const level of levels) select.append(new Option(level, level));
+  select.value = target;
+}
+
+function wireThinkingChoices() {
+  const menu = document.getElementById("md-name");
+  const typed = document.getElementById("md-typed");
+  const select = document.getElementById("md-thinking");
+  if (menu) menu.addEventListener("change", () => renderThinkingChoices());
+  if (typed) typed.addEventListener("input", () => renderThinkingChoices());
+  if (select) {
+    select.addEventListener("change", () => { PU.thinkingChoiceTouched = true; });
+  }
 }
 
 function fillModelChoices(models, current, error, loading) {
@@ -76,6 +93,7 @@ function fillModelChoices(models, current, error, loading) {
     } else if (!loading) {
       modelError("");
     }
+    if (!loading) renderThinkingChoices();
     return;
   }
   for (const model of known) {
@@ -84,6 +102,7 @@ function fillModelChoices(models, current, error, loading) {
   }
   if (shown) menu.value = shown;
   modelError("");
+  renderThinkingChoices();
 }
 
 function modelError(message) {
@@ -109,14 +128,4 @@ async function withBusy(button, work) {
   }
 }
 
-function wireSettingsSheet() {
-  const save = document.getElementById("config-save");
-  if (save) {
-    save.addEventListener("click", async () => {
-      const ok = await withBusy(save, saveSettings);
-      if (ok) configDialog().close();
-    });
-  }
-}
-
-wireSettingsSheet();
+wireThinkingChoices();

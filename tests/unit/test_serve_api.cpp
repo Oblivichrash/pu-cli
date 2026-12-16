@@ -1026,6 +1026,30 @@ TEST_CASE("serve API /api/capabilities names the kinds the vendor in force carri
   }
 }
 
+TEST_CASE("serve API /api/vendors names the reasoning words a route reads", "[serve][api]") {
+  ServeHarness harness;
+  auto client = harness.Client();
+
+  const auto j = ParseJson(client.Get("/api/vendors"));
+  const auto& routes = j.at("routes").as_object();
+  auto efforts = [&](std::string_view vendor, std::string_view protocol) {
+    for (const auto& item : routes.at(std::string(vendor)).as_array()) {
+      const auto& route = item.as_object();
+      if (boost::json::value_to<std::string>(route.at("protocol")) == protocol) {
+        return boost::json::value_to<std::vector<std::string>>(route.at("efforts"));
+      }
+    }
+    FAIL("route not found");
+    return std::vector<std::string>{};
+  };
+
+  CHECK(efforts("tencent", "chat-completions") ==
+        std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max"});
+  CHECK(efforts("nvidia", "responses") ==
+        std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
+  CHECK(efforts("anthropic", "messages").empty());
+}
+
 TEST_CASE("serve API /api/vendors says what a protocol can carry", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
