@@ -49,11 +49,14 @@ A level reaches the wire through three separate answers, and no one of them deci
 | Whether this route has a thinking field at all, and what it is called | This build's, from the protocol | `RouteSpec::keys` on the vendor table row |
 | What a word means, and which words a vendor accepts | The vendor's | Sent unchanged; its own refusal names the set it knows |
 | Which of those words this model answers | The model's | `capabilities.efforts`, read from the listing |
+| Which words a route reads when a model publishes none | The vendor's | `RouteSpec::effort_names`, measured from the route's refusal |
 
-The first is a statement about this build, so it cannot drift. The third changes with the model behind the same route, so it is read rather than written down. The second cannot be read anywhere but a refusal, which is why a word is passed through rather than translated.
+The first and the fourth are statements about this build, so they cannot drift. The third changes with the model behind the same route, so it is read rather than written down. The second cannot be read anywhere but a refusal, which is why a word is passed through rather than translated.
 
 A key the route does not name is refused when the file is read: a value that sits in `agents.json` meaning nothing is a failure to state, not a default to fall back on. A key the route does name is kept as written, because whether the word is right is the model's answer, not this build's.
 
 ## Where the list the reader sees comes from
 
-`/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the vendor's listing publishes under `reasoning_effort_levels`. The Web sheet offers `auto` and `none` plus those, and says so when a model has published none. Nothing in the page or in the config keeps a copy of the list.
+`/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the vendor's listing publishes under `reasoning_effort_levels`. `/api/vendors` carries each route's measured `efforts` beside its protocol and address. The Web sheet offers a model's own words when it publishes them; when it publishes none, the sheet uses the route's measured words. Before `/api/vendors` answers, the sheet has no route vocabulary to guess from. `none` is a choice only where the chosen source lists it. The menu follows a change of model, route or catalogue instead of keeping the first list it drew. Neither the page nor the config keeps a separate copy of a model's or route's list.
+
+The WorkBuddy / Tencent catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The upstream contract is in [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md); the Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.

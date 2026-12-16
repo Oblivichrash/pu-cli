@@ -52,7 +52,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `model` | — | Required |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
-| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
+| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers `auto` beside exactly those words for models that can be answered without a level and lists `none` only when the model does, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the model binding is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
 
@@ -73,13 +73,15 @@ Its sandbox is its own, taken from its own table, so what it may read is decided
 
 The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
 
-`tencent` is the Tencent cloud vendor, and it answers three protocols: `chat` at `/v2/chat/completions`, `messages` at `/v1/messages`, and `responses` at `/responses` on the product root. Only `messages` takes a `document` block, so a file reaches this product on `"protocol": "messages"` and nowhere else; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
+`tencent` is the direct WorkBuddy / Tencent upstream, and this build currently carries one route for it: `chat-completions` at `/chat/completions` on the base URL, with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the vendor default is `https://copilot.tencent.com/v2`, and the request goes to `https://copilot.tencent.com/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
+
+The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate and `https://wb.tencentbuddy.com` as a fallback. Anthropic Messages and OpenAI Responses are protocol targets for `tencent` routes that translate into the upstream chat flow; they are not current behavior. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the upstream facts and migration order.
 
 ```json
 "model_binding": {
   "vendor": "tencent",
-  "protocol": "messages",
-  "address": "https://copilot.tencent.com/v1",
+  "protocol": "chat-completions",
+  "address": "https://copilot.tencent.com/v2",
   "model": "deepseek-v4-flash"
 }
 ```
