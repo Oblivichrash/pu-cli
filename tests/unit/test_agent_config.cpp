@@ -62,9 +62,9 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
   if (entry.model_binding.context_window) {
     endpoint.as_object()["context_window"] = *entry.model_binding.context_window;
   }
-  if (entry.model_binding.system_prompt)
-    endpoint.as_object()["system_prompt"] = *entry.model_binding.system_prompt;
   j.as_object()["model_binding"] = endpoint;
+  if (entry.model_binding.system_prompt)
+    j.as_object()["system_prompt"] = *entry.model_binding.system_prompt;
 
   if (!entry.mcp_servers.empty()) {
     json::array mcp_array;
@@ -575,11 +575,11 @@ TEST_CASE("ExpandEnvVars warns on undefined variable", "[agent_config]") {
   TempConfigFile tmp;
   std::string json = R"({
         "name": "x",
+        "system_prompt": "${UNDEFINED_VAR_FOR_TEST}",
         "model_binding": {
           "vendor": "ollama", "protocol": "ollama-native",
           "address": "http://localhost:11434",
-          "model": "llama3.2",
-          "system_prompt": "${UNDEFINED_VAR_FOR_TEST}"
+          "model": "llama3.2"
         }
       })";
   tmp.write(json);
@@ -617,6 +617,20 @@ TEST_CASE("A top-level system prompt becomes the endpoint's prompt", "[agent_con
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(cfg.model_binding.system_prompt.has_value());
   REQUIRE(*cfg.model_binding.system_prompt == "be brief");
+}
+
+TEST_CASE("A nested system prompt is refused", "[agent_config]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+        "name": "chat",
+        "model_binding": {
+          "vendor": "ollama", "protocol": "ollama-native", "model": "qwen",
+          "system_prompt": "not here"
+        }
+      })");
+
+  REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
+                      Catch::Matchers::ContainsSubstring("'system_prompt' belongs at the agent level"));
 }
 
 TEST_CASE("A thinking level named default is refused", "[agent_config]") {
@@ -833,10 +847,10 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   tmp.write(R"({
     "name": "a",
     "description": "kept",
+    "system_prompt": "kept as written",
     "model_binding": {
       "vendor": "tencent", "protocol": "chat-completions",
       "model": "m",
-      "system_prompt": "kept as written",
       "temperature": 0.3
     },
     "delegates": ["b"]

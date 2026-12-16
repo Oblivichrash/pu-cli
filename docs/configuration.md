@@ -40,7 +40,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `tools` | Optional; which tools this agent has: builtins by name (`bash`, `write_file`, `read_file`, `ask_dir`), a whole MCP server as `mcp.<server>`, or one MCP tool as `mcp.<server>.<tool>`. Absent means all of them, so an agent meant to be read-only has to say so. A builtin name this build does not register is refused at load; an `mcp.` name is checked by shape, and a tool the server never serves simply registers nothing |
 | `delegation` | Optional; `open` or `closed`, and silence means `closed`. Whether this workspace answers a delegated turn at all: the caller's `delegates` names it, and this field is the workspace's own yes -- both must hold. Anything else is refused at load |
 | `delegates` | Optional; the agents this one may hand a turn to, by name. Absent means it may hand a turn to nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path; `ask_dir` resolves it under this workspace and that directory's `.pu/agents.json` must name the same agent. A file cannot check the directory before the question is asked, so a missing child is refused then, with the file a caller writes to recover |
-| `system_prompt` | Optional; this agent's system prompt. Name it here or in `model_binding.system_prompt`, not both |
+| `system_prompt` | Optional; this agent's system prompt. It belongs at the agent level, not inside `model_binding` |
 
 **Model binding fields**
 
@@ -55,7 +55,6 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers exactly those, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the model binding is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
-| `system_prompt` | unset | Merged with the injected context |
 
 The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A vendor that reads a key and has none is refused before the request leaves, by the same name.
 
@@ -85,7 +84,7 @@ The `.pu/agents.json` a sub-agent reads is written by the conversation that asks
 }
 ```
 
-`address`, `model`, `system_prompt`, `model_binding.system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
+`address`, `model`, agent-level `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
 **Dictation on a server of its own**
 

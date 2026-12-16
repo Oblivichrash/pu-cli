@@ -33,6 +33,8 @@ std::string BashTool::Description() const {
          "A result of a command that a later run of the same command has replaced comes back "
          "empty, with `superseded_by` naming the newer run.\n"
          "The commands here run on " + pu::platform::OsName() + ".\n"
+         "A workspace may keep short-lived notes in `.pu/memory/`; list that directory here "\
+         "when you need earlier context, then open the files with `read_file`.\n"
          "A `bash` result carries the command's own exit code, which is whatever the command "
          "meant by it; the turn's separate status is a different thing. The turn's statuses "
          "are 0 ok, 1 bad invocation or configuration, 2 provider refused or unreachable, "

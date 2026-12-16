@@ -124,9 +124,10 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
   const fs::path config = workspace.Write(R"({
     "name": "a",
       "description": "d",
+      "system_prompt": "s",
       "model_binding": {
         "vendor": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m",
-        "temperature": 0.2, "system_prompt": "s", "max_tokens": 16,
+        "temperature": 0.2, "max_tokens": 16,
         "thinking": "low", "context_window": 4096
       },
       "security": {

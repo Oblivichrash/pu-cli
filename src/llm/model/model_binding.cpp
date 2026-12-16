@@ -43,10 +43,14 @@ void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
     cfg.route_values[std::string(key)] = j.at(key);
   }
   for (const auto& [key, value] : j.as_object()) {
+    if (key == "system_prompt") {
+      throw std::system_error{config::errc::invalid_config,
+                              "'system_prompt' belongs at the agent level, not inside model_binding"};
+    }
     if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
-        key == "context_window" || key == "system_prompt" ||
+        key == "context_window" ||
         key.rfind("transcription_", 0) == 0 || key.rfind("speech_", 0) == 0) {
       continue;
     }

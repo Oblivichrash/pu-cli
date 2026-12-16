@@ -139,8 +139,6 @@ model::ModelBinding ParseModelBinding(const json::value& j) {
   cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
   cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
-  if (json::HasKey(j, "system_prompt"))
-    cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
   if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
   cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
   if (cfg.transcription_api_key)
@@ -207,9 +205,6 @@ AgentEntry ParseAgentEntry(const json::value& j) {
   if (json::HasKey(j, "system_prompt")) {
     if (!j.at("system_prompt").is_string())
       throw std::system_error{config::errc::invalid_config, "system_prompt must be a string"};
-    if (entry.model_binding.system_prompt)
-      throw std::system_error{config::errc::invalid_config,
-                              "the agent names both system_prompt and model_binding.system_prompt; keep one"};
     entry.model_binding.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
   }
 
