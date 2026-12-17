@@ -2,9 +2,19 @@
 #include "vendors/vendor_support.hpp"
 
 #include <array>
+#include <string_view>
+#include <vector>
 
 namespace pu::vendors {
 namespace {
+
+constexpr std::string_view kEfforts[] = {
+    "none", "minimal", "low", "medium", "high", "xhigh", "max",
+};
+
+std::vector<std::string> NvidiaEfforts() {
+  return Words(kEfforts);
+}
 
 const std::array<model::RouteSpec, 2> kRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",

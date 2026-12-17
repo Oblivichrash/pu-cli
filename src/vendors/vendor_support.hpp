@@ -19,9 +19,6 @@ inline constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
 inline constexpr std::string_view kOllamaEfforts[] = {
     "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
 };
-inline constexpr std::string_view kNvidiaEfforts[] = {
-    "none", "minimal", "low", "medium", "high", "xhigh", "max",
-};
 inline constexpr std::string_view kCloudEfforts[] = {
     "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
 };
@@ -45,7 +42,6 @@ inline std::vector<std::string> Words(std::span<const std::string_view> source) 
 }
 
 inline std::vector<std::string> OllamaEfforts() { return Words(kOllamaEfforts); }
-inline std::vector<std::string> NvidiaEfforts() { return Words(kNvidiaEfforts); }
 inline std::vector<std::string> CloudEfforts() { return Words(kCloudEfforts); }
 
 inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address,
