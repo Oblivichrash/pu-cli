@@ -63,6 +63,7 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | WorkBuddy / Tencent upstream contract and migration target | `docs/design/tencent-workbuddy-upstream.md` |
 | Direction for multi-agent serving, isolation and OIDC | `docs/design/multi-agent.md` |
 | Owners of model capabilities, route keys, and catalogue metadata | `docs/design/model-capabilities.md` |
+| Hosted NVIDIA routes and the candidate NIM deployment services | `docs/design/nvidia-nim-upstream.md` |
 
 A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug.
 

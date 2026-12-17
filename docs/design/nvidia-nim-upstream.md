@@ -1,0 +1,64 @@
+# NVIDIA API and NIM service boundaries
+
+This separates the NVIDIA service that `pu` currently addresses from the NIM deployment services that may expose model and artifact metadata. It records the current implementation and the candidate NIM endpoints. The NIM section is not a verified wire contract: no request has been made against those endpoints from this build, and no field below has a consumer in the code.
+
+## Current NVIDIA API route
+
+The `nvidia` vendor addresses the hosted OpenAI-compatible service at `https://integrate.api.nvidia.com/v1`. It has two routes:
+
+- `chat-completions`: `POST /v1/chat/completions`
+- `responses`: `POST /v1/responses`
+
+Both routes use the generic OpenAI-compatible catalogue at `/v1/models`. The route publishes the measured reasoning vocabulary `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The measured observations are in [reasoning-effort.md](reasoning-effort.md), and the general capability ownership rules are in [model-capabilities.md](model-capabilities.md).
+
+The current vendor therefore describes the hosted serving plane only. It does not list NIM registry images, NeMo entity records, or deployment profiles.
+
+## Candidate NIM deployment plane
+
+The following endpoints are candidates for a separate NIM deployment catalogue:
+
+```text
+GET /v2/repos/nim/*/tags
+GET /v1/models/{namespace}/{name}
+GET /nim/v1/{repository}/{tag}/profiles
+```
+
+Their intended meanings are:
+
+| Endpoint | Possible answer | Possible use in `pu` |
+|---|---|---|
+| Registry tags | NIM repositories, image tags, digests and manifests | Discover deployable artifact versions |
+| NeMo entity store | Model spec, artifact and base-model relations | Show model lineage and deployment metadata |
+| NIM profiles | Tag-level hardware requirements and capability declarations | Select a deployment profile or project serving capabilities |
+
+These meanings are not yet verified for the NVIDIA endpoints. Before any parser is written, the following must be established by a probe:
+
+- The host and authentication for each endpoint
+- Whether `NVIDIA_API_KEY` is accepted or an NGC-specific credential is required
+- The exact response schema and pagination rules
+- Whether a registry tag, entity name, profile and hosted model id identify the same thing
+- Which fields describe deployment selection rather than serving capability
+
+## Ownership
+
+The registry and entity services describe artifacts and model entities. The serving catalogue describes models that answer chat requests. They are different owners and must not be merged into one list by guessing that their names correspond.
+
+A future NIM vendor, if added, should own:
+
+- Its default address and authentication
+- Its catalogue URL and response shape
+- The mapping from repository, tag and profile to a serving model
+- Any request fields required by that deployment
+
+The common model layer should own only fields that have a consumer. In particular, hardware requirements should stay in `ModelEntry::raw` unless `pu` gains a consumer that selects or describes a deployment. Serving capabilities should enter `Capabilities` only when the profile explicitly declares them and the build acts on them.
+
+The hosted `nvidia` vendor should not silently acquire NGC registry addresses, credentials or model-id rules. If the two service planes need separate support, they should be separate vendors with separate routes.
+
+## Migration order
+
+1. Probe the candidate endpoints and record the observed schemas in `nvidia-nim-fieldnotes.md`.
+2. Decide whether the deployment plane is a new `nim` vendor or a mode of the existing `nvidia` vendor. Separate vendors are the default when address, authentication and catalogue identity differ.
+3. Give the new route a catalogue projection and a consumer for each field it keeps.
+4. Add request or deployment behaviour only after the catalogue identity is stable.
+
+Until then, the hosted `nvidia` routes remain the implemented behaviour.

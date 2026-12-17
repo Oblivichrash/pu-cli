@@ -57,6 +57,7 @@ Hosted vendors use the same shape with a key in the environment; see [docs/confi
 | [docs/design/sampling-refusal.md](docs/design/sampling-refusal.md) | What each model refuses of the sampling keys, measured |
 | [docs/design/multi-agent.md](docs/design/multi-agent.md) | Direction for multiple agents, capability security and OIDC |
 | [docs/design/model-capabilities.md](docs/design/model-capabilities.md) | Owners of model capabilities, route keys and catalogue metadata |
+| [docs/design/nvidia-nim-upstream.md](docs/design/nvidia-nim-upstream.md) | The hosted NVIDIA route and the candidate NIM deployment service boundaries |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and the rules for writing them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 
