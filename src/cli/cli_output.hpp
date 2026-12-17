@@ -6,7 +6,25 @@
 #include "pu/cli/cli.hpp"
 #include "pu/runtime/executor.hpp"
 
+#include <memory>
+
 namespace pu::cli::detail {
+
+class CliOutput {
+ public:
+  CliOutput();
+  ~CliOutput();
+  CliOutput(const CliOutput&);
+  CliOutput& operator=(const CliOutput&);
+
+  void operator()(const OutputEvent& event);
+  void Finish();
+
+ private:
+  struct State;
+  std::shared_ptr<State> state_;
+};
+
 void PrintNotice(const ExecutionResult& result);
 
 void PrintUsage(const ExecutionResult& result);

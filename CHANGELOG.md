@@ -9,6 +9,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - The `bash` tool tells the agent that `.pu/memory/` may hold short-lived notes, so it can list that directory with the command it already has instead of relying on a separate memory protocol.
 - An `ask_dir` result names who answered: the child agent's name and model ride the tool result, and the tool card shows them beside the output, so a delegated answer says whose work it is.
 - The Tencent upstream contract and the staged migration target are recorded in `docs/design/tencent-workbuddy-upstream.md`.
+- `ask` and `chat` show live tool progress on stderr while stdout stays the answer.
 
 ### Changed
 

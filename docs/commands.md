@@ -34,4 +34,4 @@ A minimal child file is:
 
 Files attached with `--image` or `--file` are stored in the pager; the transcript keeps their ids. See [paging.md](paging.md). Each vendor sends the bytes in its own format; see [providers.md](providers.md).
 
-`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured vendor belongs to `pu probe`. `--show-usage` on `ask` and `chat` writes token counts, price, and turn duration to stderr.
+`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured vendor belongs to `pu probe`. `ask` and `chat` write live tool progress to stderr while stdout stays the answer; `--show-usage` adds token counts, price and turn duration to stderr.

@@ -24,6 +24,7 @@ add_executable(pu_tests
     unit/test_capabilities.cpp
     unit/test_cli_check.cpp
     unit/test_cli_exit.cpp
+    unit/test_cli_output.cpp
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp

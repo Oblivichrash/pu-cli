@@ -16,6 +16,65 @@
 
 namespace pu::cli::detail {
 
+struct CliOutput::State {
+  bool reasoning_open = false;
+
+  ~State() {
+    if (reasoning_open) std::cerr << "\n";
+  }
+};
+
+CliOutput::CliOutput() : state_(std::make_shared<State>()) {}
+CliOutput::~CliOutput() { Finish(); }
+CliOutput::CliOutput(const CliOutput&) = default;
+CliOutput& CliOutput::operator=(const CliOutput&) = default;
+
+void CliOutput::Finish() {
+  if (!state_->reasoning_open) return;
+  std::cerr << "\n";
+  state_->reasoning_open = false;
+}
+
+void CliOutput::operator()(const OutputEvent& event) {
+  switch (event.kind) {
+    case OutputEvent::Kind::kText:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      if (!event.text.empty()) std::cout << event.text << std::flush;
+      break;
+    case OutputEvent::Kind::kReasoning:
+      if (event.text.empty()) break;
+      if (!state_->reasoning_open) {
+        std::cerr << "\nthinking:\n";
+        state_->reasoning_open = true;
+      }
+      std::cerr << event.text << std::flush;
+      break;
+    case OutputEvent::Kind::kToolStart:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      std::cerr << "tool: " << event.tool.name << "..." << std::endl;
+      break;
+    case OutputEvent::Kind::kToolEnd:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      std::cerr << "tool: " << event.tool_name;
+      if (!event.error.empty()) {
+        std::cerr << " failed";
+      } else {
+        std::cerr << " done (" << event.duration_ms << " ms)";
+      }
+      std::cerr << std::endl;
+      break;
+  }
+}
+
 void PrintNotice(const ExecutionResult& result) {
   if (result.notice.empty()) return;
   if (result.was_streamed) std::cerr << "\n";
