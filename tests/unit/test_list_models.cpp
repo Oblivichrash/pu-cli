@@ -299,17 +299,19 @@ TEST_CASE("[list_models] a container the answer does not carry is a refusal nami
     return pu::http::Response{200, R"({"models_here":[{"name":"x"}]})"};
   };
 
-  REQUIRE_THROWS_AS(
-      llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), *mock),
-      std::system_error);
-
-  try {
-    (void)llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
-                             *mock);
-  } catch (const std::system_error& e) {
-    const std::string message = e.what();
-    REQUIRE(message.find("\"data\"") != std::string::npos);
-    REQUIRE(message.find("models_here") != std::string::npos);
+  // A shape refusal is a bad answer, not an outage: the cache keeps nothing, so
+  // the second call reaches the wire again and names the same keys.
+  for (int call = 0; call < 2; ++call) {
+    try {
+      (void)llm::ListModels(ModelBindingOfType(model::VendorId::kOpenAI,
+                                              "https://x.example/v1"),
+                            *mock);
+      REQUIRE_FALSE("a shapeless listing answered" == nullptr);
+    } catch (const std::system_error& e) {
+      const std::string message = e.what();
+      REQUIRE(message.find("\"data\"") != std::string::npos);
+      REQUIRE(message.find("models_here") != std::string::npos);
+    }
   }
 }
 

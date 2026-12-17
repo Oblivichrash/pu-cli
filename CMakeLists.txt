@@ -58,6 +58,7 @@ add_library(pu_llm_base STATIC
     src/llm/error.cpp
     src/llm/field_capture.cpp
     src/llm/model_check.cpp
+    src/llm/catalogue_cache.cpp
     src/llm/model_factory.cpp
     src/llm/model_listing.cpp
     src/llm/ollama_provider.cpp

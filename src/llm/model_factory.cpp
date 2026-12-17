@@ -4,15 +4,19 @@
 #include <system_error>
 #include "pu/llm/model_factory.hpp"
 
+#include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
+#include "llm/catalogue_cache.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/transcribe.hpp"
 
+#include <algorithm>
 #include <memory>
+#include <iterator>
 #include <utility>
 
 namespace pu::llm {
@@ -38,8 +42,35 @@ std::unique_ptr<pu::LLMProvider> CreateProvider(const model::ModelBinding& cfg,
 
 std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http) {
   RequireVendorKey(cfg);
+  const CatalogueKey key{std::string(model::VendorName(cfg.vendor)), cfg.address,
+                         cfg.api_key.value_or("")};
+  if (const std::optional<CatalogueCache::Entry> cached =
+          CatalogueCache::Instance().Find(key)) {
+    // A failed read is kept so an outage is felt once, but it is not an answer:
+    // "empty" would read as the vendor listing nothing, so the caller still sees
+    // the failure, without the wire being asked again.
+    if (cached->failed) {
+      throw std::system_error{core::errc::timed_out,
+                              "the catalogue at " + cfg.address + " was just unread"};
+    }
+    return cached->models;
+  }
   const std::unique_ptr<pu::llm::ModelLister> listing = cfg.Route().make_listing();
-  return listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
+  try {
+    std::vector<model::ModelEntry> models =
+        listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
+    CatalogueCache::Instance().Store(key, models);
+    return models;
+  } catch (const std::system_error& e) {
+    // An outage the cache is for; a shape the lister refuses is an answer the
+    // upstream gave, and the next read should ask for a fresh one.
+    static const llm::errc kAnswers[] = {llm::errc::bad_response, llm::errc::provider_refused,
+                                         llm::errc::not_supported};
+    const bool an_answer = std::any_of(std::begin(kAnswers), std::end(kAnswers),
+                                       [&](llm::errc kind) { return e.code() == kind; });
+    if (!an_answer) CatalogueCache::Instance().StoreFailure(key);
+    throw;
+  }
 }
 
 std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http,
