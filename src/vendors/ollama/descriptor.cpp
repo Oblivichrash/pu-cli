@@ -6,8 +6,11 @@
 namespace pu::vendors {
 namespace {
 
-const std::array<model::RouteSpec, 1> kRoutes = {{
-    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey, OllamaEfforts),
+const std::array<model::RouteSpec, 2> kRoutes = {{
+    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey,
+                OllamaEfforts, model::KeyRequirement::kOptional),
+    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1", kLevelKey,
+                CloudEfforts),
 }};
 
 const std::array<model::Vendor, 1> kVendor = {{
@@ -15,7 +18,6 @@ const std::array<model::Vendor, 1> kVendor = {{
         .id = model::VendorId::kOllama,
         .name = "ollama",
         .api_key_env = "OLLAMA_API_KEY",
-        .key_required = false,
         .routes = kRoutes,
     },
 }};

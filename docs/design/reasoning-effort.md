@@ -16,7 +16,7 @@ Each vendor names its whole vocabulary when it refuses an unknown one, which is 
 | nvidia `chat-completions` | `none, minimal, low, medium, high, xhigh, max` | `400` naming the set for `zzz`; `ultra` is the one refused |
 | nvidia `responses` | the same seven | same refusal, on the `reasoning.effort` field |
 | tencent `chat-completions` | all eight | each word answered `200` with a stream; `zzz` answered `400` |
-| ollama-cloud `chat-completions` | all eight | `400 invalid reasoning value: "zzz" (must be "minimal", "low", "medium", "high", "xhigh", "ultra", "max", or "none")` |
+| ollama `chat-completions` | all eight | `400 invalid reasoning value: "zzz" (must be "minimal", "low", "medium", "high", "xhigh", "ultra", "max", or "none")` |
 
 `nvidia` is the one route that parts company: it answers 400 for `ultra` and for nothing else, so a file that names `ultra` there fails at the turn.
 

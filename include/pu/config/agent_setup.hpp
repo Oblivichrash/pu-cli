@@ -10,7 +10,7 @@ namespace pu::config {
 
 struct SetupChoice {
   model::VendorId vendor = model::VendorId::kOllama;
-  model::Protocol protocol = model::Protocol::kChatCompletions;
+  model::Protocol protocol = model::Protocol::kOllamaNative;
   std::string address;
   std::string model;
   std::string agent_name = "default";

@@ -176,28 +176,26 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-inline model::ModelBinding ModelBindingOfType(model::VendorId type, const std::string& address,
-                                     const std::string& key = "") {
+inline model::ModelBinding ModelBindingOnProtocol(model::VendorId type, model::Protocol protocol,
+                                    const std::string& address, const std::string& key = "") {
   model::ModelBinding cfg;
   cfg.vendor = type;
-  cfg.protocol = model::DefaultRoute(type).protocol;
+  cfg.protocol = protocol;
   cfg.address = address;
   cfg.model = "the-active-model";
   if (!key.empty()) {
     cfg.api_key = key;
-  } else if (model::VendorKeyRequired(type)) {
-    // A vendor that reads a key is given one, so a test about the wire is not
+  } else if (model::RouteKeyRequired(type, protocol)) {
+    // A route that reads a key is given one, so a test about the wire is not
     // also a test about the key.
     cfg.api_key = "test-key";
   }
   return cfg;
 }
 
-inline model::ModelBinding ModelBindingOnProtocol(model::VendorId type, model::Protocol protocol,
-                                    const std::string& address, const std::string& key = "") {
-  model::ModelBinding cfg = ModelBindingOfType(type, address, key);
-  cfg.protocol = protocol;
-  return cfg;
+inline model::ModelBinding ModelBindingOfType(model::VendorId type, const std::string& address,
+                                     const std::string& key = "") {
+  return ModelBindingOnProtocol(type, model::DefaultRoute(type).protocol, address, key);
 }
 
 }  // namespace pu::tests

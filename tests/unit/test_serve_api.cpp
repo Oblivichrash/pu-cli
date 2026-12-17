@@ -581,9 +581,9 @@ TEST_CASE("serve API /api/vendors lists every vendor this build carries", "[serv
 
   const auto j = ParseJson(client.Get("/api/vendors"));
   const auto& vendors = j.at("vendors").as_array();
-  REQUIRE(vendors.size() == 8);
-  const std::vector<std::string> wanted = {"ollama",  "ollama-cloud", "openai",   "deepseek",
-                                           "nvidia",  "tencent",      "anthropic", "llamacpp"};
+  REQUIRE(vendors.size() == 7);
+  const std::vector<std::string> wanted = {"ollama", "openai", "deepseek", "nvidia",
+                                           "tencent", "anthropic", "llamacpp"};
   for (const std::string& name : wanted) {
     bool saw = false;
     for (const auto& vendor : vendors) {
@@ -593,6 +593,7 @@ TEST_CASE("serve API /api/vendors lists every vendor this build carries", "[serv
   }
   const auto& routes = j.at("routes").as_object();
   CHECK(routes.size() == vendors.size());
+  CHECK(routes.at("ollama").as_array().size() == 2);
   CHECK(routes.at("tencent").as_array().size() == 1);
   CHECK(routes.at("openai").as_array().size() == 2);
   CHECK(routes.at("nvidia").as_array().size() == 2);

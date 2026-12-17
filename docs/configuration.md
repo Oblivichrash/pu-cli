@@ -199,22 +199,28 @@ The command exits `1` when the file cannot be loaded, including when a field thi
 
 ### Writing it the first time: `pu setup`
 
-A workspace with no `agents.json` has nothing a turn can be sent with, and three of the facts the file holds — vendor, address, model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
+A workspace with no `agents.json` has nothing a turn can be sent with, and the facts the file holds — vendor, protocol, address and model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
 
 ```
-No agents.json here yet. Three questions and this workspace is ready.
+No agents.json here yet. A few questions and this workspace is ready.
 
 Which vendor?
-  1) ollama
-  2) ollama-cloud
-  3) openai
-  4) deepseek
-  5) nvidia
-  6) tencent
-  7) llamacpp
-  8) anthropic
+  1) ollama  ollama-native, chat-completions
+  2) openai  chat-completions, responses
+  3) deepseek
+  4) nvidia  chat-completions, responses
+  5) tencent
+  6) llamacpp
+  7) anthropic
 
 Vendor [ollama]:
+Which protocol for ollama?
+  1) ollama-native
+  2) chat-completions
+  3) messages  (this product's row does not list it)
+  4) responses  (this product's row does not list it)
+
+Protocol [ollama-native]:
 URL [http://localhost:11434]:
 What this vendor offers:
   1) qwen2.5:0.5b          tools max-in=32768
@@ -224,15 +230,15 @@ Model (number or id): 1
 Wrote .pu/agents.json
 ```
 
-The menu is the vendor table itself, in the order it is written, so a vendor added to `src/vendors/registry.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and `nvidia` were missing from a hand-maintained list of four. The list names the products and nothing else: which variable holds a vendor's key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
+The menu is the vendor table itself, in the order it is written, so a vendor added to `src/vendors/registry.cpp` is one the first run offers. The list names the products and nothing else: which variable holds a key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
 
 The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
 
 Every question follows the same shape, and it is the shape a shell prompt has: the default is shown in brackets after the question, a blank line takes it, and anything typed is the answer. `URL [http://localhost:11434]:` is also what a script sees, so the answers a script gives are the answers a reader gives. The terminal is never put in a mode of its own — no raw mode, no line editing here — so the reader's own keymap, history and screen reader all work as they do everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
 
-It asks in the order a reader can answer: the vendor first, because it decides both the default address and whether a key is needed at all; then the URL, where blank means the vendor's own; then the key, asked for every vendor because every one of them names a variable to read it from. The catalogue is then fetched with the answers so far and printed with numbers beside what the catalogue says about each model — the same capability line `pu models --caps` prints, including `tools`, `images`, `reasoning`, a forced `effort`, and the input window. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank, because a blank column reads as one that failed to print. The number is a keystroke where the id would be a spelling.
+It asks in the order a reader can answer: the vendor, then the protocol, because those two choose the route, default address and key requirement; then the URL, where blank means the route's own. The catalogue is fetched with those answers and printed with the capability line `pu models --caps` prints. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank.
 
-The key question names the variable the vendor reads, and blank there means that variable: the catalogue is listed with it, and the written file names no key at all, so the secret stays in the environment where it already was. A variable that is unset is refused only where the vendor cannot answer without a key — `openai` and its siblings — because nothing would answer the question then and the turn would fail on its first request somewhere far from this prompt. A server a reader runs themselves is different: `llamacpp` and `ollama` may have been started with a key or without, so a blank answer there is a valid file rather than a mistake, and the question says as much (`API key (optional; ...)`). A key typed in is written to the file.
+The key question names the variable the route reads, and blank there means that variable: the catalogue is listed with it, and the written file names no key at all, so the secret stays in the environment where it already was. An unset variable is refused only where the route cannot answer without a key. Local `ollama-native` and `llamacpp` may run with or without a key, so their key is optional; hosted `ollama` `chat-completions` and the other hosted routes require one.
 
 A listing that fails is not the end of the run: the model can be typed, which is what a machine with no route to the vendor needs. A blank model is refused, because there is nothing to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same single-agent form shown above — and an existing file is never replaced.
 

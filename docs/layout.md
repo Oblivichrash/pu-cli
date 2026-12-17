@@ -65,8 +65,8 @@ A **vendor** is a product, a **protocol** is a wire format, and a **route** is o
 `include/pu/model/vendor.hpp` owns the public vocabulary:
 
 - `VendorId` names the products this build carries.
-- `Vendor` holds identity, key policy and its `routes`.
-- `RouteSpec` holds the protocol, default address, catalogue, headers, attachment format, route keys, usage shape, billing and optional product rewrites.
+- `Vendor` holds identity, its key environment and its `routes`.
+- `RouteSpec` holds the protocol, default address, catalogue, headers, attachment format, key requirement, route keys, usage shape, billing and optional product rewrites.
 - `Vendors()`, `FindVendor()` and `VendorForId()` read the explicit registry.
 
 The protocol owns the path, provider, request body and stream parser. A route reads those from `ProtocolSpec` instead of copying them. Product facts stay under `src/vendors/<vendor>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.

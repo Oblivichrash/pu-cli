@@ -43,9 +43,13 @@ void ValidateSetupChoice(const SetupChoice& choice) {
   }
 
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
-    throw std::system_error{config::errc::invalid_config, std::string("this vendor reads its key from ") + std::string(env_name) +
-                       "; set that variable and run setup again"};
+  if (model::RouteKeyRequired(choice.vendor, choice.protocol) &&
+      !model::ApiKeyFromEnvironment(choice.vendor)) {
+    throw std::system_error{config::errc::invalid_config,
+                           std::string(model::VendorName(choice.vendor)) + " " +
+                               std::string(model::ProtocolName(choice.protocol)) +
+                               " reads its key from " + std::string(env_name) +
+                               "; set that variable and run setup again"};
   }
 }
 

@@ -34,7 +34,6 @@ struct ModelBinding;
 
 enum class VendorId {
   kOllama,
-  kOllamaCloud,
   kOpenAI,
   kDeepSeek,
   kNim,
@@ -56,6 +55,11 @@ inline constexpr int kProtocolCount = static_cast<int>(Protocol::kCount);
 enum class BillingKind {
   kNone,
   kReported,
+};
+
+enum class KeyRequirement {
+  kRequired,
+  kOptional,
 };
 
 struct Billing {
@@ -90,6 +94,7 @@ struct RouteSpec {
   std::span<const std::string_view> static_headers{};
   std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
   Billing billing{};
+  KeyRequirement key_requirement = KeyRequirement::kRequired;
   // The keys this route reads from agents.json's endpoint object. A key a route
   // does not name is refused rather than ignored, so a value cannot sit in the
   // file meaning nothing.
@@ -128,7 +133,7 @@ std::string_view ApiKeyEnvFor(VendorId id);
 
 std::optional<std::string> ApiKeyFromEnvironment(VendorId id);
 
-bool VendorKeyRequired(VendorId id);
+bool RouteKeyRequired(VendorId id, Protocol protocol);
 
 bool VendorPrefixesAgentName(VendorId id);
 
@@ -138,7 +143,6 @@ struct Vendor {
   VendorId id;
   std::string_view name;
   std::string_view api_key_env;
-  bool key_required = true;
   bool prefixes_agent_name = false;
   Billing billing{};
   std::span<const RouteSpec> routes;

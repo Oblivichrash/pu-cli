@@ -103,7 +103,7 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
   REQUIRE(mock->last_get_url == "https://x.example/v1/models");
 }
 
-TEST_CASE("[list_models] ollama-cloud reads the cloud catalogue with a bearer key",
+TEST_CASE("[list_models] ollama chat-completions reads the cloud catalogue with a bearer key",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
@@ -111,7 +111,8 @@ TEST_CASE("[list_models] ollama-cloud reads the cloud catalogue with a bearer ke
   };
 
   const auto models = llm::ListModels(
-      ModelBindingOfType(model::VendorId::kOllamaCloud, "https://ollama.com/v1", "cloud-secret"),
+      ModelBindingOnProtocol(model::VendorId::kOllama, model::Protocol::kChatCompletions,
+                            "https://ollama.com/v1", "cloud-secret"),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"cloud/one", "cloud/two"});
   REQUIRE(mock->last_get_url == "https://ollama.com/v1/models");

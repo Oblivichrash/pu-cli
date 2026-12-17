@@ -148,8 +148,10 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   // The key belongs to the vendor and is read from the vendor's own variable,
   // so the wizard asks for no key and writes none.
   const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  if (model::VendorKeyRequired(choice.vendor) && !model::ApiKeyFromEnvironment(choice.vendor)) {
-    std::cerr << "\n" << model::VendorName(choice.vendor) << " reads its key from " << env_name
+  if (model::RouteKeyRequired(choice.vendor, choice.protocol) &&
+      !model::ApiKeyFromEnvironment(choice.vendor)) {
+    std::cerr << "\n" << model::VendorName(choice.vendor) << " "
+              << model::ProtocolName(choice.protocol) << " reads its key from " << env_name
               << ", which is not set.\nSet it and run setup again.\n\n";
     return std::nullopt;
   }

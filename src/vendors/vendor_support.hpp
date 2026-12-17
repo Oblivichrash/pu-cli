@@ -11,7 +11,7 @@
 
 namespace pu::vendors {
 
-inline constexpr std::size_t kVendorCount = 8;
+inline constexpr std::size_t kVendorCount = 7;
 
 inline constexpr std::string_view kLevelKey[] = {"thinking"};
 inline constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
@@ -46,7 +46,9 @@ inline std::vector<std::string> CloudEfforts() { return Words(kCloudEfforts); }
 
 inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address,
                                     std::span<const std::string_view> keys = {},
-                                    std::vector<std::string> (*effort_names)() = nullptr) {
+                                    std::vector<std::string> (*effort_names)() = nullptr,
+                                    model::KeyRequirement key_requirement =
+                                        model::KeyRequirement::kRequired) {
   const llm::ProtocolSpec& shape = ProtocolSpecFor(protocol);
   return model::RouteSpec{
       .protocol = protocol,
@@ -55,6 +57,7 @@ inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view d
       .listing_headers = shape.listing_headers,
       .transcription_path = {},
       .attachments = shape.attachments,
+      .key_requirement = key_requirement,
       .keys = keys,
       .effort_names = effort_names,
   };
@@ -62,7 +65,6 @@ inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view d
 
 std::span<const model::Vendor> RegisteredRows();
 std::span<const model::Vendor> OllamaRows();
-std::span<const model::Vendor> OllamaCloudRows();
 std::span<const model::Vendor> OpenAIRows();
 std::span<const model::Vendor> DeepSeekRows();
 std::span<const model::Vendor> NvidiaRows();

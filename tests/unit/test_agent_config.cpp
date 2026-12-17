@@ -17,6 +17,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <fstream>
 #include <filesystem>
+#include <utility>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -323,6 +324,7 @@ TEST_CASE("A file that names a key is refused, and the refusal names the vendor'
 TEST_CASE("The setup writes no key; the vendor's variable is the key", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
+  choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
   REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
@@ -334,37 +336,55 @@ TEST_CASE("The setup writes no key; the vendor's variable is the key", "[setup]"
 TEST_CASE("A vendor that reads a key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kTencent;
+  choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "");
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
                       Catch::Matchers::ContainsSubstring("TENCENT_API_KEY"));
 }
 
-TEST_CASE("Every vendor names a key variable, and the two optional ones take none",
-          "[setup]") {
+TEST_CASE("Every vendor names a key variable, and optional routes take none", "[setup]") {
   for (const model::Vendor& vendor : model::Vendors()) {
     INFO(vendor.name);
     REQUIRE(!model::ApiKeyEnvFor(vendor.id).empty());
   }
 
-  for (const model::VendorId id : {model::VendorId::kLlamaCpp, model::VendorId::kOllama}) {
+  const std::vector<std::pair<model::VendorId, model::Protocol>> optional{
+      {model::VendorId::kLlamaCpp, model::Protocol::kChatCompletions},
+      {model::VendorId::kOllama, model::Protocol::kOllamaNative},
+  };
+  for (const auto& [id, protocol] : optional) {
     INFO(model::VendorName(id));
-    REQUIRE(model::VendorKeyRequired(id) == false);
+    REQUIRE_FALSE(model::RouteKeyRequired(id, protocol));
     config::SetupChoice choice;
     choice.vendor = id;
+    choice.protocol = protocol;
     choice.model = "m";
     REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
   }
 
+  REQUIRE(model::RouteKeyRequired(model::VendorId::kOllama, model::Protocol::kChatCompletions));
+
   ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
   config::SetupChoice local;
   local.vendor = model::VendorId::kLlamaCpp;
+  local.protocol = model::Protocol::kChatCompletions;
   local.model = "m";
   REQUIRE(model::ApiKeyEnvFor(model::VendorId::kLlamaCpp) == "LLAMA_API_KEY");
   REQUIRE(!boost::json::parse(config::RenderSetupConfig(local))
                .at("model_binding")
                .as_object()
                .contains("api_key"));
+}
+
+TEST_CASE("Ollama cloud requires the key while its local route does not", "[setup]") {
+  ScopedEnvVar env("OLLAMA_API_KEY", "");
+  config::SetupChoice cloud;
+  cloud.vendor = model::VendorId::kOllama;
+  cloud.protocol = model::Protocol::kChatCompletions;
+  cloud.model = "m";
+  REQUIRE_THROWS_WITH(config::ValidateSetupChoice(cloud),
+                      Catch::Matchers::ContainsSubstring("OLLAMA_API_KEY"));
 }
 
 TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there is none",
@@ -392,6 +412,7 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
 TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
   config::SetupChoice choice;
   choice.vendor = model::VendorId::kOpenAI;
+  choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "gpt-4o-mini";
 
   ScopedEnvVar env("OPENAI_API_KEY", "");
@@ -553,6 +574,7 @@ TEST_CASE("ComposeSystemPrompt leaves a bare agent's prompt alone", "[agent_conf
 TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
   model::ModelBinding cfg;
   cfg.vendor = model::VendorId::kOllama;
+  cfg.protocol = model::Protocol::kOllamaNative;
   cfg.address = "http://localhost:11434";
   cfg.model = "llama3.2";
   cfg.temperature = 0.5f;

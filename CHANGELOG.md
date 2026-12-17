@@ -17,6 +17,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
+- **Breaking** `ollama-cloud` is gone as a vendor name. The local and hosted routes now belong to `ollama`: `ollama-native` reaches `http://localhost:11434`, while `chat-completions` reaches `https://ollama.com/v1` and requires `OLLAMA_API_KEY`; the default Ollama route remains `ollama-native`.
 - Vendor descriptors now live in individual static libraries under `src/vendors/`, joined by an explicit registry; the vendor list and public lookup behavior remain the same.
 - Upstream transport deadlines now name the request write, response header and response body separately. Request writes and response headers use a 30-second idle budget, while response bodies keep the 300-second idle budget; a timed-out request is tried once more rather than the full general retry count.
 - OpenAI-compatible streams merge parallel tool calls by index, stop at `[DONE]`, and drop truncated tool calls when the sentinel is absent.

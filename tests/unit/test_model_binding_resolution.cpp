@@ -290,7 +290,7 @@ TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
 }
 
 TEST_CASE("A vendor name is one product, and the table answers for all of them", "[model-binding]") {
-  for (const char* name : {"ollama", "ollama-cloud", "openai", "deepseek", "nvidia", "tencent",
+  for (const char* name : {"ollama", "openai", "deepseek", "nvidia", "tencent",
                           "anthropic", "llamacpp"}) {
     const std::optional<model::VendorId> id = model::ParseVendorId(name);
     REQUIRE(id.has_value());
@@ -315,8 +315,19 @@ TEST_CASE("A product names its routes, and only some have more than one", "[mode
   }
 }
 
+TEST_CASE("Ollama carries its local and cloud routes under one vendor", "[model-binding]") {
+  REQUIRE(model::CarriesProtocol(model::VendorId::kOllama, model::Protocol::kOllamaNative));
+  REQUIRE(model::CarriesProtocol(model::VendorId::kOllama, model::Protocol::kChatCompletions));
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kOllama, model::Protocol::kOllamaNative) ==
+          "http://localhost:11434");
+  REQUIRE(model::DefaultAddressFor(model::VendorId::kOllama, model::Protocol::kChatCompletions) ==
+          "https://ollama.com/v1");
+  REQUIRE_FALSE(model::RouteKeyRequired(model::VendorId::kOllama, model::Protocol::kOllamaNative));
+  REQUIRE(model::RouteKeyRequired(model::VendorId::kOllama, model::Protocol::kChatCompletions));
+}
+
 TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[model-binding]") {
-  REQUIRE(model::Vendors().size() == 8);
+  REQUIRE(model::Vendors().size() == 7);
   REQUIRE(model::CarriesProtocol(model::VendorId::kTencent, model::Protocol::kChatCompletions));
   REQUIRE(model::DefaultAddressFor(model::VendorId::kTencent, model::Protocol::kChatCompletions) ==
           "https://www.workbuddy.cn/v2");

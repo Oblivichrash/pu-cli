@@ -2,20 +2,20 @@
 
 What each endpoint puts on the wire and how its answer is read. [layout.md](layout.md) owns the layer boundaries; this page owns the per-vendor and per-protocol facts.
 
-## The three owners
+## Ownership
 
 - A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding.
-- A **vendor** owns the product: default address, catalogue, headers, billing field and unit, and any request rewrite.
+- A **vendor** owns the product identity and the routes it speaks.
+- A **route** owns one product's facts on one protocol: default address, catalogue, headers, key requirement, request rewrite, usage aliases and billing.
 - A **model catalogue** owns capabilities: tools, images, reasoning, effort words and context window.
 
-`RouteSpec` joins the first two for one product route. `model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
+`model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
 
 ## Vendor routes
 
 | Vendor | Protocol | Default address | Product facts |
 |---|---|---|---|
-| `ollama` | `ollama-native` | `http://localhost:11434` | local catalogue; optional key |
-| `ollama-cloud` | `chat-completions` | `https://ollama.com/v1` | hosted key and catalogue |
+| `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
 | `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and effort vocabulary |
 | `nvidia` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
@@ -23,7 +23,7 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 | `llamacpp` | `chat-completions` | `http://localhost:8080/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key` and `anthropic-version` |
 
-Every vendor names an environment variable for its key. `ollama` and `llamacpp` do not require one; the others do. `pu setup` and `pu check` read the same vendor table.
+Every vendor names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
 
 A listed route states what the product currently declares. `model::EffectiveRoute` can still assemble a route for another protocol, so this build does not yet enforce the support matrix; a vendor may gain a protocol without changing the public route API.
 
@@ -118,7 +118,7 @@ These are observations, not limits enforced by the build:
 | Endpoint | Observation |
 |---|---|
 | DeepSeek | `context_window: 1048576` in `/v1/models` |
-| Ollama Cloud | no reachable catalogue field for the window |
+| Ollama `chat-completions` | no reachable catalogue field for the window |
 | NVIDIA NIM | no window in `/v1/models` |
 | Tencent | `maxInputTokens` in `/v3/config`; the enforced ceiling is lower than the published value |
 

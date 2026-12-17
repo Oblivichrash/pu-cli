@@ -16,7 +16,6 @@ namespace {
 
 const std::array rows = {
     OllamaRows(),
-    OllamaCloudRows(),
     OpenAIRows(),
     DeepSeekRows(),
     NvidiaRows(),
@@ -49,6 +48,7 @@ model::RouteSpec DerivedRoute(model::VendorId id, model::Protocol protocol) {
       .static_headers = first.static_headers,
       .per_turn_headers = first.per_turn_headers,
       .billing = first.billing,
+      .key_requirement = first.key_requirement,
       .keys = KeysFor(protocol),
       .usage_shape = first.usage_shape,
       .effort_names = protocol == model::Protocol::kOllamaNative ? OllamaEfforts : nullptr,

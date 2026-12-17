@@ -22,13 +22,16 @@
 namespace pu::llm {
 namespace {
 
-// A vendor that reads a key and has none is refused here, by name, rather
+// A route that reads a key and has none is refused here, by name, rather
 // than answered by the vendor with a status the page cannot explain.
-void RequireVendorKey(const model::ModelBinding& cfg) {
-  if (!model::VendorKeyRequired(cfg.vendor)) return;
+void RequireRouteKey(const model::ModelBinding& cfg) {
+  if (!model::RouteKeyRequired(cfg.vendor, cfg.protocol)) return;
   if (cfg.api_key && !cfg.api_key->empty()) return;
-  throw std::system_error{config::errc::invalid_config, std::string(model::VendorName(cfg.vendor)) + " reads its key from " +
-                         std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set"};
+  throw std::system_error{config::errc::invalid_config,
+                         std::string(model::VendorName(cfg.vendor)) + " " +
+                             std::string(model::ProtocolName(cfg.protocol)) +
+                             " reads its key from " +
+                             std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set"};
 }
 
 }  // namespace
@@ -36,12 +39,12 @@ void RequireVendorKey(const model::ModelBinding& cfg) {
 std::unique_ptr<pu::LLMProvider> CreateProvider(const model::ModelBinding& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
   model::VendorForConfig(cfg);
-  RequireVendorKey(cfg);
+  RequireRouteKey(cfg);
   return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http));
 }
 
 std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http) {
-  RequireVendorKey(cfg);
+  RequireRouteKey(cfg);
   const CatalogueKey key{std::string(model::VendorName(cfg.vendor)), cfg.address,
                          cfg.api_key.value_or("")};
   if (const std::optional<CatalogueCache::Entry> cached =
@@ -75,7 +78,7 @@ std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::ht
 
 std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http,
                                           const model::CatalogShape& shape) {
-  RequireVendorKey(cfg);
+  RequireRouteKey(cfg);
   const std::string url = cfg.address + (shape.path.empty() ? "/models" : shape.path);
   return ReadCatalogue(url, cfg.api_key.value_or(""), {}, http, shape);
 }

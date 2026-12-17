@@ -40,7 +40,9 @@ namespace fs = std::filesystem;
 std::string ApiKeyState(const model::ModelBinding& endpoint, std::vector<std::string>& warnings) {
   const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
   if (!endpoint.api_key) {
-    if (model::VendorKeyRequired(endpoint.vendor)) warnings.push_back(env_name + " is not set");
+    if (model::RouteKeyRequired(endpoint.vendor, endpoint.protocol)) {
+      warnings.push_back(env_name + " is not set");
+    }
     return "(from " + env_name + ": not set)";
   }
   return "(from " + env_name + ": set, " + std::to_string(endpoint.api_key->size()) +

@@ -7,7 +7,7 @@ This note names the owner of each model or route fact. It changes no runtime beh
 | Fact | Owner | Read by |
 |---|---|---|
 | Path, body, stream framing, tool shape and attachment encoding | Protocol | `ProtocolSpec`, `src/llm/protocols/` |
-| Default address, catalogue, headers, request rewrite, usage aliases and billing field/unit | Vendor route | `RouteSpec`, `src/vendors/` |
+| Default address, catalogue, headers, key requirement, request rewrite, usage aliases and billing field/unit | Vendor route | `RouteSpec`, `src/vendors/` |
 | Tools, images, reasoning, effort words and context window | Model catalogue | `Capabilities`, `ModelConstraints`, `/api/catalogue` |
 | A sampling key the model fixes | The model's refusal at runtime | [sampling-refusal.md](sampling-refusal.md) |
 | Keys accepted in `agents.json` | Common fields plus the route's named keys | `RouteSpec::keys` |

@@ -14,6 +14,7 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .listing_headers = ProtocolSpecFor(model::Protocol::kChatCompletions).listing_headers,
         .transcription_path = "/audio/transcriptions",
         .attachments = ProtocolSpecFor(model::Protocol::kChatCompletions).attachments,
+        .key_requirement = model::KeyRequirement::kOptional,
         .keys = kLevelKey,
         .effort_names = CloudEfforts,
     },
@@ -24,7 +25,6 @@ const std::array<model::Vendor, 1> kVendor = {{
         .id = model::VendorId::kLlamaCpp,
         .name = "llamacpp",
         .api_key_env = "LLAMA_API_KEY",
-        .key_required = false,
         .routes = kRoutes,
     },
 }};

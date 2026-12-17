@@ -110,6 +110,23 @@ TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
   REQUIRE(out.find("TENCENT_API_KEY is not set") != std::string::npos);
 }
 
+TEST_CASE("Ollama's key requirement belongs to its route", "[check]") {
+  TempWorkspace workspace;
+  pu::tests::ScopedEnvVar env("OLLAMA_API_KEY", "");
+
+  const fs::path local = workspace.Write(
+      R"({"name":"a","model_binding":{"vendor":"ollama","protocol":"ollama-native","address":"http://h:1","model":"m"}})");
+  CapturedStdout local_output;
+  REQUIRE(pu::cli::RunCheck(local.string(), workspace.root()) == 0);
+  REQUIRE(local_output.text().find("OLLAMA_API_KEY is not set") == std::string::npos);
+
+  const fs::path cloud = workspace.Write(
+      R"({"name":"a","model_binding":{"vendor":"ollama","protocol":"chat-completions","address":"https://ollama.com/v1","model":"m"}})");
+  CapturedStdout cloud_output;
+  REQUIRE(pu::cli::RunCheck(cloud.string(), workspace.root()) == 0);
+  REQUIRE(cloud_output.text().find("OLLAMA_API_KEY is not set") != std::string::npos);
+}
+
 TEST_CASE("A field this build ignores is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(

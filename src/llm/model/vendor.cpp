@@ -70,7 +70,9 @@ std::optional<std::string> ApiKeyFromEnvironment(VendorId id) {
   return std::string(value);
 }
 
-bool VendorKeyRequired(VendorId id) { return VendorForId(id).key_required; }
+bool RouteKeyRequired(VendorId id, Protocol protocol) {
+  return EffectiveRoute(id, protocol).key_requirement == KeyRequirement::kRequired;
+}
 
 bool VendorPrefixesAgentName(VendorId id) { return VendorForId(id).prefixes_agent_name; }
 
