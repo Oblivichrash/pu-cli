@@ -967,11 +967,10 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   auto config = RemoteConfig("nim-model");
   config.shape.reasoning_field = "reasoning";
   config.shape.content_field = "text";
-  config.shape.usage_field = "token_usage";
-  config.shape.prompt_tokens_field = "input_tokens";
-  config.shape.completion_tokens_field = "output_tokens";
-  config.shape.cached_tokens_parent = "";
-  config.shape.cached_tokens_top_level_field = "cached_tokens";
+  config.usage_shape.usage_field = "token_usage";
+  config.usage_shape.prompt_tokens_field = "input_tokens";
+  config.usage_shape.completion_tokens_field = "output_tokens";
+  config.usage_shape.cached_token_fields = {{"", "cached_tokens"}};
 
   Harness harness(std::move(config));
 
@@ -1004,14 +1003,46 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   REQUIRE(result.usage->cached_tokens == 5);
 }
 
-TEST_CASE("The default shape reads the OpenAI field names", "[openai][usage]") {
-  const llm::ResponseShape shape;
-  REQUIRE(shape.content_field == "content");
-  REQUIRE(shape.reasoning_field == "reasoning_content");
-  REQUIRE(shape.usage_field == "usage");
-  REQUIRE(shape.prompt_tokens_field == "prompt_tokens");
-  REQUIRE(shape.cached_tokens_top_level_field == "prompt_cache_hit_tokens");
-  REQUIRE(shape.finish_reason_field == "finish_reason");
+TEST_CASE("The default shapes read the OpenAI field names", "[openai][usage]") {
+  const llm::ResponseShape response;
+  REQUIRE(response.content_field == "content");
+  REQUIRE(response.reasoning_field == "reasoning_content");
+  REQUIRE(response.finish_reason_field == "finish_reason");
+
+  const model::UsageShape usage;
+  REQUIRE(usage.usage_field == "usage");
+  REQUIRE(usage.prompt_tokens_field == "prompt_tokens");
+  REQUIRE(usage.completion_tokens_field == "completion_tokens");
+  REQUIRE(usage.total_tokens_field == "total_tokens");
+  REQUIRE(usage.cached_token_fields.size() == 3);
+  REQUIRE(usage.cached_token_fields[0].parent == "prompt_tokens_details");
+  REQUIRE(usage.cached_token_fields[0].field == "cached_tokens");
+}
+
+TEST_CASE("OpenAIProtocol leaves another protocol's usage fields unread", "[openai][usage]") {
+  auto config = RemoteConfig("gpt-4o-mini");
+
+  Harness harness(std::move(config));
+
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    std::string chunk =
+        R"(data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"cache_read_input_tokens":7,"input_tokens_details":{"cached_tokens":8}}})"
+        "\n"
+        "data: [DONE]\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  auto result = harness->Chat(ChatRequest(history, {}));
+
+  REQUIRE(result.usage.has_value());
+  REQUIRE(result.usage->cached_tokens == 0);
 }
 
 TEST_CASE("The default shape reads a captured DeepSeek stream", "[openai][usage]") {

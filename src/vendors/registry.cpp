@@ -50,6 +50,7 @@ model::RouteSpec DerivedRoute(model::VendorId id, model::Protocol protocol) {
       .per_turn_headers = first.per_turn_headers,
       .billing = first.billing,
       .keys = KeysFor(protocol),
+      .usage_shape = first.usage_shape,
       .effort_names = protocol == model::Protocol::kOllamaNative ? OllamaEfforts : nullptr,
   };
 }

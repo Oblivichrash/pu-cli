@@ -4,6 +4,8 @@
 
 These rules apply to new work: every commit, pull request, and file added from here on. History is not rewritten to match them — an earlier commit that does not comply is left as it is.
 
+The project is pre-1.0 and does not keep old configuration, file or API names for compatibility. A contract change replaces the old form and updates its code, tests and documentation together.
+
 ## Pull Requests
 - Title: the same Conventional Commits form as a commit subject.
 - Fill in every section of the [template](.github/pull_request_template.md).
@@ -29,11 +31,12 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): one coheren
 - SPDX license header on every `.cpp` and `.hpp` file (`// SPDX-License-Identifier: GPL-3.0-only`). Generated or third-party files are exempt.
 - Match the surrounding code: indentation, brace placement, include order and line width are what the file you are editing already does. Nothing checks formatting, so a tree that drifts is a change to review like any other rather than a failed build.
 - A comment explains why the code is the way it is: an external protocol fact, a platform `#ifdef` behavior, or an invariant no signature expresses. It does not restate what the next line does, and no commented-out code is kept.
+- Compiled C++ source stays ASCII. Web files may use UTF-8.
 - A public header may carry a short doc comment on a class or function whose contract is not obvious from its name. A link to the document that owns a rule — `// see docs/providers.md` — is welcome where it saves the reader a search; a comment that paraphrases the document is not.
 - A comment describes what holds now. What an earlier build did belongs to the commit that changed it, not to the line that replaced it.
 
 ## Testing
-A change that alters behavior under `src/` needs a test in `tests/unit/` that fails without it. Documentation-only changes do not.
+A change that alters behavior under `src/` needs a test in `tests/unit/` that fails without it. Documentation-only changes do not. A change is complete only after a warning-free build and the full `ctest` suite pass.
 
 - One file per behavior domain: `tests/unit/test_<subject>.cpp`, where the subject is the module under test for most files and the area for the ones that span several (`test_serve_api.cpp`, `test_toolbox.cpp`, `test_cli_help.cpp`). A change to an existing area adds cases to the file that is already there rather than starting a second one; a new area gets a new file. Every file is listed in `tests/CMakeLists.txt`.
 - Register cases with Catch2's `TEST_CASE`. By default CTest runs the suite in four parallel shards in lexical order, with a separate temporary directory for each shard. Configure with `-DPU_TEST_DISCOVER_CASES=ON` when a per-case test list is needed: discovery registers every case with `ctest`, so a case that compiles is a case that runs. A tag is optional and is reserved for a case that is expensive or talks to a real endpoint — `[probe]`, `[list_models]` — so it can be excluded with `--exclude` on a machine that has neither. A test of ordinary logic needs no tag.
@@ -66,7 +69,7 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | Hosted NVIDIA routes and the candidate NIM deployment services | `docs/design/nvidia-nim-upstream.md` |
 | Probed NVIDIA and NIM endpoint observations | `docs/design/nvidia-nim-fieldnotes.md` |
 
-A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug.
+A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug. Every user-visible behavior change updates the document that owns it and the `Unreleased` section of `CHANGELOG.md` in the same change.
 
 Conventions:
 

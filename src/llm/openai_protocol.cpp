@@ -11,12 +11,12 @@
 #include "pu/core/json.hpp"
 #include "pu/core/upstream_failure.hpp"
 #include "pu/core/status_error.hpp"
-#include "llm/payload_normalization.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <set>
 
 namespace pu {
 
@@ -39,6 +39,32 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .omits_empty_tool_call_id = false,
     .attachments = llm::AttachmentFormat::kChatCompletionsBlocks,
 };
+
+int CachedTokens(const boost::json::value& usage, const model::UsageShape& shape) {
+  int counted = 0;
+  bool found = false;
+  for (const model::UsageFieldPath& path : shape.cached_token_fields) {
+    const boost::json::value* source = &usage;
+    if (!path.parent.empty()) {
+      const boost::json::object* object = usage.if_object();
+      if (object == nullptr) continue;
+      const auto parent = object->find(path.parent);
+      if (parent == object->end() || !parent->value().is_object()) continue;
+      source = &parent->value();
+    }
+    const boost::json::object* object = source->if_object();
+    if (object == nullptr) continue;
+    const auto field = object->find(path.field);
+    if (field == object->end() || field->value().is_null()) continue;
+    const int value = json::ValueOrDefault<int>(*source, path.field, 0);
+    if (!found || value > 0) {
+      counted = value;
+      found = true;
+    }
+    if (value > 0) break;
+  }
+  return counted;
+}
 
 }  // namespace
 
@@ -141,9 +167,7 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
   if (config_.normalize_reasoning != nullptr) {
     config_.normalize_reasoning(req, config_.supported_efforts);
   }
-  if (config_.normalize_workbuddy_payload) {
-    req = llm::NormalizeChatPayload(std::move(req));
-  }
+  if (config_.normalize_request != nullptr) config_.normalize_request(req);
   return boost::json::serialize(req);
 }
 
@@ -242,48 +266,56 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     }
   }
 
-  const llm::ResponseShape& shape = config_.shape;
-  if (!shape.usage_field.empty() && json::HasKey(j, shape.usage_field) &&
-      j.at(shape.usage_field).is_object()) {
-    const boost::json::value& usage = j.at(shape.usage_field);
+  const model::UsageShape& usage_shape = config_.usage_shape;
+  if (!usage_shape.usage_field.empty() && json::HasKey(j, usage_shape.usage_field) &&
+      j.at(usage_shape.usage_field).is_object()) {
+    const boost::json::value& usage = j.at(usage_shape.usage_field);
     TokenUsage counted;
-    counted.prompt_tokens = json::ValueOrDefault<int>(usage, shape.prompt_tokens_field, 0);
-    counted.completion_tokens = json::ValueOrDefault<int>(usage, shape.completion_tokens_field, 0);
-    if (json::HasKey(usage, "completion_tokens_details")) {
+    counted.prompt_tokens = json::ValueOrDefault<int>(usage, usage_shape.prompt_tokens_field, 0);
+    counted.completion_tokens =
+        json::ValueOrDefault<int>(usage, usage_shape.completion_tokens_field, 0);
+    if (!usage_shape.reasoning_tokens_parent.empty() &&
+        json::HasKey(usage, usage_shape.reasoning_tokens_parent) &&
+        usage.at(usage_shape.reasoning_tokens_parent).is_object()) {
       counted.reasoning_tokens = json::OptionalOrDefault<int>(
-          usage.at("completion_tokens_details"), "reasoning_tokens");
+          usage.at(usage_shape.reasoning_tokens_parent), usage_shape.reasoning_tokens_field);
     }
-    if (!shape.total_tokens_field.empty()) {
-      counted.total_tokens = json::ValueOrDefault<int>(usage, shape.total_tokens_field, 0);
+    if (!usage_shape.total_tokens_field.empty()) {
+      counted.total_tokens = json::ValueOrDefault<int>(usage, usage_shape.total_tokens_field, 0);
     }
-    if (!shape.cached_tokens_parent.empty() && json::HasKey(usage, shape.cached_tokens_parent)) {
-      counted.cached_tokens = json::ValueOrDefault<int>(usage.at(shape.cached_tokens_parent),
-                                                        shape.cached_tokens_nested_field, 0);
+    counted.cached_tokens = CachedTokens(usage, usage_shape);
+
+    std::vector<std::string_view> known{
+        usage_shape.prompt_tokens_field,
+        usage_shape.completion_tokens_field,
+        usage_shape.total_tokens_field,
+        usage_shape.reasoning_tokens_parent,
+    };
+    for (const model::UsageFieldPath& path : usage_shape.cached_token_fields) {
+      known.push_back(path.parent.empty() ? path.field : path.parent);
     }
-    if (counted.cached_tokens <= 0 && !shape.cached_tokens_top_level_field.empty()) {
-      counted.cached_tokens =
-          json::ValueOrDefault<int>(usage, shape.cached_tokens_top_level_field, 0);
+    if (!config_.billing.field.empty()) known.push_back(config_.billing.field);
+    NoteUnreadKeys(usage, "usage", known);
+
+    std::set<std::string_view> nested_parents;
+    if (!usage_shape.reasoning_tokens_parent.empty()) {
+      nested_parents.insert(usage_shape.reasoning_tokens_parent);
     }
-    if (counted.cached_tokens <= 0) {
-      counted.cached_tokens = json::ValueOrDefault<int>(usage, "cache_read_input_tokens", 0);
+    for (const model::UsageFieldPath& path : usage_shape.cached_token_fields) {
+      if (!path.parent.empty()) nested_parents.insert(path.parent);
     }
-    if (counted.cached_tokens <= 0 && json::HasKey(usage, "input_tokens_details")) {
-      counted.cached_tokens = json::ValueOrDefault<int>(
-          usage.at("input_tokens_details"), "cached_tokens", 0);
+    for (const std::string_view parent : nested_parents) {
+      if (!json::HasKey(usage, parent) || !usage.at(parent).is_object()) continue;
+      std::vector<std::string_view> nested;
+      for (const model::UsageFieldPath& candidate : usage_shape.cached_token_fields) {
+        if (candidate.parent == parent) nested.push_back(candidate.field);
+      }
+      if (parent == usage_shape.reasoning_tokens_parent) {
+        nested.push_back(usage_shape.reasoning_tokens_field);
+      }
+      NoteUnreadKeys(usage.at(parent), std::string("usage.") + std::string(parent), nested);
     }
-    if (counted.cached_tokens <= 0) {
-      counted.cached_tokens = json::ValueOrDefault<int>(usage, "cached_tokens", 0);
-    }
-    NoteUnreadKeys(usage, "usage",
-                   {shape.prompt_tokens_field, shape.completion_tokens_field,
-                    shape.total_tokens_field, shape.cached_tokens_parent,
-                    shape.cached_tokens_top_level_field, config_.billing.field});
-    if (!shape.cached_tokens_parent.empty() && json::HasKey(usage, shape.cached_tokens_parent) &&
-        usage.at(shape.cached_tokens_parent).is_object()) {
-      NoteUnreadKeys(usage.at(shape.cached_tokens_parent),
-                     std::string("usage.") + std::string(shape.cached_tokens_parent),
-                     {shape.cached_tokens_nested_field});
-    }
+
     if (config_.billing.kind == model::BillingKind::kReported &&
         !config_.billing.field.empty()) {
       if (json::HasKey(usage, config_.billing.field)) {
@@ -303,8 +335,8 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
     acc_.response_model = boost::json::value_to<std::string>(j.at("model"));
   }
 
-  NoteUnreadKeys(j, "", {"choices", "usage", "model", "id", "created", "object",
-                         "system_fingerprint", "service_tier", "done", "error"});
+  NoteUnreadKeys(j, "", {"choices", config_.usage_shape.usage_field, "model", "id", "created",
+                         "object", "system_fingerprint", "service_tier", "done", "error"});
 
   if (is_final) FlushPendingToolCalls();
 }

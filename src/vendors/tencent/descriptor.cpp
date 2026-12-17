@@ -3,6 +3,7 @@
 
 #include "pu/core/uuid.hpp"
 #include "vendors/tencent/catalog.hpp"
+#include "vendors/tencent/payload.hpp"
 #include "vendors/tencent/reasoning.hpp"
 
 #include "pu/llm/model_factory.hpp"
@@ -103,7 +104,7 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .per_turn_headers = &TurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
         .keys = kLevelKey,
-        .workbuddy_payload = true,
+        .normalize_request = &NormalizeTencentRequest,
         .business_kind = &BusinessKind,
         .effort_names = CloudEfforts,
         .supported_efforts = &SupportedEfforts,

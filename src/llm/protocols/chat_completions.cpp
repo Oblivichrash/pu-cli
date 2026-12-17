@@ -45,8 +45,9 @@ pu::OpenAIProtocol::Config OpenAIConfig(
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
   protocol.seed = cfg.seed;
+  protocol.usage_shape = route.usage_shape;
   protocol.billing = route.billing;
-  protocol.normalize_workbuddy_payload = route.workbuddy_payload;
+  protocol.normalize_request = route.normalize_request;
   if (route.supported_efforts != nullptr) {
     protocol.supported_efforts = route.supported_efforts(cfg, http);
   }

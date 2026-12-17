@@ -7,6 +7,11 @@ What this build does not do, or does deliberately in a way a reader would otherw
 - **The browser modules are not executed by any test.** `ctest` checks the source rules — every script in the tree has a tag, the tags resolve, the order keeps `app.js` last, relative links in documents resolve — but this repository has no JavaScript runtime in its toolchain, so a change is not parsed or run by the suite. What is covered underneath is the contract: a serve-stack test asserts the `page` envelope a replayed turn receives. What is not is a syntax error, a renamed function or a wrong DOM selector reaching a browser. The field names a module reads can be traced to their writer in `src/`, which is what caught the mismatches so far, but a reader doing that trace is the gate above source-level rules.
 - **Nothing checks that the C library symbols in a static archive are unique.** Two translation units in `pu_llm` defined `VendorName`, `ParseVendorId` and four others identically. GNU ld resolves that silently; MSVC reports `LNK2005` and links nothing. The local gate could not have seen it, and until CI ran on Windows nothing did.
 
+## Routes and attachments
+
+- **A vendor's listed routes are not yet a capability gate.** `model::EffectiveRoute` can assemble a route for a protocol the vendor did not list, so configuration is not refused when it names a combination the upstream does not currently serve. Tencent may gain more protocols, and the support matrix will be tightened separately.
+- **The Anthropic attachment shape is reserved but not built.** The route advertises image and document blocks to the page, while the current projection refuses an attachment before it reaches the provider. Other routes carry images; no route currently sends a file.
+
 ## What a turn does that a reader may not expect
 
 - **A turn ends when the model stops calling tools.** There is no per-turn cap on how many calls it may make, and nothing tells it that one exists: the loop runs until a reply carries no tool call, or until the caller interrupts it.

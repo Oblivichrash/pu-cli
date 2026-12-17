@@ -75,7 +75,7 @@ The `.pu/agents.json` a sub-agent reads is written by the conversation that asks
 
 `tencent` is the direct WorkBuddy / Tencent upstream, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the vendor default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
 
-The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate and `https://wb.tencentbuddy.com` as a fallback. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the upstream contract.
+The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate. The upstream client also has a fallback entrance, but `pu` does not fail over between entrances. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the contract and remaining work.
 
 ```json
 "model_binding": {

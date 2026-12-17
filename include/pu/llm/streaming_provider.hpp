@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <span>
@@ -87,6 +88,8 @@ class StreamingProvider : public LLMProvider {
   // Every key of `object` that is not in `read` is noted under `path.key`.
   void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
                       std::initializer_list<std::string_view> read);
+  void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                      std::span<const std::string_view> read);
   boost::json::value TakeUnread();
 
   // Set by a provider that reports a text block start before its first delta.

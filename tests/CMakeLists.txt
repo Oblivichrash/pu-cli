@@ -57,7 +57,7 @@ add_executable(pu_tests
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
-    unit/test_payload_normalization.cpp
+    unit/test_tencent_payload.cpp
     unit/test_project_rules.cpp
     unit/test_projection.cpp
     unit/test_reply_keys.cpp

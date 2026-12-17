@@ -16,7 +16,7 @@ namespace pu {
 namespace {
 
 constexpr const char* kModelBindingHelp =
-    "  /model-binding              Report the current agent’s model binding\n"
+    "  /model-binding              Report the current agent's model binding\n"
     "  /model-binding <type> <model> [address]  Rebuild this agent's endpoint\n";
 
 std::string DescribeError(const std::exception& e) {

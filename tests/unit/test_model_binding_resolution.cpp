@@ -135,6 +135,20 @@ TEST_CASE("A level is a word the file names, whatever the route", "[model-bindin
   REQUIRE(boost::json::value_to<model::ModelBinding>(raw).Thinking() == "made-up-word");
 }
 
+TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
+  const model::RouteSpec& tencent =
+      model::RouteSpecFor(model::VendorId::kTencent, model::Protocol::kChatCompletions);
+  REQUIRE(tencent.usage_shape.usage_field == "usage");
+  REQUIRE(tencent.usage_shape.cached_token_fields.size() == 3);
+  REQUIRE(tencent.billing.kind == model::BillingKind::kReported);
+  REQUIRE(tencent.billing.field == "credit");
+  REQUIRE(tencent.billing.unit == "credits");
+
+  const model::RouteSpec& openai =
+      model::RouteSpecFor(model::VendorId::kOpenAI, model::Protocol::kChatCompletions);
+  REQUIRE(openai.billing.kind == model::BillingKind::kNone);
+}
+
 TEST_CASE("A model binding keeps its type through a round trip", "[model-binding]") {
   for (const model::VendorId type : {model::VendorId::kOllama, model::VendorId::kOpenAI,
                                          model::VendorId::kTencent}) {

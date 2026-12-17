@@ -193,6 +193,11 @@ void StreamingProvider::NoteUnread(std::string path, const boost::json::value& v
 
 void StreamingProvider::NoteUnreadKeys(const boost::json::value& object, std::string_view path,
                                        std::initializer_list<std::string_view> read) {
+  NoteUnreadKeys(object, path, std::span<const std::string_view>(read.begin(), read.size()));
+}
+
+void StreamingProvider::NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                                       std::span<const std::string_view> read) {
   const boost::json::object* obj = object.if_object();
   if (obj == nullptr) return;
   for (const auto& member : *obj) {

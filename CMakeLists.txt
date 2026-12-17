@@ -63,7 +63,6 @@ add_library(pu_llm_base STATIC
     src/llm/model_listing.cpp
     src/llm/ollama_provider.cpp
     src/llm/openai_protocol.cpp
-    src/llm/payload_normalization.cpp
     src/llm/projection.cpp
     src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp

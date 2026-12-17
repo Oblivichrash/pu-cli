@@ -22,15 +22,6 @@ struct ResponseShape {
   std::string_view reasoning_field = "reasoning_content";
   std::string_view refusal_field = "refusal";
 
-  std::string_view usage_field = "usage";
-  std::string_view prompt_tokens_field = "prompt_tokens";
-  std::string_view completion_tokens_field = "completion_tokens";
-  std::string_view total_tokens_field = "total_tokens";
-
-  std::string_view cached_tokens_parent = "prompt_tokens_details";
-  std::string_view cached_tokens_nested_field = "cached_tokens";
-  std::string_view cached_tokens_top_level_field = "prompt_cache_hit_tokens";
-
   std::string_view finish_reason_field = "finish_reason";
 };
 
@@ -54,8 +45,9 @@ class OpenAIProtocol : public StreamingProvider {
     std::string thinking = "auto";
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
+    model::UsageShape usage_shape;
     model::Billing billing;
-    bool normalize_workbuddy_payload = false;
+    model::RequestNormalizer normalize_request = nullptr;
     std::vector<std::string> supported_efforts;
     void (*normalize_reasoning)(boost::json::value&, std::span<const std::string>) = nullptr;
     // The route's answer for one of the upstream's own business codes.

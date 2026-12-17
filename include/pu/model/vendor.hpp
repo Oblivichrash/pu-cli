@@ -8,8 +8,11 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/json.hpp>
+
 #include "pu/llm/error.hpp"
 #include "pu/model/listing.hpp"
+#include "pu/model/usage_shape.hpp"
 
 namespace pu {
 
@@ -74,6 +77,8 @@ std::optional<Protocol> ParseProtocol(std::string_view name);
 
 std::string_view ProtocolNamesList();
 
+using RequestNormalizer = void (*)(boost::json::value&);
+
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
@@ -89,7 +94,8 @@ struct RouteSpec {
   // does not name is refused rather than ignored, so a value cannot sit in the
   // file meaning nothing.
   std::span<const std::string_view> keys{};
-  bool workbuddy_payload = false;
+  UsageShape usage_shape{};
+  RequestNormalizer normalize_request = nullptr;
   // Answers what became of a request the upstream named by one of its own business
   // codes; a default-constructed errc when the code means nothing on this route.
   llm::errc (*business_kind)(std::string_view code) = nullptr;

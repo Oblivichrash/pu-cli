@@ -1,78 +1,67 @@
 # WorkBuddy / Tencent upstream contract
 
-This records the upstream facts that `pu` targets directly. It is a design note, not a claim about what the current build already implements. A model or endpoint answer from the upstream decides a request; this page only names the paths, fields and translation boundaries that the implementation has to follow.
+This note records the upstream facts `pu` targets directly. It distinguishes implemented behavior from upstream behavior that remains a migration target.
 
-## Upstream entrances
+## Entrances and paths
 
-- `https://www.workbuddy.cn` is the current domestic product entrance.
-- `https://copilot.tencent.com` is a trusted alternate entrance used before `1.1.2` and still kept as a fallback front door.
-- `https://wb.tencentbuddy.com` is the fallback after a front-door failure.
+- Current domestic entrance: `https://www.workbuddy.cn`
+- Trusted alternate: `https://copilot.tencent.com`
+- Fallback entrance used by the upstream client: `https://wb.tencentbuddy.com`
 
-The upstream client uses the first two as front doors and switches to the fallback when a front door fails. DNS failures switch IP first; `408`, `502`, `503` and errors without an HTTP status switch entrance first. Each entrance has its own failure budget. This history explains why `copilot.tencent.com` appears in older configurations; it is not the current domestic default.
+`pu` uses `https://www.workbuddy.cn/v2` as its default base and sends chat requests to `POST {base}/chat/completions`. The alternate base remains usable explicitly.
 
-`pu` names `https://www.workbuddy.cn/v2` as the Tencent default address. `https://copilot.tencent.com/v2` remains usable as an explicit alternate base, but is not the default.
+The upstream client switches entrances after a front-door failure and applies a separate failure budget to each entrance. `pu` does not implement entrance failover or HTTPDNS switching; those are upstream behaviors, not current `pu` behavior.
 
-## Direct paths
-
-- Chat: `POST /v2/chat/completions`
-- Catalogue: `GET /v3/config`
-- Enterprise catalogue: merge `GET /console/enterprises/{enterpriseId}/config/models` with `/v3/config`
-- Catalogue cache: one hour on success; five minutes on failure. A cached failure is remembered as a failure and rethrows the read error, so an outage never becomes an empty catalogue.
-
-`pu` builds the chat URL by appending `/chat/completions` to the configured base. With `https://www.workbuddy.cn/v2` that becomes `https://www.workbuddy.cn/v2/chat/completions`. `TencentCatalogUrl` replaces the `/v2` suffix with `/v3/config`, which matches the upstream catalogue path. Enterprise catalogue merging and cross-realm capability intersection are still migration work.
+The catalogue is `GET /v3/config`. A successful read is cached for one hour and a failed read for five minutes; a cached failure remains a failure rather than becoming an empty catalogue. Enterprise merging would combine `GET /console/enterprises/{enterpriseId}/config/models` with `/v3/config` and is not implemented.
 
 ## Protocol target
 
-`pu` targets the upstream directly. It does not route through another local service and does not depend on any client-facing `/v1/*` surface. The supported route is `chat-completions`: `POST {base}/chat/completions`. With the default base that is `https://www.workbuddy.cn/v2/chat/completions`.
+The current Tencent route is `chat-completions` and talks to the upstream directly. It does not depend on a local gateway or a client-facing `/v1/*` surface. Tencent may gain another protocol later; each route will then own that protocol's request and reply rules.
 
-## Catalogue fields
+## Catalogue projection
 
-The upstream `/v3/config` answer is the source of truth. `pu` should project its fields directly into `Capabilities` and `/api/catalogue`:
+`/v3/config` is the source of truth for model capabilities:
 
-- `supportsReasoning` → `supports_reasoning`
-- `reasoning.canDisableThinking` → `can_disable_thinking`
-- `onlyReasoning` → `only_reasoning`
-- `supportsImages` → `supports_images` and `modalities.input=["text","image"]`
-- `reasoning.supportedEfforts` → `reasoning_supported_efforts`
-- `reasoning.defaultEffort` → `reasoning_default_effort`
-- `supported_reasoning_levels` is the compatible array derived from `reasoning_supported_efforts`, omitting empty strings, `off` and `none`
+| Upstream field | Projected field |
+|---|---|
+| `supportsReasoning` | `supports_reasoning` |
+| `reasoning.canDisableThinking` | `can_disable_thinking` |
+| `onlyReasoning` | `only_reasoning` |
+| `supportsImages` | `supports_images` and text/image input modalities |
+| `reasoning.supportedEfforts` | `reasoning_supported_efforts` |
+| `reasoning.defaultEffort` | `reasoning_default_effort` |
+| `supported_reasoning_levels` | compatible levels derived from supported efforts |
 
-Zero-value fields are omitted instead of invented. Default efforts are emitted only when they are non-empty and present in the effort list. A bare model name that exists in several realms declares only the capabilities shared by those realms; explicit `cn:` or `global:` names can declare one realm's capabilities.
+Zero values are omitted. A default effort is emitted only when it is present in the model's effort list. A bare model name shared by several realms declares only their common capabilities; explicit `cn:` and `global:` names can name one realm.
 
-`pu` reads these fields from `/v3/config` into `Capabilities` and `/api/catalogue`: the flat reasoning, image, token and credit fields, plus nested `reasoning.canDisableThinking`, `reasoning.supportedEfforts` and `reasoning.defaultEffort`. The compatible reasoning-level array is derived from the supported efforts, and image support adds the text and image input modalities. The catalogue projection, thinking menu and catalogue cache are implemented; enterprise merging and cross-realm intersection are not.
+The projection, thinking menu and catalogue cache are implemented. Enterprise merging and cross-realm capability intersection are not.
 
 ## Reasoning effort
 
-The upstream client path applies DeepSeek `thinking` rewriting first, then effort normalisation. The rank table is `off < minimal < low < medium < high < xhigh < max`.
+The Tencent route reads the selected model's effort list from the cached catalogue and applies this rank:
 
-- A supported requested effort is passed through unchanged.
-- A request above every supported effort falls to the highest supported effort below it.
-- A request below every supported effort rises to the lowest supported effort.
-- An unknown model, missing effort table, absent effort field or unranked word passes through unchanged.
-- `off` is known; if the model does not list it, the request rises to the lowest supported effort rather than being deleted.
-- `none` is unranked and is not translated to `off`.
-- `ultra` is unranked and is not translated to `max`.
-- DeepSeek `thinking.type="disabled"` is the explicit off path: it removes both `reasoning_effort` and `reasoningEffort`.
+`off < minimal < low < medium < high < xhigh < max`
 
-`pu` sends a chosen word unchanged on routes that do not own a vendor-specific rewrite. On the Tencent route it reads the selected model's effort list from the cached catalogue and applies this rank table. An unsupported word between two supported words takes the nearer supported word; a word above or below the supported range takes the nearest end. `off`, `none` and `ultra` keep the meanings stated above. A DeepSeek `thinking.type="disabled"` marker removes both effort fields before the request leaves.
+A supported word passes through. A word between two supported words takes the nearer one; a word outside the range takes the nearest end. An unknown model, missing table, absent field or unranked word passes through unchanged. `none` and `ultra` are not aliases for `off` or `max`.
 
-## Stream normalization
+A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/vendors/tencent/reasoning.cpp`.
 
-Parallel tool calls are accumulated by their stream `index`; a missing index falls back to the call id, and arguments accumulate in the right slot. The first `[DONE]` ends the visible stream, and a tool call whose arguments never became valid JSON is dropped when the stream ends without that sentinel. Upstream business codes are classified before they become errors: queue and load codes may be repeated after their own wait hint, while capacity, quota and refusal codes are surfaced to the caller.
+## Request and stream rules
 
-## Chat history normalization
+The route's request rewrite lives in `src/vendors/tencent/payload.cpp`. It merges adjacent assistant tool calls, moves non-tool messages behind their tool results, drops orphaned calls and results, and applies the upstream token floor for the model ids that require it.
 
-The Tencent chat payload normalizes history before it leaves: adjacent assistant tool calls merge, non-tool messages that sit between a call and its result move behind the result, and orphaned calls or results are dropped.
+The OpenAI-compatible stream parser accumulates parallel calls by `index`, falling back to the call id. `[DONE]` ends the visible stream; without it, a tool call whose arguments never became valid JSON is dropped.
 
-## Errors and model names
+Tencent business codes are classified at the route. Queue and load codes may be repeated after their wait hint; capacity, quota and refusal codes are surfaced to the caller.
 
-`pu` selects models from the upstream catalogue by the `model` named in `agents.json`. It does not maintain a client-default-model rewrite table. A caller that needs a different upstream model names it explicitly.
+## Models and errors
 
-Structured error translation remains future work.
+`pu` selects the model named in `agents.json` from the upstream catalogue. It keeps no client-default-model rewrite table.
 
-## Migration order
+Business-code classification is implemented. A broader structured-error translation remains future work and is not needed until another client protocol is introduced.
 
-The upstream fact source, direct `/v3/config` catalogue projection, catalogue caching, model-aware effort normalisation and DeepSeek `thinking` rewrite are implemented. The remaining order is:
+## Remaining order
 
-1. Add enterprise merging and cross-realm capability intersection.
-2. Add structured error translation when a second client protocol is introduced.
+1. Add enterprise catalogue merging and cross-realm capability intersection.
+2. Add a broader structured-error translation if another client protocol requires it.
+3. Add entrance failover only if `pu` needs the upstream client's availability policy.

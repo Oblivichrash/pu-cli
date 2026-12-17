@@ -12,14 +12,13 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
-- Vendor descriptors now live in individual static libraries under `src/vendors/`, joined by an explicit registry; `model::Vendors()` and the rest of the public vendor API keep their previous behavior.
+- Vendor descriptors now live in individual static libraries under `src/vendors/`, joined by an explicit registry; the vendor list and public lookup behavior remain the same.
 - Upstream transport deadlines now name the request write, response header and response body separately. Request writes and response headers use a 30-second idle budget, while response bodies keep the 300-second idle budget; a timed-out request is tried once more rather than the full general retry count.
 - OpenAI-compatible streams merge parallel tool calls by index, stop at `[DONE]`, and drop truncated tool calls when the sentinel is absent.
 - Upstream business codes now distinguish retryable queue/load failures from capacity, quota and refusal codes.
 - Upstream conversation ids persist per endpoint, protocol, model and address for routes that send them; they expire after seven days and clear with conversation history.
-- WorkBuddy-shaped chat history now merges adjacent tool calls, moves non-tool messages behind tool results and drops orphaned tool calls or results before it reaches the upstream.
-- WorkBuddy-shaped chat payloads normalize the upstream subset: token-cap aliases, tool-choice objects, developer roles, image URLs and reasoning content parts, without changing other OpenAI-compatible vendors.
-- A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; cached-token usage reads every alias this build already recognizes.
+- Tencent request normalization now belongs to the Tencent route: it merges adjacent tool calls, moves non-tool messages behind their results, drops orphan tool traffic and applies the upstream token floor without naming the product in the common protocol layer.
+- A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; usage aliases belong to the vendor route, while Anthropic and Responses fields stay in their own protocols and an unreported total is never inferred.
 - The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
 - Tencent catalogue entries read nested `reasoning` fields, `can_disable_thinking`, supported levels and image modalities, and serve them through `/api/catalogue` for the Web thinking menu.
 - **Breaking** `system_prompt` is agent-level only; a prompt nested inside `model_binding` is refused. The agent file stays the one place for the persistent instruction, and short-lived workspace state belongs in `.pu/memory/`.

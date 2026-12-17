@@ -1,49 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
-#include "llm/payload_normalization.hpp"
+#include "vendors/tencent/payload.hpp"
 
 #include <boost/json.hpp>
 
 using namespace pu;
 
-TEST_CASE("workbuddy payload normalization rewrites the fields the upstream reads", "[payload]") {
+TEST_CASE("Tencent request normalization applies the upstream token floor", "[tencent][payload]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"gpt-4o-mini",
-    "max_completion_tokens":8,
-    "tool_choice":{"type":"function","function":{"name":"search"}},
-    "messages":[
-      {"role":"developer","content":"be brief"},
-      {"role":"user","content":[{"type":"text","text":"hi"},{"type":"reasoning_text","text":"secret"}]},
-      {"role":"user","content":[{"type":"image_url","image_url":"https://x.test/a.png"}]}
-    ]
+    "max_tokens":8
   })");
 
-  const auto body = llm::NormalizeChatPayload(request).as_object();
+  vendors::NormalizeTencentRequest(request);
 
-  CHECK(body.at("max_tokens") == 16);
-  CHECK_FALSE(body.contains("max_completion_tokens"));
-  CHECK(body.at("tool_choice") == "search");
-  CHECK(body.at("stream_options").at("include_usage") == true);
-  CHECK(body.at("messages").as_array()[0].at("role") == "system");
-  CHECK(body.at("messages").as_array()[1].at("content").as_array().size() == 1);
-  CHECK(body.at("messages").as_array()[2].at("content").as_array()[0]
-            .at("image_url").at("url") == "https://x.test/a.png");
+  CHECK(request.at("max_tokens") == 16);
 }
 
-TEST_CASE("workbuddy payload normalization removes tool use when tool choice is none", "[payload]") {
+TEST_CASE("Tencent request normalization leaves another model's token cap alone",
+          "[tencent][payload]") {
   boost::json::value request = boost::json::parse(R"({
-    "model":"m",
-    "tool_choice":{"type":"none"},
-    "tools":[{"type":"function"}]
+    "model":"deepseek-v4-flash",
+    "max_tokens":8
   })");
-  const auto body = llm::NormalizeChatPayload(request).as_object();
-  CHECK_FALSE(body.contains("tool_choice"));
-  CHECK_FALSE(body.contains("tools"));
+
+  vendors::NormalizeTencentRequest(request);
+
+  CHECK(request.at("max_tokens") == 8);
 }
 
-
-TEST_CASE("workbuddy payload normalization merges adjacent tool calls", "[payload][tools]") {
+TEST_CASE("Tencent request normalization merges adjacent tool calls", "[tencent][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -60,8 +47,9 @@ TEST_CASE("workbuddy payload normalization merges adjacent tool calls", "[payloa
     ]
   })");
 
-  const boost::json::value normalized = llm::NormalizeChatPayload(request);
-  const auto& messages = normalized.at("messages").as_array();
+  vendors::NormalizeTencentRequest(request);
+
+  const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
   const auto& calls = messages[1].at("tool_calls").as_array();
   REQUIRE(calls.size() == 2);
@@ -72,7 +60,8 @@ TEST_CASE("workbuddy payload normalization merges adjacent tool calls", "[payloa
   CHECK(messages[3].at("tool_call_id") == "call_2");
 }
 
-TEST_CASE("workbuddy payload normalization moves non-tool messages behind results", "[payload][tools]") {
+TEST_CASE("Tencent request normalization moves non-tool messages behind results",
+          "[tencent][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -86,15 +75,17 @@ TEST_CASE("workbuddy payload normalization moves non-tool messages behind result
     ]
   })");
 
-  const boost::json::value normalized = llm::NormalizeChatPayload(request);
-  const auto& messages = normalized.at("messages").as_array();
+  vendors::NormalizeTencentRequest(request);
+
+  const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
   CHECK(messages[1].at("role") == "assistant");
   CHECK(messages[2].at("role") == "tool");
   CHECK(messages[3].at("role") == "system");
 }
 
-TEST_CASE("workbuddy payload normalization removes orphan tool traffic", "[payload][tools]") {
+TEST_CASE("Tencent request normalization removes orphan tool traffic",
+          "[tencent][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -110,27 +101,12 @@ TEST_CASE("workbuddy payload normalization removes orphan tool traffic", "[paylo
     ]
   })");
 
-  const boost::json::value normalized = llm::NormalizeChatPayload(request);
-  const auto& messages = normalized.at("messages").as_array();
+  vendors::NormalizeTencentRequest(request);
+
+  const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 3);
   const auto& calls = messages[1].at("tool_calls").as_array();
   REQUIRE(calls.size() == 1);
   CHECK(calls[0].at("id") == "call_1");
   CHECK(messages[2].at("tool_call_id") == "call_1");
-}
-
-TEST_CASE("workbuddy payload normalization drops an assistant message that held only reasoning", "[payload]") {
-  boost::json::value request = boost::json::parse(R"({
-    "model":"m",
-    "messages":[
-      {"role":"user","content":"hi"},
-      {"role":"assistant","content":[{"type":"reasoning_text","text":"secret"}]},
-      {"role":"user","content":"again"}
-    ]
-  })");
-  const boost::json::value normalized = llm::NormalizeChatPayload(request);
-  const auto& messages = normalized.at("messages").as_array();
-  REQUIRE(messages.size() == 2);
-  CHECK(messages[0].at("role") == "user");
-  CHECK(messages[1].at("role") == "user");
 }
