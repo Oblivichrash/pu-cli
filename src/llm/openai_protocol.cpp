@@ -138,6 +138,9 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
     }
     req.as_object()["tools"] = tools_json;
   }
+  if (config_.normalize_reasoning != nullptr) {
+    config_.normalize_reasoning(req, config_.supported_efforts);
+  }
   if (config_.normalize_workbuddy_payload) {
     req = llm::NormalizeChatPayload(std::move(req));
   }

@@ -17,9 +17,9 @@ The upstream client uses the first two as front doors and switches to the fallba
 - Chat: `POST /v2/chat/completions`
 - Catalogue: `GET /v3/config`
 - Enterprise catalogue: merge `GET /console/enterprises/{enterpriseId}/config/models` with `/v3/config`
-- Catalogue cache: one hour on success; five minutes with an empty list on failure
+- Catalogue cache: one hour on success; five minutes on failure. A cached failure is remembered as a failure and rethrows the read error, so an outage never becomes an empty catalogue.
 
-`pu` builds the chat URL by appending `/chat/completions` to the configured base. With `https://www.workbuddy.cn/v2` that becomes `https://www.workbuddy.cn/v2/chat/completions`. `TencentCatalogUrl` replaces the `/v2` suffix with `/v3/config`, which matches the upstream catalogue path. Enterprise catalogue merging, caching and cross-realm capability intersection are still migration work.
+`pu` builds the chat URL by appending `/chat/completions` to the configured base. With `https://www.workbuddy.cn/v2` that becomes `https://www.workbuddy.cn/v2/chat/completions`. `TencentCatalogUrl` replaces the `/v2` suffix with `/v3/config`, which matches the upstream catalogue path. Enterprise catalogue merging and cross-realm capability intersection are still migration work.
 
 ## Protocol target
 
@@ -39,7 +39,7 @@ The upstream `/v3/config` answer is the source of truth. `pu` should project its
 
 Zero-value fields are omitted instead of invented. Default efforts are emitted only when they are non-empty and present in the effort list. A bare model name that exists in several realms declares only the capabilities shared by those realms; explicit `cn:` or `global:` names can declare one realm's capabilities.
 
-`pu` reads these fields from `/v3/config` into `Capabilities` and `/api/catalogue`: the flat reasoning, image, token and credit fields, plus nested `reasoning.canDisableThinking`, `reasoning.supportedEfforts` and `reasoning.defaultEffort`. The compatible reasoning-level array is derived from the supported efforts, and image support adds the text and image input modalities. The catalogue projection and thinking menu are implemented; enterprise merging, caching and cross-realm intersection are not.
+`pu` reads these fields from `/v3/config` into `Capabilities` and `/api/catalogue`: the flat reasoning, image, token and credit fields, plus nested `reasoning.canDisableThinking`, `reasoning.supportedEfforts` and `reasoning.defaultEffort`. The compatible reasoning-level array is derived from the supported efforts, and image support adds the text and image input modalities. The catalogue projection, thinking menu and catalogue cache are implemented; enterprise merging and cross-realm intersection are not.
 
 ## Reasoning effort
 
@@ -54,7 +54,7 @@ The upstream client path applies DeepSeek `thinking` rewriting first, then effor
 - `ultra` is unranked and is not translated to `max`.
 - DeepSeek `thinking.type="disabled"` is the explicit off path: it removes both `reasoning_effort` and `reasoningEffort`.
 
-`pu` already sends a chosen word unchanged, which is the right direction. It still needs model-aware effort normalisation and the DeepSeek `thinking.type` rewrite.
+`pu` sends a chosen word unchanged on routes that do not own a vendor-specific rewrite. On the Tencent route it reads the selected model's effort list from the cached catalogue and applies this rank table. An unsupported word between two supported words takes the nearer supported word; a word above or below the supported range takes the nearest end. `off`, `none` and `ultra` keep the meanings stated above. A DeepSeek `thinking.type="disabled"` marker removes both effort fields before the request leaves.
 
 ## Stream normalization
 
@@ -72,8 +72,7 @@ Structured error translation remains future work.
 
 ## Migration order
 
-The upstream fact source and the direct `/v3/config` catalogue projection are implemented. The remaining order is:
+The upstream fact source, direct `/v3/config` catalogue projection, catalogue caching, model-aware effort normalisation and DeepSeek `thinking` rewrite are implemented. The remaining order is:
 
-1. Add catalogue caching, enterprise merging and cross-realm capability intersection.
-2. Add model-aware effort normalisation and the DeepSeek `thinking` rewrite.
-3. Add structured error translation when a second client protocol is introduced.
+1. Add enterprise merging and cross-realm capability intersection.
+2. Add structured error translation when a second client protocol is introduced.

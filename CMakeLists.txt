@@ -97,7 +97,11 @@ target_link_libraries(pu_vendor_deepseek PUBLIC pu_llm_base)
 add_library(pu_vendor_nvidia STATIC src/vendors/nvidia.cpp)
 target_link_libraries(pu_vendor_nvidia PUBLIC pu_llm_base)
 
-add_library(pu_vendor_tencent STATIC src/vendors/tencent.cpp src/vendors/tencent_catalog.cpp)
+add_library(pu_vendor_tencent STATIC
+    src/vendors/tencent.cpp
+    src/vendors/tencent_catalog.cpp
+    src/vendors/tencent_reasoning.cpp
+)
 target_link_libraries(pu_vendor_tencent PUBLIC pu_llm_base)
 
 add_library(pu_vendor_llamacpp STATIC src/vendors/llamacpp.cpp)

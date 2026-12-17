@@ -6,7 +6,7 @@ Measured 2026-12-06 against the accounts this machine holds. No key is written h
 
 ## The word a level is
 
-A level is a word the vendor's own field reads. The words are not this build's, so there is no translation table: whatever the file or the session names goes on the wire unchanged, and a word the vendor does not know comes back as the vendor's own refusal.
+A level is a word the vendor's own field reads. The words are not this build's, so the build has no general translation table: whatever the file or the session names goes on the wire unchanged, and a word the vendor does not know comes back as the vendor's own refusal. A route whose upstream contract defines its own rank table is the exception; that rewrite belongs to the route and is stated in its upstream contract.
 
 Each vendor names its whole vocabulary when it refuses an unknown one, which is how the list below was read -- nothing here was inferred from a neighbouring level.
 
@@ -59,4 +59,4 @@ A key the route does not name is refused when the file is read: a value that sit
 
 `/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the vendor's listing publishes under `reasoning_effort_levels`. `/api/vendors` carries each route's measured `efforts` beside its protocol and address. The Web sheet offers a model's own words when it publishes them; when it publishes none, the sheet uses the route's measured words. Before `/api/vendors` answers, the sheet has no route vocabulary to guess from. `none` is a choice only where the chosen source lists it. The menu follows a change of model, route or catalogue instead of keeping the first list it drew. Neither the page nor the config keeps a separate copy of a model's or route's list.
 
-The WorkBuddy / Tencent catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The upstream contract is in [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md); the Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.
+The WorkBuddy / Tencent catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The Tencent route applies the upstream's own model-aware rank table; the upstream contract is in [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md). The Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.

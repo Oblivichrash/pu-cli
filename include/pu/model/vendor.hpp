@@ -97,6 +97,11 @@ struct RouteSpec {
   // measured vocabulary, not a model capability: a catalogue entry that names
   // levels still decides first.
   std::vector<std::string> (*effort_names)() = nullptr;
+  // The effort words the catalogue says the selected model accepts.
+  std::vector<std::string> (*supported_efforts)(
+      const ModelBinding&, const std::shared_ptr<http::HttpClient>&) = nullptr;
+  // A route's request rewrite for reasoning fields it owns.
+  void (*normalize_reasoning)(boost::json::value&, std::span<const std::string>) = nullptr;
 };
 
 // The levels a model says its own chat template renders, highest-alias only.

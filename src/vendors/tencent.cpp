@@ -3,6 +3,9 @@
 
 #include "pu/core/uuid.hpp"
 #include "vendors/tencent_catalog.hpp"
+#include "vendors/tencent_reasoning.hpp"
+
+#include "pu/llm/model_factory.hpp"
 
 #include <algorithm>
 #include <array>
@@ -76,6 +79,18 @@ std::unique_ptr<pu::llm::ModelLister> MakeListing() {
   return std::make_unique<TencentModelLister>(ListingHeaders());
 }
 
+std::vector<std::string> SupportedEfforts(
+    const model::ModelBinding& cfg, const std::shared_ptr<pu::http::HttpClient>& http) {
+  try {
+    for (const model::ModelEntry& entry : llm::ListModels(cfg, *http)) {
+      if (entry.id == cfg.model) return entry.caps.efforts;
+    }
+  } catch (const std::exception&) {
+    return {};
+  }
+  return {};
+}
+
 const std::array<model::RouteSpec, 1> kRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
@@ -91,6 +106,8 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .workbuddy_payload = true,
         .business_kind = &BusinessKind,
         .effort_names = CloudEfforts,
+        .supported_efforts = &SupportedEfforts,
+        .normalize_reasoning = &NormalizeTencentReasoning,
     },
 }};
 

@@ -56,6 +56,8 @@ class OpenAIProtocol : public StreamingProvider {
     llm::ResponseShape shape;
     model::Billing billing;
     bool normalize_workbuddy_payload = false;
+    std::vector<std::string> supported_efforts;
+    void (*normalize_reasoning)(boost::json::value&, std::span<const std::string>) = nullptr;
     // The route's answer for one of the upstream's own business codes.
     llm::errc (*business_kind)(std::string_view code) = nullptr;
   };

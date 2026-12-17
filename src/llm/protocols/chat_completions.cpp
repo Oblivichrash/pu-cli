@@ -37,7 +37,8 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   });
 }
 
-pu::OpenAIProtocol::Config OpenAIConfig(const model::ModelBinding& cfg) {
+pu::OpenAIProtocol::Config OpenAIConfig(
+    const model::ModelBinding& cfg, const std::shared_ptr<pu::http::HttpClient>& http) {
   const model::RouteSpec& route = cfg.Route();
   pu::OpenAIProtocol::Config protocol;
   FillProtocolConfig(protocol, cfg);
@@ -46,13 +47,17 @@ pu::OpenAIProtocol::Config OpenAIConfig(const model::ModelBinding& cfg) {
   protocol.seed = cfg.seed;
   protocol.billing = route.billing;
   protocol.normalize_workbuddy_payload = route.workbuddy_payload;
+  if (route.supported_efforts != nullptr) {
+    protocol.supported_efforts = route.supported_efforts(cfg, http);
+  }
+  protocol.normalize_reasoning = route.normalize_reasoning;
   protocol.business_kind = route.business_kind;
   return protocol;
 }
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
-  return std::make_unique<pu::OpenAIProtocol>(OpenAIConfig(cfg), std::move(http));
+  return std::make_unique<pu::OpenAIProtocol>(OpenAIConfig(cfg, http), std::move(http));
 }
 
 }  // namespace

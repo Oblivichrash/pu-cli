@@ -29,6 +29,7 @@ add_executable(pu_tests
     unit/test_cli_usage.cpp
     unit/test_tencent_model_binding.cpp
     unit/test_tencent_catalog.cpp
+    unit/test_tencent_reasoning.cpp
     unit/test_command_router.cpp
     unit/test_continuation.cpp
     unit/test_conversation.cpp
