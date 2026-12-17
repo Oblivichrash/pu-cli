@@ -103,7 +103,12 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       // A failure this loop does not own -- one raised before a turn started, or by a tool
       // the turn ran -- carries its own code and passes straight through. A guard can also
       // stop a retry after output has reached the reader; the original failure stands.
-      if (!WorthRepeating(e.code()) || i + 1 >= attempts || (may_retry && !may_retry())) throw;
+      if (!WorthRepeating(e.code()) || (may_retry && !may_retry())) throw;
+      const bool timed_out =
+          e.code() == errc::timed_out || e.code() == std::errc::timed_out;
+      const int allowed_attempts =
+          timed_out ? std::min(attempts, std::max(1, policy.max_timeout_attempts)) : attempts;
+      if (i + 1 >= allowed_attempts) throw;
       // The peer's own wait, when it named one, replaces the backoff: it knows its load
       // better than this doubling does.
       const std::chrono::milliseconds delay =

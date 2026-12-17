@@ -37,7 +37,7 @@ Key responsibilities:
 
 ### Upstream timeouts
 
-An upstream chat request uses a connect budget, a header/first-byte budget, and a stream idle budget. A stream that keeps producing data is not cut off by a total-duration timer.
+An upstream chat request uses separate budgets for connecting, writing the request, waiting for response headers and waiting for response-body bytes. The body budget is idle time rather than total turn time: a stream that keeps producing bytes is not cut off by a total-duration timer. A timed-out request gets one fresh attempt, so one stalled turn cannot multiply the body deadline across the general retry count.
 
 ### Cancellation contract
 

@@ -203,7 +203,7 @@ void WriteWithDeadline(net::io_context& ioc, Stream& stream, const Request& req,
   beast::get_lowest_layer(stream).expires_after(budget);
   const beast::error_code ec =
       Drive(ioc, [&](auto handler) { beast::http::async_write(stream, req, handler); });
-  if (ec) ThrowDeadline(ec, "write", budget);
+  if (ec) ThrowDeadline(ec, "request write", budget);
 }
 
 template <typename Stream>
@@ -216,7 +216,7 @@ beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context
   const beast::error_code ec = Drive(ioc, [&](auto handler) {
     beast::http::async_read(stream, buffer, res, handler);
   });
-  if (ec) ThrowDeadline(ec, "read", budgets.read_idle);
+  if (ec) ThrowDeadline(ec, "response read", budgets.read_idle);
   return res;
 }
 
@@ -224,10 +224,11 @@ template <typename Stream>
 class BodyStream {
  public:
   BodyStream(net::io_context& ioc, Stream& stream, beast::flat_buffer& buffer,
-             WriteCallback& write_cb, std::string& error_body, CancelToken cancel_token,
-             ResponseHeaderCallback& header_cb)
+             HttpBudgets budgets, WriteCallback& write_cb, std::string& error_body,
+             CancelToken cancel_token, ResponseHeaderCallback& header_cb)
       : ioc_(ioc),
         stream_(stream),
+        budgets_(budgets),
         buffer_(buffer),
         write_cb_(write_cb),
         header_cb_(header_cb),
@@ -240,7 +241,10 @@ class BodyStream {
     ioc_.restart();
     ReadHeader();
     ioc_.run();
-    if (reported_) ThrowDeadline(reported_, "read", header_failed_ ? budgets_.header_idle : budgets_.stream_idle);
+    if (reported_) {
+      ThrowDeadline(reported_, header_failed_ ? "response header" : "response body",
+                   header_failed_ ? budgets_.header_idle : budgets_.stream_idle);
+    }
     if (is_error_) error_body_ = std::move(collected_);
     return status_;
   }
@@ -414,12 +418,12 @@ http::Response BeastHttpClient::Get(const std::string& url,
     beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
     ConfigureSslStream(ssl_stream, parts.address());
     HandshakeWithDeadline(ioc, ssl_stream, budgets_);
-    WriteWithDeadline(ioc, ssl_stream, req, budgets_.read_idle);
+    WriteWithDeadline(ioc, ssl_stream, req, budgets_.write_idle);
     res = ReadWithDeadline(ioc, ssl_stream, buffer, budgets_);
     beast::error_code ec;
     beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
   } else {
-    WriteWithDeadline(ioc, stream, req, budgets_.read_idle);
+    WriteWithDeadline(ioc, stream, req, budgets_.write_idle);
     res = ReadWithDeadline(ioc, stream, buffer, budgets_);
     beast::error_code ec;
     stream.socket().shutdown(tcp::socket::shutdown_both, ec);
@@ -470,12 +474,12 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
 
       beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
       ApplyHeaders(req, std::string(parts.address()), body, headers);
-      WriteWithDeadline(ioc, ssl_stream, req, budgets_.stream_idle);
+      WriteWithDeadline(ioc, ssl_stream, req, budgets_.write_idle);
       CheckCancel(cancel_token);
 
       beast::flat_buffer buffer;
-      BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, write_cb, error_body,
-                                         cancel_token, header_cb);
+      BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, budgets_, write_cb,
+                                              error_body, cancel_token, header_cb);
       status = reader.Read();
       retry_after = reader.RetryAfter();
       if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
@@ -491,12 +495,12 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
     } else {
       beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
       ApplyHeaders(req, std::string(parts.address()), body, headers);
-      WriteWithDeadline(ioc, stream, req, budgets_.stream_idle);
+      WriteWithDeadline(ioc, stream, req, budgets_.write_idle);
       CheckCancel(cancel_token);
 
       beast::flat_buffer buffer;
-      BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, write_cb, error_body,
-                                         cancel_token, header_cb);
+      BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, budgets_, write_cb, error_body,
+                                           cancel_token, header_cb);
       status = reader.Read();
       retry_after = reader.RetryAfter();
       if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};

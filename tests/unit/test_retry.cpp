@@ -130,6 +130,20 @@ TEST_CASE("WithRetry raises the last failure once its attempts run out", "[retry
   REQUIRE(attempts == 3);
 }
 
+TEST_CASE("WithRetry gives a timed-out request one fresh attempt", "[retry]") {
+  RetryPolicy policy = ImmediatePolicy(3);
+  int attempts = 0;
+
+  REQUIRE_THROWS_AS(
+      WithRetry(policy, nullptr,
+                [&] {
+                  ++attempts;
+                  throw std::system_error{core::errc::timed_out, "still waiting"};
+                }),
+      std::system_error);
+  REQUIRE(attempts == 2);
+}
+
 TEST_CASE("WithRetry passes a failure it does not own straight through", "[retry]") {
   // Not a system_error, so it is not this loop's to weigh; it leaves as it arrived.
   REQUIRE_THROWS_AS(

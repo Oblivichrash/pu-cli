@@ -4,13 +4,13 @@ What each endpoint puts on the wire, and what it does with what comes back. This
 
 ## Which provider a request reaches
 
-A vendor answers for an endpoint type. `src/llm/vendor_table.cpp` holds the vendor table, and a row states that vendor's name, default address, provider and catalogue read; `CreateProvider` and `ListModels` (`model/model_binding.hpp`) only look the type up in that table, so neither spells a vendor's endpoint or provider itself. Adding a vendor is a row, and removing one is the reverse. `Vendors()` is the list a build carries, so it is the answer to "which vendors does this build know" rather than any sentence here.
+A vendor answers for an endpoint type. `src/vendors/` holds the vendor descriptors, and a descriptor states that product's name, default address, provider and catalogue read; `CreateProvider` and `ListModels` (`model/model_binding.hpp`) only look the type up in that table, so neither spells a vendor's endpoint or provider itself. Adding a vendor is a row, and removing one is the reverse. `Vendors()` is the list a build carries, so it is the answer to "which vendors does this build know" rather than any sentence here.
 
 The OpenAI protocol itself is a layer below the vendor: `src/llm/openai_protocol.cpp` holds the endpoint, the request body, the SSE parse and the provider built on it; the address and headers are supplied by `FillProtocolConfig` and `RequestStyleFor`. So the `openai` and `tencent` vendors build the same protocol, and an agent of the `openai` vendor changes only the address, the headers and the response shape.
 
 The vendors a build knows are the rows `Vendors()` returns, and the refusal lists them, so a misspelt name answers with the set rather than a pointer to this page. An entry that names none of them is refused at load time, as is one that names no vendor at all. "OpenAI compatible" covers OpenAI, DeepSeek thinking mode, vLLM and compatible vendors, all of which are the one `openai` vendor with a different `address`. A self-hosted OpenAI-compatible service is the same case: its base URL is an `openai` binding with a different address, and its `/v1/models` is the catalogue that answers which model names can be written there.
 
-`llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It speaks the same protocol, so it is one helper call in `vendor_table.cpp`; the separate name exists because the answer to "which product answered this" is `llamacpp`, and a call priced as an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the same server also answers is not used: it would demand a version header and a `max_tokens` a local model has no use for.
+`llamacpp` is a row of its own rather than an `openai` entry pointed at a local port. It speaks the same protocol, so it is one helper call in its descriptor; the separate name exists because the answer to "which product answered this" is `llamacpp`, and a call priced as an OpenAI one would be a wrong answer rather than a default. The Anthropic-shaped route the same server also answers is not used: it would demand a version header and a `max_tokens` a local model has no use for.
 
 A key is optional where a reader runs the server, not absent. Every row names a variable, so the key a turn sends comes from the same place whatever the product; what differs is `key_required`, which is what `setup` and `check` read. It is false for `llamacpp`, whose `--api-key` flag most copies are started without (`LLAMA_API_KEY`), and for `ollama`, which a proxy that authenticates may sit in front of (`OLLAMA_API_KEY`). Both read the variable and neither demands one: an unset variable leaves the turn keyless, which is what such a server wants, and a server started with a key answers `401` without it.
 
@@ -18,7 +18,7 @@ It is also the one row that transcribes. `POST {address}/audio/transcriptions` t
 
 A vendor is spelled in one place for the same reason as before — a stored session, an `agents.json` entry and an `/api/session` answer all name it, and answering "is it OpenAI?" separately at each site is what turns a third vendor into a lie rather than a failure. Whether a vendor carries a thinking level follows from the vendor, and no provider subclass overrides it.
 
-`tencent` is one of these, not a third protocol: the same stream at a different base URL plus a header set. Its chat payload is normalized to the subset the upstream reads; the rules live in `src/llm/payload_normalization.cpp` and are selected by the route, not by a model-name branch. What this build sends to it lives in `src/llm/vendor_table.cpp`.
+`tencent` is one of these, not a third protocol: the same stream at a different base URL plus a header set. Its chat payload is normalized to the subset the upstream reads; the rules live in `src/llm/payload_normalization.cpp` and are selected by the route, not by a model-name branch. What this build sends to it lives in `src/vendors/tencent.cpp`.
 
 `anthropic` **is** a third protocol. Its content is a list of blocks rather than a string, its reply is dispatched on the SSE `event:` name that OpenAI never sets, and its system prompt is a top-level field rather than a message — folded out of the system message the turn built, not read from a second copy on the provider's config, since a second copy is a thing a caller can leave empty while the request looks correct. Sharing the OpenAI parser with a name table would have been a diff of every branch, so `AnthropicProvider` is a subclass of its own and the one place in this tree where the block representation and the string representation meet. The session stores a message as a block list, so what this provider builds on the way out is that list translated into Anthropic's block names and folded back in on the way home.
 
@@ -34,7 +34,7 @@ Each protocol is one file under `src/llm/protocols/`, holding everything that pr
 2. `src/llm/protocols/xxx_protocol.cpp`, exporting `XxxSpec()` with a `ReplyShape` (which members of a frame carry the reply and the counts), the probe body and the factories. Copy the smallest existing one — `src/llm/protocols/ollama_native.cpp` — and change what the protocol actually differs in.
 3. `XxxSpec()` in the `kProtocolSpecRows` array in `src/llm/protocols/protocol_spec.cpp`, in enum order. The array's size is asserted against `kProtocolCount`, so a value without a row fails the build rather than reading every reply as empty.
 4. `XxxProvider : StreamingProvider` in `src/llm/` if the protocol needs its own parser, as `openai_protocol.cpp` and the other three do, overriding the eight virtuals that `include/pu/llm/streaming_provider.hpp` declares.
-5. A `RouteSpec` in the product's array in `src/llm/vendor_table.cpp`, naming its `default_address` and the catalogue it answers with; a row that takes everything the protocol brings is one `ListedRoute` call. The path, the provider and the probe body are the protocol's and are read from it, so a row cannot answer with another protocol's. A product's array lists every route it answers, and its first element is the default the wizard writes into `protocol`; runtime endpoints always name one.
+5. A `RouteSpec` in the product descriptor under `src/vendors/`, naming its `default_address` and the catalogue it answers with; a row that takes everything the protocol brings is one `ListedRoute` call. The path, the provider and the probe body are the protocol's and are read from it, so a row cannot answer with another protocol's. A product's array lists every route it answers, and its first element is the default the wizard writes into `protocol`; runtime endpoints always name one.
 
 A product is a row, a route is an array element: `openai` and `nvidia` are products whose two routes are their `chat` and `responses` protocols. Adding a route to a product never adds a name a reader has to learn.
 
@@ -161,15 +161,17 @@ A field whose shape changed is named where it is read: a string gone array degra
 
 ## Deadlines
 
-Every request is bounded, and the bound is why a vendor that hangs is a failure rather than a wait. `BeastHttpClient` runs each operation asynchronously and drives it with `io_context::run()`, because beast's `expires_after` covers asynchronous operations only and asio's synchronous calls block where no timer can reach them. Three budgets, named at the top of `src/core/beast_http_client.cpp`:
+Every request is bounded, and the bound is why a vendor that hangs is a failure rather than a wait. `BeastHttpClient` runs each operation asynchronously and drives it with `io_context::run()`, because beast's `expires_after` covers asynchronous operations only and asio's synchronous calls block where no timer can reach them. `HttpBudgets` in `include/pu/core/http_client.hpp` owns the budgets:
 
 | Budget | Value | Bounds |
 | --- | --- | --- |
-| `kConnectBudget` | 10s | Reaching the address: DNS, TCP, and the TLS handshake |
-| `kStreamIdleBudget` | 300s | One read of a turn — an idle deadline, not a cap on the reply, so a long answer may run for as long as it keeps producing bytes |
-| `kReadIdleBudget` | 30s | One catalogue or health read, which is control plane rather than a model answering |
+| `connect` | 10s | Reaching the address: TCP and the TLS handshake |
+| `write_idle` | 30s | Sending the request body; a peer that stops reading is named as a request-write stall rather than waiting for the model deadline |
+| `header_idle` | 30s | Waiting for response headers |
+| `stream_idle` | 300s | Waiting for the next response-body bytes — an idle deadline, not a cap on the reply, so a long answer may run for as long as it keeps producing bytes |
+| `read_idle` | 30s | One catalogue or health read, which is control plane rather than a model answering |
 
-A missed deadline is reported as its own sentence — `HTTP read timed out after 30s` — rather than as the cancelled socket operation underneath it, since the first names something a reader can act on. NVIDIA NIM is the reason this exists: several of its ids accept a connection and send no byte at all, which would otherwise hold `pu models --verify` and `pu ask` for as long as the process lived.
+A missed deadline is reported as its own sentence — `HTTP response body timed out after 300s` — rather than as the cancelled socket operation underneath it, since the first names something a reader can act on. The request write, response header and response body are named separately, so a stalled upload is not mistaken for a model that did not answer. A timed-out request is tried once more, but no more than twice in total; multiplying a five-minute deadline by the general retry count must not turn one stalled turn into a quarter-hour wait. NVIDIA NIM is one reason these bounds exist: several of its ids accept a connection and send no byte at all, which would otherwise hold `pu models --verify` and `pu ask` for as long as the process lived.
 
 ## Limits
 
