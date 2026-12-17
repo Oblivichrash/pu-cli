@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+// Listing helpers shared by the listers in pu_llm_base and the vendor-side
+// catalogue readers. Not a public header; include "pu/llm/model_listing.hpp"
+// for the lister classes.
+
+#include "pu/core/http_client.hpp"
+#include "pu/core/json.hpp"
+#include "pu/core/text.hpp"
+#include "pu/llm/error.hpp"
+#include "pu/llm/model_listing.hpp"
+
+#include <boost/json.hpp>
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#include <spdlog/spdlog.h>
+
+namespace pu::llm {
+
+inline const boost::json::value* Field(const boost::json::object& object, const std::string& name) {
+  if (name.empty()) return nullptr;
+  const auto it = object.find(name);
+  return it == object.end() ? nullptr : &it->value();
+}
+
+inline bool BoolField(const boost::json::object& object, const std::string& name) {
+  const boost::json::value* value = Field(object, name);
+  return value != nullptr && value->is_bool() && value->as_bool();
+}
+
+inline std::string StringField(const boost::json::object& object, const std::string& name) {
+  const boost::json::value* value = Field(object, name);
+  return value != nullptr && value->is_string() ? boost::json::value_to<std::string>(*value)
+                                                : std::string{};
+}
+
+inline int IntField(const boost::json::object& object, const std::string& name) {
+  const boost::json::value* value = Field(object, name);
+  return value != nullptr && value->is_int64() ? static_cast<int>(value->as_int64()) : 0;
+}
+
+inline std::vector<std::string> ReadStrings(const boost::json::value& array) {
+  if (!array.is_array()) return {};
+  std::vector<std::string> values;
+  for (const auto& entry : array.as_array()) {
+    if (entry.is_string()) values.push_back(boost::json::value_to<std::string>(entry));
+  }
+  return values;
+}
+
+inline model::Capabilities ReadCapabilities(const boost::json::object& entry,
+                                            const model::CatalogShape& shape) {
+  model::Capabilities caps;
+  caps.supports_tools = BoolField(entry, shape.supports_tools);
+  caps.supports_images = BoolField(entry, shape.supports_images);
+  caps.supports_reasoning = BoolField(entry, shape.supports_reasoning);
+  caps.only_reasoning = BoolField(entry, shape.only_reasoning);
+  caps.max_input_tokens = IntField(entry, shape.max_input_tokens);
+  caps.credits = StringField(entry, shape.credits);
+
+  if (const boost::json::value* efforts = Field(entry, shape.efforts_key);
+      efforts != nullptr) {
+    caps.efforts = ReadStrings(*efforts);
+  }
+  return caps;
+}
+
+inline boost::json::value ParseListing(const std::string& url, http::HttpClient& http,
+                                       const std::vector<std::string>& headers) {
+  const std::string body = http.Get(url, headers).body;
+  if (body.empty()) return nullptr;
+  std::optional<boost::json::value> parsed = json::TryParse(body);
+  if (!parsed) {
+    throw std::system_error{errc::bad_response,
+                            "Model listing from " + url + " does not parse as JSON"};
+  }
+  return std::move(*parsed);
+}
+
+inline std::string TopLevelKeys(const boost::json::value& parsed) {
+  const boost::json::object* obj = parsed.if_object();
+  if (obj == nullptr) return "(not a JSON object)";
+
+  const std::string keys = text::Join(*obj, ", ",
+                                      [](const boost::json::key_value_pair& member) {
+                                        return std::string(member.key());
+                                      });
+  return keys.empty() ? "(an empty object)" : keys;
+}
+
+inline const boost::json::array* ArrayAt(const boost::json::value& parsed, const std::string& key) {
+  if (!parsed.is_object()) return nullptr;
+  const auto it = parsed.as_object().find(key);
+  if (it == parsed.as_object().end() || !it->value().is_array()) return nullptr;
+  return &it->value().as_array();
+}
+
+inline void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
+  const boost::json::object* fields = entry.raw.if_object();
+  if (fields == nullptr) return;
+  const std::string name_key = shape.name_key.empty() ? "name" : shape.name_key;
+  const std::vector<std::string> description_keys = shape.description_keys.empty()
+      ? std::vector<std::string>{"descriptionZh", "descriptionEn"}
+      : shape.description_keys;
+  std::vector<std::string> parts;
+  if (const auto it = fields->find(name_key);
+      it != fields->end() && it->value().is_string()) {
+    std::string name = boost::json::value_to<std::string>(it->value());
+    if (!name.empty() && name != entry.id) parts.push_back(std::move(name));
+  }
+  if (!entry.caps.credits.empty()) parts.push_back(entry.caps.credits);
+  if (entry.caps.max_input_tokens > 0) {
+    parts.push_back(std::to_string(entry.caps.max_input_tokens) + " in");
+  }
+  if (!parts.empty()) {
+    entry.label = entry.id + " - " + parts.front();
+    for (std::size_t i = 1; i < parts.size(); ++i) entry.label += " * " + parts[i];
+  }
+  for (const std::string& key : description_keys) {
+    if (const auto it = fields->find(key); it != fields->end() && it->value().is_string()) {
+      entry.summary = boost::json::value_to<std::string>(it->value());
+      break;
+    }
+  }
+}
+
+inline std::vector<std::string> UnreadKeys(const model::CatalogShape& shape,
+                                           const std::vector<model::ModelEntry>& models) {
+  std::map<std::string, int> seen;
+  for (const model::ModelEntry& model : models) {
+    if (const boost::json::object* fields = model.raw.if_object()) {
+      for (const auto& member : *fields) seen[member.key()] += 1;
+    }
+  }
+  std::set<std::string> read = {"id"};
+  for (const std::string* key : {&shape.container, &shape.id_key, &shape.nested,
+                                 &shape.supports_tools, &shape.supports_images,
+                                 &shape.supports_reasoning, &shape.only_reasoning,
+                                 &shape.efforts_key,
+                                 &shape.max_input_tokens, &shape.context_window,
+                                 &shape.credits}) {
+    if (!key->empty()) read.insert(*key);
+  }
+  std::vector<std::string> unread;
+  for (const auto& [key, count] : seen) {
+    if (!read.contains(key)) unread.push_back(key + " (" + std::to_string(count) + ")");
+  }
+  return unread;
+}
+
+inline std::string JoinKeys(const std::vector<std::string>& keys) {
+  std::string joined;
+  for (const std::string& key : keys) {
+    if (!joined.empty()) joined += ", ";
+    joined += key;
+  }
+  return joined;
+}
+
+inline std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed,
+                                               const model::CatalogShape& shape,
+                                               const std::string& url) {
+  const boost::json::object* obj = parsed.if_object();
+  std::optional<boost::json::array> container;
+  if (obj != nullptr) {
+    if (const auto it = obj->find(shape.container); it != obj->end()) {
+      if (it->value().is_array()) container = it->value().as_array();
+      if (it->value().is_null()) container = boost::json::array{};
+    }
+  }
+  if (!container) {
+    throw std::system_error{errc::bad_response,
+                            "Model listing from " + url + " carries no \"" + shape.container +
+                                "\" array; its top-level keys were: " + TopLevelKeys(parsed)};
+  }
+
+  std::vector<model::ModelEntry> models;
+  for (const auto& entry : *container) {
+    if (!entry.is_object()) continue;
+    const auto& fields = entry.as_object();
+    const std::string id = StringField(fields, shape.id_key);
+    if (id.empty()) continue;
+    model::Capabilities caps = ReadCapabilities(fields, shape);
+    if (caps.max_input_tokens == 0) {
+      caps.max_input_tokens = IntField(fields, shape.context_window);
+    }
+    model::ModelEntry model{id, std::move(caps), {}, {}, entry};
+    FillDisplay(shape, model);
+    models.push_back(std::move(model));
+  }
+  const std::vector<std::string> unread = UnreadKeys(shape, models);
+  if (!unread.empty()) {
+    spdlog::debug("catalogue fields nothing reads at {}: {}", url, JoinKeys(unread));
+  }
+  return models;
+}
+
+inline boost::json::value FetchListing(std::string_view url, const std::string& api_key,
+                                       const std::vector<std::string>& headers,
+                                       http::HttpClient& http, bool bearer = true) {
+  std::vector<std::string> all = headers;
+  if (!api_key.empty() && bearer) all.push_back(http::BearerHeader(api_key));
+  return ParseListing(std::string(url), http, all);
+}
+
+}  // namespace pu::llm

@@ -3,23 +3,74 @@
 
 #include <string>
 
-#include "pu/llm/model_listing.hpp"
+#include "tests/mocks/mock_http_client.hpp"
+#include "vendors/tencent_catalog.hpp"
 
 using namespace pu;
+using namespace pu::tests;
 
 TEST_CASE("[tencent] the catalogue is read on the chat base's origin, not under it",
           "[tencent]") {
-  REQUIRE(llm::TencentCatalogUrl("https://copilot.tencent.com/v2") ==
+  REQUIRE(vendors::TencentCatalogUrl("https://copilot.tencent.com/v2") ==
           "https://copilot.tencent.com/v3/config");
 }
 
 TEST_CASE("[tencent] a base carrying no version segment keeps its path",
           "[tencent]") {
-  REQUIRE(llm::TencentCatalogUrl("https://copilot.example.com") ==
+  REQUIRE(vendors::TencentCatalogUrl("https://copilot.example.com") ==
           "https://copilot.example.com/v3/config");
 }
 
 TEST_CASE("[tencent] only the trailing v2 segment is replaced", "[tencent]") {
-  REQUIRE(llm::TencentCatalogUrl("https://proxy.example.com/copilot/v2") ==
+  REQUIRE(vendors::TencentCatalogUrl("https://proxy.example.com/copilot/v2") ==
           "https://proxy.example.com/copilot/v3/config");
+}
+
+namespace {
+
+std::string TencentBody() {
+  std::string body = "{\"code\":0,\"data\":{";
+  body += "\"agents\":[{\"name\":\"cli\",\"models\":[\"glm-5.1\",\"glm-5.3\"]}],";
+  body += "\"models\":[";
+  body += "{\"id\":\"glm-5.1\",\"name\":\"GLM-5.1\",\"supportsToolCall\":true,";
+  body += "\"supportsImages\":false,\"supportsReasoning\":true,\"onlyReasoning\":true,";
+  body += "\"reasoning\":{\"effort\":\"medium\",\"defaultEffort\":\"high\",\"canDisableThinking\":true,\"supportedEfforts\":[\"off\",\"high\",\"max\"]},\"maxInputTokens\":200000},";
+  body += "{\"id\":\"glm-5.3\",\"name\":\"GLM-5.3\",\"supportsToolCall\":true,";
+  body += "\"supportsImages\":true,\"supportsReasoning\":true,\"onlyReasoning\":true,";
+  body += "\"reasoning\":{\"effort\":\"high\"},\"maxInputTokens\":1000000}";
+  body += "]}}";
+  return body;
+}
+
+}  // namespace
+
+TEST_CASE("[tencent] a catalogue entry carries what the address says about it",
+          "[tencent]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, TencentBody()};
+  };
+
+  const vendors::TencentModelLister lister;
+  const std::vector<model::ModelEntry> models =
+      lister.ListModels("https://copilot.tencent.com/v2", "k", *mock);
+
+  REQUIRE(models.size() == 2);
+  REQUIRE(models[0].id == "glm-5.1");
+  REQUIRE(models[0].caps.supports_tools);
+  REQUIRE_FALSE(models[0].caps.supports_images);
+  REQUIRE(models[0].caps.supports_reasoning);
+  REQUIRE(models[0].caps.only_reasoning);
+  REQUIRE(models[0].caps.efforts == std::vector<std::string>{"off", "high", "max"});
+  REQUIRE(models[0].caps.supported_reasoning_levels == std::vector<std::string>{"high", "max"});
+  REQUIRE(models[0].caps.default_effort == "high");
+  REQUIRE(models[0].caps.can_disable_thinking);
+  REQUIRE(models[0].caps.modalities_input.empty());
+  REQUIRE(models[0].caps.max_input_tokens == 200000);
+
+  REQUIRE(models[1].id == "glm-5.3");
+  REQUIRE(models[1].caps.supports_images);
+  REQUIRE(models[1].caps.modalities_input == std::vector<std::string>{"text", "image"});
+  REQUIRE(models[1].caps.efforts.empty());
+  REQUIRE(models[1].caps.max_input_tokens == 1000000);
 }

@@ -2,7 +2,7 @@
 #include "vendors/vendor_support.hpp"
 
 #include "pu/core/uuid.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "vendors/tencent_catalog.hpp"
 
 #include <array>
 #include <memory>
@@ -53,7 +53,7 @@ std::vector<std::string> ListingHeaders() {
 }
 
 std::unique_ptr<pu::llm::ModelLister> MakeListing() {
-  return std::make_unique<pu::llm::TencentModelLister>(ListingHeaders());
+  return std::make_unique<TencentModelLister>(ListingHeaders());
 }
 
 const std::array<model::RouteSpec, 1> kRoutes = {{

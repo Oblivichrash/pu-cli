@@ -20,15 +20,6 @@ struct ModelBinding;
 
 namespace pu::llm {
 
-inline std::string TencentCatalogUrl(const std::string& address) {
-  constexpr std::string_view kVersionSegment = "/v2";
-  std::string origin = address;
-  if (origin.ends_with(kVersionSegment)) {
-    origin.resize(origin.size() - kVersionSegment.size());
-  }
-  return origin + "/v3/config";
-}
-
 // Reads one vendor's catalogue: the models it lists, at the shape its route describes.
 class ModelLister {
  public:
@@ -67,19 +58,6 @@ class OpenAIModelLister final : public ModelLister {
                                           http::HttpClient& http) const override;
 
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
-};
-
-class TencentModelLister final : public ModelLister {
- public:
-  explicit TencentModelLister(std::vector<std::string> headers = {});
-
-  std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
-                                          http::HttpClient& http) const override;
-
-  std::optional<model::ListingTarget> Target(const std::string& address) const override;
-
- private:
-  std::vector<std::string> headers_;
 };
 
 class AnthropicModelLister final : public ModelLister {
