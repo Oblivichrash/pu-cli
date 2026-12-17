@@ -4,6 +4,7 @@
 #include "pu/core/uuid.hpp"
 #include "vendors/tencent_catalog.hpp"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
@@ -52,6 +53,25 @@ std::vector<std::string> ListingHeaders() {
   return headers;
 }
 
+// What one of this vendor's own business codes says became of the request. The
+// table is the vendor's; nothing outside src/vendors reads it.
+llm::errc BusinessKind(std::string_view code) {
+  static constexpr std::string_view kRepeatable[] = {
+      "14003", "6001", "6002", "6005", "6006", "6020",
+  };
+  static constexpr std::string_view kRefusal[] = {
+      "6021", "6022", "6004", "11128", "11140", "12153",
+  };
+  static constexpr std::string_view kContextOverflow[] = {"11115"};
+  const auto named = [&](const auto& table) {
+    return std::find(std::begin(table), std::end(table), code) != std::end(table);
+  };
+  if (named(kContextOverflow)) return llm::errc::request_too_large;
+  if (named(kRefusal)) return llm::errc::provider_refused;
+  if (named(kRepeatable)) return llm::errc::upstream_busy;
+  return llm::errc{};
+}
+
 std::unique_ptr<pu::llm::ModelLister> MakeListing() {
   return std::make_unique<TencentModelLister>(ListingHeaders());
 }
@@ -69,6 +89,7 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .billing = {model::BillingKind::kReported, "credit", "credits"},
         .keys = kLevelKey,
         .workbuddy_payload = true,
+        .business_kind = &BusinessKind,
         .effort_names = CloudEfforts,
     },
 }};

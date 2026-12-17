@@ -16,8 +16,5 @@ struct UpstreamFailure {
 };
 
 UpstreamFailure ParseUpstreamFailure(const std::string& body);
-bool RepeatableBusinessCode(std::string_view code);
-bool RefusalBusinessCode(std::string_view code);
-bool ContextOverflowCode(std::string_view code);
 
 }  // namespace pu::llm

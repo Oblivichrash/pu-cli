@@ -56,6 +56,8 @@ class OpenAIProtocol : public StreamingProvider {
     llm::ResponseShape shape;
     model::Billing billing;
     bool normalize_workbuddy_payload = false;
+    // The route's answer for one of the upstream's own business codes.
+    llm::errc (*business_kind)(std::string_view code) = nullptr;
   };
 
   explicit OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);

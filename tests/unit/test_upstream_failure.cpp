@@ -24,18 +24,9 @@ TEST_CASE("an upstream business code is read from nested failure shapes", "[upst
   CHECK(flat.code == "11115");
   CHECK(flat.message == "too long");
 
-  CHECK(pu::llm::RepeatableBusinessCode("6002"));
-  CHECK(pu::llm::RepeatableBusinessCode("6020"));
-  CHECK_FALSE(pu::llm::RepeatableBusinessCode("6021"));
-  CHECK_FALSE(pu::llm::RepeatableBusinessCode("6022"));
-  CHECK_FALSE(pu::llm::RepeatableBusinessCode("11115"));
-  CHECK(pu::llm::ContextOverflowCode("11115"));
-  CHECK(pu::llm::RefusalBusinessCode("6021"));
-  CHECK(pu::llm::RefusalBusinessCode("6022"));
-  CHECK(pu::llm::RefusalBusinessCode("6004"));
 }
 
-TEST_CASE("a repeatable business code asks for another attempt", "[upstream][retry]") {
+TEST_CASE("an upstream-busy failure asks for another attempt", "[upstream][retry]") {
   pu::core::RetryPolicy policy;
   policy.max_attempts = 2;
   policy.initial_delay = 0ms;
@@ -48,7 +39,7 @@ TEST_CASE("a repeatable business code asks for another attempt", "[upstream][ret
       [&] {
         ++attempts;
         if (attempts == 1) {
-          throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::provider_refused), 200,
+          throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::upstream_busy), 200,
                                       "busy", "", R"({"code":6002,"retry_after":3})", "", "6002"};
         }
       });

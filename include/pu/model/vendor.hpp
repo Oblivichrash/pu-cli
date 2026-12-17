@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "pu/llm/error.hpp"
 #include "pu/model/listing.hpp"
 
 namespace pu {
@@ -89,6 +90,9 @@ struct RouteSpec {
   // file meaning nothing.
   std::span<const std::string_view> keys{};
   bool workbuddy_payload = false;
+  // Answers what became of a request the upstream named by one of its own business
+  // codes; a default-constructed errc when the code means nothing on this route.
+  llm::errc (*business_kind)(std::string_view code) = nullptr;
   // Words a route reads where its catalogue publishes none. This is the route's
   // measured vocabulary, not a model capability: a catalogue entry that names
   // levels still decides first.

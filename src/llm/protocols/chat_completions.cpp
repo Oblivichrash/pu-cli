@@ -46,6 +46,7 @@ pu::OpenAIProtocol::Config OpenAIConfig(const model::ModelBinding& cfg) {
   protocol.seed = cfg.seed;
   protocol.billing = route.billing;
   protocol.normalize_workbuddy_payload = route.workbuddy_payload;
+  protocol.business_kind = route.business_kind;
   return protocol;
 }
 

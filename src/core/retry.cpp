@@ -60,8 +60,7 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
 // A wire failure keeps the code its library gave it; the conditions it answers to are what
 // this set reads, the same ones a refused connect names.
 std::optional<std::chrono::milliseconds> BusinessRetryAfter(const std::system_error& e) {
-  const std::string& code = pu::http::BusinessCodeOf(e);
-  if (!pu::llm::RepeatableBusinessCode(code)) return std::nullopt;
+  if (e.code() != pu::llm::make_error_code(pu::llm::errc::upstream_busy)) return std::nullopt;
   const std::string& named = pu::http::RetryAfterOf(e);
   if (!named.empty()) {
     if (auto asked = AskedDelay(named); asked.has_value()) return asked;

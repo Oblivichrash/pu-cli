@@ -148,18 +148,13 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
   if (saw_done_) return;
   const std::string business_code =
       llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
-  if (!business_code.empty() &&
-      (llm::ContextOverflowCode(business_code) || llm::RepeatableBusinessCode(business_code) ||
-       llm::RefusalBusinessCode(business_code))) {
-    std::error_code kind = llm::make_error_code(llm::errc::upstream_busy);
-    if (llm::ContextOverflowCode(business_code)) {
-      kind = llm::make_error_code(llm::errc::request_too_large);
-    } else if (llm::RefusalBusinessCode(business_code)) {
-      kind = llm::make_error_code(llm::errc::provider_refused);
-    }
-    throw http::StatusError{kind, 200, "upstream code " + business_code + ": " +
-                                        json::UserFacingError(j), "", boost::json::serialize(j),
-                            "", business_code};
+  const llm::errc kind = config_.business_kind != nullptr && !business_code.empty()
+                             ? config_.business_kind(business_code)
+                             : llm::errc{};
+  if (kind != llm::errc{}) {
+    throw http::StatusError{llm::make_error_code(kind), 200,
+                            "upstream code " + business_code + ": " + json::UserFacingError(j),
+                            "", boost::json::serialize(j), "", business_code};
   }
   if (json::HasKey(j, "error")) {
     throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
