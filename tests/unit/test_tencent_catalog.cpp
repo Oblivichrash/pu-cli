@@ -4,7 +4,7 @@
 #include <string>
 
 #include "tests/mocks/mock_http_client.hpp"
-#include "vendors/tencent_catalog.hpp"
+#include "vendors/tencent/catalog.hpp"
 
 using namespace pu;
 using namespace pu::tests;

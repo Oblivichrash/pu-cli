@@ -19,7 +19,7 @@ All JSON goes through `boost::json::value`; `include/pu/core/json.hpp` is a thin
 
 ## The tree
 
-One directory under `src/` is one module, and one module is one CMake target: the name is the directory, the sources are listed by hand in `CMakeLists.txt` -- a new file is one reviewed line -- and each module links only the modules it reads. The tree is layered bottom-up — `core/` holds dependency-free primitives, the domain modules stack above it, the integrations hang off the layers they read, and the orchestration lives in `runtime/`.
+One directory under `src/` is one module, and each module owns its CMake target: the sources are listed by hand in the module's `CMakeLists.txt` -- a new file is one reviewed line -- and each module links only the modules it reads. `vendors/` is the one directory that owns several small targets: each product has its own subdirectory and static library, while the parent directory owns their explicit registry. The tree is layered bottom-up — `core/` holds dependency-free primitives, the domain modules stack above it, the integrations hang off the layers they read, and the orchestration lives in `runtime/`.
 
 ```
 src/
@@ -30,7 +30,7 @@ src/
 ├── llm/                  # the providers, the protocols, the model-binding value objects
 │   ├── model/            # the endpoint, the vendor vocabulary, the route shape
 │   └── protocols/        # one file per wire
-├── vendors/              # one descriptor per product and the explicit registry
+├── vendors/              # one directory and static library per product, plus the registry
 ├── mcp/                  # integration: transports, JSON-RPC client
 ├── runtime/              # runtime, executor, command router
 ├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
@@ -88,7 +88,7 @@ The rule holds because a record belongs to the layer that *parses* it, not the l
 
 Three facts about a vendor that look alike are three different things: a **protocol** is *how to talk*, a **vendor** is *which product*, and a connection is *where*.
 
-`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries, `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`, and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so `protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it answers with, and the product facts that ride a specific route: `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint it may have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the provider that answers it and the probe body it takes are the protocol's, and a route reads them from the protocol rather than copying them: a route that copied them could disagree with the protocol it names. Every vendor lives in its own descriptor under `src/vendors/` and is listed explicitly in `src/vendors/registry.cpp`; self-registering static initializers are deliberately absent, so the order in `/api/vendors` and `pu setup` is a fact you can read. Most descriptors are one `ListedRoute` call; `openai` with its second route, `tencent` with its own listing and request headers, and `llamacpp` with a transcription path stay written out where the difference is. The makers share `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
+`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries, `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`, and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so `protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it answers with, and the product facts that ride a specific route: `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint it may have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the provider that answers it and the probe body it takes are the protocol's, and a route reads them from the protocol rather than copying them: a route that copied them could disagree with the protocol it names. Every vendor lives in its own directory and static library under `src/vendors/` and is listed explicitly in `src/vendors/registry.cpp`; self-registering static initializers are deliberately absent, so the order in `/api/vendors` and `pu setup` is a fact you can read. The directory names the vendor, so its files do not repeat the prefix: a product with only a descriptor has `descriptor.cpp`, while a product with more than one concern gives each concern its own file. Most descriptors are one `ListedRoute` call; `openai` with its second route, `tencent` with its own listing and request headers, and `llamacpp` with a transcription path stay written out where the difference is. The makers share `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 
 A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol a product never listed by assembling one from the protocol table and caching it, so the only question left is whether the product can speak it at all — `NeedsProductStyling`, which is true for a product whose requests must carry `static_headers` or `per_turn_headers` and which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not name, and it is refused at load rather than fallen back from.
 
@@ -104,6 +104,6 @@ A protocol stays what it was — the implementation of how a vendor talks. `open
 
 | What | Where it lands |
 |---|---|
-| A new vendor | A descriptor in `src/vendors/<vendor>.cpp`, one `pu_vendor_<vendor>` static library, one line in `src/vendors/registry.cpp`, and a row in the public vendor API. A product that speaks an existing protocol needs no new class. |
+| A new vendor | A directory `src/vendors/<vendor>/` with its own `CMakeLists.txt` and `pu_vendor_<vendor>` static library, one line in `src/vendors/registry.cpp`, and a row in the public vendor API. A product that speaks an existing protocol needs no new class. |
 | A new module directory | A directory under `src/`, an `add_library` block in `CMakeLists.txt` naming its sources and the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
 | A new file in an existing module | That module's directory, and a line for the file in the module's `add_library` source list. |

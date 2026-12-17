@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "vendors/tencent_reasoning.hpp"
+#include "vendors/tencent/reasoning.hpp"
 
 #include <algorithm>
 #include <array>

@@ -9,7 +9,7 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/model/model_binding.hpp"
 #include "tests/mocks/mock_http_client.hpp"
-#include "vendors/tencent_reasoning.hpp"
+#include "vendors/tencent/reasoning.hpp"
 
 using namespace pu;
 

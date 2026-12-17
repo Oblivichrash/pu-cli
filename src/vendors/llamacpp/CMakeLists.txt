@@ -1,0 +1,2 @@
+add_library(pu_vendor_llamacpp STATIC descriptor.cpp)
+target_link_libraries(pu_vendor_llamacpp PUBLIC pu_llm_base)

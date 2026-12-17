@@ -2,8 +2,8 @@
 #include "vendors/vendor_support.hpp"
 
 #include "pu/core/uuid.hpp"
-#include "vendors/tencent_catalog.hpp"
-#include "vendors/tencent_reasoning.hpp"
+#include "vendors/tencent/catalog.hpp"
+#include "vendors/tencent/reasoning.hpp"
 
 #include "pu/llm/model_factory.hpp"
 

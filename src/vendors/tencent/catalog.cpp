@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "vendors/tencent_catalog.hpp"
+#include "vendors/tencent/catalog.hpp"
 
 #include "llm/listing_support.hpp"
 

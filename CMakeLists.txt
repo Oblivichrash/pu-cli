@@ -82,46 +82,7 @@ target_link_libraries(pu_llm_base PUBLIC pu_core)
 
 # Every vendor is a descriptor in its own static library. The registry is explicit:
 # no static initializer chooses which products this build carries or in what order.
-add_library(pu_vendor_ollama STATIC src/vendors/ollama.cpp)
-target_link_libraries(pu_vendor_ollama PUBLIC pu_llm_base)
-
-add_library(pu_vendor_ollama_cloud STATIC src/vendors/ollama_cloud.cpp)
-target_link_libraries(pu_vendor_ollama_cloud PUBLIC pu_llm_base)
-
-add_library(pu_vendor_openai STATIC src/vendors/openai.cpp)
-target_link_libraries(pu_vendor_openai PUBLIC pu_llm_base)
-
-add_library(pu_vendor_deepseek STATIC src/vendors/deepseek.cpp)
-target_link_libraries(pu_vendor_deepseek PUBLIC pu_llm_base)
-
-add_library(pu_vendor_nvidia STATIC src/vendors/nvidia.cpp)
-target_link_libraries(pu_vendor_nvidia PUBLIC pu_llm_base)
-
-add_library(pu_vendor_tencent STATIC
-    src/vendors/tencent.cpp
-    src/vendors/tencent_catalog.cpp
-    src/vendors/tencent_reasoning.cpp
-)
-target_link_libraries(pu_vendor_tencent PUBLIC pu_llm_base)
-
-add_library(pu_vendor_llamacpp STATIC src/vendors/llamacpp.cpp)
-target_link_libraries(pu_vendor_llamacpp PUBLIC pu_llm_base)
-
-add_library(pu_vendor_anthropic STATIC src/vendors/anthropic.cpp)
-target_link_libraries(pu_vendor_anthropic PUBLIC pu_llm_base)
-
-add_library(pu_vendor_registry STATIC src/vendors/registry.cpp)
-target_link_libraries(pu_vendor_registry PUBLIC
-    pu_vendor_ollama
-    pu_vendor_ollama_cloud
-    pu_vendor_openai
-    pu_vendor_deepseek
-    pu_vendor_nvidia
-    pu_vendor_tencent
-    pu_vendor_llamacpp
-    pu_vendor_anthropic
-    pu_llm_base
-)
+add_subdirectory(src/vendors)
 
 # The public llm target still owns the model-facing API, now backed by the registry.
 add_library(pu_llm STATIC src/llm/model/vendor.cpp)
