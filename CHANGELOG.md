@@ -11,6 +11,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - The Tencent upstream contract and the staged migration target are recorded in `docs/design/tencent-workbuddy-upstream.md`.
 - `ask` and `chat` show live tool progress on stderr while stdout stays the answer.
 
+### Fixed
+
+- A failed Windows configuration replacement now names the operating system's reason instead of only the path.
+
 ### Changed
 
 - Vendor descriptors now live in individual static libraries under `src/vendors/`, joined by an explicit registry; the vendor list and public lookup behavior remain the same.

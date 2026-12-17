@@ -18,6 +18,10 @@
 #include <fstream>
 #include <filesystem>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 using namespace pu;
 using namespace pu::tests;
 
@@ -891,3 +895,27 @@ TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][writ
   }
   CHECK(leftovers == 0);
 }
+
+#ifdef _WIN32
+TEST_CASE("A Windows endpoint write names the operating system's reason", "[agent_config][write]") {
+  TempConfigFile tmp;
+  tmp.write(R"({"name": "a", "model_binding": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"}})");
+
+  HANDLE held = ::CreateFileW(tmp.path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(held != INVALID_HANDLE_VALUE);
+
+  config::ModelBindingUpdate update;
+  update.protocol = "ollama-native";
+  update.vendor = "ollama";
+  update.model = "qwen";
+  try {
+    config::UpdateAgentModelBinding(tmp.path.string(), update);
+    FAIL("the held file should prevent replacement");
+  } catch (const std::system_error& error) {
+    CHECK_THAT(error.what(), Catch::Matchers::ContainsSubstring("cannot replace"));
+    CHECK_THAT(error.what(), Catch::Matchers::ContainsSubstring(": "));
+  }
+  ::CloseHandle(held);
+}
+#endif

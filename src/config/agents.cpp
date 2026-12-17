@@ -435,8 +435,10 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
     if (!::DeleteFileW(std::filesystem::path(path).wstring().c_str()) ||
         !::MoveFileW(std::filesystem::path(staged).wstring().c_str(),
                      std::filesystem::path(path).wstring().c_str())) {
+      const std::error_code reason(::GetLastError(), std::system_category());
       std::filesystem::remove(staged, ignored);
-      throw std::system_error{config::errc::invalid_config, "cannot replace " + path};
+      throw std::system_error{config::errc::invalid_config,
+                              "cannot replace " + path + ": " + reason.message()};
     }
   }
 #else
