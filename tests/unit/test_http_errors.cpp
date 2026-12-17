@@ -127,7 +127,7 @@ TEST_CASE("Failure detail is one line and bounded", "[http][errors]") {
   }
 }
 
-TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][errors]") {
+TEST_CASE("A product that writes a user-facing message has it shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,)"
       R"("msg":"model [deepseek-v3] service info not found",)"
@@ -149,7 +149,7 @@ TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][err
   }
 }
 
-TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors]") {
+TEST_CASE("The cause a product names is not what a user is shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found",)"
       R"("requestId":"req-7","displayMsg":{"en":"Model unavailable. Please switch models"},)"
@@ -166,7 +166,7 @@ TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors
   }
 }
 
-TEST_CASE("A vendor body naming no user message falls back to the cause", "[http][errors]") {
+TEST_CASE("A product body naming no user message falls back to the cause", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found","requestId":"req-7"})";
   pu::tests::FakeHttpServer server(400, body);

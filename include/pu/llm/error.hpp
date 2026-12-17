@@ -5,7 +5,7 @@
 
 namespace pu::llm {
 
-// What a provider can do to a turn that this project only learns from asking it. A vendor's
+// What a provider can do to a turn that this project only learns from asking it. A product's
 // own words for a refusal are its own; these say what became of the request.
 //
 // The category answers default_error_condition() with the code's own identity, so a code
@@ -15,7 +15,7 @@ enum class errc {
   provider_unavailable,    // the provider answered 5xx, or could not be reached
   rate_limited,            // the provider answered 408 or 429
   bad_response,            // the provider answered something this protocol has no shape for
-  not_supported,           // the vendor, or this build of its protocol, cannot carry the turn
+  not_supported,           // the product, or this build of its protocol, cannot carry the turn
   incomplete_tool_call,    // output tokens ran out before a tool call was complete
   request_too_large,       // the model or the upstream rejects the context as too long
   upstream_busy,           // the upstream says the request can be repeated later

@@ -124,7 +124,7 @@ std::string CommandRouter::Help() {
 CommandReply CommandRouter::HandleModelBinding(Args args) {
   if (args.empty()) {
     const model::ModelBinding cfg = runtime_.CurrentModelBinding();
-    return Replied("Current model binding: " + std::string(model::VendorName(cfg.vendor)) +
+    return Replied("Current model binding: " + std::string(model::ProductName(cfg.product)) +
                    " (model: " + cfg.model + ", address: " + cfg.address + ")");
   }
 
@@ -136,7 +136,7 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
       return Failed(DescribeError(e));
     }
     return Replied("Switched to agent: " + args[0] + " (" +
-                   std::string(model::VendorName(agent_config->model_binding.vendor)) + "/" +
+                   std::string(model::ProductName(agent_config->model_binding.product)) + "/" +
                    agent_config->model_binding.model + ")");
   }
 
@@ -148,13 +148,13 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
     return Failed("Usage: /model-binding <type> <model> [address]. A key is set in agents.json, not here.");
   }
 
-  const auto type = model::ParseVendorId(args[0]);
+  const auto type = model::ParseProductId(args[0]);
   if (!type) {
-    return Failed("Unknown type: " + args[0] + ". Use " + model::VendorNames() + ".");
+    return Failed("Unknown type: " + args[0] + ". Use " + model::ProductNames() + ".");
   }
 
   model::ModelBinding new_cfg;
-  new_cfg.vendor = *type;
+  new_cfg.product = *type;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
   if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
@@ -180,7 +180,7 @@ CommandReply CommandRouter::ReportModels(const model::ModelBinding& cfg) {
   try {
     const std::vector<model::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
     return Replied(
-        llm::FormatModelList(models, model::VendorName(cfg.vendor), cfg.address, cfg.model));
+        llm::FormatModelList(models, model::ProductName(cfg.product), cfg.address, cfg.model));
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }

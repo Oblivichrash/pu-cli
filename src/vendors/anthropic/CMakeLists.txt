@@ -1,2 +1,0 @@
-add_library(pu_vendor_anthropic STATIC descriptor.cpp)
-target_link_libraries(pu_vendor_anthropic PUBLIC pu_llm_base)

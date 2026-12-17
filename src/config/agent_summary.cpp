@@ -5,7 +5,7 @@
 
 #include "pu/config/agent_manager.hpp"
 #include "pu/model/model_binding.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 
 namespace pu::config {
 namespace {
@@ -13,7 +13,7 @@ namespace {
 struct AgentView {
   std::string name;
   std::string description;
-  std::string vendor;
+  std::string product;
   std::string model;
 };
 
@@ -24,7 +24,7 @@ AgentView ViewOf(const AgentManager& agents) {
   view.name = names.front();
   if (const config::AgentEntry* entry = agents.AgentConfig(view.name); entry != nullptr) {
     view.description = entry->description;
-    view.vendor = model::VendorName(entry->model_binding.vendor);
+    view.product = model::ProductName(entry->model_binding.product);
     view.model = entry->model_binding.model;
   }
   return view;
@@ -37,7 +37,7 @@ boost::json::value AgentAsJson(const AgentManager& agents) {
   if (agent.name.empty()) return nullptr;
   return boost::json::value{{"name", agent.name},
                             {"description", agent.description},
-                            {"vendor", agent.vendor},
+                            {"product", agent.product},
                             {"model", agent.model}};
 }
 
@@ -48,8 +48,8 @@ std::string FormatAgent(const AgentManager& agents) {
   std::ostringstream out;
   out << agent.name << "\n";
   if (!agent.description.empty()) out << "  " << agent.description << "\n";
-  if (!agent.vendor.empty()) {
-    out << "  " << agent.vendor;
+  if (!agent.product.empty()) {
+    out << "  " << agent.product;
     if (!agent.model.empty()) out << " / " << agent.model;
     out << "\n";
   }

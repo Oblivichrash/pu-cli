@@ -9,19 +9,19 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 #include "pu/model/listing.hpp"
 
 
 namespace pu::model {
 
 struct ModelBinding {
-  VendorId vendor = VendorId::kOllama;
+  ProductId product = ProductId::kOllama;
   Protocol protocol = Protocol::kChatCompletions;
   std::string address;
   std::string model;
-  // The vendor's key, resolved from the vendor's own variable when the
-  // endpoint is built. A vendor change resolves it again.
+  // The product's key, resolved from the product's own variable when the
+  // endpoint is built. A product change resolves it again.
   std::optional<std::string> api_key;
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
@@ -67,7 +67,7 @@ struct ModelBinding {
     return speech_address.has_value() ? *speech_address : address;
   }
 
-  const RouteSpec& Route() const { return EffectiveRoute(vendor, protocol); }
+  const RouteSpec& Route() const { return EffectiveRoute(product, protocol); }
   Protocol ProtocolId() const { return protocol; }
 };
 
@@ -89,12 +89,12 @@ inline bool RouteNamesKey(const ModelBinding& cfg, std::string_view key) {
 
 void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j);
 ModelBinding ReadModelBinding(const boost::json::value& j);
-const Vendor& VendorForConfig(const ModelBinding& cfg);
+const Product& ProductForConfig(const ModelBinding& cfg);
 
 inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
                        const ModelBinding& cfg) {
   j = {
-      {"vendor", VendorName(cfg.vendor)},
+      {"product", ProductName(cfg.product)},
       {"address", cfg.address},
       {"model", cfg.model},
       {"temperature", cfg.temperature},
@@ -118,6 +118,6 @@ inline ModelBinding tag_invoke(boost::json::value_to_tag<ModelBinding>,
   return ReadModelBinding(j);
 }
 
-ModelBinding ModelBindingForVendor(std::string_view vendor);
+ModelBinding ModelBindingForProduct(std::string_view product);
 
 }  // namespace pu::model

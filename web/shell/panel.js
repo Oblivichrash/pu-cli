@@ -2,7 +2,7 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "vendor-select", address: "model-binding-address" };
+const ENDPOINT_FIELDS = { type: "product-select", address: "model-binding-address" };
 
 function setText(id, text) {
   const el = document.getElementById(id);
@@ -21,9 +21,9 @@ function setAddressValue(address) {
   if (document.activeElement !== el) el.value = address || "";
 }
 
-function setModelBindingLabel(vendor, model, address) {
-  if (vendor) PU.vendorShown = vendor;
-  setSelectValue(ENDPOINT_FIELDS.type, PU.vendorShown);
+function setModelBindingLabel(product, model, address) {
+  if (product) PU.productShown = product;
+  setSelectValue(ENDPOINT_FIELDS.type, PU.productShown);
   if (address !== undefined) {
     setAddressValue(address);
     PU.modelBindingAddressShown = address || "";
@@ -34,7 +34,7 @@ function setModelBindingLabel(vendor, model, address) {
 }
 
 function renderStatusBar() {
-  setText("status-vendor", PU.vendorShown || "");
+  setText("status-product", PU.productShown || "");
   setText("status-model", PU.modelBindingModelShown || "");
 
   renderContextBar();
@@ -42,22 +42,22 @@ function renderStatusBar() {
 }
 
 function renderStatusTitles() {
-  const vendorEl = document.getElementById("status-vendor");
+  const productEl = document.getElementById("status-product");
   const modelEl = document.getElementById("status-model");
-  const vendor = PU.vendorShown || "";
-  const protocol = PU.modelBindingProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
-  const address = PU.modelBindingAddressShown || routeAddress(vendor, protocol);
+  const product = PU.productShown || "";
+  const protocol = PU.modelBindingProtocolShown || PU.protocolShown || productDefaultProtocol(product);
+  const address = PU.modelBindingAddressShown || routeAddress(product, protocol);
 
-  if (vendorEl) {
-    const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
+  if (productEl) {
+    const lines = [`Product: ${product || "—"}`, `Protocol: ${protocol || "—"}`];
     if (address) lines.push(`Address: ${address}`);
-    vendorEl.title = lines.join("\n");
+    productEl.title = lines.join("\n");
   }
 
   if (modelEl) {
     const lines = [`Model: ${PU.modelBindingModelShown || "—"}`];
-    const catalogue = modelCatalogueFor(vendor, protocol);
-    const entry = modelEntryFor(vendor, protocol);
+    const catalogue = modelCatalogueFor(product, protocol);
+    const entry = modelEntryFor(product, protocol);
     if (!catalogue) {
       lines.push("Catalogue: not loaded yet");
     } else if (entry) {
@@ -72,7 +72,7 @@ function renderStatusTitles() {
       const offered = modelCapabilityNames(caps);
       if (offered) lines.push(`Supports: ${offered}`);
       if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
-      const configured = contextWindowFor(vendor, PU.modelBindingModelShown);
+      const configured = contextWindowFor(product, PU.modelBindingModelShown);
       const reported = Number(caps.max_input_tokens);
       if (configured) {
         lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
@@ -101,15 +101,15 @@ function modelCapabilityNames(caps) {
   return offered.join(", ");
 }
 
-function routeEffortsNow(vendor, protocol) {
-  const route = vendorRoutes(vendor).find((item) => item.protocol === protocol);
+function routeEffortsNow(product, protocol) {
+  const route = productRoutes(product).find((item) => item.protocol === protocol);
   return route && Array.isArray(route.efforts) ? route.efforts : [];
 }
 
 function thinkingLevelsNow() {
-  const vendor = (PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "") || PU.vendorShown;
-  const route = modelQueryRoute(vendor);
-  const catalogue = modelCatalogueFor(vendor, route);
+  const product = (PU.composer.productSelect ? PU.composer.productSelect.value : "") || PU.productShown;
+  const route = modelQueryRoute(product);
+  const catalogue = modelCatalogueFor(product, route);
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const model = PU.modelTyped ? (typed ? typed.value.trim() : "")
@@ -117,7 +117,7 @@ function thinkingLevelsNow() {
   const entry = catalogue && model ? catalogue.models.find((item) => item.id === model) : null;
   const caps = entry && entry.capabilities ? entry.capabilities : null;
   const fromCatalogue = caps && Array.isArray(caps.efforts) ? caps.efforts : [];
-  const fromRoute = routeEffortsNow(vendor, route);
+  const fromRoute = routeEffortsNow(product, route);
   const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
     .filter((level) => level !== "auto");
   // A level is a word the route and model answer. "auto" clears a choice, and
@@ -132,15 +132,15 @@ function thinkingLevelsNow() {
   return ["auto"];
 }
 
-function modelCatalogueFor(vendor, protocol) {
-  if (!vendor || !PU.modelCache) return null;
-  const route = protocol || vendorDefaultProtocol(vendor);
-  return PU.modelCache.get(vendor + "\u0000" + route) || null;
+function modelCatalogueFor(product, protocol) {
+  if (!product || !PU.modelCache) return null;
+  const route = protocol || productDefaultProtocol(product);
+  return PU.modelCache.get(product + "\u0000" + route) || null;
 }
 
-function modelEntryFor(vendor, protocol) {
+function modelEntryFor(product, protocol) {
   if (!PU.modelBindingModelShown) return null;
-  const catalogue = modelCatalogueFor(vendor, protocol);
+  const catalogue = modelCatalogueFor(product, protocol);
   if (!catalogue) return null;
   return catalogue.models.find((m) => m.id === PU.modelBindingModelShown) || null;
 }
@@ -180,7 +180,7 @@ function showUsage(payload) {
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
     PU.lastTurnCached = null;
-    PU.lastTurnVendor = "";
+    PU.lastTurnProduct = "";
     PU.lastTurnModel = "";
     PU.lastTurnLine = "";
     renderStatusBar();
@@ -193,7 +193,7 @@ function showUsage(payload) {
       (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
-  PU.lastTurnVendor = String(payload.vendor || "");
+  PU.lastTurnProduct = String(payload.product || "");
   PU.lastTurnModel = String(payload.model || "");
   renderStatusBar();
   renderContextBar();
@@ -247,7 +247,7 @@ function renderContextBar() {
   // The bar still gauges one reply against the model's window: a session total is
   // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+  const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
                                   PU.lastTurnModel || PU.modelBindingModelShown);
   if (!Number.isFinite(prompt) || !window) {
     fill.style.width = "0";
@@ -270,7 +270,7 @@ function renderUsageTitle() {
 
   const prompt = PU.lastTurnPrompt;
   if (Number.isFinite(prompt)) {
-    const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
+    const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
                                     PU.lastTurnModel || PU.modelBindingModelShown);
     lines.push("This reply");
     lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
@@ -309,7 +309,7 @@ function renderUsageTitle() {
     } else if (sumUsage(total.priced_turns) > 0) {
       lines.push(`price not summed (${sumUsage(total.priced_turns)} of ${turns} turns priced)`);
     } else {
-      lines.push("no vendor here reported a price");
+      lines.push("no product here reported a price");
     }
   }
 

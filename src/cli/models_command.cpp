@@ -57,7 +57,7 @@ int RunModels(const ModelsOptions& options, const model::ModelBinding& endpoint,
 
   if (!options.verify) {
     std::cout << llm::FormatModelList(
-                     models, model::VendorName(endpoint.vendor), endpoint.address, endpoint.model,
+                     models, model::ProductName(endpoint.product), endpoint.address, endpoint.model,
                      options.shape == ModelShape::kCaps ? llm::ListingDetail::kCaps
                                                         : llm::ListingDetail::kIds)
               << "\n";

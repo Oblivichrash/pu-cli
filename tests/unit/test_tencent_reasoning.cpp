@@ -9,46 +9,46 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/model/model_binding.hpp"
 #include "tests/mocks/mock_http_client.hpp"
-#include "vendors/tencent/reasoning.hpp"
+#include "products/tencent/reasoning.hpp"
 
 using namespace pu;
 
 TEST_CASE("[tencent] a supported effort is sent unchanged", "[tencent]") {
   const std::vector<std::string> supported{"off", "low", "medium", "high"};
 
-  REQUIRE(vendors::NormalizeTencentEffort("medium", supported) == "medium");
+  REQUIRE(products::NormalizeTencentEffort("medium", supported) == "medium");
 }
 
 TEST_CASE("[tencent] an effort above the model range falls to its highest support",
           "[tencent]") {
   const std::vector<std::string> supported{"low", "medium", "high"};
 
-  REQUIRE(vendors::NormalizeTencentEffort("xhigh", supported) == "high");
+  REQUIRE(products::NormalizeTencentEffort("xhigh", supported) == "high");
 }
 
 TEST_CASE("[tencent] an effort below the model range rises to its lowest support",
           "[tencent]") {
   const std::vector<std::string> supported{"medium", "high"};
 
-  REQUIRE(vendors::NormalizeTencentEffort("off", supported) == "medium");
+  REQUIRE(products::NormalizeTencentEffort("off", supported) == "medium");
 }
 
 TEST_CASE("[tencent] an unsupported effort between two levels takes the nearer one",
           "[tencent]") {
   const std::vector<std::string> supported{"low", "high"};
 
-  REQUIRE(vendors::NormalizeTencentEffort("medium", supported) == "low");
+  REQUIRE(products::NormalizeTencentEffort("medium", supported) == "low");
 }
 
 TEST_CASE("[tencent] none and ultra are not aliases", "[tencent]") {
   const std::vector<std::string> supported{"off", "low", "medium", "high", "xhigh", "max"};
 
-  REQUIRE(vendors::NormalizeTencentEffort("none", supported) == "none");
-  REQUIRE(vendors::NormalizeTencentEffort("ultra", supported) == "ultra");
+  REQUIRE(products::NormalizeTencentEffort("none", supported) == "none");
+  REQUIRE(products::NormalizeTencentEffort("ultra", supported) == "ultra");
 }
 
 TEST_CASE("[tencent] an unknown model leaves its effort unchanged", "[tencent]") {
-  REQUIRE(vendors::NormalizeTencentEffort("medium", {}) == "medium");
+  REQUIRE(products::NormalizeTencentEffort("medium", {}) == "medium");
 }
 
 TEST_CASE("[tencent] disabled DeepSeek thinking removes both effort fields", "[tencent]") {
@@ -60,7 +60,7 @@ TEST_CASE("[tencent] disabled DeepSeek thinking removes both effort fields", "[t
   })");
 
   const std::vector<std::string> supported{"off", "medium", "high"};
-  vendors::NormalizeTencentReasoning(body, supported);
+  products::NormalizeTencentReasoning(body, supported);
 
   REQUIRE_FALSE(body.as_object().contains("reasoning_effort"));
   REQUIRE_FALSE(body.as_object().contains("reasoningEffort"));
@@ -73,7 +73,7 @@ TEST_CASE("[tencent] the model effort table rewrites the request effort", "[tenc
   })");
 
   const std::vector<std::string> supported{"off", "medium", "high"};
-  vendors::NormalizeTencentReasoning(body, supported);
+  products::NormalizeTencentReasoning(body, supported);
 
   REQUIRE(body.at("reasoning_effort") == "high");
 }
@@ -88,7 +88,7 @@ TEST_CASE("[tencent] the provider uses the cached model effort table", "[tencent
   };
 
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
+  cfg.product = model::ProductId::kTencent;
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4-pro";

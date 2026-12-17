@@ -70,7 +70,7 @@ std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::strin
   return ReadFlat(FetchListing(url, api_key, headers, http, false), OpenAIShape(), url);
 }
 
-std::optional<model::ListingTarget> ListingTargetForVendor(const model::ModelBinding& endpoint) {
+std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint) {
   const std::unique_ptr<ModelLister> lister = endpoint.Route().make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
@@ -78,7 +78,7 @@ std::optional<model::ListingTarget> ListingTargetForVendor(const model::ModelBin
 
 std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint,
                                              const std::vector<model::ModelEntry>& models) {
-  const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
+  const std::optional<model::ListingTarget> target = ListingTargetForProduct(endpoint);
   if (!target) return {};
   return UnreadKeys(target->shape, models);
 }
@@ -117,7 +117,7 @@ std::string CapabilityLine(const model::Capabilities& caps) {
 }
 
 std::string FormatModelList(const std::vector<model::ModelEntry>& models,
-                            std::string_view vendor,
+                            std::string_view product,
                             std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail) {
@@ -126,14 +126,14 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
                   [&](const model::ModelEntry& model) { return model.id == active_model; });
 
   if (models.empty())
-    return "No models reported by " + std::string(vendor) + " at " + std::string(address);
+    return "No models reported by " + std::string(product) + " at " + std::string(address);
 
   std::size_t width = 0;
   for (const model::ModelEntry& model : models) width = std::max(width, model.id.size());
   width += std::string(" (active)").size();
 
   std::ostringstream oss;
-  oss << models.size() << " model(s) reported by " << vendor << " at " << address << ":\n";
+  oss << models.size() << " model(s) reported by " << product << " at " << address << ":\n";
   for (const model::ModelEntry& model : models) {
     std::ostringstream left;
     left << model.id;
@@ -148,7 +148,7 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
     oss << "\n";
   }
   if (!active_model.empty() && !active_listed) {
-    oss << "  " << active_model << " (active, not listed by this vendor)\n";
+    oss << "  " << active_model << " (active, not listed by this product)\n";
   }
   return oss.str();
 }

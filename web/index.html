@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>pu-cli</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="vendor/katex/katex.min.css">
-<script src="vendor/marked.min.js"></script>
-<script src="vendor/purify.min.js"></script>
-<script src="vendor/katex/katex.min.js"></script>
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<script src="lib/marked.min.js"></script>
+<script src="lib/purify.min.js"></script>
+<script src="lib/katex/katex.min.js"></script>
 </head>
 <body>
 <div id="shell">
@@ -85,8 +85,8 @@
       <span id="conn-dot" class="conn-dot" title="Connection"></span>
       <span id="conn-text">connecting</span>
     </span>
-    <span class="status-item" id="status-vendor"
-          title="The vendor that answers">—</span>
+    <span class="status-item" id="status-product"
+          title="The product that answers">—</span>
     <span class="status-sep" aria-hidden="true">/</span>
     <span class="status-item" id="status-model"
           title="The model that answers">—</span>
@@ -111,8 +111,8 @@
       <section class="config-section">
         <div class="panel-title">Where the conversation goes</div>
         <label class="field">
-          <span>Vendor</span>
-          <select id="vendor-select"></select>
+          <span>Product</span>
+          <select id="product-select"></select>
         </label>
         <label class="field" id="protocol-field" hidden>
           <span>Protocol</span>
@@ -122,7 +122,7 @@
         <label class="field">
           <span>Address</span>
           <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the vendor's own">
+                 placeholder="leave blank to use the product's own">
         </label>
         <div id="gw-error" class="model-binding-error" hidden></div>
       </section>
@@ -136,9 +136,9 @@
         <label class="field" id="md-typed-field" hidden>
           <span>Type a name</span>
           <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="a model this vendor serves">
+                 placeholder="a model this product serves">
         </label>
-        <small id="md-loading" hidden>Reading this vendor's catalogue…</small>
+        <small id="md-loading" hidden>Reading this product's catalogue…</small>
       </section>
 
       <section class="config-section">
@@ -150,7 +150,7 @@
         <label class="field">
           <span>Thinking</span>
           <select id="md-thinking">
-            <option value="auto">auto (the vendor decides)</option>
+            <option value="auto">auto (the product decides)</option>
           </select>
         </label>
         <label class="field">
@@ -160,7 +160,7 @@
         <label class="field">
           <span>Top P</span>
           <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                 placeholder="the vendor's own">
+                 placeholder="the product's own">
         </label>
         <label class="field">
           <span>Seed</span>
@@ -187,8 +187,8 @@
         <div class="panel-title">Tools</div>
         <ul id="panel-tools" class="tool-list"></ul>
       </section>
-      <div class="vendor-actions">
-        <button id="config-save" type="button" class="vendor-button vendor-button-primary">Save</button>
+      <div class="product-actions">
+        <button id="config-save" type="button" class="product-button product-button-primary">Save</button>
       </div>
     </div>
   </dialog>
@@ -214,7 +214,7 @@
 <script src="shell/session.js"></script>
 <script src="input/composer.js"></script>
 <script src="shell/config.js"></script>
-<script src="shell/vendor.js"></script>
+<script src="shell/product.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

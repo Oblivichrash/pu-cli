@@ -45,7 +45,7 @@ TEST_CASE("[model_check] a model that answers is reported as answered",
   AnswerWithContent(*mock, "p");
 
   const auto checks = llm::VerifyModels(
-      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"m-one", "m-two"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -62,7 +62,7 @@ TEST_CASE("[model_check] the probe names the model under test, not the active on
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
+      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
       http);
 
   REQUIRE(mock->last_body.find("\"model\":\"org/two\"") != std::string::npos);
@@ -82,7 +82,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
   };
 
   const auto checks = llm::VerifyModels(
-      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"dead", "live"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -97,7 +97,7 @@ TEST_CASE("[model_check] one token is asked for, and it rides the probe",
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      ModelBindingOfType(model::VendorId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
+      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
 
   REQUIRE(mock->last_body.find("\"max_tokens\":1") != std::string::npos);
 }
@@ -121,7 +121,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   for (const std::string& level : {std::string("auto"), std::string("none")}) {
     calls = 0;
     model::ModelBinding cfg =
-        ModelBindingOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
+        ModelBindingOfType(model::ProductId::kTencent, "https://copilot.tencent.com/v2");
     cfg.route_values["thinking"] = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
@@ -142,7 +142,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   AnswerWithContent(*mock, "p");
 
   model::ModelBinding cfg =
-      ModelBindingOfType(model::VendorId::kTencent, "https://copilot.tencent.com/v2");
+      ModelBindingOfType(model::ProductId::kTencent, "https://copilot.tencent.com/v2");
   cfg.route_values["thinking"] = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};
@@ -174,7 +174,7 @@ TEST_CASE("[model_check] a model outside the listing is still named as the activ
                            "not-listed");
 
   REQUIRE(rendered.find("2 model(s) reported by tencent") != std::string::npos);
-  REQUIRE(rendered.find("not-listed (active, not listed by this vendor)") != std::string::npos);
+  REQUIRE(rendered.find("not-listed (active, not listed by this product)") != std::string::npos);
   REQUIRE(rendered.find("alpha (active)") == std::string::npos);
 }
 

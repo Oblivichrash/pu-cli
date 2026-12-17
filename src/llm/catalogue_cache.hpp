@@ -4,7 +4,7 @@
 // The catalogue a lister reads is quasi-static upstream data, and one address's
 // catalogue serves every model on it. Reading it again per call point made the
 // network a hot-path cost and one upstream failure felt N times. The retention
-// policy is transport-shared, not a vendor's: an hour on success, five minutes of
+// policy is transport-shared, not a product's: an hour on success, five minutes of
 // empty on failure so a flapping upstream is felt once, not by every caller.
 
 #include "pu/model/model_binding.hpp"
@@ -20,13 +20,13 @@
 namespace pu::llm {
 
 struct CatalogueKey {
-  std::string vendor;
+  std::string product;
   std::string address;
   std::string api_key;
 
   friend bool operator<(const CatalogueKey& a, const CatalogueKey& b) {
-    return std::tie(a.vendor, a.address, a.api_key) <
-           std::tie(b.vendor, b.address, b.api_key);
+    return std::tie(a.product, a.address, a.api_key) <
+           std::tie(b.product, b.address, b.api_key);
   }
 };
 

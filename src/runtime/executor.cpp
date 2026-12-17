@@ -128,7 +128,7 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
       invalid.has_error = true;
       invalid.error_code = core::errc::invalid_request;
       invalid.error_message =
-          "this model is marked as not accepting pictures in the vendor's catalogue, so the "
+          "this model is marked as not accepting pictures in the product's catalogue, so the "
           "picture was not sent. Remove it, or pick a model whose catalogue offers images";
       return invalid;
     }

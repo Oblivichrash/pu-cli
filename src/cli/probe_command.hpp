@@ -11,7 +11,7 @@ namespace pu::cli {
 
 struct ProbeOptions {
   std::string agent;
-  std::string vendor;
+  std::string product;
   std::string model;
   std::string prompt;
   std::string out_dir;

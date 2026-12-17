@@ -44,11 +44,11 @@ The Tencent route reads the selected model's effort list from the cached catalog
 
 A supported word passes through. A word between two supported words takes the nearer one; a word outside the range takes the nearest end. An unknown model, missing table, absent field or unranked word passes through unchanged. `none` and `ultra` are not aliases for `off` or `max`.
 
-A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/vendors/tencent/reasoning.cpp`.
+A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/products/tencent/reasoning.cpp`.
 
 ## Request and stream rules
 
-The route's request rewrite lives in `src/vendors/tencent/payload.cpp`. It merges adjacent assistant tool calls, moves non-tool messages behind their tool results, drops orphaned calls and results, and applies the upstream token floor for the model ids that require it.
+The route's request rewrite lives in `src/products/tencent/payload.cpp`. It merges adjacent assistant tool calls, moves non-tool messages behind their tool results, drops orphaned calls and results, and applies the upstream token floor for the model ids that require it.
 
 The OpenAI-compatible stream parser accumulates parallel calls by `index`, falling back to the call id. `[DONE]` ends the visible stream; without it, a tool call whose arguments never became valid JSON is dropped.
 

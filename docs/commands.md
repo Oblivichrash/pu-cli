@@ -8,8 +8,8 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 | `pu chat [--image PIC] [--file FILE]` | A persistent conversation with `/commands`; the flags attach a file to the first turn. |
 | `pu delegate --agent NAME "..."` | One question put to another agent in a child runtime. The only command that names an agent. |
 | `pu agents [--json]` | The configured agent and which one answers. |
-| `pu models [--vendor GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the active vendor offers, one model, or an `agents.json` entry. |
-| `pu probe [--vendor G] [--model M]` | A vendor's raw stream and field names; a developer tool kept out of `pu --help`. |
+| `pu models [--product GW] [--model M] [--detail ids\|caps] [--entry ID] [--verify]` | What the active product offers, one model, or an `agents.json` entry. |
+| `pu probe [--product G] [--model M]` | A product's raw stream and field names; a developer tool kept out of `pu --help`. |
 | `pu check [--config PATH]` | What `agents.json` resolves to, without contacting a provider. |
 | `pu setup` | Write `./.pu/agents.json` interactively. |
 | `pu serve [--bind ADDR] [--port N]` | The local Web UI and WebSocket. |
@@ -28,10 +28,10 @@ A minimal child file is:
 ```json
 {
   "name": "reviewer",
-  "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
+  "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
 }
 ```
 
 Images attached with `--image` are stored in the pager and sent on routes that carry pictures; the transcript keeps their ids. Files attached with `--file` are stored but currently refused before they reach a provider. See [paging.md](paging.md), [providers.md](providers.md) and [limitations.md](limitations.md).
 
-`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured vendor belongs to `pu probe`. `ask` and `chat` write live tool progress to stderr while stdout stays the answer; `--show-usage` adds token counts, price and turn duration to stderr.
+`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured product belongs to `pu probe`. `ask` and `chat` write live tool progress to stderr while stdout stays the answer; `--show-usage` adds token counts, price and turn duration to stderr.

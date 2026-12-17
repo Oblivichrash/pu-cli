@@ -27,7 +27,7 @@ using string = boost::json::string;
 using boost::json::parse;
 using boost::json::serialize;
 
-// What a value actually is, for the warning a type mismatch raises. A vendor that changes a
+// What a value actually is, for the warning a type mismatch raises. A product that changes a
 // field's shape is a fact worth seeing; a field that is simply absent is not.
 inline const char* KindName(const value& j) {
   if (j.is_null()) return "null";
@@ -48,7 +48,7 @@ T ValueOrDefault(const value& j, boost::json::string_view key, const T& def) {
   const object* obj = j.if_object();
   if (!obj) return def;
   auto it = obj->find(key);
-  // An explicit null is the vendor's way of writing "not this turn": it reads as absent,
+  // An explicit null is the product's way of writing "not this turn": it reads as absent,
   // quietly. A value of the wrong shape is a change on the wire, and it is named.
   if (it == obj->end() || it->value().is_null()) return def;
   try {

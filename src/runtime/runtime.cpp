@@ -235,7 +235,7 @@ std::string Runtime::CurrentThinkingLevel() const { return CurrentModelBinding()
 
 const model::ModelConstraints& Runtime::CurrentConstraints() const {
   const model::ModelBinding endpoint = CurrentModelBinding();
-  const std::string key = std::string(model::VendorName(endpoint.vendor)) + "\x1f" +
+  const std::string key = std::string(model::ProductName(endpoint.product)) + "\x1f" +
                           std::string(model::ProtocolName(endpoint.protocol)) + "\x1f" +
                           endpoint.address + "\x1f" + endpoint.model;
   std::lock_guard<std::mutex> lock(constraints_mutex_);
@@ -310,7 +310,7 @@ void Runtime::ClearSettings() {
 namespace {
 
 std::string ContinuationFingerprint(const model::ModelBinding& endpoint) {
-  return std::string(model::VendorName(endpoint.vendor)) + "|" +
+  return std::string(model::ProductName(endpoint.product)) + "|" +
          std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
@@ -337,7 +337,7 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
   }
   usage.unread = result.unread;
   usage.model = result.model;
-  usage.vendor = model::VendorName(endpoint.vendor);
+  usage.product = model::ProductName(endpoint.product);
   session.Usage().Record(usage);
 }
 
@@ -451,7 +451,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         "'" + target.string() +
         "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
-        "\"model_binding\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+        "\"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
     return result;
   }
 
@@ -634,9 +634,9 @@ void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.model_binding = endpoint;
-  // The key belongs to the vendor: the endpoint in force takes the key of the
-  // vendor it names, never the one the vendor it replaces was using.
-  switched.model_binding.api_key = model::ApiKeyFromEnvironment(switched.model_binding.vendor);
+  // The key belongs to the product: the endpoint in force takes the key of the
+  // product it names, never the one the product it replaces was using.
+  switched.model_binding.api_key = model::ApiKeyFromEnvironment(switched.model_binding.product);
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);
@@ -648,7 +648,7 @@ void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
   try {
     config::UpdateAgentModelBinding(
         config_path_, config::ModelBindingUpdate{
-                         .vendor = model::VendorName(endpoint.vendor),
+                         .product = model::ProductName(endpoint.product),
                          .protocol = std::string(model::ProtocolName(endpoint.protocol)),
                          .model = endpoint.model,
                                                  .address = endpoint.address,

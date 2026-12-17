@@ -1,6 +1,6 @@
 # Configuration
 
-Every field `pu` reads. Where a value belongs to the build rather than to a file (a vendor's default address, the variable a key is read from), it is a fact of the vendor descriptors in `src/vendors/`, not of this document.
+Every field `pu` reads. Where a value belongs to the build rather than to a file (a product's default address, the variable a key is read from), it is a fact of the product descriptors in `src/products/`, not of this document.
 
 ## `agents.json`
 
@@ -20,7 +20,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 ```json
 {
   "name": "default",
-  "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+  "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
 }
 ```
 
@@ -46,17 +46,17 @@ The file describes one agent. The fields below are that agent's, at the top leve
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `vendor` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
-| `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the vendor's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
+| `product` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
+| `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the product's default; a missing or empty name is refused. Any protocol this build knows can be named for any product. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
-| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the vendor decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers `auto` beside exactly those words for models that can be answered without a level and lists `none` only when the model does, and a level the model does not list is refused by the vendor with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
+| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the product decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers `auto` beside exactly those words for models that can be answered without a level and lists `none` only when the model does, and a level the model does not list is refused by the product with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the model binding is read |
-| `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the vendor's own catalogue says, which is where a number to write here comes from |
+| `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the product's own catalogue says, which is where a number to write here comes from |
 
-The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A vendor that reads a key and has none is refused before the request leaves, by the same name.
+The key is the product's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
 
 ### Asking a directory that is not an agent of yours
 
@@ -73,13 +73,13 @@ Its sandbox is its own, taken from its own table, so what it may read is decided
 
 The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
 
-`tencent` is the direct WorkBuddy / Tencent upstream, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the vendor default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the vendor itself.
+`tencent` is the direct WorkBuddy / Tencent upstream, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the product default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the product itself.
 
 The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate. The upstream client also has a fallback entrance, but `pu` does not fail over between entrances. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the contract and remaining work.
 
 ```json
 "model_binding": {
-  "vendor": "tencent",
+  "product": "tencent",
   "protocol": "chat-completions",
   "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4-flash"
@@ -90,11 +90,11 @@ The current domestic entrance is `https://www.workbuddy.cn`, with `https://copil
 
 **Dictation on a server of its own**
 
-Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud vendor's row here states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
+Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud product's row here states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
 
 ```json
 "model_binding": {
-  "vendor": "tencent",
+  "product": "tencent",
   "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4.1-flash",
   "transcription_address": "http://localhost:8099",
@@ -107,11 +107,11 @@ Speech input is a route rather than a model property, and this build ships one: 
 | Field | Description |
 |-------|-------------|
 | `transcription_address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
-| `transcription_path` | The route on that server. Absent is the vendor row's route when no address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
+| `transcription_path` | The route on that server. Absent is the product row's route when no address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
-| `transcription_api_key` | The key the audio server is asked with. Absent means the vendor's own key |
+| `transcription_api_key` | The key the audio server is asked with. Absent means the product's own key |
 
-Speech output is the same shape mirrored, and the route is the OpenAI one rather than a vendor row: the model binding's `speech_address` (absent means the chat `address`) is asked `POST {address}/audio/speech` with a reply's text and answers wav. `speech_voice` names a voice when the server offers more than one; absent means the server's own default:
+Speech output is the same shape mirrored, and the route is the OpenAI one rather than a product row: the model binding's `speech_address` (absent means the chat `address`) is asked `POST {address}/audio/speech` with a reply's text and answers wav. `speech_voice` names a voice when the server offers more than one; absent means the server's own default:
 
 | Field | Description |
 |-------|-------------|
@@ -165,7 +165,7 @@ Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` 
 
 ### Reading it back: `pu check`
 
-`agents.json` is not the values that run. Three steps stand between the two and none of them shows anywhere: `${ENV}` is expanded, a vendor supplies the address a model binding did not name, and a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file looks right — an unset variable becomes an empty key that the provider answers with 401, and a address that came from the wrong vendor fails as a refused connection.
+`agents.json` is not the values that run. Three steps stand between the two and none of them shows anywhere: `${ENV}` is expanded, a product supplies the address a model binding did not name, and a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file looks right — an unset variable becomes an empty key that the provider answers with 401, and a address that came from the wrong product fails as a refused connection.
 
 `pu check [--config PATH]` prints the resolved values without contacting a provider:
 
@@ -183,8 +183,8 @@ session  /home/me/work/.pu/session.json
   names  fast
 
 fast
-  vendor      tencent
-  address         https://www.workbuddy.cn/v2   (default for this vendor)
+  product      tencent
+  address         https://www.workbuddy.cn/v2   (default for this product)
   model        deepseek-v4.1-flash
   api_key      (from TENCENT_API_KEY: set, 59 characters)
   thinking     auto
@@ -199,12 +199,12 @@ The command exits `1` when the file cannot be loaded, including when a field thi
 
 ### Writing it the first time: `pu setup`
 
-A workspace with no `agents.json` has nothing a turn can be sent with, and the facts the file holds — vendor, protocol, address and model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
+A workspace with no `agents.json` has nothing a turn can be sent with, and the facts the file holds — product, protocol, address and model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
 
 ```
 No agents.json here yet. A few questions and this workspace is ready.
 
-Which vendor?
+Which product?
   1) ollama  ollama-native, chat-completions
   2) openai  chat-completions, responses
   3) deepseek
@@ -213,7 +213,7 @@ Which vendor?
   6) llamacpp
   7) anthropic
 
-Vendor [ollama]:
+Product [ollama]:
 Which protocol for ollama?
   1) ollama-native
   2) chat-completions
@@ -222,7 +222,7 @@ Which protocol for ollama?
 
 Protocol [ollama-native]:
 URL [http://localhost:11434]:
-What this vendor offers:
+What this product offers:
   1) qwen2.5:0.5b          tools max-in=32768
   2) llama3.1:8b           tools max-in=131072
 
@@ -230,25 +230,25 @@ Model (number or id): 1
 Wrote .pu/agents.json
 ```
 
-The menu is the vendor table itself, in the order it is written, so a vendor added to `src/vendors/registry.cpp` is one the first run offers. The list names the products and nothing else: which variable holds a key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
+The menu is the product table itself, in the order it is written, so a product added to `src/products/registry.cpp` is one the first run offers. The list names the products and nothing else: which variable holds a key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
 
-The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
+The product prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
 
 Every question follows the same shape, and it is the shape a shell prompt has: the default is shown in brackets after the question, a blank line takes it, and anything typed is the answer. `URL [http://localhost:11434]:` is also what a script sees, so the answers a script gives are the answers a reader gives. The terminal is never put in a mode of its own — no raw mode, no line editing here — so the reader's own keymap, history and screen reader all work as they do everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
 
-It asks in the order a reader can answer: the vendor, then the protocol, because those two choose the route, default address and key requirement; then the URL, where blank means the route's own. The catalogue is fetched with those answers and printed with the capability line `pu models --caps` prints. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank.
+It asks in the order a reader can answer: the product, then the protocol, because those two choose the route, default address and key requirement; then the URL, where blank means the route's own. The catalogue is fetched with those answers and printed with the capability line `pu models --caps` prints. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank.
 
 The key question names the variable the route reads, and blank there means that variable: the catalogue is listed with it, and the written file names no key at all, so the secret stays in the environment where it already was. An unset variable is refused only where the route cannot answer without a key. Local `ollama-native` and `llamacpp` may run with or without a key, so their key is optional; hosted `ollama` `chat-completions` and the other hosted routes require one.
 
-A listing that fails is not the end of the run: the model can be typed, which is what a machine with no route to the vendor needs. A blank model is refused, because there is nothing to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same single-agent form shown above — and an existing file is never replaced.
+A listing that fails is not the end of the run: the model can be typed, which is what a machine with no route to the product needs. A blank model is refused, because there is nothing to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same single-agent form shown above — and an existing file is never replaced.
 
 **The first run asks these questions itself.** `pu ask`, `pu chat` or `pu serve` with no configuration and a terminal attached runs the same wizard before the command, so the command that needed a file runs against the one just written, once, with no second invocation. A run with no terminal — a script, a pipe, CI — is asked nothing and gets the usual "Configuration file not found"; a wizard cannot read a keyboard that is not there. `pu setup` is the explicit way to ask for the questions when a file already exists or when the answer must be written by hand.
 
 ## Model binding and protocol contract
 
-A model binding always names one concrete protocol. There is no absence state and no empty-string default. `vendor`, `protocol` and `model` are required; an empty `address` means the vendor's route supplies its own. A missing or empty `protocol` is refused.
+A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. A missing or empty `protocol` is refused.
 
-For the Web API, `GET /api/model-binding` always returns a concrete `protocol`. `POST /api/model-binding` requires `vendor`, `protocol` and `model`; the server never inherits or infers one, and a wizard only supplies the default the client then sends. `GET /api/catalogue?vendor=<name>&protocol=<name>` requires both names and echoes the protocol it answered; catalogue caches are keyed by vendor and protocol. `GET /api/vendors` carries `default_protocols` beside `vendors` and `routes`, so the UI reads a map instead of treating route order as a contract. Configuration writers always write a protocol, runtime continuation fingerprints name one, and Web drafts carry one even when the protocol field is hidden.
+For the Web API, `GET /api/model-binding` always returns a concrete `protocol`. `POST /api/model-binding` requires `product`, `protocol` and `model`; the server never inherits or infers one, and a wizard only supplies the default the client then sends. `GET /api/catalogue?product=<name>&protocol=<name>` requires both names and echoes the protocol it answered; catalogue caches are keyed by product and protocol. `GET /api/products` carries `default_protocols` beside `products` and `routes`, so the UI reads a map instead of treating route order as a contract. Configuration writers always write a protocol, runtime continuation fingerprints name one, and Web drafts carry one even when the protocol field is hidden.
 
 ## Environment Variables
 

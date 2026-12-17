@@ -127,7 +127,7 @@ bool IsPageFile(std::string_view target) {
   if (relative.empty() || relative.has_root_path()) return false;
   const std::filesystem::path base = std::filesystem::path(GetWebDir());
   // Walk the segments so a ".." anywhere escapes the page directory, while a
-  // plain subdirectory like vendor/ still serves.
+  // plain subdirectory like lib/ still serves.
   std::filesystem::path resolved = base;
   for (const std::filesystem::path& part : relative) {
     if (part == "..") return false;
@@ -359,7 +359,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   const model::ModelBinding endpoint = runtime.CurrentModelBinding();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
-  body["vendor"] = model::VendorName(endpoint.vendor);
+  body["product"] = model::ProductName(endpoint.product);
   body["model_binding_model"] = endpoint.model;
   body["model_binding_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
@@ -442,7 +442,7 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
 boost::json::value ModelBindingAsJson(Call& call) {
   const model::ModelBinding current = call.runtime.CurrentModelBinding();
   boost::json::object body{
-      {"vendor", model::VendorName(current.vendor)},
+      {"product", model::ProductName(current.product)},
       {"model", current.model},
       {"address", current.address},
       {"protocol", std::string(model::ProtocolName(current.protocol))},
@@ -464,7 +464,7 @@ boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) 
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
   const model::ModelBinding current = call.runtime.CurrentModelBinding();
-  const model::AttachmentFormat protocol = model::RouteAttachments(current.vendor, current.ProtocolId());
+  const model::AttachmentFormat protocol = model::RouteAttachments(current.product, current.ProtocolId());
   boost::json::array kinds;
   std::string name;
   switch (protocol) {
@@ -501,29 +501,29 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
     }
   }
   return boost::json::object{
-      {"vendor", model::VendorName(current.vendor)},
+      {"product", model::ProductName(current.product)},
       {"attachments", name},
       {"kinds", std::move(kinds)},
       {"accept", accept},
   };
 }
 
-boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
-  boost::json::array vendors;
+boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
+  boost::json::array products;
   boost::json::object routes;
   boost::json::object default_protocols;
-  for (const model::Vendor& vendor : model::Vendors()) {
-    const std::string name(vendor.name);
-    vendors.emplace_back(name);
+  for (const model::Product& product : model::Products()) {
+    const std::string name(product.name);
+    products.emplace_back(name);
     default_protocols[name] =
-        std::string(model::ProtocolName(model::DefaultRoute(vendor.id).protocol));
+        std::string(model::ProtocolName(model::DefaultRoute(product.id).protocol));
     boost::json::array variants;
-    for (const model::RouteSpec& variant : vendor.routes) {
+    for (const model::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
       variants.emplace_back(boost::json::object{
           {"protocol", model::ProtocolName(variant.protocol)},
           {"address", std::string(variant.default_address)},
-          {"efforts", boost::json::value_from(model::RouteEffortNames(vendor.id, variant.protocol))},
+          {"efforts", boost::json::value_from(model::RouteEffortNames(product.id, variant.protocol))},
           {"capabilities", boost::json::object{
                                {"streaming", caps.streaming},
                                {"tool_calls", caps.tool_calls},
@@ -538,19 +538,19 @@ boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
     }
     routes[name] = std::move(variants);
   }
-  return boost::json::object{{"vendors", std::move(vendors)},
+  return boost::json::object{{"products", std::move(products)},
                              {"default_protocols", std::move(default_protocols)},
                              {"routes", std::move(routes)}};
 }
 
 boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
-  const std::string vendor_name = QueryValue(call.query, "vendor");
+  const std::string product_name = QueryValue(call.query, "product");
   boost::json::array models;
   std::string error;
   std::string protocol_answered;
-  const model::Vendor* vendor = model::FindVendor(vendor_name);
-  if (vendor == nullptr) {
-    error = "No vendor is named '" + vendor_name + "'.";
+  const model::Product* product = model::FindProduct(product_name);
+  if (product == nullptr) {
+    error = "No product is named '" + product_name + "'.";
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
@@ -564,15 +564,15 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
     }
     const model::Protocol protocol = *parsed;
     protocol_answered = std::string(model::ProtocolName(protocol));
-    const std::string default_address = model::DefaultAddressFor(vendor->id, protocol);
+    const std::string default_address = model::DefaultAddressFor(product->id, protocol);
     model::ModelBinding endpoint;
-    endpoint.vendor = vendor->id;
+    endpoint.product = product->id;
     endpoint.protocol = protocol;
     const model::ModelBinding current = call.runtime.CurrentModelBinding();
-    const bool same_route = current.vendor == vendor->id && current.protocol == protocol;
+    const bool same_route = current.product == product->id && current.protocol == protocol;
     endpoint.address = same_route && !current.address.empty() ? current.address : default_address;
     if (endpoint.address.find("${") != std::string::npos) endpoint.address = default_address;
-    endpoint.api_key = model::ApiKeyFromEnvironment(vendor->id);
+    endpoint.api_key = model::ApiKeyFromEnvironment(product->id);
     try {
       for (const model::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
         boost::json::object item{{"id", entry.id}};
@@ -598,7 +598,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
     }
   }
   return boost::json::object{
-      {"vendor", vendor_name},
+      {"product", product_name},
       {"protocol", protocol_answered},
       {"models", std::move(models)},
       {"error", std::move(error)},
@@ -623,13 +623,13 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
 }
 
 boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value& body) {
-  const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
+  const std::string product = json::ValueOrDefault<std::string>(body, "product", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
-  if (vendor.empty()) throw std::system_error{errc::invalid_body, "Missing 'vendor'"};
+  if (product.empty()) throw std::system_error{errc::invalid_body, "Missing 'product'"};
   if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
-  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
+  const std::optional<model::ProductId> id = model::ParseProductId(product);
   if (!id) {
-    throw std::system_error{errc::invalid_body, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
+    throw std::system_error{errc::invalid_body, "Unknown product: " + product + "; name one of " + model::ProductNames()};
   }
   const std::string address = AddressFromBody(body);
   model::ModelBinding next = call.runtime.CurrentModelBinding();
@@ -644,7 +644,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
                          std::string(model::ProtocolNamesList())};
   }
   const model::Protocol protocol = *parsed;
-  const bool route_changed = next.vendor != *id || next.protocol != protocol;
+  const bool route_changed = next.product != *id || next.protocol != protocol;
   if (route_changed) {
     next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
@@ -652,7 +652,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   } else if (json::HasKey(body, "address")) {
     next.address = model::DefaultAddressFor(*id, protocol);
   }
-  next.vendor = *id;
+  next.product = *id;
   next.protocol = protocol;
   next.model = model;
   const auto read_number = [&body](std::string_view key, auto clear, std::string_view message,
@@ -729,11 +729,11 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     throw std::system_error{errc::invalid_body, "'thinking' is 'default'; use 'auto'"};
   }
   if (json::HasKey(body, "api_key")) {
-    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +
-                          std::string(model::ApiKeyEnvFor(next.vendor))};
+    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the product's own variable, " +
+                          std::string(model::ApiKeyEnvFor(next.product))};
   }
   for (const auto& [key, value] : body.as_object()) {
-    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+    if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key.rfind("transcription_", 0) == 0) {
@@ -741,7 +741,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     }
     if (!model::RouteNamesKey(next, key)) {
       throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' does not belong to " +
-                           std::string(model::VendorName(next.vendor)) + " " +
+                           std::string(model::ProductName(next.product)) + " " +
                            std::string(model::ProtocolName(next.protocol)) + "; it carries " +
                            model::RouteKeyList(next)};
     }
@@ -801,7 +801,7 @@ constexpr Route kRoutes[] = {
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "model_binding", Audience::kAnyone, 200, true},
     {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "", Audience::kAnyone, 200, false},
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
-    {"/api/vendors", http::verb::get, &HandleApiVendors, "", Audience::kAnyone, 200, false},
+    {"/api/products", http::verb::get, &HandleApiProducts, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},
     {"/api/rewind", http::verb::post, &HandleApiRewind, "", Audience::kAnyone, 200, true},

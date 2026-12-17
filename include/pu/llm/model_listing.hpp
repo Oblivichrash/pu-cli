@@ -20,7 +20,7 @@ struct ModelBinding;
 
 namespace pu::llm {
 
-// Reads one vendor's catalogue: the models it lists, at the shape its route describes.
+// Reads one product's catalogue: the models it lists, at the shape its route describes.
 class ModelLister {
  public:
   virtual ~ModelLister() = default;
@@ -37,7 +37,7 @@ class ModelLister {
 enum class ListingDetail { kIds, kCaps };
 
 std::string FormatModelList(const std::vector<model::ModelEntry>& models,
-                            std::string_view vendor,
+                            std::string_view product,
                             std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail = ListingDetail::kIds);
@@ -68,7 +68,7 @@ class AnthropicModelLister final : public ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-std::optional<model::ListingTarget> ListingTargetForVendor(const model::ModelBinding& endpoint);
+std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint);
 
 std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
                                              const std::vector<std::string>& headers,

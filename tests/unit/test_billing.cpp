@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 #include "llm/openai_protocol.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 

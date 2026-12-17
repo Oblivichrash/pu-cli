@@ -17,7 +17,7 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/model/model_binding.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 
 namespace pu::http {
 class HttpClient;

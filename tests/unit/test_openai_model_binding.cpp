@@ -95,7 +95,7 @@ TEST_CASE("OpenAIProtocol does not send Authorization header when api_key is emp
   REQUIRE_FALSE(has_auth);
 }
 
-TEST_CASE("OpenAIProtocol sends the extra headers a vendor asks for", "[openai]") {
+TEST_CASE("OpenAIProtocol sends the extra headers a product asks for", "[openai]") {
   auto config = RemoteConfig("local-model", "http://localhost:8080/v1");
   config.request_style.static_headers.push_back("X-Domain: example.invalid");
 
@@ -172,7 +172,7 @@ TEST_CASE("OpenAIProtocol asks for token usage and reports it", "[openai][usage]
   REQUIRE(result.usage->completion_tokens == 7);
 }
 
-TEST_CASE("OpenAIProtocol reads the counts it models from a real vendor response",
+TEST_CASE("OpenAIProtocol reads the counts it models from a real product response",
           "[openai][usage][fixture]") {
   auto config = RemoteConfig("deepseek-v4-flash");
 
@@ -936,7 +936,7 @@ TEST_CASE("OpenAIProtocol reads the counts a cached prompt is billed with", "[op
   REQUIRE(result.usage->cost->unit == "credits");
 }
 
-TEST_CASE("OpenAIProtocol reads a cached prompt the vendor names at the top level",
+TEST_CASE("OpenAIProtocol reads a cached prompt the product names at the top level",
           "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
 
@@ -1149,7 +1149,7 @@ TEST_CASE("Fields the model does not read ride the turn as data", "[openai][unre
   const ChatResult result = harness.Send();
 
   // The unknown delta key and the unknown top-level key are recorded with their values;
-  // the reasoning count the vendor reports beside the totals is carried as its own field.
+  // the reasoning count the product reports beside the totals is carried as its own field.
   REQUIRE(result.unread.is_object());
   REQUIRE(result.unread.at("delta.annotations").is_array());
   REQUIRE(result.unread.at("safety_metadata").at("zone") == "eu");

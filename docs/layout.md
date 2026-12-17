@@ -20,7 +20,7 @@ src/
 ├── llm/        # providers, protocols, model binding and capabilities
 │   ├── model/
 │   └── protocols/
-├── vendors/    # one directory and static library per product, plus the registry
+├── products/    # one directory and static library per product, plus the registry
 ├── config/     # agents.json, setup, resolved model bindings
 ├── session/    # conversation graph, usage and paging
 ├── tools/      # tools the model invokes
@@ -31,7 +31,7 @@ src/
 └── main.cpp
 ```
 
-Each module owns a static-library target and lists its sources by hand. `vendors/` is the exception to one target per directory: each product has its own target, while `src/vendors/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so vendor order is readable.
+Each module owns a static-library target and lists its sources by hand. `products/` is the exception to one target per directory: each product has its own target, while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
@@ -43,9 +43,9 @@ Each module owns a static-library target and lists its sources by hand. `vendors
 |---|---|---|
 | `pu_core` | nothing | base services and the lowest error categories |
 | `pu_llm_base` | `pu_core` | providers, protocols and model value objects |
-| `pu_vendor_*` | `pu_llm_base` | one product's descriptor and product facts |
-| `pu_vendor_registry` | all vendors, `pu_llm_base` | explicit vendor list and route readers |
-| `pu_llm` | `pu_llm_base`, `pu_vendor_registry` | public aggregate for LLM callers |
+| `pu_product_*` | `pu_llm_base` | one product's descriptor and product facts |
+| `pu_product_registry` | all products, `pu_llm_base` | explicit product list and route readers |
+| `pu_llm` | `pu_llm_base`, `pu_product_registry` | public aggregate for LLM callers |
 | `pu_config` | `pu_llm` | agent table, setup and resolved bindings |
 | `pu_session` | `pu_config` | conversation, usage and pager |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
@@ -58,32 +58,32 @@ Each module owns a static-library target and lists its sources by hand. `vendors
 
 A record belongs to the layer that parses it. `McpServerConfig` and `SecurityPolicy` therefore live in `config/`, while `mcp/` and `tools/` read them; reversing that edge creates a cycle.
 
-## Vendor, route and protocol
+## Product, route and protocol
 
-A **vendor** is a product, a **protocol** is a wire format, and a **route** is one product speaking one protocol.
+A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol.
 
-`include/pu/model/vendor.hpp` owns the public vocabulary:
+`include/pu/model/product.hpp` owns the public vocabulary:
 
-- `VendorId` names the products this build carries.
-- `Vendor` holds identity, its key environment and its `routes`.
+- `ProductId` names the products this build carries.
+- `Product` holds identity, its key environment and its `routes`.
 - `RouteSpec` holds the protocol, default address, catalogue, headers, attachment format, key requirement, route keys, usage shape, billing and optional product rewrites.
-- `Vendors()`, `FindVendor()` and `VendorForId()` read the explicit registry.
+- `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
 
-The protocol owns the path, provider, request body and stream parser. A route reads those from `ProtocolSpec` instead of copying them. Product facts stay under `src/vendors/<vendor>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
+The protocol owns the path, provider, request body and stream parser. A route reads those from `ProtocolSpec` instead of copying them. Product facts stay under `src/products/<product>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
 
-`model::EffectiveRoute` currently assembles and caches a route for a protocol a vendor did not list. The listed routes state what the product declares, but this build does not yet enforce them as a support matrix. A vendor can therefore gain a protocol without a public API migration.
+`model::EffectiveRoute` currently assembles and caches a route for a protocol a product did not list. The listed routes state what the product declares, but this build does not yet enforce them as a support matrix. A product can therefore gain a protocol without a public API migration.
 
 ## Usage and billing
 
 `model::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
 
-`model::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a vendor id, and no layer converts between vendor units or invents a price formula.
+`model::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
 
 ## Adding code
 
 | What | Where it lands |
 |---|---|
-| A vendor | `src/vendors/<vendor>/`, its own `CMakeLists.txt` and static library, and one registry entry |
+| A product | `src/products/<product>/`, its own `CMakeLists.txt` and static library, and one registry entry |
 | A protocol | `src/llm/protocols/`, one `ProtocolSpec` row, and a provider only if its parser differs |
 | A file in a module | that module's directory and its hand-written CMake source list |
 | A public value type | `include/pu/<module>/`; implementation-only details stay under `src/<module>/` |

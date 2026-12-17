@@ -353,7 +353,7 @@ void LogErrorCause(const boost::json::value& j) {
   std::string detail;
   if (!code.empty()) detail += " code=" + code;
   if (!request_id.empty()) detail += " requestId=" + request_id;
-  spdlog::warn("vendor rejected the request:{}{}", detail,
+  spdlog::warn("product rejected the request:{}{}", detail,
                cause.empty() ? "" : " cause=" + cause);
 }
 

@@ -17,14 +17,16 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
-- **Breaking** `ollama-cloud` is gone as a vendor name. The local and hosted routes now belong to `ollama`: `ollama-native` reaches `http://localhost:11434`, while `chat-completions` reaches `https://ollama.com/v1` and requires `OLLAMA_API_KEY`; the default Ollama route remains `ollama-native`.
-- Vendor descriptors now live in individual static libraries under `src/vendors/`, joined by an explicit registry; the vendor list and public lookup behavior remain the same.
+- **Breaking** The product row is named `product`, not `vendor`, throughout the contract: `ProductId` and `model::Product` in code, `"product"` in `agents.json` and the Web API, `--product` on the CLI and `/api/products` for the product menu. The old name is kept nowhere; the model families a product serves — `deepseek`, `glm`, `minimax` inside `tencent` — stay catalogue entries, because the table splits per product, not per model.
+- Third-party page assets move from `web/vendor/` to `web/lib/`, so the bundled-dependency directory no longer shares its name with the product row.
+- **Breaking** `ollama-cloud` is gone as a product name. The local and hosted routes now belong to `ollama`: `ollama-native` reaches `http://localhost:11434`, while `chat-completions` reaches `https://ollama.com/v1` and requires `OLLAMA_API_KEY`; the default Ollama route remains `ollama-native`.
+- Product descriptors now live in individual static libraries under `src/products/`, joined by an explicit registry; the product list and public lookup behavior remain the same.
 - Upstream transport deadlines now name the request write, response header and response body separately. Request writes and response headers use a 30-second idle budget, while response bodies keep the 300-second idle budget; a timed-out request is tried once more rather than the full general retry count.
 - OpenAI-compatible streams merge parallel tool calls by index, stop at `[DONE]`, and drop truncated tool calls when the sentinel is absent.
 - Upstream business codes now distinguish retryable queue/load failures from capacity, quota and refusal codes.
 - Upstream conversation ids persist per endpoint, protocol, model and address for routes that send them; they expire after seven days and clear with conversation history.
 - Tencent request normalization now belongs to the Tencent route: it merges adjacent tool calls, moves non-tool messages behind their results, drops orphan tool traffic and applies the upstream token floor without naming the product in the common protocol layer.
-- A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; usage aliases belong to the vendor route, while Anthropic and Responses fields stay in their own protocols and an unreported total is never inferred.
+- A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; usage aliases belong to the product route, while Anthropic and Responses fields stay in their own protocols and an unreported total is never inferred.
 - The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
 - Tencent catalogue entries read nested `reasoning` fields, `can_disable_thinking`, supported levels and image modalities, and serve them through `/api/catalogue` for the Web thinking menu.
 - **Breaking** `system_prompt` is agent-level only; a prompt nested inside `model_binding` is refused. The agent file stays the one place for the persistent instruction, and short-lived workspace state belongs in `.pu/memory/`.
@@ -46,8 +48,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - A session file this build cannot read is discarded instead of being copied to `session.json.bak`; the reason is logged and a fresh conversation starts.
 - Realtime tool calls run through the workspace's own tools: the relay declares the workspace's tools to the realtime session, watches the stream for function calls, and routes each call through the page's own approval bar -- the `resolve_approval` frame is intercepted, for pu rather than the model -- then executes it under the endpoint's security policy and returns the output as a `function_call_output` so the model continues. The execution runs on its own thread, because the approval wait cannot hold the strand that would deliver the page's answer.
 - An assistant turn's time and figures share one line under the reply: the usage frame carries the turn's timestamp from the record, so a live reply and a replayed one draw the same foot without a refresh.
-- The page reads the rest of what the record already carries: a stored turn shows its timestamp under the bubble, the usage line counts reasoning tokens and unread vendor fields, and a failed turn names the error frame's status as upstream, refused or local before its words, so a reader can tell whose fault it was without parsing the message.
-- The page renders the math a reply carries: a text block streams as raw text, and when the block completes `renderMarkdown` hands the `$...$` and `$$...$$` spans to the vendored KaTeX, so a formula draws as itself instead of its dollar signs. KaTeX lives beside marked and purify under `web/vendor/`, for the same reason they do -- a page attached to a local server has no business fetching its renderer from a CDN.
+- The page reads the rest of what the record already carries: a stored turn shows its timestamp under the bubble, the usage line counts reasoning tokens and unread product fields, and a failed turn names the error frame's status as upstream, refused or local before its words, so a reader can tell whose fault it was without parsing the message.
+- The page renders the math a reply carries: a text block streams as raw text, and when the block completes `renderMarkdown` hands the `$...$` and `$$...$$` spans to the producted KaTeX, so a formula draws as itself instead of its dollar signs. KaTeX lives beside marked and purify under `web/product/`, for the same reason they do -- a page attached to a local server has no business fetching its renderer from a CDN.
 - `pu serve` relays the omni model's realtime voice: a WebSocket upgrade on `/v1/realtime` is bridged frame-by-frame to the endpoint's own realtime server (the OpenAI Realtime event shape -- audio in as 16 kHz PCM, interleaved text and 24 kHz speech out), so a page holds a full-duplex voice conversation through the origin and admission it already has. The bundled page carries no voice surface of its own; the relay is there for a client that speaks. The stream is recorded as turns, both sides of it: when the user stops speaking, the accumulated buffer is transcribed through the endpoint's own dictation route -- the words are shown to the page and land as the user's turn before the model answers -- and the reply's words land in the session when the response completes.
 - An endpoint can speak its replies through the OpenAI speech shape: `POST {address}/audio/speech` takes the reply's text and answers 24 kHz wav -- this build's `llamacpp` server answers it for the omni model. `speech_address` dials a different server than the one that chats; `speech_voice` names a voice when the server offers one. The serve route `/api/speech` forwards to it; a page surface for playing the answer is not part of this change.
 - `Conversation::Append(role, text)` is gone: no production call site used it, and it restated the assistant-block shape the executor already states. The test helper shapes the message it needs.
@@ -55,10 +57,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - A wire failure crosses as the library raised it. The `pu::net` category is gone: the HTTP client throws the beast/asio code itself inside `std::system_error`, the retry set and the serve boundary read the conditions the code answers to, and the client's own detections -- an expired deadline, TLS certificate material, a request refused before sending -- are `core::errc` enumerators. A request body that is not JSON reaches the route as the parser raised it and answers 400 in the parser's own words.
 - A message a turn appends carries the moment it entered the record: the executor appended user turns, assistant turns, tool receipts and a cancelled round's partial blocks without a timestamp, so the session file and `/api/history` carried an empty field. `Conversation::Append` stamps the moment of append when the message names none, and a message that names one keeps it.
 - The tools the model invokes live in `tools/` under `pu::tools`. The compound `agent_tools` said nothing its directory did not already say, and with the human-invoked commands in `cli/` the one name `tools` means one thing again. The CLI's option helpers move to `pu::cli` with the namespace they were wearing.
-- What the provider sends that no parser reads rides the turn's record: unknown keys by dotted path with their values (capped), and unknown block kinds, event kinds and finish reasons among them. The usage frame, `/api/history` and the session file carry it, so a vendor's new field is data for the page rather than a silence.
+- What the provider sends that no parser reads rides the turn's record: unknown keys by dotted path with their values (capped), and unknown block kinds, event kinds and finish reasons among them. The usage frame, `/api/history` and the session file carry it, so a product's new field is data for the page rather than a silence.
 - A field whose shape changed is named in the log where it is read -- a string gone array degrades to absent, loudly. An explicit null reads as absent, quietly.
-- `TokenUsage` carries `reasoning_tokens` where a vendor reports one, and the turn's usage record carries it beside the totals.
-- A turn the vendor or its protocol cannot carry exits `1`, not `2`: `not_supported` is a refusal no retry mends, like the address refusals beside it.
+- `TokenUsage` carries `reasoning_tokens` where a product reports one, and the turn's usage record carries it beside the totals.
+- A turn the product or its protocol cannot carry exits `1`, not `2`: `not_supported` is a refusal no retry mends, like the address refusals beside it.
 - The thinking a turn streams reaches the terminal. With no frame path to forward to, reasoning goes to stderr under a `thinking:` line; stdout keeps the reply alone, so a pipe still reads what was asked for and nothing beside it.
 - The `error` frame a failed turn receives carries `status`, the HTTP status the failure would answer with at a route, so a page can tell an upstream refusal from this build's own fault without parsing the words.
 - A provider refusal carries its facts as fields. `pu::http::StatusError` is what the HTTP client throws for a status it will not pass on: the status, the URL, the peer's own body and the `Retry-After` it named travel on the error beside the code that says what it meant. The layer that told a 404 from anything else by parsing `HTTP error ` out of the message reads the field now, and a `Retry-After` replaces the exponential backoff -- the seconds form, capped at a day, past which the hint stops being a wait.
@@ -70,7 +72,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - An assistant turn keeps the provider's ordered output: reasoning, text and tool calls are stored as peers in `output_blocks` and replayed in that order. The ordered blocks are the one assistant-output representation; request views, CLI text and the page are derived from them. A thinking signature lives on its reasoning block and a tool's status lives on its tool block, so neither needs a parallel store.
 - Non-final assistant output stays as independent reasoning and tool blocks beside the final text. Each block is open while it streams and folds as soon as it ends, and replayed history applies the same fold; no presentation-only group stands in for them.
 - Elapsed time is now execution metadata beside output: each turn records monotonic total duration in usage, the CLI prints it with `--show-usage`, tool cards show their own duration, and live usage frames carry per-round and per-tool splits.
-- Usage records the vendor's own `total_tokens` where it reported one, and a finished turn carries its actual vendor and model so the page measures the prompt against the window that answered it.
+- Usage records the product's own `total_tokens` where it reported one, and a finished turn carries its actual product and model so the page measures the prompt against the window that answered it.
 - `/api/history` carries `output_blocks` as the one assistant output representation; the page reads each block's kind, text or tool, signature and status directly.
 - The page uses the canonical block kinds with no fallback aliases or group renderer.
 - An assistant `ChatMessage` reads its text only from `output_blocks`; `content` remains the body for user, system and tool messages.
@@ -81,22 +83,22 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - Provider diagnostics that only described what this build happened to inspect (`raw_usage` and `unread_fields`) are gone. Usage carries the counts the provider answered with, and an unknown field is not a turn failure.
 - The dead mid-turn note channel is gone: a note written into an assistant turn split that turn on replay, so a refresh showed it after the reasoning, and the frame was never sent by the page. Approval notes stay on the command they qualify: a stopped command carries its note in its result, and a refusal keeps it in `error`.
 - A collapsed thinking block shows only its label and status. The trailing-line summary followed the stream and was a second copy of text one click away; expanding the block shows the full reasoning.
-- The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured vendor.
+- The three side binaries are gone: `pu sse`, `pu probe` and `pu models` are the only front-ends to their command bodies, and installing the project installs one executable. `pu sse` builds its own HTTP client, so a URL and headers need no `agents.json`; the two provider-reading commands still read the configured product.
 - The pager is compiled into `pu_session` and the serve registry into `pu_serve`. Both had one consumer, so neither is a library any more; the live server list now lives beside the server it describes.
 - A route no longer copies the protocol it names. The path it is reached at, the provider that answers it and the probe body it takes are read from the protocol, so a route cannot answer with another protocol's shape.
 - CMake 3.30 is the floor. CMake 4 removed the `FindBoost` module, so `find_package(Boost)` needs the policy that 3.30 sets; on CMake 4 the old floor warned and, where Boost ships no config package, failed to configure at all.
 - The build asks for C++23 per target and compiles as strict ISO C++23: no GNU extensions, and the language level travels with the target that needs it.
 - The test targets carry the same warning flags as the rest of the build, and the whole build is warning-free: an aggregate that a case fills in part says what the rest of its members are, so a missing initializer is a warning rather than a silent default.
-- `model/` and `llm/` are one library, `pu_llm`. The vendor rows name the provider factories and the factories need the endpoint, so the two directories were one layer wearing two targets, and the split made the linker carry a cycle.
-- A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one vendor's word into another's, because which words exist is the vendor's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a vendor does not know comes back as its own refusal.
+- `model/` and `llm/` are one library, `pu_llm`. The product rows name the provider factories and the factories need the endpoint, so the two directories were one layer wearing two targets, and the split made the linker carry a cycle.
+- A thinking level is a word the model itself answers, and it is sent unchanged: no table turns one product's word into another's, because which words exist is the product's fact and not this build's. `/api/catalogue` carries each model's own list, the Web sheet offers exactly those, and a word a product does not know comes back as its own refusal.
 - `default` is now `auto`, and a file that names `auto` writes no `thinking` key at all, because a level that is not asked for is an absence rather than a word.
-- `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per vendor are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
+- `none` is sent as a top-level `reasoning_effort`, and the nested DeepSeek marker is gone: DeepSeek accepted `extra_body.thinking.type = "disabled"` and reasoned anyway, so a turn that asked for no thinking reasoned as much as one that named nothing. Measured levels per product are in [design/reasoning-effort.md](docs/design/reasoning-effort.md).
 - A `messages` endpoint takes a token budget, not a level: it names `thinking_budget` and nothing else, because that api has no word for how hard to think. The budget goes on the wire unchanged, so nothing here decides what a level is worth.
-- A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the vendor's own refusal is what answers it.
+- A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the product's own refusal is what answers it.
 - A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
-- A route a vendor's row does not list is assembled per vendor, so two vendors asking for the same protocol no longer share one assembled copy and one set of keys.
-- The key is the vendor's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A vendor that reads a key and has none is refused before the request leaves, naming the variable.
-- Switching the endpoint takes the key of the vendor it names. A turn that reached a vendor with the key of another was answered `401`.
+- A route a product's row does not list is assembled per product, so two products asking for the same protocol no longer share one assembled copy and one set of keys.
+- The key is the product's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A product that reads a key and has none is refused before the request leaves, naming the variable.
+- Switching the endpoint takes the key of the product it names. A turn that reached a product with the key of another was answered `401`.
 - The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
 - A document's relative links are checked by the suite now: a link that does not resolve from the file that carries it, or one that escapes the repository, fails `test_project_rules`.
 
@@ -114,7 +116,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - The page directory is found in three places, not eight. The build copies the page beside the executable and the install puts it under the prefix, so those two are where it is; the guesses that a workspace somewhere else could answer are gone.
 - The second exit code is gone. `pu::cli::ExitCode` and `pu::tools::ExitCode` were the same five statuses under two names, and the one the tools carried had no sandbox; the statuses belong to the process boundary now: the CLI owns the five numbers locally, and no shared header carries them.
 - The forwarding layer under the `pu` command is gone: `pu::cli::RunSse` and `pu::cli::FormatSseEvent` only called the ones in `pu::tools`, and the entry to copy for `pu models` was read in a file of its own rather than where it is used.
-- `model::InstallVendorTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Vendors()` answers from the one table there is.
+- `model::InstallProductTable()` is gone. It installed the same table the fallback already returned, so the global it wrote was never read by anything else; `model::Products()` answers from the one table there is.
 - `api_key` is no longer a field of the endpoint. A file that names one is refused, and the refusal names the variable to set.
 - The `pu::` CMake aliases are gone. None of them was named by a target in this build.
 
@@ -128,14 +130,14 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - `pu-sse URL` reads the URL the way the page says it does. The command refused a positional URL and told the reader to pass one, and the flags it takes were written out twice: once for `pu sse` and once for the binary beside it, which is how the two came to disagree. The command owns its flags now, and both front-ends read them from there.
 - A model that refuses a sampling key no longer ends the turn. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value; the turn is now replayed without the key the refusal named, and the reader is told which key and why. A refusal that names no key, or two, is still a refusal.
 - The status bar's thinking reading is gone. The level is a word the model answers, and a reader who wants it opens the sheet; the tooltip no longer says where to change anything, because `/thinking` is a second way in and a hover is not the place to name one.
-- The vendor tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
+- The product tooltip drops the route capabilities line, which was the same sentence the protocol field already carries under its menu.
 
 ## 0.7.4
 
 ### Breaking
 
-- `backend` is now `endpoint`, `gateway` is now `vendor`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/vendors` and `/api/catalogue`. The full contract is in [configuration.md](docs/configuration.md#endpoint-and-protocol-contract).
-- `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the vendor default instead of leaving absence as a runtime state.
+- `backend` is now `endpoint`, `gateway` is now `product`, and `host` is now `address` across `agents.json`, the CLI, the C++ API and the Web UI. REST routes are `/api/endpoint`, `/api/products` and `/api/catalogue`. The full contract is in [configuration.md](docs/configuration.md#endpoint-and-protocol-contract).
+- `protocol` is required and concrete. A missing or empty protocol is refused; the wizard fills the product default instead of leaving absence as a runtime state.
 
 ### Added
 
@@ -149,8 +151,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Fixed
 
-- The vendor form names the route it chose even when it is the product's first; naming none kept the route in force, which made a product's second route a one-way door.
-- Switching vendors redraws the model menu immediately, including on catalogue cache hits and when the protocol field is hidden.
+- The product form names the route it chose even when it is the product's first; naming none kept the route in force, which made a product's second route a one-way door.
+- Switching products redraws the model menu immediately, including on catalogue cache hits and when the protocol field is hidden.
 - `GET /api/endpoint` answers the route in force, so the page redraws the protocol menu that chose it.
 - HTTPS requests verify the certificate against the requested hostname and send SNI for DNS hosts.
 - Remote plaintext HTTP endpoints are refused at the transport; loopback HTTP remains available for local servers.
@@ -160,10 +162,10 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
-- Any protocol can be named for any vendor. A route a vendor's row does not list is assembled from the protocol table and cached. A row now says what is unusual about a product, not what it is permitted.
-- Billing and the headers only a product sends moved from the vendor row to its routes. Two routes of one product can bill differently, and Tencent's fingerprint split into `static_headers` and `per_turn_headers`.
-- `VendorId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`.
-- An attachment is accepted by the vendor that will carry it. `POST /api/attachment` stores any type and `/api/capabilities` answers what the vendor carries.
+- Any protocol can be named for any product. A route a product's row does not list is assembled from the protocol table and cached. A row now says what is unusual about a product, not what it is permitted.
+- Billing and the headers only a product sends moved from the product row to its routes. Two routes of one product can bill differently, and Tencent's fingerprint split into `static_headers` and `per_turn_headers`.
+- `ProductId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`.
+- An attachment is accepted by the product that will carry it. `POST /api/attachment` stores any type and `/api/capabilities` answers what the product carries.
 - Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent. `delegate --agent` is unchanged.
 - The build accepts Boost 1.83 again, Linux CI uses the packaged Boost, and Boost.System is no longer a dependency.
 - A protocol is one file. Each protocol exports a `ProtocolSpec` from `src/llm/protocols/`; adding or removing a protocol is one file and one row.
@@ -218,7 +220,7 @@ The transcript is now bounded on four axes rather than three. All four are descr
 
 ### Changed
 
-- **Two gateways are named after their vendors.** `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The new names are what the gateway table, the setup wizard and a `backend:` line read; the old spellings are not kept as aliases, so an `agents.json` naming one has to be updated by hand.
+- **Two gateways are named after their products.** `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The new names are what the gateway table, the setup wizard and a `backend:` line read; the old spellings are not kept as aliases, so an `agents.json` naming one has to be updated by hand.
 
 - **One agent can be the whole file.** An `agents.json` with `name` and `backend` at the top and no `agents` array and no `default_agent` is read as a one-entry table whose default is that name. A file that describes one agent has nothing to choose between and nothing to default to, and the two keys that exist to answer those questions are the two its reader has to skip past. The table form is unchanged; a file with neither an `agents` array nor a `backend` is still a table missing its array.
 
@@ -242,7 +244,7 @@ The transcript is now bounded on four axes rather than three. All four are descr
 
 - **A replayed tool block carries `page` only when there is a page.** `web/history.js` wrote `block.page = msg.page ?? null` for every tool result, so a replayed turn put a `page: null` on calls that never paged — a different shape from the live turn, which omits the field, and from what the server sends (`serve_http_routes.cpp` writes it under `!parsed.page.is_null()`). The key is now written only when a page is present.
 
-- **The rule against terminal escapes no longer walks a Boost tarball.** The case scans the source tree for control characters, and it skipped a hard-coded list of directory names — `build`, `.git`, `.pu`, `node_modules`. The Linux job unpacks Boost 1.86 at the top of the checkout, so `boost_1_86_0/libs/regex/test/regress/test_perl_ex.cpp` — a file in a regex test suite, which carries an escape sequence on purpose — was read as an offence and the case failed on CI while passing here. The scan now walks a closed list of the directories that belong to the project, plus files at the top of the tree, so a vendor drop beside the repository is not its business.
+- **The rule against terminal escapes no longer walks a Boost tarball.** The case scans the source tree for control characters, and it skipped a hard-coded list of directory names — `build`, `.git`, `.pu`, `node_modules`. The Linux job unpacks Boost 1.86 at the top of the checkout, so `boost_1_86_0/libs/regex/test/regress/test_perl_ex.cpp` — a file in a regex test suite, which carries an escape sequence on purpose — was read as an offence and the case failed on CI while passing here. The scan now walks a closed list of the directories that belong to the project, plus files at the top of the tree, so a product drop beside the repository is not its business.
 
 - **`pu probe --model X` and `pu models --model X` use the model X.** The rule that picks a backend for the two read-only commands returned the session's own backend as soon as no gateway was named, before it looked at `--model`. Both flags are accepted independently, so the model the agent was configured with was read instead and nothing said the flag had been ignored. The override now applies after the gateway choice rather than inside one branch of it, so neither flag can outrank the other silently.
 - **The exit-status cases no longer read whatever `.pu/` the test process happened to sit in.** `Runtime::Initialize` resolves `.pu/agents.json` against the current directory before it asks `FindConfigPath`, so a runtime built outside its harness's workspace picked up the repository root's config — which names a different set of agents than the harness promises. The working directory is the isolation the runtime actually honours; `HOME` alone is not enough.

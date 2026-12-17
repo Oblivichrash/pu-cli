@@ -66,7 +66,7 @@ async function addFile(file) {
     const takes = PU.attachKinds.includes("file")
                       ? "images, text files and documents"
                       : "images and text files";
-    attachFailed(`'${file.name || "that file"}' cannot be sent to this vendor, which takes ${takes}.`);
+    attachFailed(`'${file.name || "that file"}' cannot be sent to this product, which takes ${takes}.`);
     return;
   }
   if (file.size > ATTACH_MAX_BYTES) {

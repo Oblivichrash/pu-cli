@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
-#include "vendors/tencent/payload.hpp"
+#include "products/tencent/payload.hpp"
 
 #include <boost/json.hpp>
 
@@ -13,7 +13,7 @@ TEST_CASE("Tencent request normalization applies the upstream token floor", "[te
     "max_tokens":8
   })");
 
-  vendors::NormalizeTencentRequest(request);
+  products::NormalizeTencentRequest(request);
 
   CHECK(request.at("max_tokens") == 16);
 }
@@ -25,7 +25,7 @@ TEST_CASE("Tencent request normalization leaves another model's token cap alone"
     "max_tokens":8
   })");
 
-  vendors::NormalizeTencentRequest(request);
+  products::NormalizeTencentRequest(request);
 
   CHECK(request.at("max_tokens") == 8);
 }
@@ -47,7 +47,7 @@ TEST_CASE("Tencent request normalization merges adjacent tool calls", "[tencent]
     ]
   })");
 
-  vendors::NormalizeTencentRequest(request);
+  products::NormalizeTencentRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
@@ -75,7 +75,7 @@ TEST_CASE("Tencent request normalization moves non-tool messages behind results"
     ]
   })");
 
-  vendors::NormalizeTencentRequest(request);
+  products::NormalizeTencentRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
@@ -101,7 +101,7 @@ TEST_CASE("Tencent request normalization removes orphan tool traffic",
     ]
   })");
 
-  vendors::NormalizeTencentRequest(request);
+  products::NormalizeTencentRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 3);

@@ -16,7 +16,7 @@ namespace pu::cli {
 enum class ModelShape { kIds, kCaps, kUnread, kEntry };
 
 struct ModelsOptions {
-  std::string vendor;
+  std::string product;
   std::string model;
   ModelShape shape = ModelShape::kIds;
   std::string entry_id;

@@ -12,7 +12,7 @@
 namespace pu::llm {
 
 struct FieldCapture {
-  std::string vendor;
+  std::string product;
   std::string address;
   std::string model;
 
@@ -34,7 +34,7 @@ FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpCl
 std::string FormatFieldCapture(const FieldCapture& report);
 
 struct ListingReport {
-  std::string vendor;
+  std::string product;
   std::string url;
   unsigned http_status = 0;
   size_t bytes = 0;

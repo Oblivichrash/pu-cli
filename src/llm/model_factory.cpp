@@ -23,34 +23,34 @@ namespace pu::llm {
 namespace {
 
 // A route that reads a key and has none is refused here, by name, rather
-// than answered by the vendor with a status the page cannot explain.
+// than answered by the product with a status the page cannot explain.
 void RequireRouteKey(const model::ModelBinding& cfg) {
-  if (!model::RouteKeyRequired(cfg.vendor, cfg.protocol)) return;
+  if (!model::RouteKeyRequired(cfg.product, cfg.protocol)) return;
   if (cfg.api_key && !cfg.api_key->empty()) return;
   throw std::system_error{config::errc::invalid_config,
-                         std::string(model::VendorName(cfg.vendor)) + " " +
+                         std::string(model::ProductName(cfg.product)) + " " +
                              std::string(model::ProtocolName(cfg.protocol)) +
                              " reads its key from " +
-                             std::string(model::ApiKeyEnvFor(cfg.vendor)) + ", which is not set"};
+                             std::string(model::ApiKeyEnvFor(cfg.product)) + ", which is not set"};
 }
 
 }  // namespace
 
 std::unique_ptr<pu::LLMProvider> CreateProvider(const model::ModelBinding& cfg,
                                                std::shared_ptr<pu::http::HttpClient> http) {
-  model::VendorForConfig(cfg);
+  model::ProductForConfig(cfg);
   RequireRouteKey(cfg);
   return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http));
 }
 
 std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http) {
   RequireRouteKey(cfg);
-  const CatalogueKey key{std::string(model::VendorName(cfg.vendor)), cfg.address,
+  const CatalogueKey key{std::string(model::ProductName(cfg.product)), cfg.address,
                          cfg.api_key.value_or("")};
   if (const std::optional<CatalogueCache::Entry> cached =
           CatalogueCache::Instance().Find(key)) {
     // A failed read is kept so an outage is felt once, but it is not an answer:
-    // "empty" would read as the vendor listing nothing, so the caller still sees
+    // "empty" would read as the product listing nothing, so the caller still sees
     // the failure, without the wire being asked again.
     if (cached->failed) {
       throw std::system_error{core::errc::timed_out,

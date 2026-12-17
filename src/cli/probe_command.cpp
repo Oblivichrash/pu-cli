@@ -33,7 +33,7 @@ int RunProbe(const ProbeOptions& options, const model::ModelBinding& endpoint,
       return 1;
     }
     raw_path = (std::filesystem::path(options.out_dir) /
-                (std::string(model::VendorName(endpoint.vendor)) + ".raw"))
+                (std::string(model::ProductName(endpoint.product)) + ".raw"))
                    .string();
     std::cout << "raw stream: " << *raw_path << "\n";
   }

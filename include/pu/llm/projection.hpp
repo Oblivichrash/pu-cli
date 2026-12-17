@@ -9,7 +9,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::llm {

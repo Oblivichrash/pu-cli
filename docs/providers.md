@@ -1,19 +1,19 @@
 # Provider differences
 
-What each endpoint puts on the wire and how its answer is read. [layout.md](layout.md) owns the layer boundaries; this page owns the per-vendor and per-protocol facts.
+What each endpoint puts on the wire and how its answer is read. [layout.md](layout.md) owns the layer boundaries; this page owns the per-product and per-protocol facts.
 
 ## Ownership
 
 - A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding.
-- A **vendor** owns the product identity and the routes it speaks.
+- A **product** owns its identity and the routes it speaks.
 - A **route** owns one product's facts on one protocol: default address, catalogue, headers, key requirement, request rewrite, usage aliases and billing.
 - A **model catalogue** owns capabilities: tools, images, reasoning, effort words and context window.
 
 `model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
 
-## Vendor routes
+## Product routes
 
-| Vendor | Protocol | Default address | Product facts |
+| Product | Protocol | Default address | Product facts |
 |---|---|---|---|
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
@@ -23,9 +23,9 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 | `llamacpp` | `chat-completions` | `http://localhost:8080/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key` and `anthropic-version` |
 
-Every vendor names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
+Every product names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
 
-A listed route states what the product currently declares. `model::EffectiveRoute` can still assemble a route for another protocol, so this build does not yet enforce the support matrix; a vendor may gain a protocol without changing the public route API.
+A listed route states what the product currently declares. `model::EffectiveRoute` can still assemble a route for another protocol, so this build does not yet enforce the support matrix; a product may gain a protocol without changing the public route API.
 
 ## Protocol differences
 
@@ -66,18 +66,18 @@ Usage has two owners:
 
 A count the endpoint does not report stays `0`. In particular, `total_tokens` is never summed from the other counts, and cache-miss tokens are not inferred.
 
-Billing is a vendor fact. `RouteSpec::billing` names the field inside the usage object and its unit; Tencent reports `credit` in `credits`, while a vendor that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
+Billing is a product fact. `RouteSpec::billing` names the field inside the usage object and its unit; Tencent reports `credit` in `credits`, while a product that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
 
-## Vendor request rewrites
+## Product request rewrites
 
-A route may own a request rewrite through `RouteSpec::normalize_request`; the common protocol does not name a product. Tencent's rewrite lives in `src/vendors/tencent/payload.cpp` and:
+A route may own a request rewrite through `RouteSpec::normalize_request`; the common protocol does not name a product. Tencent's rewrite lives in `src/products/tencent/payload.cpp` and:
 
 - merges adjacent assistant tool calls,
 - moves non-tool messages behind their tool results,
 - drops orphaned calls and results,
 - applies the upstream token floor for the model ids that require it.
 
-The reasoning rewrite and business-code classification live beside it in `src/vendors/tencent/`.
+The reasoning rewrite and business-code classification live beside it in `src/products/tencent/`.
 
 ## Reading a stream
 
@@ -103,9 +103,9 @@ Unknown keys, block kinds, event kinds and finish reasons are recorded in the tu
 
 A timed-out request gets one fresh attempt, not the full retry count. Retries stop once text, reasoning or a tool call has reached the reader.
 
-## Adding a vendor or protocol
+## Adding a product or protocol
 
-A vendor is a directory under `src/vendors/<vendor>/`, one static library, and one explicit entry in `src/vendors/registry.cpp`. Most vendors need one `ListedRoute`; a product with a different catalogue, headers, request rewrite, usage shape or billing declares those on its route.
+A product is a directory under `src/products/<product>/`, one static library, and one explicit entry in `src/products/registry.cpp`. Most products need one `ListedRoute`; a product with a different catalogue, headers, request rewrite, usage shape or billing declares those on its route.
 
 A protocol is one file under `src/llm/protocols/`, one `ProtocolSpec` row, and a provider only when its stream needs a different parser. The protocol owns the path and body; the route reads them rather than copying them.
 

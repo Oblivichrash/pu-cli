@@ -19,7 +19,7 @@ constexpr const char* kCachedKey = "cached_tokens";
 constexpr const char* kCostAmountKey = "amount";
 constexpr const char* kCostUnitKey = "unit";
 constexpr const char* kModelKey = "model";
-constexpr const char* kVendorKey = "vendor";
+constexpr const char* kProductKey = "product";
 
 }  // namespace
 
@@ -87,7 +87,7 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
       {kCachedKey, usage.cached_tokens},
       {kRoundsKey, usage.rounds},
       {kModelKey, usage.model},
-      {kVendorKey, usage.vendor},
+      {kProductKey, usage.product},
   };
   if (usage.cost) {
     out["cost"] = boost::json::object{
@@ -125,7 +125,7 @@ boost::json::value UsageLedger::Serialize() const {
   for (const auto& [node_id, usage] : entries_) {
     boost::json::object entry = ToJson(usage).as_object();
     if (usage.model.empty()) entry.erase(kModelKey);
-    if (usage.vendor.empty()) entry.erase(kVendorKey);
+    if (usage.product.empty()) entry.erase(kProductKey);
     entry[kNodeKey] = node_id;
     out[node_id] = std::move(entry);
   }
@@ -157,7 +157,7 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
       usage.unread = entry.at("unread");
     }
     usage.model = json::ValueOrDefault<std::string>(entry, kModelKey, "");
-    usage.vendor = json::ValueOrDefault<std::string>(entry, kVendorKey, "");
+    usage.product = json::ValueOrDefault<std::string>(entry, kProductKey, "");
     ledger.entries_.emplace(usage.node_id, std::move(usage));
   }
   return ledger;

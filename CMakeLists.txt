@@ -79,13 +79,13 @@ add_library(pu_llm_base STATIC
 )
 target_link_libraries(pu_llm_base PUBLIC pu_core)
 
-# Every vendor is a descriptor in its own static library. The registry is explicit:
+# Every product is a descriptor in its own static library. The registry is explicit:
 # no static initializer chooses which products this build carries or in what order.
-add_subdirectory(src/vendors)
+add_subdirectory(src/products)
 
 # The public llm target still owns the model-facing API, now backed by the registry.
-add_library(pu_llm STATIC src/llm/model/vendor.cpp)
-target_link_libraries(pu_llm PUBLIC pu_llm_base pu_vendor_registry)
+add_library(pu_llm STATIC src/llm/model/product.cpp)
+target_link_libraries(pu_llm PUBLIC pu_llm_base pu_product_registry)
 
 add_library(pu_config STATIC
     src/config/agent_setup.cpp

@@ -17,7 +17,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/model/model_binding.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
@@ -38,9 +38,9 @@ namespace fs = std::filesystem;
 
 
 std::string ApiKeyState(const model::ModelBinding& endpoint, std::vector<std::string>& warnings) {
-  const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
+  const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.product));
   if (!endpoint.api_key) {
-    if (model::RouteKeyRequired(endpoint.vendor, endpoint.protocol)) {
+    if (model::RouteKeyRequired(endpoint.product, endpoint.protocol)) {
       warnings.push_back(env_name + " is not set");
     }
     return "(from " + env_name + ": not set)";
@@ -94,7 +94,7 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
-  out << "  vendor      " << model::VendorName(entry.model_binding.vendor) << "\n";
+  out << "  product      " << model::ProductName(entry.model_binding.product) << "\n";
   out << "  address         " << entry.model_binding.address << "\n";
   out << "  model        " << entry.model_binding.model << "\n";
   out << "  api_key      " << ApiKeyState(entry.model_binding, warnings) << "\n";

@@ -170,7 +170,7 @@ void Session::SetAgent(const std::string& agent_name) {
 namespace {
 
 std::string ConversationKey(const model::ModelBinding& endpoint) {
-  return std::string(model::VendorName(endpoint.vendor)) + "|" +
+  return std::string(model::ProductName(endpoint.product)) + "|" +
          std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
@@ -184,7 +184,7 @@ std::int64_t MillisecondsSinceEpoch(std::chrono::system_clock::time_point time) 
 std::string Session::ConversationIdFor(const model::ModelBinding& endpoint,
                                        std::chrono::system_clock::time_point now) {
   // Only a route that carries per-turn conversation headers needs this state; other
-  // vendors would only gain a map they never read.
+  // products would only gain a map they never read.
   if (endpoint.Route().per_turn_headers == nullptr) return {};
 
   const std::string key = ConversationKey(endpoint);

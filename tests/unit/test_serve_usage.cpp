@@ -35,7 +35,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
   usage.duration_ms = 1840;
   usage.cost = pu::Cost{0.17, "credits"};
   usage.model = "test-model";
-  usage.vendor = "ollama";
+  usage.product = "ollama";
   session->Usage().Record(usage);
 
   const boost::json::value history = boost::json::parse(harness.Client().Get("/api/history")).at("messages");

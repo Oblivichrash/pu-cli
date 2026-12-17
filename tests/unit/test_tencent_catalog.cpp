@@ -4,25 +4,25 @@
 #include <string>
 
 #include "tests/mocks/mock_http_client.hpp"
-#include "vendors/tencent/catalog.hpp"
+#include "products/tencent/catalog.hpp"
 
 using namespace pu;
 using namespace pu::tests;
 
 TEST_CASE("[tencent] the catalogue is read on the chat base's origin, not under it",
           "[tencent]") {
-  REQUIRE(vendors::TencentCatalogUrl("https://copilot.tencent.com/v2") ==
+  REQUIRE(products::TencentCatalogUrl("https://copilot.tencent.com/v2") ==
           "https://copilot.tencent.com/v3/config");
 }
 
 TEST_CASE("[tencent] a base carrying no version segment keeps its path",
           "[tencent]") {
-  REQUIRE(vendors::TencentCatalogUrl("https://copilot.example.com") ==
+  REQUIRE(products::TencentCatalogUrl("https://copilot.example.com") ==
           "https://copilot.example.com/v3/config");
 }
 
 TEST_CASE("[tencent] only the trailing v2 segment is replaced", "[tencent]") {
-  REQUIRE(vendors::TencentCatalogUrl("https://proxy.example.com/copilot/v2") ==
+  REQUIRE(products::TencentCatalogUrl("https://proxy.example.com/copilot/v2") ==
           "https://proxy.example.com/copilot/v3/config");
 }
 
@@ -51,7 +51,7 @@ TEST_CASE("[tencent] a catalogue entry carries what the address says about it",
     return pu::http::Response{200, TencentBody()};
   };
 
-  const vendors::TencentModelLister lister;
+  const products::TencentModelLister lister;
   const std::vector<model::ModelEntry> models =
       lister.ListModels("https://copilot.tencent.com/v2", "k", *mock);
 

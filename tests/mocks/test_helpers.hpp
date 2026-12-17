@@ -176,10 +176,10 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-inline model::ModelBinding ModelBindingOnProtocol(model::VendorId type, model::Protocol protocol,
+inline model::ModelBinding ModelBindingOnProtocol(model::ProductId type, model::Protocol protocol,
                                     const std::string& address, const std::string& key = "") {
   model::ModelBinding cfg;
-  cfg.vendor = type;
+  cfg.product = type;
   cfg.protocol = protocol;
   cfg.address = address;
   cfg.model = "the-active-model";
@@ -193,7 +193,7 @@ inline model::ModelBinding ModelBindingOnProtocol(model::VendorId type, model::P
   return cfg;
 }
 
-inline model::ModelBinding ModelBindingOfType(model::VendorId type, const std::string& address,
+inline model::ModelBinding ModelBindingOfType(model::ProductId type, const std::string& address,
                                      const std::string& key = "") {
   return ModelBindingOnProtocol(type, model::DefaultRoute(type).protocol, address, key);
 }

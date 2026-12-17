@@ -1,14 +1,14 @@
-# Reasoning effort, as the vendors answer it
+# Reasoning effort, as the products answer it
 
-What each vendor accepts in place of a thinking level, measured rather than assumed. The code side -- which layer sends which field -- is in [providers.md](../providers.md); this page records what was observed and when.
+What each product accepts in place of a thinking level, measured rather than assumed. The code side -- which layer sends which field -- is in [providers.md](../providers.md); this page records what was observed and when.
 
 Measured 2026-12-06 against the accounts this machine holds. No key is written here.
 
 ## The word a level is
 
-A level is a word the vendor's own field reads. The words are not this build's, so the build has no general translation table: whatever the file or the session names goes on the wire unchanged, and a word the vendor does not know comes back as the vendor's own refusal. A route whose upstream contract defines its own rank table is the exception; that rewrite belongs to the route and is stated in its upstream contract.
+A level is a word the product's own field reads. The words are not this build's, so the build has no general translation table: whatever the file or the session names goes on the wire unchanged, and a word the product does not know comes back as the product's own refusal. A route whose upstream contract defines its own rank table is the exception; that rewrite belongs to the route and is stated in its upstream contract.
 
-Each vendor names its whole vocabulary when it refuses an unknown one, which is how the list below was read -- nothing here was inferred from a neighbouring level.
+Each product names its whole vocabulary when it refuses an unknown one, which is how the list below was read -- nothing here was inferred from a neighbouring level.
 
 | Route | Words accepted | How it was read |
 |---|---|---|
@@ -22,7 +22,7 @@ Each vendor names its whole vocabulary when it refuses an unknown one, which is 
 
 ## Off is a word, not a marker
 
-`none` is the level that turns reasoning off, and every vendor above lists it. It is sent as a top-level `reasoning_effort`.
+`none` is the level that turns reasoning off, and every product above lists it. It is sent as a top-level `reasoning_effort`.
 
 The nested DeepSeek marker is not sent: DeepSeek accepts it with a `200` and then reasons anyway. Sent to `deepseek-v4-pro` with the same prompt:
 
@@ -36,7 +36,7 @@ The marker is inert, so a turn that asked for no thinking reasoned for the same 
 
 ## Aliases, and why none are kept
 
-Some words render the same template branch as their neighbours -- `minimal` and `low` have rendered alike on more than one model, and so have `max` and `ultra`. That is the template's choice and it may change; collapsing them here would decide for the vendor and would hide which word the reader actually asked for. The word is sent as named.
+Some words render the same template branch as their neighbours -- `minimal` and `low` have rendered alike on more than one model, and so have `max` and `ultra`. That is the template's choice and it may change; collapsing them here would decide for the product and would hide which word the reader actually asked for. The word is sent as named.
 
 A local `llama.cpp` server is the clearest case for reading it at run time: it publishes `chat_template_caps.reasoning_effort_levels` and `reasoning_effort_rejected` on `/props`, computed from the model's own template, with aliased levels resolved to the highest. Its candidates are `none minimal low medium high xhigh max` -- `ultra` is not among them.
 
@@ -46,10 +46,10 @@ A level reaches the wire through three separate answers, and no one of them deci
 
 | Fact | Whose answer | Where it lives |
 |---|---|---|
-| Whether this route has a thinking field at all, and what it is called | This build's, from the protocol | `RouteSpec::keys` on the vendor table row |
-| What a word means, and which words a vendor accepts | The vendor's | Sent unchanged; its own refusal names the set it knows |
+| Whether this route has a thinking field at all, and what it is called | This build's, from the protocol | `RouteSpec::keys` on the product table row |
+| What a word means, and which words a product accepts | The product's | Sent unchanged; its own refusal names the set it knows |
 | Which of those words this model answers | The model's | `capabilities.efforts`, read from the listing |
-| Which words a route reads when a model publishes none | The vendor's | `RouteSpec::effort_names`, measured from the route's refusal |
+| Which words a route reads when a model publishes none | The product's | `RouteSpec::effort_names`, measured from the route's refusal |
 
 The first and the fourth are statements about this build, so they cannot drift. The third changes with the model behind the same route, so it is read rather than written down. The second cannot be read anywhere but a refusal, which is why a word is passed through rather than translated.
 
@@ -57,6 +57,6 @@ A key the route does not name is refused when the file is read: a value that sit
 
 ## Where the list the reader sees comes from
 
-`/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the vendor's listing publishes under `reasoning_effort_levels`. `/api/vendors` carries each route's measured `efforts` beside its protocol and address. The Web sheet offers a model's own words when it publishes them; when it publishes none, the sheet uses the route's measured words. Before `/api/vendors` answers, the sheet has no route vocabulary to guess from. `none` is a choice only where the chosen source lists it. The menu follows a change of model, route or catalogue instead of keeping the first list it drew. Neither the page nor the config keeps a separate copy of a model's or route's list.
+`/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the product's listing publishes under `reasoning_effort_levels`. `/api/products` carries each route's measured `efforts` beside its protocol and address. The Web sheet offers a model's own words when it publishes them; when it publishes none, the sheet uses the route's measured words. Before `/api/products` answers, the sheet has no route vocabulary to guess from. `none` is a choice only where the chosen source lists it. The menu follows a change of model, route or catalogue instead of keeping the first list it drew. Neither the page nor the config keeps a separate copy of a model's or route's list.
 
 The WorkBuddy / Tencent catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The Tencent route applies the upstream's own model-aware rank table; the upstream contract is in [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md). The Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.

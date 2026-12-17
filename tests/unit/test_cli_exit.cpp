@@ -65,7 +65,7 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
   result.error_code = std::error_code(ECONNREFUSED, std::system_category());
   CHECK(pu::cli::detail::StatusForAsk(result) == 2);
 
-  // An address this build refuses before sending, and a turn the vendor or its protocol
+  // An address this build refuses before sending, and a turn the product or its protocol
   // cannot carry: the same request would fail the same way again.
   result.error_code = pu::core::make_error_code(pu::core::errc::invalid_url);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);

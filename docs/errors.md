@@ -18,7 +18,7 @@ An SSE reply whose frames contain no parseable data is a provider `bad_response`
 
 A transport deadline names the operation that missed it: `HTTP request write timed out after 30s`, `HTTP response header timed out after 30s` or `HTTP response body timed out after 300s`. A timed-out request is tried once more, and no more than twice in total.
 
-A turn whose code says the ask itself could not be carried -- an address this build refuses before sending, a request the vendor or its protocol cannot carry -- is `1`: the provider never saw it, and no retry mends it.
+A turn whose code says the ask itself could not be carried -- an address this build refuses before sending, a request the product or its protocol cannot carry -- is `1`: the provider never saw it, and no retry mends it.
 
 A turn the sandbox refused and the model recovered from is `0`: the refusal is advice the model read, not the turn's outcome. A refusal whose reason is that no channel could ask for approval is `1`, not `3`, because the command is fine and the configuration is not.
 
@@ -30,7 +30,7 @@ stdout carries what was asked for — the reply, a model listing, a rendered con
 
 Two signatures exist for a reason rather than for symmetry:
 
-- `RunProbe` reads a product named on the command line without an `agents.json` entry — its address and key come from the vendor table, and neither the configuration nor the session is touched. That is what makes probing a vendor safe from inside a workspace already configured for another one.
+- `RunProbe` reads a product named on the command line without an `agents.json` entry — its address and key come from the product table, and neither the configuration nor the session is touched. That is what makes probing a product safe from inside a workspace already configured for another one.
 - `RunSse` takes a URL, a method and a set of headers from the caller. A feed is not a chat turn, so nothing about it is read from `agents.json`; it borrows the runtime only for the `HttpClient` and the cancellation token.
 
 `FormatSseEvent` is exposed rather than private because it is what a caller's pipe reads, and a pipe is testable where a socket is not.
@@ -55,7 +55,7 @@ const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named
 const std::string& code = http::BusinessCodeOf(e);   // empty when the body named none
 ```
 
-A vendor that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.
+A product that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.
 
 ### A category per module
 

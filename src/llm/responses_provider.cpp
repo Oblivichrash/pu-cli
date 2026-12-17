@@ -197,7 +197,7 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
     HandleCompleted(j);
   } else if (type != "response.created" && type != "response.in_progress" &&
              type != "response.queued" && type != "ping") {
-    // An event this build does not model rides the turn's record, so a vendor's new event
+    // An event this build does not model rides the turn's record, so a product's new event
     // kind is data rather than a silence.
     NoteUnread("event", boost::json::value(type));
     NoteUnread("frame", j);

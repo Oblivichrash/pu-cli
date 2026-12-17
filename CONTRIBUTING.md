@@ -73,7 +73,7 @@ A document in `docs/design/` records what an outside system answers; the code th
 
 Conventions:
 
-- Probed findings that are expected to drift — which fields a vendor honors, which model ids answer — go in a `*-fieldnotes.md` beside the contract and say plainly that they are observations rather than requirements. That is what keeps the contract document able to be stale-proof.
+- Probed findings that are expected to drift — which fields a product honors, which model ids answer — go in a `*-fieldnotes.md` beside the contract and say plainly that they are observations rather than requirements. That is what keeps the contract document able to be stale-proof.
 - Adding a file to `docs/` means adding a row to the table above in the same commit, so a new fact has exactly one home from the day it is written.
 
 ## Releases

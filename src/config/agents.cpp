@@ -9,7 +9,7 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 
 #include "config/os_reason.hpp"
 
@@ -138,7 +138,7 @@ model::ModelBinding ParseModelBinding(const json::value& j) {
   model::ReadModelBindingFields(cfg, j);
   cfg.address = ExpandEnvVars(cfg.address);
   cfg.model = ExpandEnvVars(cfg.model);
-  cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
+  cfg.api_key = model::ApiKeyFromEnvironment(cfg.product);
   if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
   cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
   if (cfg.transcription_api_key)
@@ -200,7 +200,7 @@ AgentEntry ParseAgentEntry(const json::value& j) {
     throw std::system_error{config::errc::invalid_config, "Missing model_binding: an agent file describes one agent's endpoint"};
   entry.model_binding = ParseModelBinding(j.at("model_binding"));
   if (entry.model_binding.address.empty())
-    entry.model_binding.address = model::DefaultAddressFor(entry.model_binding.vendor, entry.model_binding.protocol);
+    entry.model_binding.address = model::DefaultAddressFor(entry.model_binding.product, entry.model_binding.protocol);
   if (entry.model_binding.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in model_binding"};
   if (json::HasKey(j, "system_prompt")) {
     if (!j.at("system_prompt").is_string())
@@ -275,9 +275,9 @@ AgentEntry ParseAgentEntry(const json::value& j) {
 
 namespace {
 
-std::string AgentNameFor(const model::ModelEntry& model, const std::string& vendor) {
-  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
-  if (id && model::VendorPrefixesAgentName(*id)) return vendor + "-" + model.id;
+std::string AgentNameFor(const model::ModelEntry& model, const std::string& product) {
+  const std::optional<model::ProductId> id = model::ParseProductId(product);
+  if (id && model::ProductPrefixesAgentName(*id)) return product + "-" + model.id;
   return model.id;
 }
 
@@ -298,12 +298,12 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
   if (endpoint == nullptr)
     throw std::system_error{config::errc::invalid_config, "The agent this command runs as carries no endpoint to copy"};
 
-  const std::string vendor = StringMember(*endpoint, "vendor");
+  const std::string product = StringMember(*endpoint, "product");
 
   boost::json::object entry;
-  entry["name"] = AgentNameFor(model, vendor);
+  entry["name"] = AgentNameFor(model, product);
 
-  std::string description = model.id + " via " + vendor;
+  std::string description = model.id + " via " + product;
   if (!model.caps.credits.empty()) description += ", " + model.caps.credits;
   entry["description"] = std::move(description);
 
@@ -467,7 +467,7 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   if (!json::HasKey(root, "model_binding") || !root.at("model_binding").is_object())
     throw std::system_error{config::errc::invalid_config, config_path + " has no endpoint to change"};
   boost::json::object& endpoint = root.at("model_binding").as_object();
-  endpoint["vendor"] = update.vendor;
+  endpoint["product"] = update.product;
   endpoint["model"] = update.model;
   endpoint["protocol"] = update.protocol;
   if (update.address.empty()) {

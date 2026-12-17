@@ -29,14 +29,14 @@ mkdir -p .pu
 cat > .pu/agents.json <<'JSON'
 {
   "name": "local-assistant",
-  "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen3.5:2b" }
+  "model_binding": { "product": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen3.5:2b" }
 }
 JSON
 ./build/pu check
 ./build/pu ask --show-usage "why is the sky blue?"
 ```
 
-Hosted vendors use the same shape with a key in the environment; see [docs/configuration.md](docs/configuration.md).
+Hosted products use the same shape with a key in the environment; see [docs/configuration.md](docs/configuration.md).
 
 ## Docs
 
@@ -45,7 +45,7 @@ Hosted vendors use the same shape with a key in the environment; see [docs/confi
 | [docs/commands.md](docs/commands.md) | Every command, flag, and the tools installed beside `pu` |
 | [docs/configuration.md](docs/configuration.md) | `agents.json`, environment variables, logging |
 | [docs/runtime.md](docs/runtime.md) | One `Runtime`: lifecycle, request path, MCP, cancellation |
-| [docs/providers.md](docs/providers.md) | What each vendor puts on the protocol |
+| [docs/providers.md](docs/providers.md) | What each product puts on the protocol |
 | [docs/paging.md](docs/paging.md) | Paged tool output and attachment storage |
 | [docs/web/api.md](docs/web/api.md) | `pu serve`: WebSocket protocol and REST endpoints |
 | [docs/web/ui.md](docs/web/ui.md) | The browser modules and how the page is served |
@@ -53,7 +53,7 @@ Hosted vendors use the same shape with a key in the environment; see [docs/confi
 | [docs/errors.md](docs/errors.md) | Exit statuses and the exception hierarchy |
 | [docs/limitations.md](docs/limitations.md) | What this build does not do |
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
-| [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | What each vendor accepts as a thinking level, measured |
+| [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | What each product accepts as a thinking level, measured |
 | [docs/design/sampling-refusal.md](docs/design/sampling-refusal.md) | What each model refuses of the sampling keys, measured |
 | [docs/design/multi-agent.md](docs/design/multi-agent.md) | Direction for multiple agents, capability security and OIDC |
 | [docs/design/model-capabilities.md](docs/design/model-capabilities.md) | Owners of model capabilities, route keys and catalogue metadata |

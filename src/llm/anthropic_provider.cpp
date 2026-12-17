@@ -252,7 +252,7 @@ void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
       MarkTextStart(request);
     }
   } else {
-    // A block kind this build does not model rides the turn's record whole, so a vendor's
+    // A block kind this build does not model rides the turn's record whole, so a product's
     // new block is data rather than a silence.
     NoteUnread("content_block.type", boost::json::value(type));
     NoteUnread("content_block", block);

@@ -9,7 +9,7 @@
 namespace pu::config {
 
 struct SetupChoice {
-  model::VendorId vendor = model::VendorId::kOllama;
+  model::ProductId product = model::ProductId::kOllama;
   model::Protocol protocol = model::Protocol::kOllamaNative;
   std::string address;
   std::string model;

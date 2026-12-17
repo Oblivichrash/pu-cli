@@ -116,9 +116,9 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it has no "
+        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it has no "
                              "document block, and the block list is where a file would go. "
-                             "Remove the file from the message, or use a vendor that carries "
+                             "Remove the file from the message, or use a product that carries "
                              "one"};
     }
   }
@@ -157,17 +157,17 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it carries "
+          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
-                               "the message, or use a vendor with a document block"};
+                               "the message, or use a product with a document block"};
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
   } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    throw std::system_error{errc::not_supported, "this vendor's attachment protocol is not built here yet"};
+    throw std::system_error{errc::not_supported, "this product's attachment protocol is not built here yet"};
   } else {
-    throw std::system_error{errc::not_supported, "this vendor takes no attachments. Remove the attachment, or switch "
-                         "to a vendor that carries one"};
+    throw std::system_error{errc::not_supported, "this product takes no attachments. Remove the attachment, or switch "
+                         "to a product that carries one"};
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {

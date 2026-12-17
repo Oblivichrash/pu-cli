@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/http_client.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 #include "llm/request_style.hpp"
 #include "pu/llm/streaming_provider.hpp"
 

@@ -91,7 +91,7 @@ struct ExecutionResult {
   // enumerator is zero, so a code that carries one is true.
   std::error_code error_code;
   // What the provider sent this turn that no parser read, merged over every round. It rides
-  // the turn's usage record, so a vendor's new field is data rather than a silence.
+  // the turn's usage record, so a product's new field is data rather than a silence.
   boost::json::value unread;
   TurnTiming timing;
   int blocked_tool_calls = 0;

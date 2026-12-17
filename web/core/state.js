@@ -31,9 +31,9 @@ const PU = {
   editing: null,
   currentAssistantBlocks: [],
   currentAssistantEl: null,
-  vendorShown: "",
-  vendorRoutes: {},
-  vendorDefaultProtocols: {},
+  productShown: "",
+  productRoutes: {},
+  productDefaultProtocols: {},
   protocolShown: "",
   modelBindingProtocolShown: "",
   modelBindingModelShown: "",
@@ -51,7 +51,7 @@ const PU = {
   lastTurnPrompt: null,
   lastTurnLine: "",
   lastTurnCached: null,
-  lastTurnVendor: "",
+  lastTurnProduct: "",
   lastTurnModel: "",
   usageTotal: null,
 
@@ -60,7 +60,7 @@ const PU = {
     inputEl: null,
     sendBtn: null,
     messagesEl: null,
-    vendorSelect: null,
+    productSelect: null,
     protocolSelect: null,
     settings: [],
     settingsRows: null,
@@ -87,16 +87,16 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function contextWindowKey(vendor, model) {
-  return `${vendor || ""} · ${model || ""}`;
+function contextWindowKey(product, model) {
+  return `${product || ""} · ${model || ""}`;
 }
 
-function contextWindowFor(vendor, model) {
-  return CONTEXT_WINDOWS[contextWindowKey(vendor, model)] || null;
+function contextWindowFor(product, model) {
+  return CONTEXT_WINDOWS[contextWindowKey(product, model)] || null;
 }
 
-function setContextWindow(vendor, model, window) {
-  const key = contextWindowKey(vendor, model);
+function setContextWindow(product, model, window) {
+  const key = contextWindowKey(product, model);
   if (Number.isFinite(window) && window > 0) {
     CONTEXT_WINDOWS[key] = window;
   } else {

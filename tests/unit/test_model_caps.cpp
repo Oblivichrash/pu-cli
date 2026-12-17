@@ -47,7 +47,7 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   REQUIRE(rendered.find("x0.17 credits") != std::string::npos);
 }
 
-TEST_CASE("A column the vendor said nothing about is absent, not empty", "[caps]") {
+TEST_CASE("A column the product said nothing about is absent, not empty", "[caps]") {
   const std::vector<model::ModelEntry> models = {ModelWith("plain", {})};
   const std::string rendered = llm::FormatModelList(models, "ollama", "http://127.0.0.1:1",
                                                     "plain", llm::ListingDetail::kCaps);

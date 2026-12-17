@@ -54,7 +54,7 @@ std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_pa
 std::string FindConfigPath();
 
 struct ModelBindingUpdate {
-  std::string vendor;
+  std::string product;
   std::string protocol;
   std::string model;
   std::string address;

@@ -40,10 +40,10 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 
 }  // namespace
 
-TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent]") {
+TEST_CASE("The Tencent header set is the one the product is called by", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
+  cfg.product = model::ProductId::kTencent;
+  cfg.address = model::DefaultAddressFor(model::ProductId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -81,8 +81,8 @@ TEST_CASE("The Tencent header set is the one the vendor is called by", "[tencent
 
 TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
+  cfg.product = model::ProductId::kTencent;
+  cfg.address = model::DefaultAddressFor(model::ProductId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -99,7 +99,7 @@ TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[
   provider->Chat(ChatRequest(history, {}));
 
   REQUIRE(mock_ptr->last_url ==
-          model::DefaultAddressFor(model::VendorId::kTencent) + "/chat/completions");
+          model::DefaultAddressFor(model::ProductId::kTencent) + "/chat/completions");
   REQUIRE(mock_ptr->last_body.find("\"stream\":true") != std::string::npos);
   REQUIRE(HeaderValue(mock_ptr->last_headers, "Authorization") == "Bearer key");
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Agent-Intent"));
@@ -108,8 +108,8 @@ TEST_CASE("A tencent endpoint is the OpenAI protocol at the Tencent address", "[
 
 TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
+  cfg.product = model::ProductId::kTencent;
+  cfg.address = model::DefaultAddressFor(model::ProductId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -138,8 +138,8 @@ TEST_CASE("A tencent provider keeps one conversation across its turns", "[tencen
 
 TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
-  cfg.address = model::DefaultAddressFor(model::VendorId::kTencent);
+  cfg.product = model::ProductId::kTencent;
+  cfg.address = model::DefaultAddressFor(model::ProductId::kTencent);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -162,12 +162,12 @@ TEST_CASE("Two tencent providers are two conversations", "[tencent]") {
 }
 
 TEST_CASE("Every endpoint type carries a thinking level", "[tencent][openai][ollama]") {
-  REQUIRE(model::DefaultAddressFor(model::VendorId::kOllama) == "http://localhost:11434");
+  REQUIRE(model::DefaultAddressFor(model::ProductId::kOllama) == "http://localhost:11434");
 }
 
 TEST_CASE("A configured address is not overridden", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
+  cfg.product = model::ProductId::kTencent;
   cfg.address = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -190,7 +190,7 @@ TEST_CASE("A configured address is not overridden", "[tencent]") {
 
 TEST_CASE("CreateProvider refuses an endpoint that names no address", "[tencent]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
+  cfg.product = model::ProductId::kTencent;
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();

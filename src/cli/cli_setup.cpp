@@ -9,7 +9,7 @@
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 
 #include <algorithm>
 #include <iomanip>
@@ -36,8 +36,8 @@ std::optional<std::string> Ask(const std::string& question, const std::string& f
   return trimmed.empty() ? fallback : trimmed;
 }
 
-std::optional<model::VendorId> ParseVendorAnswer(const std::string& answer,
-                                                   std::span<const model::Vendor> offered) {
+std::optional<model::ProductId> ParseProductAnswer(const std::string& answer,
+                                                   std::span<const model::Product> offered) {
   if (answer.empty()) return std::nullopt;
   bool digits = true;
   for (const char c : answer) {
@@ -53,7 +53,7 @@ std::optional<model::VendorId> ParseVendorAnswer(const std::string& answer,
     }
     return std::nullopt;
   }
-  return model::ParseVendorId(answer);
+  return model::ParseProductId(answer);
 }
 
 }  // namespace
@@ -68,16 +68,16 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
 
   std::cerr << "No agents.json here yet. Three questions and this workspace is ready.\n\n";
 
-  const std::span<const model::Vendor> all = model::Vendors();
+  const std::span<const model::Product> all = model::Products();
   if (all.empty()) {
-    std::cerr << "No vendors are built into this binary.\n";
+    std::cerr << "No products are built into this binary.\n";
     return std::nullopt;
   }
 
   std::size_t widest = 0;
-  for (const model::Vendor& vendor : all) widest = std::max(widest, vendor.name.size());
+  for (const model::Product& product : all) widest = std::max(widest, product.name.size());
 
-  std::cerr << "Which vendor?\n";
+  std::cerr << "Which product?\n";
   for (std::size_t i = 0; i < all.size(); ++i) {
     std::cerr << "  " << (i + 1) << ") " << std::left << std::setw(static_cast<int>(widest))
               << all[i].name << std::right;
@@ -91,21 +91,21 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
   std::cerr << "\n";
 
-  const std::optional<std::string> vendor_answer = Ask("Vendor", std::string(all.front().name));
-  if (!vendor_answer) return std::nullopt;
-  const std::optional<model::VendorId> chosen =
-      ParseVendorAnswer(*vendor_answer, all);
+  const std::optional<std::string> product_answer = Ask("Product", std::string(all.front().name));
+  if (!product_answer) return std::nullopt;
+  const std::optional<model::ProductId> chosen =
+      ParseProductAnswer(*product_answer, all);
   if (!chosen) {
-    std::cerr << "Not a vendor: " << *vendor_answer << ". One of: " << model::VendorNames()
+    std::cerr << "Not a product: " << *product_answer << ". One of: " << model::ProductNames()
               << "\n";
     return std::nullopt;
   }
 
   config::SetupChoice choice;
-  choice.vendor = *chosen;
-  choice.protocol = model::DefaultRoute(choice.vendor).protocol;
+  choice.product = *chosen;
+  choice.protocol = model::DefaultRoute(choice.product).protocol;
 
-  const model::Vendor& row = model::VendorForId(choice.vendor);
+  const model::Product& row = model::ProductForId(choice.product);
   std::cerr << "Which protocol for " << row.name << "?\n";
   std::vector<model::Protocol> offered;
   for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
@@ -118,7 +118,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   for (std::size_t w = 0; w < offered.size(); ++w) {
     std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
     if (w >= row.routes.size()) std::cerr << "  (this product's row does not list it)";
-    switch (model::RouteAttachments(choice.vendor, offered[w])) {
+    switch (model::RouteAttachments(choice.product, offered[w])) {
       case model::AttachmentFormat::kMessagesBlocks:
         std::cerr << "  (pictures and documents)";
         break;
@@ -142,25 +142,25 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
   choice.protocol = *protocol;
 
-  const std::optional<std::string> address = Ask("URL", model::DefaultAddressFor(choice.vendor, choice.protocol));
+  const std::optional<std::string> address = Ask("URL", model::DefaultAddressFor(choice.product, choice.protocol));
   if (!address) return std::nullopt;
   choice.address = *address;
-  // The key belongs to the vendor and is read from the vendor's own variable,
+  // The key belongs to the product and is read from the product's own variable,
   // so the wizard asks for no key and writes none.
-  const std::string_view env_name = model::ApiKeyEnvFor(choice.vendor);
-  if (model::RouteKeyRequired(choice.vendor, choice.protocol) &&
-      !model::ApiKeyFromEnvironment(choice.vendor)) {
-    std::cerr << "\n" << model::VendorName(choice.vendor) << " "
+  const std::string_view env_name = model::ApiKeyEnvFor(choice.product);
+  if (model::RouteKeyRequired(choice.product, choice.protocol) &&
+      !model::ApiKeyFromEnvironment(choice.product)) {
+    std::cerr << "\n" << model::ProductName(choice.product) << " "
               << model::ProtocolName(choice.protocol) << " reads its key from " << env_name
               << ", which is not set.\nSet it and run setup again.\n\n";
     return std::nullopt;
   }
 
   model::ModelBinding probe;
-  probe.vendor = choice.vendor;
+  probe.product = choice.product;
   probe.protocol = choice.protocol;
-  probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.vendor, choice.protocol) : choice.address;
-  probe.api_key = model::ApiKeyFromEnvironment(choice.vendor);
+  probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.product, choice.protocol) : choice.address;
+  probe.api_key = model::ApiKeyFromEnvironment(choice.product);
 
   std::vector<model::ModelEntry> listed;
   try {
@@ -172,7 +172,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   }
 
   if (!listed.empty()) {
-    std::cerr << "\nWhat this vendor offers:\n";
+    std::cerr << "\nWhat this product offers:\n";
     const std::size_t number_width = std::to_string(listed.size()).size();
     std::size_t id_width = 0;
     for (const model::ModelEntry& entry : listed) id_width = std::max(id_width, entry.id.size());
@@ -196,7 +196,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     const std::string& model_answer = *model_prompt;
     if (Trimmed(model_answer).empty()) {
       std::cerr << "A model is needed: "
-                << (listed.empty() ? "type the id your vendor knows it by.\n"
+                << (listed.empty() ? "type the id your product knows it by.\n"
                                    : "type its number, or its id.\n");
       continue;
     }

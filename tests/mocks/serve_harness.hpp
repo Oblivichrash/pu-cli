@@ -298,7 +298,7 @@ inline boost::json::value JsonStr(const std::string& s) {
 }
 
 inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
-                                   const std::string& vendor = "ollama",
+                                   const std::string& product = "ollama",
                                    const std::string& mcp_name = "",
                                    const std::string& mcp_url = "",
                                    int mcp_timeout_ms = 0,
@@ -311,9 +311,9 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
   fs::path path = dir / ".pu" / "agents.json";
 
   boost::json::object endpoint;
-  endpoint["vendor"] = JsonStr(vendor);
+  endpoint["product"] = JsonStr(product);
   endpoint["protocol"] = JsonStr(std::string(model::ProtocolName(
-      model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
+      model::DefaultRoute(model::ParseProductId(product).value()).protocol)));
   endpoint["address"] =
       JsonStr(address_override.empty() ? "http://127.0.0.1:" + std::to_string(endpoint_port)
                                        : address_override);
@@ -481,7 +481,7 @@ class ServeHarness {
     int port_ = 0;
   };
 
-  ServeHarness(UnreachableEndpoint, const std::string& vendor = "ollama") {
+  ServeHarness(UnreachableEndpoint, const std::string& product = "ollama") {
     static std::atomic<int> seq{0};
     std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
                       "_" + std::to_string(seq.fetch_add(1));
@@ -496,7 +496,7 @@ class ServeHarness {
     });
 
     dead_port_ = std::make_unique<ReservedDeadPort>();
-    WriteAgentsFile(home_, dead_port_->Port(), vendor, "", "");
+    WriteAgentsFile(home_, dead_port_->Port(), product, "", "");
 
     {
       ScopedWorkingDir in_home(home_);
@@ -512,7 +512,7 @@ class ServeHarness {
     FAIL("the server never took the port FindFreePort named");
   }
 
-  explicit ServeHarness(const std::string& vendor = "ollama", int endpoint_delay_ms = 0,
+  explicit ServeHarness(const std::string& product = "ollama", int endpoint_delay_ms = 0,
                         std::optional<McpServer> mcp = std::nullopt,
                         std::vector<std::string> tools = {},
                         std::optional<int> endpoint_port = std::nullopt) {
@@ -533,7 +533,7 @@ class ServeHarness {
     if (!endpoint_port) endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
     const int upstream_port = endpoint_port ? *endpoint_port : endpoint_->Port();
 
-    WriteAgentsFile(home_, upstream_port, vendor, mcp ? mcp->name : "",
+    WriteAgentsFile(home_, upstream_port, product, mcp ? mcp->name : "",
                     mcp ? mcp->url : "", mcp ? mcp->timeout_ms : 0, "", tools);
     {
       std::ifstream written(home_ / ".pu" / "agents.json", std::ios::binary);

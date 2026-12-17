@@ -66,7 +66,7 @@ void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
 FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path) {
   FieldCapture report;
-  report.vendor = model::VendorName(endpoint.vendor);
+  report.product = model::ProductName(endpoint.product);
   report.address = endpoint.address;
   report.model = endpoint.model;
 
@@ -93,7 +93,7 @@ FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpCl
   });
   report.stream_parsed = report.frames > 0;
   if (!report.stream_parsed) {
-    report.error = raw.empty() ? "the vendor answered no bytes"
+    report.error = raw.empty() ? "the product answered no bytes"
                                : "no frame of " + std::to_string(raw.size()) + " bytes parsed";
   }
   return report;
@@ -118,11 +118,11 @@ void CollectListingKeys(const boost::json::value& entry, std::map<std::string, s
 
 ListingReport ProbeListing(const model::ModelBinding& endpoint, pu::http::HttpClient& http) {
   ListingReport report;
-  report.vendor = model::VendorName(endpoint.vendor);
+  report.product = model::ProductName(endpoint.product);
 
-  const std::optional<model::ListingTarget> target = ListingTargetForVendor(endpoint);
+  const std::optional<model::ListingTarget> target = ListingTargetForProduct(endpoint);
   if (!target) {
-    report.error = "no listing is known for vendor " + report.vendor;
+    report.error = "no listing is known for product " + report.product;
     return report;
   }
   report.url = target->url;
@@ -194,7 +194,7 @@ ListingReport ProbeListing(const model::ModelBinding& endpoint, pu::http::HttpCl
 
 std::string FormatListingReport(const ListingReport& report) {
   std::ostringstream out;
-  out << "vendor: " << report.vendor << "  listing: " << report.url << "\n";
+  out << "product: " << report.product << "  listing: " << report.url << "\n";
   if (!report.error.empty()) {
     out << "http " << report.http_status << "  " << report.error << "\n";
     return out.str();
@@ -218,14 +218,14 @@ std::string FormatListingReport(const ListingReport& report) {
     for (const std::string& field : report.shape_fields_absent) {
       out << "  " << field << "\n";
     }
-    out << "a shape for this vendor names these differently, or drops them\n";
+    out << "a shape for this product names these differently, or drops them\n";
   }
   return out.str();
 }
 
 std::string FormatFieldCapture(const FieldCapture& report) {
   std::ostringstream out;
-  out << "vendor: " << report.vendor << "  address: " << report.address
+  out << "product: " << report.product << "  address: " << report.address
       << "  model: " << report.model << "\n";
   out << "http " << report.http_status << "  bytes: " << report.bytes
       << "  frames parsed: " << report.frames << "\n";

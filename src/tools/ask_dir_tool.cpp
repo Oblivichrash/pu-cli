@@ -44,7 +44,7 @@ std::string NoDelegate(const std::string& target, const std::string& agent) {
   const std::string what = agent.empty() ? target : agent;
   return "'" + what + "' configures no agent: it has no .pu/agents.json. Write one with "
          "write_file, in the shape of this workspace's own .pu/agents.json ({\"name\": "
-         "\"<name>\", \"model_binding\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+         "\"<name>\", \"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
 }
 
 void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
@@ -84,7 +84,7 @@ std::string AskDirTool::Description() const {
          "open.\n"
          "A directory must already carry its own configuration before you ask it: write "
          "'<dir>/.pu/agents.json' with write_file first, holding {\"name\": \"name\", "
-         "\"model_binding\": {\"vendor\": ..., \"model\": ...}} (the same shape as this "
+         "\"model_binding\": {\"product\": ..., \"model\": ...}} (the same shape as this "
          "workspace's own .pu/agents.json). It is not created for you, and a directory "
          "without one is refused rather than answered.";
 }

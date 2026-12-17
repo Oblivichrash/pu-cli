@@ -5,7 +5,7 @@
 
 #include "pu/core/json.hpp"
 
-#include "pu/model/vendor.hpp"
+#include "pu/model/product.hpp"
 
 
 #include <memory>
@@ -15,11 +15,11 @@ namespace pu::model {
 
 namespace {
 
-VendorId ReadVendor(const boost::json::value& j) {
-  const std::string name = json::ValueOrDefault<std::string>(j, "vendor", "");
-  if (name.empty()) throw std::system_error{config::errc::invalid_config, "Missing vendor in endpoint: name one of " + VendorNames()};
-  const std::optional<VendorId> parsed = ParseVendorId(name);
-  if (!parsed) throw std::system_error{config::errc::invalid_config, "Unknown vendor: " + name};
+ProductId ReadProduct(const boost::json::value& j) {
+  const std::string name = json::ValueOrDefault<std::string>(j, "product", "");
+  if (name.empty()) throw std::system_error{config::errc::invalid_config, "Missing product in endpoint: name one of " + ProductNames()};
+  const std::optional<ProductId> parsed = ParseProductId(name);
+  if (!parsed) throw std::system_error{config::errc::invalid_config, "Unknown product: " + name};
   return *parsed;
 }
 
@@ -47,7 +47,7 @@ void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
       throw std::system_error{config::errc::invalid_config,
                               "'system_prompt' belongs at the agent level, not inside model_binding"};
     }
-    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+    if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" ||
@@ -56,7 +56,7 @@ void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
     }
     if (RouteNamesKey(cfg, key)) continue;
     throw std::system_error{config::errc::invalid_config, "'endpoint." + std::string(key) + "' does not belong to " +
-                       std::string(VendorName(cfg.vendor)) + " " +
+                       std::string(ProductName(cfg.product)) + " " +
                        std::string(ProtocolName(cfg.protocol)) + "; it carries " +
                        RouteKeyList(cfg)};
   }
@@ -65,13 +65,13 @@ void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
 }  // namespace
 
 void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
-  cfg.vendor = ReadVendor(j);
+  cfg.product = ReadProduct(j);
   cfg.protocol = ReadProtocol(j);
   cfg.address = json::ValueOrDefault<std::string>(j, "address", "");
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key")) {
-    throw std::system_error{config::errc::invalid_config, "'endpoint.api_key' is not read: the key is the vendor's own variable, " +
-                       std::string(ApiKeyEnvFor(cfg.vendor))};
+    throw std::system_error{config::errc::invalid_config, "'endpoint.api_key' is not read: the key is the product's own variable, " +
+                       std::string(ApiKeyEnvFor(cfg.product))};
   }
   cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
   cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
@@ -99,21 +99,21 @@ ModelBinding ReadModelBinding(const boost::json::value& j) {
   return cfg;
 }
 
-const Vendor& VendorForConfig(const ModelBinding& cfg) {
+const Product& ProductForConfig(const ModelBinding& cfg) {
   if (cfg.address.empty()) {
-    throw std::system_error{config::errc::invalid_config, "Missing address for vendor: " + std::string(VendorName(cfg.vendor))};
+    throw std::system_error{config::errc::invalid_config, "Missing address for product: " + std::string(ProductName(cfg.product))};
   }
-  return VendorForId(cfg.vendor);
+  return ProductForId(cfg.product);
 }
 
-ModelBinding ModelBindingForVendor(std::string_view vendor) {
-  const std::optional<VendorId> id = ParseVendorId(vendor);
+ModelBinding ModelBindingForProduct(std::string_view product) {
+  const std::optional<ProductId> id = ParseProductId(product);
   if (!id) {
-    throw std::system_error{config::errc::invalid_config, "Unknown vendor: " + std::string(vendor) + "; name one of " +
-                           VendorNames()};
+    throw std::system_error{config::errc::invalid_config, "Unknown product: " + std::string(product) + "; name one of " +
+                           ProductNames()};
   }
   ModelBinding cfg;
-  cfg.vendor = *id;
+  cfg.product = *id;
   cfg.protocol = DefaultRoute(*id).protocol;
   cfg.address = DefaultAddressFor(*id, cfg.protocol);
   cfg.api_key = ApiKeyFromEnvironment(*id);

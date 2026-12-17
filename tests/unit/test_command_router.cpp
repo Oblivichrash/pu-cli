@@ -51,7 +51,7 @@ struct RouterFixture {
         {"name", "chat"},
         {"description", "Default agent"},
         {"model_binding",
-         {{"vendor", "ollama"},
+         {{"product", "ollama"},
                       {"protocol", "ollama-native"},
           {"address", "http://127.0.0.1:11434"},
           {"model", "chat-model"}}},
@@ -148,7 +148,7 @@ TEST_CASE("CommandRouter gives /model-binding the address its type implies", "[r
   reply = f.Route("/model-binding tencent deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultAddressFor(model::VendorId::kTencent)) != std::string::npos);
+  REQUIRE(output.find(model::DefaultAddressFor(model::ProductId::kTencent)) != std::string::npos);
 
   reply = f.Route("/model-binding ollama llama3");
   REQUIRE(reply.ok);

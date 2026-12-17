@@ -1,2 +1,0 @@
-add_library(pu_vendor_deepseek STATIC descriptor.cpp)
-target_link_libraries(pu_vendor_deepseek PUBLIC pu_llm_base)

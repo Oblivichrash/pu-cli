@@ -64,4 +64,4 @@ What this does not bound is a conversation that runs many *different* commands, 
 
 The pager holds one other kind of buffer: the bytes a message carries rather than text a command printed. `Pager::Attach` stores them under `retain_payload_bytes` and refuses anything over `max_payload_bytes`, both in the same `paging` block as the numbers above, because the reason is the same one — one bound shared with command output would let a screenshot evict the log a model is still reading.
 
-A payload has no lines, no page and no cursor, so anything that pages reads `IsPayload()` before it reads a line, and a message keeps only the buffer's id. What a vendor is sent is that buffer's bytes encoded for its own protocol, which is [providers.md](providers.md)'s question rather than this document's.
+A payload has no lines, no page and no cursor, so anything that pages reads `IsPayload()` before it reads a line, and a message keeps only the buffer's id. What a product is sent is that buffer's bytes encoded for its own protocol, which is [providers.md](providers.md)'s question rather than this document's.

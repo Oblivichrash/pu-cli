@@ -22,7 +22,7 @@ struct category_impl final : std::error_category {
       case errc::bad_response:
         return "the provider answered something this protocol has no shape for";
       case errc::not_supported:
-        return "the vendor, or this build of its protocol, cannot carry what the turn asks";
+        return "the product, or this build of its protocol, cannot carry what the turn asks";
       case errc::incomplete_tool_call:
         return "a tool call was cut off before its arguments were complete";
       case errc::request_too_large:

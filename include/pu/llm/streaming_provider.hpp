@@ -83,7 +83,7 @@ class StreamingProvider : public LLMProvider {
 
   // What the provider sent this turn that no parser read, by dotted path, the first value
   // winning. Containers ride capped; the whole record is capped per turn. It rides the
-  // turn's own record, so a vendor's new field is data rather than a silence.
+  // turn's own record, so a product's new field is data rather than a silence.
   void NoteUnread(std::string path, const boost::json::value& value);
   // Every key of `object` that is not in `read` is noted under `path.key`.
   void NoteUnreadKeys(const boost::json::value& object, std::string_view path,

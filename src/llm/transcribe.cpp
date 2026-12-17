@@ -75,9 +75,9 @@ std::string Transcribe(const model::ModelBinding& cfg, pu::http::HttpClient& htt
   const std::string address = cfg.TranscriptionHost();
 
   std::string_view route = cfg.transcription_path;
-  if (route.empty() && !dedicated) route = model::VendorTranscriptionPath(cfg.vendor);
+  if (route.empty() && !dedicated) route = model::ProductTranscriptionPath(cfg.product);
   if (route.empty()) {
-    throw std::system_error{errc::not_supported, "the vendor " + std::string(model::VendorName(cfg.vendor)) +
+    throw std::system_error{errc::not_supported, "the product " + std::string(model::ProductName(cfg.product)) +
                                           " has no transcription route"};
   }
   if (audio.empty()) return {};

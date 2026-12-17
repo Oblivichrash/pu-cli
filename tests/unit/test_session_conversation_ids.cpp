@@ -17,7 +17,7 @@ namespace {
 model::ModelBinding TencentBinding(const std::string& model = "hy4flash-free",
                                    const std::string& address = "https://upstream.test/v2") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kTencent;
+  cfg.product = model::ProductId::kTencent;
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = address;
   cfg.model = model;

@@ -57,7 +57,7 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
   j.as_object()["security"] = security;
 
   json::value endpoint = {
-      {"vendor", (entry.model_binding.vendor == model::VendorId::kOpenAI) ? "openai" : "ollama"},
+      {"product", (entry.model_binding.product == model::ProductId::kOpenAI) ? "openai" : "ollama"},
       {"protocol", std::string(model::ProtocolName(entry.model_binding.protocol))},
       {"address", entry.model_binding.address},
       {"model", entry.model_binding.model},
@@ -218,14 +218,14 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(cfg.name == "solo");
-  REQUIRE(cfg.model_binding.vendor == model::VendorId::kOllama);
+  REQUIRE(cfg.model_binding.product == model::ProductId::kOllama);
   REQUIRE(cfg.model_binding.model == "qwen2.5:0.5b");
-  REQUIRE(cfg.model_binding.address == model::DefaultAddressFor(model::VendorId::kOllama));
+  REQUIRE(cfg.model_binding.address == model::DefaultAddressFor(model::ProductId::kOllama));
 }
 
 TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config][delegation]") {
@@ -233,14 +233,14 @@ TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config]
   tmp.write(R"({
     "name": "solo",
     "delegation": "open",
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
   REQUIRE(config::LoadAgentConfig(tmp.path.string()).delegation == "open");
 
   TempConfigFile silent;
   silent.write(R"({
     "name": "solo",
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
   REQUIRE(config::LoadAgentConfig(silent.path.string()).delegation == "closed");
 
@@ -248,7 +248,7 @@ TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config]
   bad.write(R"({
     "name": "solo",
     "delegation": "maybe",
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(bad.path.string()),
                       Catch::Matchers::ContainsSubstring("\"open\" or \"closed\""));
@@ -260,7 +260,7 @@ TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
   tmp.write(R"({
     "name": "solo",
     "tools": ["bash", "mcp.files", "mcp.files.search"],
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
@@ -271,7 +271,7 @@ TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
     bad.write(std::string(R"({
     "name": "solo",
     "tools": [")") + shape + R"("],
-    "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
+    "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
     REQUIRE_THROWS_AS(config::LoadAgentConfig(bad.path.string()), std::system_error);
   }
@@ -279,17 +279,17 @@ TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
 
 TEST_CASE("A single-agent file that does not name itself is refused", "[agent_config][single]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })");
+  tmp.write(R"({ "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "m" } })");
 
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
                       Catch::Matchers::ContainsSubstring("must name itself"));
 }
 
-TEST_CASE("An endpoint takes the vendor's own variable for its key", "[agent_config][single]") {
+TEST_CASE("An endpoint takes the product's own variable for its key", "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "model_binding": { "vendor": "tencent", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
+    "model_binding": { "product": "tencent", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
   })");
 
   SECTION("set") {
@@ -306,24 +306,24 @@ TEST_CASE("An endpoint takes the vendor's own variable for its key", "[agent_con
   }
 }
 
-TEST_CASE("A file that names a key is refused, and the refusal names the vendor's variable",
+TEST_CASE("A file that names a key is refused, and the refusal names the product's variable",
           "[agent_config][single]") {
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "model_binding": { "vendor": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${MY_OWN_KEY}" }
+    "model_binding": { "product": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${MY_OWN_KEY}" }
   })");
 
   ScopedEnvVar own("MY_OWN_KEY", "from-the-file");
-  ScopedEnvVar vendor("TENCENT_API_KEY", "from-the-vendor");
+  ScopedEnvVar product("TENCENT_API_KEY", "from-the-product");
 
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
                       Catch::Matchers::ContainsSubstring("TENCENT_API_KEY"));
 }
 
-TEST_CASE("The setup writes no key; the vendor's variable is the key", "[setup]") {
+TEST_CASE("The setup writes no key; the product's variable is the key", "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kTencent;
+  choice.product = model::ProductId::kTencent;
   choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
@@ -333,9 +333,9 @@ TEST_CASE("The setup writes no key; the vendor's variable is the key", "[setup]"
   REQUIRE(!parsed.at("model_binding").as_object().contains("api_key"));
 }
 
-TEST_CASE("A vendor that reads a key is refused when its variable is unset", "[setup]") {
+TEST_CASE("A product that reads a key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kTencent;
+  choice.product = model::ProductId::kTencent;
   choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "");
@@ -343,34 +343,34 @@ TEST_CASE("A vendor that reads a key is refused when its variable is unset", "[s
                       Catch::Matchers::ContainsSubstring("TENCENT_API_KEY"));
 }
 
-TEST_CASE("Every vendor names a key variable, and optional routes take none", "[setup]") {
-  for (const model::Vendor& vendor : model::Vendors()) {
-    INFO(vendor.name);
-    REQUIRE(!model::ApiKeyEnvFor(vendor.id).empty());
+TEST_CASE("Every product names a key variable, and optional routes take none", "[setup]") {
+  for (const model::Product& product : model::Products()) {
+    INFO(product.name);
+    REQUIRE(!model::ApiKeyEnvFor(product.id).empty());
   }
 
-  const std::vector<std::pair<model::VendorId, model::Protocol>> optional{
-      {model::VendorId::kLlamaCpp, model::Protocol::kChatCompletions},
-      {model::VendorId::kOllama, model::Protocol::kOllamaNative},
+  const std::vector<std::pair<model::ProductId, model::Protocol>> optional{
+      {model::ProductId::kLlamaCpp, model::Protocol::kChatCompletions},
+      {model::ProductId::kOllama, model::Protocol::kOllamaNative},
   };
   for (const auto& [id, protocol] : optional) {
-    INFO(model::VendorName(id));
+    INFO(model::ProductName(id));
     REQUIRE_FALSE(model::RouteKeyRequired(id, protocol));
     config::SetupChoice choice;
-    choice.vendor = id;
+    choice.product = id;
     choice.protocol = protocol;
     choice.model = "m";
     REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
   }
 
-  REQUIRE(model::RouteKeyRequired(model::VendorId::kOllama, model::Protocol::kChatCompletions));
+  REQUIRE(model::RouteKeyRequired(model::ProductId::kOllama, model::Protocol::kChatCompletions));
 
   ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
   config::SetupChoice local;
-  local.vendor = model::VendorId::kLlamaCpp;
+  local.product = model::ProductId::kLlamaCpp;
   local.protocol = model::Protocol::kChatCompletions;
   local.model = "m";
-  REQUIRE(model::ApiKeyEnvFor(model::VendorId::kLlamaCpp) == "LLAMA_API_KEY");
+  REQUIRE(model::ApiKeyEnvFor(model::ProductId::kLlamaCpp) == "LLAMA_API_KEY");
   REQUIRE(!boost::json::parse(config::RenderSetupConfig(local))
                .at("model_binding")
                .as_object()
@@ -380,7 +380,7 @@ TEST_CASE("Every vendor names a key variable, and optional routes take none", "[
 TEST_CASE("Ollama cloud requires the key while its local route does not", "[setup]") {
   ScopedEnvVar env("OLLAMA_API_KEY", "");
   config::SetupChoice cloud;
-  cloud.vendor = model::VendorId::kOllama;
+  cloud.product = model::ProductId::kOllama;
   cloud.protocol = model::Protocol::kChatCompletions;
   cloud.model = "m";
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(cloud),
@@ -390,7 +390,7 @@ TEST_CASE("Ollama cloud requires the key while its local route does not", "[setu
 TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there is none",
           "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kOllama;
+  choice.product = model::ProductId::kOllama;
   choice.address = "http://localhost:9999";
   choice.model = "qwen2.5:0.5b";
   choice.agent_name = "default";
@@ -403,7 +403,7 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(!json::HasKey(parsed, "agents"));
   REQUIRE(boost::json::value_to<std::string>(parsed.at("name")) == "default");
   const auto& endpoint = parsed.at("model_binding").as_object();
-  REQUIRE(boost::json::value_to<std::string>(endpoint.at("vendor")) == "ollama");
+  REQUIRE(boost::json::value_to<std::string>(endpoint.at("product")) == "ollama");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("address")) == "http://localhost:9999");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("model")) == "qwen2.5:0.5b");
   REQUIRE(endpoint.find("api_key") == endpoint.end());
@@ -411,7 +411,7 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
 
 TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kOpenAI;
+  choice.product = model::ProductId::kOpenAI;
   choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "gpt-4o-mini";
 
@@ -422,7 +422,7 @@ TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
 
 TEST_CASE("A choice with no model is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kOllama;
+  choice.product = model::ProductId::kOllama;
   choice.model = "   ";
 
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
@@ -431,7 +431,7 @@ TEST_CASE("A choice with no model is refused", "[setup]") {
 
 TEST_CASE("A choice with no agent name is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kOllama;
+  choice.product = model::ProductId::kOllama;
   choice.model = "m";
   choice.agent_name = " ";
 
@@ -445,11 +445,11 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
   fs::create_directories(workspace / ".pu");
   {
     std::ofstream file(workspace / ".pu" / "agents.json", std::ios::trunc);
-    file << R"({ "name": "kept", "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "m" } })";
+    file << R"({ "name": "kept", "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "m" } })";
   }
 
   config::SetupChoice choice;
-  choice.vendor = model::VendorId::kOllama;
+  choice.product = model::ProductId::kOllama;
   choice.model = "other";
 
   REQUIRE_THROWS_WITH(config::WriteSetupConfig(choice, workspace.string()),
@@ -467,7 +467,7 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
         "name": "chat",
         "description": "Local Chat",
         "model_binding": {
-          "vendor": "ollama", "protocol": "ollama-native",
+          "product": "ollama", "protocol": "ollama-native",
           "address": "http://localhost:11434",
           "model": "qwen3.5:4b",
           "temperature": 0.7
@@ -482,7 +482,7 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
     config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
 
     REQUIRE(cfg.name == "chat");
-    REQUIRE(cfg.model_binding.vendor == model::VendorId::kOllama);
+    REQUIRE(cfg.model_binding.product == model::ProductId::kOllama);
     REQUIRE(cfg.model_binding.model == "qwen3.5:4b");
     REQUIRE(cfg.security.sandbox_root == "/tmp");
   }
@@ -499,11 +499,11 @@ TEST_CASE("LoadAgentsConfig throws on invalid JSON", "[agent_config]") {
   REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
 }
 
-TEST_CASE("An endpoint may leave out the address its vendor supplies", "[agent_config]") {
+TEST_CASE("An endpoint may leave out the address its product supplies", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" }
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" }
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
@@ -513,21 +513,21 @@ TEST_CASE("An endpoint may leave out the address its vendor supplies", "[agent_c
 
 TEST_CASE("An endpoint without a model is still refused", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "name": "chat", "model_binding": { "vendor": "ollama", "protocol": "ollama-native" } })");
+  tmp.write(R"({ "name": "chat", "model_binding": { "product": "ollama", "protocol": "ollama-native" } })");
 
   REQUIRE_THROWS_AS(config::LoadAgentConfig(tmp.path.string()), std::runtime_error);
 }
 
-TEST_CASE("An endpoint naming no vendor is refused, and says which field is missing",
+TEST_CASE("An endpoint naming no product is refused, and says which field is missing",
           "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({ "name": "chat", "model_binding": { "address": "http://localhost", "model": "x" } })");
 
   try {
     (void)config::LoadAgentConfig(tmp.path.string());
-    FAIL("an endpoint with no vendor was accepted");
+    FAIL("an endpoint with no product was accepted");
   } catch (const std::exception& e) {
-    REQUIRE(std::string(e.what()).find("Missing vendor") != std::string::npos);
+    REQUIRE(std::string(e.what()).find("Missing product") != std::string::npos);
     REQUIRE(std::string(e.what()).find("ollama") != std::string::npos);
   }
 }
@@ -537,7 +537,7 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   config::AgentEntry entry;
   entry.name = "test";
   entry.description = "desc";
-  entry.model_binding.vendor = model::VendorId::kOpenAI;
+  entry.model_binding.product = model::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.test.com";
   entry.model_binding.model = "test-model";
 
@@ -547,7 +547,7 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(loaded.name == "test");
-  REQUIRE(loaded.model_binding.vendor == model::VendorId::kOpenAI);
+  REQUIRE(loaded.model_binding.product == model::ProductId::kOpenAI);
   REQUIRE(loaded.model_binding.address == "https://api.test.com");
   REQUIRE(loaded.model_binding.api_key == "secret");
 }
@@ -573,7 +573,7 @@ TEST_CASE("ComposeSystemPrompt leaves a bare agent's prompt alone", "[agent_conf
 
 TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kOllama;
+  cfg.product = model::ProductId::kOllama;
   cfg.protocol = model::Protocol::kOllamaNative;
   cfg.address = "http://localhost:11434";
   cfg.model = "llama3.2";
@@ -587,7 +587,7 @@ TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
 
 TEST_CASE("CreateProvider creates OpenAIEndpoint", "[agent_config]") {
   model::ModelBinding cfg;
-  cfg.vendor = model::VendorId::kOpenAI;
+  cfg.product = model::ProductId::kOpenAI;
   cfg.address = "https://api.openai.com/v1";
   cfg.model = "gpt-4o-mini";
   cfg.api_key = "key";
@@ -603,7 +603,7 @@ TEST_CASE("ExpandEnvVars warns on undefined variable", "[agent_config]") {
         "name": "x",
         "system_prompt": "${UNDEFINED_VAR_FOR_TEST}",
         "model_binding": {
-          "vendor": "ollama", "protocol": "ollama-native",
+          "product": "ollama", "protocol": "ollama-native",
           "address": "http://localhost:11434",
           "model": "llama3.2"
         }
@@ -619,7 +619,7 @@ TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
   std::string json = R"({
         "name": "deepseek",
         "model_binding": {
-          "vendor": "openai", "protocol": "chat-completions",
+          "product": "openai", "protocol": "chat-completions",
           "address": "https://api.deepseek.com/v1",
           "model": "deepseek-reasoner",
           "thinking": "high"
@@ -636,7 +636,7 @@ TEST_CASE("A top-level system prompt becomes the endpoint's prompt", "[agent_con
         "name": "chat",
         "system_prompt": "be brief",
         "model_binding": {
-          "vendor": "ollama", "protocol": "ollama-native", "model": "qwen"
+          "product": "ollama", "protocol": "ollama-native", "model": "qwen"
         }
       })");
 
@@ -650,7 +650,7 @@ TEST_CASE("A nested system prompt is refused", "[agent_config]") {
   tmp.write(R"({
         "name": "chat",
         "model_binding": {
-          "vendor": "ollama", "protocol": "ollama-native", "model": "qwen",
+          "product": "ollama", "protocol": "ollama-native", "model": "qwen",
           "system_prompt": "not here"
         }
       })");
@@ -664,7 +664,7 @@ TEST_CASE("A thinking level named default is refused", "[agent_config]") {
   tmp.write(R"({
         "name": "chat",
         "model_binding": {
-          "vendor": "openai", "protocol": "chat-completions",
+          "product": "openai", "protocol": "chat-completions",
           "address": "https://api.openai.com/v1",
           "model": "gpt-4.1",
           "thinking": "default"
@@ -680,7 +680,7 @@ TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_conf
   tmp.write(R"({
         "name": "cb",
         "model_binding": {
-          "vendor": "tencent", "protocol": "chat-completions",
+          "product": "tencent", "protocol": "chat-completions",
           "model": "deepseek-v4.1-flash",
           "context_window": 250000
         }
@@ -692,7 +692,7 @@ TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_conf
 
 TEST_CASE("An absent context window stays absent", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"} })");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"} })");
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE_FALSE(cfg.model_binding.context_window.has_value());
 }
@@ -701,7 +701,7 @@ TEST_CASE("LoadAgentsConfig uses defaults for an absent endpoint option", "[agen
   TempConfigFile tmp;
   std::string json = R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen" }
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "address": "http://localhost:11434", "model": "qwen" }
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
@@ -712,7 +712,7 @@ TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]")
   TempConfigFile tmp;
   config::AgentEntry entry;
   entry.name = "deepseek";
-  entry.model_binding.vendor = model::VendorId::kOpenAI;
+  entry.model_binding.product = model::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.deepseek.com/v1";
   entry.model_binding.model = "deepseek-reasoner";
   entry.model_binding.route_values["thinking"] = "medium";
@@ -729,7 +729,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
     "name": "source-agent",
     "description": "whatever it says",
     "model_binding": {
-      "vendor": "tencent", "protocol": "chat-completions",
+      "product": "tencent", "protocol": "chat-completions",
       "model": "some-model",
       "temperature": 0.3,
       "max_tokens": 4096,
@@ -756,7 +756,7 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "model_binding": {"vendor": "tencent", "protocol": "chat-completions", "model": "some-model"}
+    "model_binding": {"product": "tencent", "protocol": "chat-completions", "model": "some-model"}
   })");
 
   model::ModelEntry model{"glm-5.1", {}};
@@ -771,7 +771,7 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "model_binding": {"vendor": "openai", "protocol": "chat-completions", "address": "https://api.deepseek.com/v1", "model": "m"}
+    "model_binding": {"product": "openai", "protocol": "chat-completions", "address": "https://api.deepseek.com/v1", "model": "m"}
   })");
 
   const std::string rendered = config::FormatAgentEntry(model::ModelEntry{"plain", {}}, source);
@@ -781,7 +781,7 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
 
 TEST_CASE("FindRawAgentEntry reads the file as written, not as resolved", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"vendor": "tencent", "protocol": "chat-completions", "model": "m1", "address": "${HOST}"} })");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "tencent", "protocol": "chat-completions", "model": "m1", "address": "${HOST}"} })");
 
   const std::optional<boost::json::value> found =
       config::FindRawAgentEntry(tmp.path.string(), "a");
@@ -795,7 +795,7 @@ TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]"
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "paging": { "page_lines": 40, "max_lines": 90, "capture_bytes": 4096,
                     "retain_bytes": 8192, "retain_buffers": 3 }
       })");
@@ -814,7 +814,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "paging": { "page_lines": 0, "max_lines": 0, "capture_bytes": 1,
                     "retain_bytes": 1, "retain_buffers": 0 }
       })");
@@ -831,7 +831,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
 
 TEST_CASE("An agent with no paging block keeps the default budget", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({ "name": "chat", "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" } })");
+  tmp.write(R"({ "name": "chat", "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" } })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   const paging::Budget defaults;
@@ -847,7 +847,7 @@ TEST_CASE("An unknown agent field is refused", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "output": { "page_lines": 40 }
       })");
 
@@ -859,7 +859,7 @@ TEST_CASE("persona is refused as an unknown agent field", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
-        "model_binding": { "vendor": "ollama", "protocol": "ollama-native", "model": "qwen" },
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" },
         "persona": "persona.md"
       })");
 
@@ -875,7 +875,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
     "description": "kept",
     "system_prompt": "kept as written",
     "model_binding": {
-      "vendor": "tencent", "protocol": "chat-completions",
+      "product": "tencent", "protocol": "chat-completions",
       "model": "m",
       "temperature": 0.3
     },
@@ -884,7 +884,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
 
   config::ModelBindingUpdate update;
   update.protocol = "ollama-native";
-  update.vendor = "ollama";
+  update.product = "ollama";
   update.model = "qwen";
   config::UpdateAgentModelBinding(tmp.path.string(), update);
 
@@ -895,18 +895,18 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   CHECK(text.find("\"delegates\"") != std::string::npos);
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  CHECK(cfg.model_binding.vendor == model::VendorId::kOllama);
+  CHECK(cfg.model_binding.product == model::ProductId::kOllama);
   CHECK(cfg.model_binding.model == "qwen");
-  CHECK(cfg.model_binding.address == model::DefaultAddressFor(model::VendorId::kOllama));
+  CHECK(cfg.model_binding.address == model::DefaultAddressFor(model::ProductId::kOllama));
 }
 
 TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][write]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"}})");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"}})");
 
   config::ModelBindingUpdate update;
   update.protocol = "ollama-native";
-  update.vendor = "ollama";
+  update.product = "ollama";
   update.model = "qwen";
   config::UpdateAgentModelBinding(tmp.path.string(), update);
 
@@ -921,7 +921,7 @@ TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][writ
 #ifdef _WIN32
 TEST_CASE("A Windows endpoint write names the operating system's reason", "[agent_config][write]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"vendor": "ollama", "protocol": "ollama-native", "model": "m"}})");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"}})");
 
   HANDLE held = ::CreateFileW(tmp.path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -929,7 +929,7 @@ TEST_CASE("A Windows endpoint write names the operating system's reason", "[agen
 
   config::ModelBindingUpdate update;
   update.protocol = "ollama-native";
-  update.vendor = "ollama";
+  update.product = "ollama";
   update.model = "qwen";
   try {
     config::UpdateAgentModelBinding(tmp.path.string(), update);

@@ -93,7 +93,7 @@ class Runtime {
   }
 
   void EnableApprovalGate() {
-    assert(is_initialized_ && "Initialize() must run before any vendor");
+    assert(is_initialized_ && "Initialize() must run before any product");
     executor_->EnableApprovalGate();
   }
   void SetOnApprovalAsk(std::function<void(const std::string&)> cb) {
@@ -131,7 +131,7 @@ class Runtime {
   std::string CurrentThinkingLevel() const;
   int ContextWindow() const;
   // What the catalogue says about the model in force: the entry named by the binding,
-  // read from the vendor's catalogue when it can be reached, and all-unstated when it
+  // read from the product's catalogue when it can be reached, and all-unstated when it
   // cannot. Cached for the binding it was read for.
   const model::ModelConstraints& CurrentConstraints() const;
   std::optional<std::string> ThinkingOverride() const;

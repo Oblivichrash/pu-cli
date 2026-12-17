@@ -114,7 +114,7 @@ int StatusForAsk(const ExecutionResult& result) {
   if (!result.has_error) return status::kOk;
   // A refusal no retry mends is the invocation's fault, not the provider's: one this build
   // made before the request left -- an address it cannot read, a scheme it refuses -- and
-  // one the vendor or the protocol cannot carry at all.
+  // one the product or the protocol cannot carry at all.
   if (result.error_code == core::errc::invalid_url ||
       result.error_code == core::errc::invalid_request ||
       result.error_code == llm::errc::not_supported) {
@@ -127,10 +127,10 @@ int StatusForAsk(const ExecutionResult& result) {
 
 namespace pu::cli {
 
-model::ModelBinding ReadOnlyModelBinding(const std::string& vendor, const std::string& model,
+model::ModelBinding ReadOnlyModelBinding(const std::string& product, const std::string& model,
                                Runtime& runtime) {
   model::ModelBinding endpoint =
-      vendor.empty() ? runtime.CurrentModelBinding() : model::ModelBindingForVendor(vendor);
+      product.empty() ? runtime.CurrentModelBinding() : model::ModelBindingForProduct(product);
   if (!model.empty()) endpoint.model = model;
   return endpoint;
 }

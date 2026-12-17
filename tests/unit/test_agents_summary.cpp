@@ -18,7 +18,7 @@ pu::AgentManager AgentManagerOf(const std::string& name, const std::string& desc
   pu::config::AgentEntry entry;
   entry.name = name;
   entry.description = description;
-  entry.model_binding.vendor = pu::model::VendorId::kTencent;
+  entry.model_binding.product = pu::model::ProductId::kTencent;
   entry.model_binding.model = model;
   pu::AgentManager agents;
   agents.LoadAgentConfigs({entry});
@@ -34,7 +34,7 @@ TEST_CASE("The JSON shape is the one pu agents --json answers with", "[agents]")
 
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "name", "") == "fast");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "description", "") == "the cheap one");
-  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "vendor", "") == "tencent");
+  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "product", "") == "tencent");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "model", "") == "flash");
 
   const boost::json::value bare = pu::config::AgentAsJson(AgentManagerOf("fast", "", "flash"));
