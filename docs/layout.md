@@ -27,9 +27,10 @@ src/
 ├── cli/                  # the commands a human or a shell invokes, their flags and output
 ├── config/               # agents.json: entries, setup, the endpoint they name
 ├── core/                 # logging, platform, HTTP client, SSE, retry; the lowest error categories
-├── llm/                  # the providers, the vendor table, the endpoint
-│   ├── model/            # the endpoint, the vendor, the route
+├── llm/                  # the providers, the protocols, the model-binding value objects
+│   ├── model/            # the endpoint, the vendor vocabulary, the route shape
 │   └── protocols/        # one file per wire
+├── vendors/              # one descriptor per product and the explicit registry
 ├── mcp/                  # integration: transports, JSON-RPC client
 ├── runtime/              # runtime, executor, command router
 ├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
@@ -53,7 +54,10 @@ The build is static libraries, one per module, each linking only the ones its ta
 | Module | Links | Holds |
 |---|---|---|
 | `pu_core` | nothing (the bottom) | logging, platform, the process runner, the HTTP client, the event parser, the lowest error categories |
-| `pu_llm` | `pu_core` | the providers, their protocols, the vendor table, the endpoint |
+| `pu_llm_base` | `pu_core` | the providers, their protocols, and the model-binding value objects |
+| `pu_vendor_*` | `pu_llm_base` | one product descriptor and its product facts |
+| `pu_vendor_registry` | all `pu_vendor_*`, `pu_llm_base` | the explicit vendor list and the `model::Vendors()` / `EffectiveRoute()` readers |
+| `pu_llm` | `pu_llm_base`, `pu_vendor_registry` | the public LLM-facing aggregate target |
 | `pu_config` | `pu_llm` | what `agents.json` says: the agent table, the summary, the servers a turn may reach |
 | `pu_session` | `pu_config` | the conversation graph, usage, the pager |
 | `pu_mcp` | `pu_core`, `pu_config` | integration: MCP servers over stdio and HTTP |
@@ -84,11 +88,11 @@ The rule holds because a record belongs to the layer that *parses* it, not the l
 
 Three facts about a vendor that look alike are three different things: a **protocol** is *how to talk*, a **vendor** is *which product*, and a connection is *where*.
 
-`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries, `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`, and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so `protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it answers with, and the product facts that ride a specific route: `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint it may have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the provider that answers it and the probe body it takes are the protocol's, and a route reads them from the protocol rather than copying them: a route that copied them could disagree with the protocol it names. Every vendor lives in `src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the mapping from the endpoint config to its protocol's config, and those mappings are only readable as a set — side by side, a field one vendor fills and another drops is visible, and in one file per vendor it is not. The makers share `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one. The rows that take everything their protocol offers are written through `ListedRoute`, which spells the catalogue out once, so a maker added to `RouteSpec` reaches every such row rather than the ones a tired hand remembered. The three that differ — `openai` with its second route, `tencent` with its own makers, `llamacpp` with a transcription path — stay written out where the difference is.
+`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries, `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`, and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so `protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it answers with, and the product facts that ride a specific route: `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint it may have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the provider that answers it and the probe body it takes are the protocol's, and a route reads them from the protocol rather than copying them: a route that copied them could disagree with the protocol it names. Every vendor lives in its own descriptor under `src/vendors/` and is listed explicitly in `src/vendors/registry.cpp`; self-registering static initializers are deliberately absent, so the order in `/api/vendors` and `pu setup` is a fact you can read. Most descriptors are one `ListedRoute` call; `openai` with its second route, `tencent` with its own listing and request headers, and `llamacpp` with a transcription path stay written out where the difference is. The makers share `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one.
 
 A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol a product never listed by assembling one from the protocol table and caching it, so the only question left is whether the product can speak it at all — `NeedsProductStyling`, which is true for a product whose requests must carry `static_headers` or `per_turn_headers` and which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not name, and it is refused at load rather than fallen back from.
 
-The table and the readers live in one library. `src/llm/model/` holds the endpoint, the vendor and the route; `src/llm/` holds the providers and the rows that name them. The rows need the factories and the factories need the endpoint, so the two directories are one layer and `pu_llm` is the target that holds both. A program reads the table without installing anything: `model::Vendors()` answers from the one table there is.
+The public API and its readers stay stable. `src/llm/model/` holds the endpoint and the public vocabulary; `src/llm/` holds the providers and protocols. Vendor descriptors live in `pu_vendor_*` static libraries, and `pu_vendor_registry` implements the `model::Vendors()` / `EffectiveRoute()` readers. `pu_llm` remains the aggregate public target, so the rest of the program still reads one API.
 
 Billing follows the same split. What a call costs is read in the protocol layer, through `ResponseShape`: one vendor names the field `credit`, another names nothing at all, and the difference never leaves `TokenUsage::credit`. The upper layers never branch on which vendor is in use — there is no `if (cfg.vendor == kTencent)` in the code above the protocol, and a turn's usage is the sum over every round its tool loop ran, accumulated in the executor.
 
@@ -100,6 +104,6 @@ A protocol stays what it was — the implementation of how a vendor talks. `open
 
 | What | Where it lands |
 |---|---|
-| A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
+| A new vendor | A descriptor in `src/vendors/<vendor>.cpp`, one `pu_vendor_<vendor>` static library, one line in `src/vendors/registry.cpp`, and a row in the public vendor API. A product that speaks an existing protocol needs no new class. |
 | A new module directory | A directory under `src/`, an `add_library` block in `CMakeLists.txt` naming its sources and the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
 | A new file in an existing module | That module's directory, and a line for the file in the module's `add_library` source list. |

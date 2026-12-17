@@ -39,7 +39,7 @@ The upstream `/v3/config` answer is the source of truth. `pu` should project its
 
 Zero-value fields are omitted instead of invented. Default efforts are emitted only when they are non-empty and present in the effort list. A bare model name that exists in several realms declares only the capabilities shared by those realms; explicit `cn:` or `global:` names can declare one realm's capabilities.
 
-`pu` currently reads only `efforts`, `supports_reasoning`, `only_reasoning`, `max_input_tokens` and `credits`. Reading the remaining fields from `/v3/config` is prerequisite work for a correct thinking menu and for later protocol constraints.
+`pu` reads these fields from `/v3/config` into `Capabilities` and `/api/catalogue`: the flat reasoning, image, token and credit fields, plus nested `reasoning.canDisableThinking`, `reasoning.supportedEfforts` and `reasoning.defaultEffort`. The compatible reasoning-level array is derived from the supported efforts, and image support adds the text and image input modalities. The catalogue projection and thinking menu are implemented; enterprise merging, caching and cross-realm intersection are not.
 
 ## Reasoning effort
 
@@ -72,10 +72,8 @@ Structured error translation remains future work.
 
 ## Migration order
 
-1. Make this page the upstream fact source and keep `providers.md` about the current `pu` implementation.
-2. Read the catalogue fields above directly from `/v3/config` into `Capabilities` and `/api/catalogue`.
-3. Add catalogue caching, enterprise merging and cross-realm capability intersection.
-4. Add model-aware effort normalisation and the DeepSeek `thinking` rewrite.
-5. Add structured error translation when a second client protocol is introduced.
+The upstream fact source and the direct `/v3/config` catalogue projection are implemented. The remaining order is:
 
-Until steps 1—2 are done, target state must not be described as implemented.
+1. Add catalogue caching, enterprise merging and cross-realm capability intersection.
+2. Add model-aware effort normalisation and the DeepSeek `thinking` rewrite.
+3. Add structured error translation when a second client protocol is introduced.

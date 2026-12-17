@@ -1,6 +1,6 @@
 # Configuration
 
-Every field `pu` reads. Where a value belongs to the build rather than to a file (a vendor's default address, the variable a key is read from), it is a fact of the vendor table in `src/llm/vendor_table.cpp`, not of this document.
+Every field `pu` reads. Where a value belongs to the build rather than to a file (a vendor's default address, the variable a key is read from), it is a fact of the vendor descriptors in `src/vendors/`, not of this document.
 
 ## `agents.json`
 
@@ -224,7 +224,7 @@ Model (number or id): 1
 Wrote .pu/agents.json
 ```
 
-The menu is the vendor table itself, in the order it is written, so a vendor added to `src/llm/vendor_table.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and `nvidia` were missing from a hand-maintained list of four. The list names the products and nothing else: which variable holds a vendor's key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
+The menu is the vendor table itself, in the order it is written, so a vendor added to `src/vendors/registry.cpp` is one the first run offers — `ollama-cloud`, `deepseek` and `nvidia` were missing from a hand-maintained list of four. The list names the products and nothing else: which variable holds a vendor's key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
 
 The vendor prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
 

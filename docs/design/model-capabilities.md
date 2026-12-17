@@ -9,7 +9,7 @@ A model id selects a capability set. It does not define the request vocabulary. 
 | Fact | Owner | Where it is read |
 |---|---|---|
 | Path, body shape, stream framing, tool shape, attachment encoding, and whether a route has a reasoning field | Protocol | `ProtocolSpec`, `src/llm/protocols/`, [providers.md](../providers.md) |
-| Default address, catalogue shape, request headers, product styling, and billing field and unit | Vendor route | `src/llm/vendor_table.cpp`, [providers.md](../providers.md) |
+| Default address, catalogue shape, request headers, product styling, and billing field and unit | Vendor route | `src/vendors/`, [providers.md](../providers.md) |
 | Whether one model answers tools, pictures, reasoning, which reasoning words it lists, and how much input it holds | Model catalogue | `Capabilities`, `ModelConstraints`, `/api/catalogue`, `pu models --detail caps` |
 | Which sampling key a model fixes or refuses | The model's refusal at runtime | [sampling-refusal.md](sampling-refusal.md), `src/llm/streaming_provider.cpp` |
 | Which keys a reader may write in `agents.json` | The build: common fields plus the route's named keys | [configuration.md](../configuration.md), `RouteSpec::keys` |
