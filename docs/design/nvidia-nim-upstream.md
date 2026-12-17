@@ -1,6 +1,6 @@
 # NVIDIA API and NIM service boundaries
 
-This separates the NVIDIA service that `pu` currently addresses from the NIM deployment services that may expose model and artifact metadata. It records the current implementation and the candidate NIM endpoints. The NIM section is not a verified wire contract: no request has been made against those endpoints from this build, and no field below has a consumer in the code.
+This separates the NVIDIA service that `pu` currently addresses from the NIM deployment services that may expose model and artifact metadata. It records the current implementation and the candidate NIM endpoints. The registry host and the failure of literal wildcard discovery have been probed in [nvidia-nim-fieldnotes.md](nvidia-nim-fieldnotes.md); the entity and profile schemas remain unverified, and no field below has a consumer in the code.
 
 ## Current NVIDIA API route
 
@@ -56,7 +56,7 @@ The hosted `nvidia` vendor should not silently acquire NGC registry addresses, c
 
 ## Migration order
 
-1. Probe the candidate endpoints and record the observed schemas in `nvidia-nim-fieldnotes.md`.
+1. Finish probing repository discovery, the entity store and the profile schema, and record the observed answers in `nvidia-nim-fieldnotes.md`.
 2. Decide whether the deployment plane is a new `nim` vendor or a mode of the existing `nvidia` vendor. Separate vendors are the default when address, authentication and catalogue identity differ.
 3. Give the new route a catalogue projection and a consumer for each field it keeps.
 4. Add request or deployment behaviour only after the catalogue identity is stable.

@@ -58,6 +58,7 @@ Hosted vendors use the same shape with a key in the environment; see [docs/confi
 | [docs/design/multi-agent.md](docs/design/multi-agent.md) | Direction for multiple agents, capability security and OIDC |
 | [docs/design/model-capabilities.md](docs/design/model-capabilities.md) | Owners of model capabilities, route keys and catalogue metadata |
 | [docs/design/nvidia-nim-upstream.md](docs/design/nvidia-nim-upstream.md) | The hosted NVIDIA route and the candidate NIM deployment service boundaries |
+| [docs/design/nvidia-nim-fieldnotes.md](docs/design/nvidia-nim-fieldnotes.md) | Probed NVIDIA and NIM endpoint observations expected to drift |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes and the rules for writing them |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 
