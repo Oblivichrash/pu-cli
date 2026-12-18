@@ -34,8 +34,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
   usage.cached_tokens = 15360;
   usage.duration_ms = 1840;
   usage.cost = pu::Cost{0.17, "credits"};
-  usage.model = "test-model";
-  usage.product = "ollama";
+  usage.binding = {"chat", "ollama", "chat-completions", "http://localhost:11434", "test-model"};
   session->Usage().Record(usage);
 
   const boost::json::value history = boost::json::parse(harness.Client().Get("/api/history")).at("messages");
@@ -62,7 +61,14 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
     REQUIRE(pu::json::ValueOrDefault<double>(price, "amount", 0.0) == 0.17);
     REQUIRE(pu::json::ValueOrDefault<std::string>(price, "unit", "") == "credits");
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "rounds", 0) == 2);
-    REQUIRE(pu::json::ValueOrDefault<std::string>(cost, "model", "") == "test-model");
+    REQUIRE(cost.as_object().contains("binding"));
+    const boost::json::value& binding = cost.at("binding");
+    REQUIRE(pu::json::ValueOrDefault<std::string>(binding, "agent", "") == "chat");
+    REQUIRE(pu::json::ValueOrDefault<std::string>(binding, "product", "") == "ollama");
+    REQUIRE(pu::json::ValueOrDefault<std::string>(binding, "protocol", "") == "chat-completions");
+    REQUIRE(pu::json::ValueOrDefault<std::string>(binding, "address", "") ==
+            "http://localhost:11434");
+    REQUIRE(pu::json::ValueOrDefault<std::string>(binding, "model", "") == "test-model");
   }
   REQUIRE(found);
 }

@@ -79,7 +79,7 @@ struct SessionSpec {
   }
 };
 
-inline constexpr int kSessionSchemaVersion = 13;
+inline constexpr int kSessionSchemaVersion = 14;
 inline constexpr std::chrono::hours kConversationIdLifetime{24 * 7};
 
 struct ConversationIdentity {

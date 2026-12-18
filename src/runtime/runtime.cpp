@@ -336,8 +336,11 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.cost = result.usage->cost;
   }
   usage.unread = result.unread;
-  usage.model = result.model;
-  usage.product = model::ProductName(endpoint.product);
+  usage.binding.agent = session.Spec().agent_name;
+  usage.binding.product = model::ProductName(endpoint.product);
+  usage.binding.protocol = model::ProtocolName(endpoint.protocol);
+  usage.binding.address = endpoint.address;
+  usage.binding.model = result.model;
   session.Usage().Record(usage);
 }
 

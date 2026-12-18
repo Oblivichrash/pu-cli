@@ -18,8 +18,12 @@ constexpr const char* kTotalKey = "total_tokens";
 constexpr const char* kCachedKey = "cached_tokens";
 constexpr const char* kCostAmountKey = "amount";
 constexpr const char* kCostUnitKey = "unit";
-constexpr const char* kModelKey = "model";
+constexpr const char* kBindingKey = "binding";
+constexpr const char* kAgentKey = "agent";
 constexpr const char* kProductKey = "product";
+constexpr const char* kProtocolKey = "protocol";
+constexpr const char* kAddressKey = "address";
+constexpr const char* kModelKey = "model";
 
 }  // namespace
 
@@ -86,8 +90,12 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
       {kTotalKey, usage.total_tokens},
       {kCachedKey, usage.cached_tokens},
       {kRoundsKey, usage.rounds},
-      {kModelKey, usage.model},
-      {kProductKey, usage.product},
+      {kBindingKey,
+       boost::json::object{{kAgentKey, usage.binding.agent},
+                          {kProductKey, usage.binding.product},
+                          {kProtocolKey, usage.binding.protocol},
+                          {kAddressKey, usage.binding.address},
+                          {kModelKey, usage.binding.model}}},
   };
   if (usage.cost) {
     out["cost"] = boost::json::object{
@@ -124,8 +132,6 @@ boost::json::value UsageLedger::Serialize() const {
   boost::json::object out;
   for (const auto& [node_id, usage] : entries_) {
     boost::json::object entry = ToJson(usage).as_object();
-    if (usage.model.empty()) entry.erase(kModelKey);
-    if (usage.product.empty()) entry.erase(kProductKey);
     entry[kNodeKey] = node_id;
     out[node_id] = std::move(entry);
   }
@@ -156,8 +162,18 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
     if (json::HasKey(entry, "unread") && entry.at("unread").is_object()) {
       usage.unread = entry.at("unread");
     }
-    usage.model = json::ValueOrDefault<std::string>(entry, kModelKey, "");
-    usage.product = json::ValueOrDefault<std::string>(entry, kProductKey, "");
+    if (!json::HasKey(entry, kBindingKey) || !entry.at(kBindingKey).is_object()) continue;
+    const auto& binding = entry.at(kBindingKey).as_object();
+    usage.binding.agent = json::ValueOrDefault<std::string>(binding, kAgentKey, "");
+    usage.binding.product = json::ValueOrDefault<std::string>(binding, kProductKey, "");
+    usage.binding.protocol = json::ValueOrDefault<std::string>(binding, kProtocolKey, "");
+    usage.binding.address = json::ValueOrDefault<std::string>(binding, kAddressKey, "");
+    usage.binding.model = json::ValueOrDefault<std::string>(binding, kModelKey, "");
+    if (usage.binding.agent.empty() || usage.binding.product.empty() ||
+        usage.binding.protocol.empty() || usage.binding.address.empty() ||
+        usage.binding.model.empty()) {
+      continue;
+    }
     ledger.entries_.emplace(usage.node_id, std::move(usage));
   }
   return ledger;
