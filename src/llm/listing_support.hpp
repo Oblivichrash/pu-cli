@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-// Listing helpers shared by the listers in pu_llm_base and the product-side
+// Listing helpers shared by the listers in pu_llm and the product-side
 // catalogue readers. Not a public header; include "pu/llm/model_listing.hpp"
 // for the lister classes.
 

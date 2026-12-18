@@ -16,7 +16,7 @@
 #include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/core/uuid.hpp"
-#include "pu/paging/origin.hpp"
+#include "pu/paging/paging.hpp"
 #include "pu/session/request.hpp"
 
 #include <boost/json.hpp>

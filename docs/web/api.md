@@ -49,7 +49,7 @@ Chat is a WebSocket at `ws://<address>:<port>/ws`. Everything else is REST, for 
 {"type":"error","payload":{"text":"error description","status":502}}
 ```
 
-`error` carries the coarse HTTP status the failure would answer with at a route -- the same mapping `src/serve/error_status.cpp` makes -- and `500` when the failure carries no code. A page that wants to tell an upstream refusal from this build's own fault reads the number instead of the words.
+`error` carries the coarse HTTP status the failure would answer with at a route -- the same mapping `src/serve/error.cpp` makes -- and `500` when the failure carries no code. A page that wants to tell an upstream refusal from this build's own fault reads the number instead of the words.
 
 `usage` carries what the turn that just ended cost, with the `timestamp` its assistant node was stamped with, so a live reply and a replayed one draw the same time beside the figures. `prompt_tokens` is the context that turn ran against, so it grows with the conversation and is what a page can show against a model's window. It arrives before `done`, and a provider that reports no counts sends none. `total_tokens` is the product's own total where it reported one, not a number this build derives. `rounds` counts the provider calls the turn made, since one reply that called three tools spent two rounds and the counts are both their sum. `cost` appears only where the product priced the call, under the product's own unit. `duration_ms` is the monotonic elapsed time of the turn, and `timing` carries the per-round and per-tool splits the page does not need to store but can show while a turn is live.
 

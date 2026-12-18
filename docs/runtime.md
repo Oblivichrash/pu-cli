@@ -58,7 +58,7 @@ Treating shutdown as a cancel is what a caller must not do: a cancelled turn kee
 
 ### HTTP handler contract
 
-`DispatchHttpRequest` (`src/serve/serve_http_routes.cpp`) does all the work a handler should not have to: it finds the row for the request, asks `Admit` whether this caller may read it, parses the body once for routes that take one, takes the `io_mutex` for the duration of the call, wraps whatever the handler returned in the envelope that row names, and turns a thrown `std::system_error` into the status that names whose fault it is, by asking `http_status_for(e.code())`.
+`DispatchHttpRequest` (`src/serve/serve_http_routes.cpp`) does all the work a handler should not have to: it finds the row for the request, asks `Admit` whether this caller may read it, parses the body once for routes that take one, takes the `io_mutex` for the duration of the call, wraps whatever the handler returned in the envelope that row names, and turns a thrown `std::system_error` into the status that names whose fault it is, by asking `status_for(e.code())`.
 
 A handler therefore only computes and returns, against a `Call` rather than a `Runtime`:
 

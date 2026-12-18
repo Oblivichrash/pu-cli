@@ -3,7 +3,6 @@
 #include "pu/config/error.hpp"
 #include "serve/error.hpp"
 #include <system_error>
-#include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
 #include "output_frames.hpp"
 

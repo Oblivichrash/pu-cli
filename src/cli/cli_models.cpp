@@ -8,7 +8,7 @@
 #include "pu/config/agents.hpp"
 #include "pu/model/model_binding.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/cli/models_command.hpp"
+#include "cli/models_command.hpp"
 
 #include "cli/cli_output.hpp"
 

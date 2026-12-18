@@ -12,7 +12,6 @@
 #include <boost/json.hpp>
 
 #include "pu/core/process.hpp"
-#include "pu/paging/origin.hpp"
 
 namespace pu::paging {
 
@@ -128,6 +127,17 @@ std::string SupersededReceipt(std::string_view receipt, std::string_view superse
 std::string TombstonedReceipt(std::string_view receipt);
 
 std::string SourceIdFor(std::string_view key);
+
+struct Origin {
+  std::string source;
+  std::string buffer;
+  std::size_t rank = 0;
+};
+
+std::optional<Origin> OriginOf(std::string_view receipt);
+
+boost::json::value OriginToJson(const Origin& origin);
+std::optional<Origin> OriginFromJson(const boost::json::value& value);
 
 class Pager {
  public:

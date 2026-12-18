@@ -5,7 +5,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/sse_parser.hpp"
-#include "pu/cli/models_command.hpp"
+#include "cli/models_command.hpp"
 #include "cli/probe_command.hpp"
 #include "cli/sse_command.hpp"
 

@@ -24,6 +24,10 @@ enum class errc {
 const std::error_category& category() noexcept;
 std::error_code make_error_code(errc e) noexcept;
 
+// The HTTP status a route answers with. This is a route decision: a code names what
+// happened, and this boundary says what a client should hear for it.
+unsigned status_for(const std::error_code& code) noexcept;
+
 }  // namespace pu::serve
 
 namespace std {

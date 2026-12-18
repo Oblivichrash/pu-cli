@@ -14,7 +14,7 @@
 #include "pu/model/model_binding.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/cli/models_command.hpp"
+#include "cli/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
