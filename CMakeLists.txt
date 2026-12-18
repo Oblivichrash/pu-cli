@@ -88,6 +88,7 @@ add_library(pu_llm STATIC src/llm/model/product.cpp)
 target_link_libraries(pu_llm PUBLIC pu_llm_base pu_product_registry)
 
 add_library(pu_config STATIC
+    src/config/agent_reader.cpp
     src/config/agent_setup.cpp
     src/config/agents.cpp
     src/config/agent_summary.cpp

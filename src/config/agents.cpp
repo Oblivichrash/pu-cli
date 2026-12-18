@@ -3,6 +3,7 @@
 #include "pu/core/error.hpp"
 #include <system_error>
 #include "pu/config/agents.hpp"
+#include "config/agent_reader.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -22,8 +23,6 @@
 #include <fstream>
 #include <iostream>
 #include <ranges>
-#include <regex>
-#include <set>
 #include <sstream>
 
 #ifdef _WIN32
@@ -35,243 +34,6 @@
 #endif
 
 namespace pu::config {
-
-namespace {
-
-const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
-                                       "security",      "paging",      "mcp_servers",
-                                       "delegates",     "tools",       "system_prompt",
-                                       "serve",         "delegation"};
-const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
-                                          "forbidden_patterns", "approval_patterns"};
-const std::set<std::string> kPagingKeys{"page_lines",
-                                        "max_lines",
-                                        "page_bytes",
-                                        "capture_bytes",
-                                        "retain_bytes",
-                                        "retain_buffers",
-                                        "retain_payload_bytes",
-                                        "max_payload_bytes",
-                                        "max_image_bytes",
-                                        "max_audio_bytes"};
-const std::set<std::string> kMcpServerKeys{"name", "command", "args", "url", "headers",
-                                           "timeout_ms"};
-
-void RequireKnownKeys(const boost::json::object& object, const std::set<std::string>& known,
-                      const std::string& where) {
-  for (const auto& [key, value] : object) {
-    (void)value;
-    if (known.count(std::string(key)) == 0) {
-      throw std::system_error{config::errc::invalid_config,
-                              "'" + std::string(key) + "' in " + where +
-                                  " is not read by this build"};
-    }
-  }
-}
-
-std::string ExpandEnvVars(const std::string& input) {
-  static const std::regex env_re(R"(\$\{([^}]+)\})");
-  std::string result = input;
-  std::smatch match;
-  while (std::regex_search(result, match, env_re)) {
-    const char* env_val = std::getenv(match[1].str().c_str());
-    std::string replacement = env_val ? env_val : "";
-    if (!env_val) spdlog::warn("Environment variable not set: {}", match[1].str());
-    result.replace(match.position(0), match.length(0), replacement);
-  }
-  return result;
-}
-
-std::vector<std::string> StringList(const json::value& j, boost::json::string_view key) {
-  std::vector<std::string> entries;
-  for (const auto& item : json::ValueOrDefault<boost::json::array>(j, key, {})) {
-    if (item.is_string()) entries.push_back(boost::json::value_to<std::string>(item));
-  }
-  return entries;
-}
-
-SecurityPolicy ParseSecurityPolicy(const json::value& j) {
-  RequireKnownKeys(j.as_object(), kSecurityKeys, "security");
-  SecurityPolicy policy;
-  policy.sandbox_root = json::ValueOrDefault<std::string>(j, "sandbox_root", policy.sandbox_root);
-  policy.max_command_length =
-      json::ValueOrDefault<std::size_t>(j, "max_command_length", policy.max_command_length);
-  policy.forbidden_patterns = StringList(j, "forbidden_patterns");
-  policy.approval_patterns = StringList(j, "approval_patterns");
-  return policy;
-}
-
-paging::Budget ParsePaging(const json::value& j) {
-  RequireKnownKeys(j.as_object(), kPagingKeys, "paging");
-  paging::Budget budget;
-  budget.page_lines = json::ValueOrDefault<std::size_t>(j, "page_lines", budget.page_lines);
-  budget.max_lines = json::ValueOrDefault<std::size_t>(j, "max_lines", budget.max_lines);
-  budget.page_bytes = json::ValueOrDefault<std::size_t>(j, "page_bytes", budget.page_bytes);
-  budget.capture_bytes = json::ValueOrDefault<std::size_t>(j, "capture_bytes", budget.capture_bytes);
-  budget.retain_bytes = json::ValueOrDefault<std::size_t>(j, "retain_bytes", budget.retain_bytes);
-  budget.retain_buffers =
-      json::ValueOrDefault<std::size_t>(j, "retain_buffers", budget.retain_buffers);
-  budget.retain_payload_bytes = json::ValueOrDefault<std::size_t>(
-      j, "retain_payload_bytes", budget.retain_payload_bytes);
-  budget.max_payload_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_payload_bytes", budget.max_payload_bytes);
-  budget.max_image_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_image_bytes", budget.max_image_bytes);
-  budget.max_audio_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_audio_bytes", budget.max_audio_bytes);
-
-  budget.page_lines = std::max<std::size_t>(1, budget.page_lines);
-  budget.max_lines = std::max(budget.page_lines, budget.max_lines);
-  budget.page_bytes = std::max<std::size_t>(1024, budget.page_bytes);
-  budget.capture_bytes = std::max<std::size_t>(1024, budget.capture_bytes);
-  budget.retain_bytes = std::max<std::size_t>(1024, budget.retain_bytes);
-  budget.retain_buffers = std::max<std::size_t>(1, budget.retain_buffers);
-  budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
-  budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
-  budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
-  budget.max_audio_bytes = std::max<std::size_t>(1024, budget.max_audio_bytes);
-  return budget;
-}
-
-model::ModelBinding ParseModelBinding(const json::value& j) {
-  model::ModelBinding cfg;
-  model::ReadModelBindingFields(cfg, j);
-  cfg.address = ExpandEnvVars(cfg.address);
-  cfg.model = ExpandEnvVars(cfg.model);
-  cfg.api_key = model::ApiKeyFromEnvironment(cfg.product);
-  if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
-  cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
-  if (cfg.transcription_api_key)
-    cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
-  if (cfg.speech_address) cfg.speech_address = ExpandEnvVars(*cfg.speech_address);
-  if (cfg.speech_voice) cfg.speech_voice = ExpandEnvVars(*cfg.speech_voice);
-  return cfg;
-}
-
-std::vector<McpServerConfig> ParseMcpServers(const json::value& j) {
-  std::vector<McpServerConfig> servers;
-  if (!j.is_array()) return servers;
-  for (std::size_t i = 0; i < j.as_array().size(); ++i) {
-    const auto& item = j.as_array()[i];
-    if (!item.is_object())
-      throw std::system_error{config::errc::invalid_config,
-                              "mcp_servers[" + std::to_string(i) + "] must be an object"};
-    RequireKnownKeys(item.as_object(), kMcpServerKeys,
-                     "mcp_servers[" + std::to_string(i) + "]");
-    McpServerConfig srv;
-    srv.name = json::ValueOrDefault<std::string>(item, "name", "");
-    srv.command = json::ValueOrDefault<std::string>(item, "command", "");
-    if (json::HasKey(item, "args") && item.at("args").is_array()) {
-      for (const auto& a : item.at("args").as_array())
-        if (a.is_string()) srv.args.push_back(boost::json::value_to<std::string>(a));
-    }
-    if (json::HasKey(item, "url") && item.at("url").is_string())
-      srv.url = ExpandEnvVars(boost::json::value_to<std::string>(item.at("url")));
-    if (json::HasKey(item, "headers") && item.at("headers").is_object()) {
-      for (const auto& kv : item.at("headers").as_object()) {
-        if (kv.value().is_string())
-          srv.headers[std::string(kv.key())] =
-              ExpandEnvVars(boost::json::value_to<std::string>(kv.value()));
-      }
-    }
-    srv.timeout_ms = json::ValueOrDefault<int>(item, "timeout_ms", srv.timeout_ms);
-    if (srv.timeout_ms <= 0) {
-      spdlog::warn("MCP server '{}' asked for timeout_ms={}; using the default", srv.name,
-                   srv.timeout_ms);
-      srv.timeout_ms = config::McpServerConfig{}.timeout_ms;
-    }
-
-    if (!srv.name.empty() && (!srv.command.empty() || !srv.url.empty()))
-      servers.push_back(std::move(srv));
-    else
-      spdlog::warn("Skipping MCP server entry with missing name, command, or url");
-  }
-  return servers;
-}
-
-AgentEntry ParseAgentEntry(const json::value& j) {
-  if (!j.is_object())
-    throw std::system_error{config::errc::invalid_config, "an agent file must be a JSON object"};
-  RequireKnownKeys(j.as_object(), kAgentKeys, "agent");
-  AgentEntry entry;
-  entry.name = json::ValueOrDefault<std::string>(j, "name", "");
-  entry.description = json::ValueOrDefault<std::string>(j, "description", "");
-  if (!json::HasKey(j, "model_binding") || !j.at("model_binding").is_object())
-    throw std::system_error{config::errc::invalid_config, "Missing model_binding: an agent file describes one agent's endpoint"};
-  entry.model_binding = ParseModelBinding(j.at("model_binding"));
-  if (entry.model_binding.address.empty())
-    entry.model_binding.address = model::DefaultAddressFor(entry.model_binding.product, entry.model_binding.protocol);
-  if (entry.model_binding.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in model_binding"};
-  if (json::HasKey(j, "system_prompt")) {
-    if (!j.at("system_prompt").is_string())
-      throw std::system_error{config::errc::invalid_config, "system_prompt must be a string"};
-    entry.model_binding.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
-  }
-
-  if (json::HasKey(j, "security")) {
-    if (!j.at("security").is_object())
-      throw std::system_error{config::errc::invalid_config, "security must be an object"};
-    entry.security = ParseSecurityPolicy(j.at("security"));
-  }
-  if (json::HasKey(j, "paging")) {
-    if (!j.at("paging").is_object())
-      throw std::system_error{config::errc::invalid_config, "paging must be an object"};
-    entry.paging = ParsePaging(j.at("paging"));
-  }
-  if (json::HasKey(j, "mcp_servers")) {
-    if (!j.at("mcp_servers").is_array())
-      throw std::system_error{config::errc::invalid_config, "mcp_servers must be an array"};
-    entry.mcp_servers = ParseMcpServers(j.at("mcp_servers"));
-  }
-
-  if (json::HasKey(j, "delegates")) {
-    const json::value& list = j.at("delegates");
-    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
-    for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
-      entry.delegates.push_back(boost::json::value_to<std::string>(item));
-    }
-  }
-  if (json::HasKey(j, "delegation")) {
-    const std::string stance = boost::json::value_to<std::string>(j.at("delegation"));
-    if (stance != "open" && stance != "closed") {
-      throw std::system_error{config::errc::invalid_config,
-                              "delegation must be \"open\" or \"closed\", not '" + stance + "'"};
-    }
-    entry.delegation = stance;
-  }
-
-  if (json::HasKey(j, "tools")) {
-    const json::value& list = j.at("tools");
-    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
-    const auto& known = BuiltinToolNames();
-    for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
-      const std::string name = boost::json::value_to<std::string>(item);
-      // An mcp name is checked by shape only: the server connects after the file is read, and
-      // a tool it never serves simply registers nothing. mcp.<server> takes a whole server,
-      // mcp.<server>.<tool> takes one tool of it.
-      if (name.rfind("mcp.", 0) == 0) {
-        const std::string rest = name.substr(4);
-        if (rest.empty() || rest.front() == '.' || rest.back() == '.') {
-          throw std::system_error{
-              config::errc::invalid_config,
-              "tools name '" + name + "' is not a builtin tool or an mcp.<server>[.<tool>] name"};
-        }
-      } else if (std::find(known.begin(), known.end(), name) == known.end()) {
-        std::string listed;
-        for (const std::string& tool : known) listed += (listed.empty() ? "" : ", ") + tool;
-        throw std::system_error{config::errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +
-                               listed + ")"};
-      }
-      entry.tools.push_back(name);
-    }
-  }
-
-  return entry;
-}
-
-}  // unnamed namespace
 
 namespace {
 
@@ -520,7 +282,7 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   const std::string text = boost::json::serialize(root);
   std::optional<json::value> written = json::TryParse(text);
   if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
-  ParseAgentEntry(*written);
+  ReadAgentEntry(*written);
 
   ReplaceFileText(config_path, text);
 }
@@ -546,7 +308,7 @@ std::optional<ServeOptions> FindServeOptions() {
 
   ServeOptions options;
   if (json::HasKey(serve, "bind") && serve.at("bind").is_string()) {
-    options.bind = ExpandEnvVars(boost::json::value_to<std::string>(serve.at("bind")));
+    options.bind = ExpandEnvironment(boost::json::value_to<std::string>(serve.at("bind")));
     if (options.bind->empty()) options.bind = std::nullopt;
   }
   if (json::HasKey(serve, "port")) {
@@ -660,7 +422,7 @@ std::string ComposeSystemPrompt(const AgentEntry& agent) {
 
 AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
-  AgentEntry entry = ParseAgentEntry(j);
+  AgentEntry entry = ReadAgentEntry(j);
   if (entry.name.empty()) {
     throw std::system_error{config::errc::invalid_config, config_path +
                            " describes one agent, so it must name itself: add a \"name\" field"};

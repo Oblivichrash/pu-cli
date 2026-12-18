@@ -251,7 +251,7 @@ TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config]
     "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
   })");
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(bad.path.string()),
-                      Catch::Matchers::ContainsSubstring("\"open\" or \"closed\""));
+                      Catch::Matchers::ContainsSubstring("'open' or 'closed'"));
 }
 
 TEST_CASE("The tools list takes builtin names and mcp.<server>[.<tool>] names",
@@ -852,7 +852,7 @@ TEST_CASE("An unknown agent field is refused", "[agent_config]") {
       })");
 
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
-                      Catch::Matchers::ContainsSubstring("'output' in agent is not read"));
+                      Catch::Matchers::ContainsSubstring("field 'output' is not read by this build"));
 }
 
 TEST_CASE("persona is refused as an unknown agent field", "[agent_config]") {
@@ -864,7 +864,7 @@ TEST_CASE("persona is refused as an unknown agent field", "[agent_config]") {
       })");
 
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
-                      Catch::Matchers::ContainsSubstring("'persona' in agent is not read"));
+                      Catch::Matchers::ContainsSubstring("field 'persona' is not read by this build"));
 }
 
 TEST_CASE("An endpoint write keeps the file's own spelling of every key it was not asked to change",

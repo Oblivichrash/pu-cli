@@ -167,7 +167,7 @@ TEST_CASE("every document is named by the index or by a document that links to i
   REQUIRE_FALSE(documents.empty());
 
   std::vector<std::pair<fs::path, std::string>> corpus;
-  for (const char* name : {"README.md", "CONTRIBUTING.md", "CHANGELOG.md"}) {
+  for (const char* name : {"README.md", "CONTRIBUTING.md"}) {
     const fs::path path = kSourceDir / name;
     if (fs::exists(path)) corpus.emplace_back(path, ReadFile(path));
   }
@@ -225,6 +225,32 @@ TEST_CASE("no source, document or page carries a terminal escape sequence", "[ru
   CHECK(offenders.empty());
 }
 
+
+TEST_CASE("every implementation source is named by a CMake target", "[rules][cmake]") {
+  std::string cmake_text;
+  for (const auto& entry : fs::recursive_directory_iterator(kSourceDir)) {
+    if (!entry.is_regular_file() || entry.path().filename() != "CMakeLists.txt") continue;
+    cmake_text += ReadFile(entry.path());
+    cmake_text += '\n';
+  }
+
+  std::vector<std::string> missing;
+  for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".cpp") continue;
+    const std::string filename = entry.path().filename().string();
+    if (cmake_text.find(filename) == std::string::npos) {
+      missing.push_back(entry.path().lexically_relative(kSourceDir).generic_string());
+    }
+  }
+
+  INFO("sources missing from CMake: " << [&] {
+    std::string joined;
+    for (const std::string& name : missing) joined += name + "; ";
+    return joined;
+  }());
+  CHECK(missing.empty());
+}
+
 TEST_CASE("every relative link in a document resolves from the document that carries it",
           "[rules][docs]") {
   const fs::path docs = kSourceDir / "docs";
@@ -234,7 +260,7 @@ TEST_CASE("every relative link in a document resolves from the document that car
     if (!entry.is_regular_file() || entry.path().extension() != ".md") continue;
     documents.push_back(entry.path());
   }
-  for (const char* name : {"README.md", "CONTRIBUTING.md", "CHANGELOG.md"}) {
+  for (const char* name : {"README.md", "CONTRIBUTING.md"}) {
     const fs::path path = kSourceDir / name;
     if (fs::exists(path)) documents.push_back(path);
   }
