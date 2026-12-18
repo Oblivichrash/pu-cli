@@ -21,7 +21,7 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 
 Several agents run side by side as several workspaces: each directory is one agent with its own `.pu/agents.json`, and each workspace that wants a page runs its own `pu serve --port N` -- one port per agent, one page per agent. The workspaces connect through delegation: the parent's `delegates` names the child directory, and the child's `delegation: "open"` says it accepts the call; both sides must agree, and [design/multi-agent.md](design/multi-agent.md) owns the model.
 
-A service workspace is just another directory here. Any OpenAI-compatible local service can be a child: its own `.pu/agents.json` names the route, opens `delegation`, and binds the service's base URL; the parent names that child in `delegates` to ask it with `pu delegate --agent NAME "..."`. Direct WorkBuddy / Tencent access does not require such a service; see [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md).
+A service workspace is just another directory here. Any OpenAI-compatible local service can be a child: its own `.pu/agents.json` names the route, opens `delegation`, and binds the service's base URL; the parent names that child in `delegates` to ask it with `pu delegate --agent NAME "..."`. Direct WorkBuddy / Tencent access does not require such a service; see [workbuddy-upstream.md](design/workbuddy-upstream.md).
 
 A minimal child file is:
 

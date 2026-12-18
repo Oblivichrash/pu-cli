@@ -148,7 +148,7 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
   AnswerWith(seen, R"({"text":"bonjour"})");
 
   model::ModelBinding cfg = LlamaCppEndpoint();
-  cfg.product = model::ProductId::kTencent;  // A cloud row with no route of its own.
+  cfg.product = model::ProductId::kWorkBuddy;  // A cloud row with no route of its own.
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4.1-flash";
   cfg.transcription_address = "http://localhost:8099";
@@ -164,7 +164,7 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
 TEST_CASE("A named dictation address without a path is not the chat row's path", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   model::ModelBinding cfg = LlamaCppEndpoint();
-  cfg.product = model::ProductId::kTencent;
+  cfg.product = model::ProductId::kWorkBuddy;
   cfg.transcription_address = "http://localhost:8099";
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), std::system_error);

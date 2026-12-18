@@ -13,12 +13,12 @@ Each product names its whole vocabulary when it refuses an unknown one, which is
 | Route | Words accepted | How it was read |
 |---|---|---|
 | deepseek `chat-completions` | `none, minimal, low, medium, high, xhigh, ultra, max` | `422` naming the set for `bogus-word` |
-| nvidia `chat-completions` | `none, minimal, low, medium, high, xhigh, max` | `400` naming the set for `zzz`; `ultra` is the one refused |
-| nvidia `responses` | the same seven | same refusal, on the `reasoning.effort` field |
-| tencent `chat-completions` | all eight | each word answered `200` with a stream; `zzz` answered `400` |
+| nim `chat-completions` | `none, minimal, low, medium, high, xhigh, max` | `400` naming the set for `zzz`; `ultra` is the one refused |
+| nim `responses` | the same seven | same refusal, on the `reasoning.effort` field |
+| workbuddy `chat-completions` | all eight | each word answered `200` with a stream; `zzz` answered `400` |
 | ollama `chat-completions` | all eight | `400 invalid reasoning value: "zzz" (must be "minimal", "low", "medium", "high", "xhigh", "ultra", "max", or "none")` |
 
-`nvidia` is the one route that parts company: it answers 400 for `ultra` and for nothing else, so a file that names `ultra` there fails at the turn.
+`nim` is the one route that parts company: it answers 400 for `ultra` and for nothing else, so a file that names `ultra` there fails at the turn.
 
 ## Off is a word, not a marker
 
@@ -59,4 +59,4 @@ A key the route does not name is refused when the file is read: a value that sit
 
 `/api/catalogue` carries each model's `capabilities.efforts`, read from whatever the product's listing publishes under `reasoning_effort_levels`. `/api/products` carries each route's measured `efforts` beside its protocol and address. The Web sheet offers a model's own words when it publishes them; when it publishes none, the sheet uses the route's measured words. Before `/api/products` answers, the sheet has no route vocabulary to guess from. `none` is a choice only where the chosen source lists it. The menu follows a change of model, route or catalogue instead of keeping the first list it drew. Neither the page nor the config keeps a separate copy of a model's or route's list.
 
-The WorkBuddy / Tencent catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The Tencent route applies the upstream's own model-aware rank table; the upstream contract is in [tencent-workbuddy-upstream.md](tencent-workbuddy-upstream.md). The Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.
+The WorkBuddy catalogue publishes effort fields such as `reasoning.supportedEfforts` and a compatible `supported_reasoning_levels` projection. Reasoning words remain the upstream's own: `none` and `ultra` are not aliases, and `off` is a known rank that rises to the lowest supported effort when the model does not list it. The Tencent route applies the upstream's own model-aware rank table; the upstream contract is in [workbuddy-upstream.md](workbuddy-upstream.md). The Web sheet's route fallback stays a vocabulary for the picker, not a translation of a word on the wire.

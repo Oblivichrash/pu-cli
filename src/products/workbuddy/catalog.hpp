@@ -9,7 +9,7 @@
 
 namespace pu::products {
 
-inline std::string TencentCatalogUrl(const std::string& address) {
+inline std::string WorkBuddyCatalogUrl(const std::string& address) {
   constexpr std::string_view kVersionSegment = "/v2";
   std::string origin = address;
   if (origin.ends_with(kVersionSegment)) {
@@ -18,9 +18,9 @@ inline std::string TencentCatalogUrl(const std::string& address) {
   return origin + "/v3/config";
 }
 
-class TencentModelLister final : public llm::ModelLister {
+class WorkBuddyModelLister final : public llm::ModelLister {
  public:
-  explicit TencentModelLister(std::vector<std::string> headers = {});
+  explicit WorkBuddyModelLister(std::vector<std::string> headers = {});
 
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                             http::HttpClient& http) const override;

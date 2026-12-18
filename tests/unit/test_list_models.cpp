@@ -223,7 +223,7 @@ TEST_CASE("[list_models] a body that does not parse is an Error, not a crash",
                     std::system_error);
 }
 
-TEST_CASE("[list_models] tencent offers the account's catalogue, then what only an agent lists",
+TEST_CASE("[list_models] workbuddy offers the account's catalogue, then what only an agent lists",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
@@ -234,9 +234,9 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
     return pu::http::Response{200, body};
   };
 
-  const std::string address = model::DefaultAddressFor(model::ProductId::kTencent);
+  const std::string address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);
   const auto models =
-      llm::ListModels(ModelBindingOfType(model::ProductId::kTencent, address), *mock);
+      llm::ListModels(ModelBindingOfType(model::ProductId::kWorkBuddy, address), *mock);
 
   REQUIRE(mock->last_get_url == "https://www.workbuddy.cn/v3/config");
   REQUIRE(IdsOf(models) ==
@@ -245,7 +245,7 @@ TEST_CASE("[list_models] tencent offers the account's catalogue, then what only 
   REQUIRE(HasHeader(mock->last_headers, "X-User-Id"));
 }
 
-TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's capabilities",
+TEST_CASE("[list_models] a model in both workbuddy lists keeps the wider entry's capabilities",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
@@ -257,14 +257,14 @@ TEST_CASE("[list_models] a model in both tencent lists keeps the wider entry's c
   };
 
   const auto models = llm::ListModels(
-      ModelBindingOfType(model::ProductId::kTencent, model::DefaultAddressFor(model::ProductId::kTencent)),
+      ModelBindingOfType(model::ProductId::kWorkBuddy, model::DefaultAddressFor(model::ProductId::kWorkBuddy)),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"glm-5.2"});
   REQUIRE(models.at(0).caps.max_input_tokens == 128000);
   REQUIRE(models.at(0).caps.credits == "0.5");
 }
 
-TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a refusal",
+TEST_CASE("[list_models] workbuddy with both lists null is an empty listing, not a refusal",
           "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body =
@@ -275,12 +275,12 @@ TEST_CASE("[list_models] tencent with both lists null is an empty listing, not a
   };
 
   const auto models = llm::ListModels(
-      ModelBindingOfType(model::ProductId::kTencent, model::DefaultAddressFor(model::ProductId::kTencent)),
+      ModelBindingOfType(model::ProductId::kWorkBuddy, model::DefaultAddressFor(model::ProductId::kWorkBuddy)),
       *mock);
   REQUIRE(models.empty());
 }
 
-TEST_CASE("[list_models] a tencent key rides the config read too", "[list_models]") {
+TEST_CASE("[list_models] a workbuddy key rides the config read too", "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
   const std::string body = "{\"data\":{\"agents\":[{\"models\":[]}]}}";
   mock->simulate_get = [body](const std::string&, const std::vector<std::string>&) {
@@ -288,7 +288,7 @@ TEST_CASE("[list_models] a tencent key rides the config read too", "[list_models
   };
 
   (void)llm::ListModels(
-      ModelBindingOfType(model::ProductId::kTencent, "https://copilot.tencent.com/v2", "ck_x"),
+      ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2", "ck_x"),
       *mock);
   REQUIRE(HasHeader(mock->last_headers, "Authorization"));
 }

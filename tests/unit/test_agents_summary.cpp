@@ -18,7 +18,7 @@ pu::AgentManager AgentManagerOf(const std::string& name, const std::string& desc
   pu::config::AgentEntry entry;
   entry.name = name;
   entry.description = description;
-  entry.model_binding.product = pu::model::ProductId::kTencent;
+  entry.model_binding.product = pu::model::ProductId::kWorkBuddy;
   entry.model_binding.model = model;
   pu::AgentManager agents;
   agents.LoadAgentConfigs({entry});
@@ -34,7 +34,7 @@ TEST_CASE("The JSON shape is the one pu agents --json answers with", "[agents]")
 
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "name", "") == "fast");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "description", "") == "the cheap one");
-  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "product", "") == "tencent");
+  REQUIRE(pu::json::ValueOrDefault<std::string>(json, "product", "") == "workbuddy");
   REQUIRE(pu::json::ValueOrDefault<std::string>(json, "model", "") == "flash");
 
   const boost::json::value bare = pu::config::AgentAsJson(AgentManagerOf("fast", "", "flash"));
@@ -46,7 +46,7 @@ TEST_CASE("The lines say what the agent is and which product answers it", "[agen
       pu::config::FormatAgent(AgentManagerOf("fast", "the cheap one", "flash"));
   REQUIRE(lines.rfind("fast\n", 0) == 0);
   REQUIRE(lines.find("the cheap one") != std::string::npos);
-  REQUIRE(lines.find("tencent / flash") != std::string::npos);
+  REQUIRE(lines.find("workbuddy / flash") != std::string::npos);
 }
 
 TEST_CASE("An empty configuration says so instead of printing nothing", "[agents]") {

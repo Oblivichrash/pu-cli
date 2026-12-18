@@ -12,21 +12,21 @@ constexpr std::string_view kEfforts[] = {
     "none", "minimal", "low", "medium", "high", "xhigh", "max",
 };
 
-std::vector<std::string> NvidiaEfforts() {
+std::vector<std::string> NimEfforts() {
   return Words(kEfforts);
 }
 
 const std::array<model::RouteSpec, 2> kRoutes = {{
     ListedRoute(model::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
-                kLevelKey, NvidiaEfforts),
+                kLevelKey, NimEfforts),
     ListedRoute(model::Protocol::kResponses, "https://integrate.api.nvidia.com/v1", kLevelKey,
-                NvidiaEfforts),
+                NimEfforts),
 }};
 
 const std::array<model::Product, 1> kProduct = {{
     model::Product{
         .id = model::ProductId::kNim,
-        .name = "nvidia",
+        .name = "nim",
         .api_key_env = "NVIDIA_API_KEY",
         .routes = kRoutes,
     },
@@ -34,6 +34,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> NvidiaRows() { return kProduct; }
+std::span<const model::Product> NimRows() { return kProduct; }
 
 }  // namespace pu::products

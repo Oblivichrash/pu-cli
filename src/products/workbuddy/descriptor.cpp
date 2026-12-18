@@ -2,9 +2,9 @@
 #include "products/product_support.hpp"
 
 #include "pu/core/uuid.hpp"
-#include "products/tencent/catalog.hpp"
-#include "products/tencent/payload.hpp"
-#include "products/tencent/reasoning.hpp"
+#include "products/workbuddy/catalog.hpp"
+#include "products/workbuddy/payload.hpp"
+#include "products/workbuddy/reasoning.hpp"
 
 #include "pu/llm/model_factory.hpp"
 
@@ -77,7 +77,7 @@ llm::errc BusinessKind(std::string_view code) {
 }
 
 std::unique_ptr<pu::llm::ModelLister> MakeListing() {
-  return std::make_unique<TencentModelLister>(ListingHeaders());
+  return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
 }
 
 std::vector<std::string> SupportedEfforts(
@@ -104,18 +104,18 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .per_turn_headers = &TurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
         .keys = kLevelKey,
-        .normalize_request = &NormalizeTencentRequest,
+        .normalize_request = &NormalizeWorkBuddyRequest,
         .business_kind = &BusinessKind,
         .effort_names = CloudEfforts,
         .supported_efforts = &SupportedEfforts,
-        .normalize_reasoning = &NormalizeTencentReasoning,
+        .normalize_reasoning = &NormalizeWorkBuddyReasoning,
     },
 }};
 
 const std::array<model::Product, 1> kProduct = {{
     model::Product{
-        .id = model::ProductId::kTencent,
-        .name = "tencent",
+        .id = model::ProductId::kWorkBuddy,
+        .name = "workbuddy",
         .api_key_env = "TENCENT_API_KEY",
         .prefixes_agent_name = true,
         .routes = kRoutes,
@@ -124,6 +124,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> TencentRows() { return kProduct; }
+std::span<const model::Product> WorkBuddyRows() { return kProduct; }
 
 }  // namespace pu::products

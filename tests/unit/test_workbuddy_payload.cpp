@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
-#include "products/tencent/payload.hpp"
+#include "products/workbuddy/payload.hpp"
 
 #include <boost/json.hpp>
 
 using namespace pu;
 
-TEST_CASE("Tencent request normalization applies the upstream token floor", "[tencent][payload]") {
+TEST_CASE("Tencent request normalization applies the upstream token floor", "[workbuddy][payload]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"gpt-4o-mini",
     "max_tokens":8
   })");
 
-  products::NormalizeTencentRequest(request);
+  products::NormalizeWorkBuddyRequest(request);
 
   CHECK(request.at("max_tokens") == 16);
 }
 
 TEST_CASE("Tencent request normalization leaves another model's token cap alone",
-          "[tencent][payload]") {
+          "[workbuddy][payload]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"deepseek-v4-flash",
     "max_tokens":8
   })");
 
-  products::NormalizeTencentRequest(request);
+  products::NormalizeWorkBuddyRequest(request);
 
   CHECK(request.at("max_tokens") == 8);
 }
 
-TEST_CASE("Tencent request normalization merges adjacent tool calls", "[tencent][payload][tools]") {
+TEST_CASE("Tencent request normalization merges adjacent tool calls", "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -47,7 +47,7 @@ TEST_CASE("Tencent request normalization merges adjacent tool calls", "[tencent]
     ]
   })");
 
-  products::NormalizeTencentRequest(request);
+  products::NormalizeWorkBuddyRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
@@ -61,7 +61,7 @@ TEST_CASE("Tencent request normalization merges adjacent tool calls", "[tencent]
 }
 
 TEST_CASE("Tencent request normalization moves non-tool messages behind results",
-          "[tencent][payload][tools]") {
+          "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -75,7 +75,7 @@ TEST_CASE("Tencent request normalization moves non-tool messages behind results"
     ]
   })");
 
-  products::NormalizeTencentRequest(request);
+  products::NormalizeWorkBuddyRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 5);
@@ -85,7 +85,7 @@ TEST_CASE("Tencent request normalization moves non-tool messages behind results"
 }
 
 TEST_CASE("Tencent request normalization removes orphan tool traffic",
-          "[tencent][payload][tools]") {
+          "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -101,7 +101,7 @@ TEST_CASE("Tencent request normalization removes orphan tool traffic",
     ]
   })");
 
-  products::NormalizeTencentRequest(request);
+  products::NormalizeWorkBuddyRequest(request);
 
   const auto& messages = request.at("messages").as_array();
   REQUIRE(messages.size() == 3);

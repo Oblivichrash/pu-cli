@@ -28,9 +28,9 @@ add_executable(pu_tests
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp
-    unit/test_tencent_model_binding.cpp
-    unit/test_tencent_catalog.cpp
-    unit/test_tencent_reasoning.cpp
+    unit/test_workbuddy_model_binding.cpp
+    unit/test_workbuddy_catalog.cpp
+    unit/test_workbuddy_reasoning.cpp
     unit/test_command_router.cpp
     unit/test_continuation.cpp
     unit/test_conversation.cpp
@@ -58,7 +58,7 @@ add_executable(pu_tests
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
-    unit/test_tencent_payload.cpp
+    unit/test_workbuddy_payload.cpp
     unit/test_project_rules.cpp
     unit/test_projection.cpp
     unit/test_reply_keys.cpp

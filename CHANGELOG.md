@@ -8,7 +8,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 - The `bash` tool tells the agent that `.pu/memory/` may hold short-lived notes, so it can list that directory with the command it already has instead of relying on a separate memory protocol.
 - An `ask_dir` result names who answered: the child agent's name and model ride the tool result, and the tool card shows them beside the output, so a delegated answer says whose work it is.
-- The Tencent upstream contract and the staged migration target are recorded in `docs/design/tencent-workbuddy-upstream.md`.
+- The WorkBuddy upstream contract and the staged migration target are recorded in `docs/design/workbuddy-upstream.md`.
 - `ask` and `chat` show live tool progress on stderr while stdout stays the answer.
 
 ### Fixed
@@ -17,7 +17,8 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 ### Changed
 
-- **Breaking** The product row is named `product`, not `vendor`, throughout the contract: `ProductId` and `model::Product` in code, `"product"` in `agents.json` and the Web API, `--product` on the CLI and `/api/products` for the product menu. The old name is kept nowhere; the model families a product serves — `deepseek`, `glm`, `minimax` inside `tencent` — stay catalogue entries, because the table splits per product, not per model.
+- **Breaking** The product row is named `product`, not `vendor`, throughout the contract: `ProductId` and `model::Product` in code, `"product"` in `agents.json` and the Web API, `--product` on the CLI and `/api/products` for the product menu. The old name is kept nowhere; the model families a product serves — `deepseek`, `glm`, `minimax` inside `workbuddy` — stay catalogue entries, because the table splits per product, not per model.
+- **Breaking** The product ids are product names too: `tencent` is now `workbuddy` and `nvidia` is now `nim` — in the enum (`kWorkBuddy`), the descriptor directories and targets, the setup wizard and every listing that names the products. Keys still come from `TENCENT_API_KEY` and `NVIDIA_API_KEY`, named for who issues the credential rather than for the id.
 - Third-party page assets move from `web/vendor/` to `web/lib/`, so the bundled-dependency directory no longer shares its name with the product row.
 - **Breaking** `ollama-cloud` is gone as a product name. The local and hosted routes now belong to `ollama`: `ollama-native` reaches `http://localhost:11434`, while `chat-completions` reaches `https://ollama.com/v1` and requires `OLLAMA_API_KEY`; the default Ollama route remains `ollama-native`.
 - Product descriptors now live in individual static libraries under `src/products/`, joined by an explicit registry; the product list and public lookup behavior remain the same.
@@ -27,7 +28,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - Upstream conversation ids persist per endpoint, protocol, model and address for routes that send them; they expire after seven days and clear with conversation history.
 - Tencent request normalization now belongs to the Tencent route: it merges adjacent tool calls, moves non-tool messages behind their results, drops orphan tool traffic and applies the upstream token floor without naming the product in the common protocol layer.
 - A stream with no parseable data frame is now a `bad_response` instead of a silent empty reply; usage aliases belong to the product route, while Anthropic and Responses fields stay in their own protocols and an unreported total is never inferred.
-- The Tencent default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
+- The WorkBuddy default now points at `https://www.workbuddy.cn/v2`; `https://copilot.tencent.com/v2` remains usable as an explicit alternate base.
 - Tencent catalogue entries read nested `reasoning` fields, `can_disable_thinking`, supported levels and image modalities, and serve them through `/api/catalogue` for the Web thinking menu.
 - **Breaking** `system_prompt` is agent-level only; a prompt nested inside `model_binding` is refused. The agent file stays the one place for the persistent instruction, and short-lived workspace state belongs in `.pu/memory/`.
 - **Breaking** The `persona` agent field is gone; a system prompt is configured as `system_prompt`, not as a second file form. Persistent instructions belong in the system prompt and short-lived workspace state belongs in `.pu/memory/`.
@@ -97,7 +98,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 - A thinking word this build has never heard of is kept as written and written back to `agents.json`, so the product's own refusal is what answers it.
 - A route now names the endpoint keys it reads, and a key it does not name is refused instead of carried and ignored. `thinking` belongs to the three routes that have one; `thinking_budget` belongs to `messages`; neither route can hold the other's key.
 - A route a product's row does not list is assembled per product, so two products asking for the same protocol no longer share one assembled copy and one set of keys.
-- The key is the product's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and `agents.json` never holds one. A product that reads a key and has none is refused before the request leaves, naming the variable.
+- The key is the product's own environment variable — `TENCENT_API_KEY` for `workbuddy`, `NVIDIA_API_KEY` for `nim` — and `agents.json` never holds one. A product that reads a key and has none is refused before the request leaves, naming the variable.
 - Switching the endpoint takes the key of the product it names. A turn that reached a product with the key of another was answered `401`.
 - The send button is the ink and the stop button is the accent: the control that interrupts a reply carries the warning hue, and the one that sends does not.
 - A document's relative links are checked by the suite now: a link that does not resolve from the file that carries it, or one that escapes the repository, fails `test_project_rules`.
@@ -164,7 +165,7 @@ Notable changes, newest first. Reasoning for older changes is in the commit that
 
 - Any protocol can be named for any product. A route a product's row does not list is assembled from the protocol table and cached. A row now says what is unusual about a product, not what it is permitted.
 - Billing and the headers only a product sends moved from the product row to its routes. Two routes of one product can bill differently, and Tencent's fingerprint split into `static_headers` and `per_turn_headers`.
-- `ProductId::kCodeBuddy` and `kCodeBuddyMessages` are `kTencent` and `kTencentMessages`.
+- `ProductId::kCodeBuddy` and `kCodeBuddyMessages` are `kWorkBuddy` and `kWorkBuddyMessages`.
 - An attachment is accepted by the product that will carry it. `POST /api/attachment` stores any type and `/api/capabilities` answers what the product carries.
 - Removed `--agent` from `ask`, `models` and `probe`; one `agents.json` names one agent. `delegate --agent` is unchanged.
 - The build accepts Boost 1.83 again, Linux CI uses the packaged Boost, and Boost.System is no longer a dependency.
@@ -220,7 +221,7 @@ The transcript is now bounded on four axes rather than three. All four are descr
 
 ### Changed
 
-- **Two gateways are named after their products.** `nim` is now `nvidia` and `codebuddy` is now `tencent`, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The new names are what the gateway table, the setup wizard and a `backend:` line read; the old spellings are not kept as aliases, so an `agents.json` naming one has to be updated by hand.
+- **Two gateways are named after their products.** The hosted NVIDIA row and the CodeBuddy row took company-facing spellings, and their keys are read from `NVIDIA_API_KEY` and `TENCENT_API_KEY`. The new names are what the gateway table, the setup wizard and a `backend:` line read; the old spellings are not kept as aliases, so an `agents.json` naming one has to be updated by hand.
 
 - **One agent can be the whole file.** An `agents.json` with `name` and `backend` at the top and no `agents` array and no `default_agent` is read as a one-entry table whose default is that name. A file that describes one agent has nothing to choose between and nothing to default to, and the two keys that exist to answer those questions are the two its reader has to skip past. The table form is unchanged; a file with neither an `agents` array nor a `backend` is still a table missing its array.
 

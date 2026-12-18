@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "products/tencent/catalog.hpp"
+#include "products/workbuddy/catalog.hpp"
 
 #include "llm/listing_support.hpp"
 
@@ -21,7 +21,7 @@ using llm::StringField;
 using llm::TopLevelKeys;
 using llm::UnreadKeys;
 
-const model::CatalogShape& TencentCatalogShape() {
+const model::CatalogShape& WorkBuddyCatalogShape() {
   static const model::CatalogShape shape = {
       .container = "agents",
       .id_key = "models",
@@ -36,7 +36,7 @@ const model::CatalogShape& TencentCatalogShape() {
   return shape;
 }
 
-void ApplyTencentReasoning(const boost::json::object& fields, model::Capabilities& caps) {
+void ApplyWorkBuddyReasoning(const boost::json::object& fields, model::Capabilities& caps) {
   const boost::json::value* reasoning = Field(fields, "reasoning");
   if (reasoning == nullptr || !reasoning->is_object()) return;
   const boost::json::object& object = reasoning->as_object();
@@ -57,7 +57,7 @@ void ApplyTencentReasoning(const boost::json::object& fields, model::Capabilitie
   if (caps.supports_images) caps.modalities_input = {"text", "image"};
 }
 
-std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& parsed,
+std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& parsed,
                                                   const std::string& url) {
   const boost::json::object* top = parsed.if_object();
   const boost::json::value* payload = nullptr;
@@ -73,7 +73,7 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
                                 TopLevelKeys(parsed)};
   }
 
-  const model::CatalogShape& shape = TencentCatalogShape();
+  const model::CatalogShape& shape = WorkBuddyCatalogShape();
   std::vector<model::ModelEntry> models;
   std::vector<std::string> listed;
   if (const boost::json::array* catalogue = ArrayAt(*payload, shape.id_key);
@@ -85,7 +85,7 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
       if (id.empty()) continue;
       listed.push_back(id);
       model::Capabilities caps = llm::ReadCapabilities(fields, shape);
-      ApplyTencentReasoning(fields, caps);
+      ApplyWorkBuddyReasoning(fields, caps);
       model::ModelEntry model{id, std::move(caps), {}, {}, item};
       FillDisplay(shape, model);
       models.push_back(std::move(model));
@@ -116,18 +116,18 @@ std::vector<model::ModelEntry> ReadTencentCatalog(const boost::json::value& pars
 
 }  // namespace
 
-TencentModelLister::TencentModelLister(std::vector<std::string> headers)
+WorkBuddyModelLister::WorkBuddyModelLister(std::vector<std::string> headers)
     : headers_(std::move(headers)) {}
 
-std::optional<model::ListingTarget> TencentModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{TencentCatalogUrl(address), TencentCatalogShape()};
+std::optional<model::ListingTarget> WorkBuddyModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{WorkBuddyCatalogUrl(address), WorkBuddyCatalogShape()};
 }
 
-std::vector<model::ModelEntry> TencentModelLister::ListModels(const std::string& address,
+std::vector<model::ModelEntry> WorkBuddyModelLister::ListModels(const std::string& address,
                                                               const std::string& api_key,
                                                               http::HttpClient& http) const {
-  const std::string url = TencentCatalogUrl(address);
-  return ReadTencentCatalog(llm::FetchListing(url, api_key, headers_, http), url);
+  const std::string url = WorkBuddyCatalogUrl(address);
+  return ReadWorkBuddyCatalog(llm::FetchListing(url, api_key, headers_, http), url);
 }
 
 }  // namespace pu::products

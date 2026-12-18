@@ -10,10 +10,10 @@
 
 namespace pu::products {
 
-std::string NormalizeTencentEffort(std::string_view requested,
+std::string NormalizeWorkBuddyEffort(std::string_view requested,
                                    std::span<const std::string> supported);
 
-void NormalizeTencentReasoning(boost::json::value& body,
+void NormalizeWorkBuddyReasoning(boost::json::value& body,
                                 std::span<const std::string> supported);
 
 }  // namespace pu::products

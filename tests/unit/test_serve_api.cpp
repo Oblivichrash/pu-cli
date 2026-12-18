@@ -116,13 +116,13 @@ TEST_CASE("serve API /api/session says how much context the model holds", "[serv
 }
 
 TEST_CASE("serve API /api/session names the endpoint it is talking to", "[serve][api]") {
-  ServeHarness harness("tencent");
+  ServeHarness harness("workbuddy");
   auto client = harness.Client();
 
   auto j = ParseJson(client.Get("/api/session"));
 
   REQUIRE(j.at("success") == true);
-  REQUIRE(j.at("product") == "tencent");
+  REQUIRE(j.at("product") == "workbuddy");
   REQUIRE(j.at("model_binding_model") == "test-model");
 }
 
@@ -582,8 +582,8 @@ TEST_CASE("serve API /api/products lists every product this build carries", "[se
   const auto j = ParseJson(client.Get("/api/products"));
   const auto& products = j.at("products").as_array();
   REQUIRE(products.size() == 7);
-  const std::vector<std::string> wanted = {"ollama", "openai", "deepseek", "nvidia",
-                                           "tencent", "anthropic", "llamacpp"};
+  const std::vector<std::string> wanted = {"ollama", "openai", "deepseek", "nim",
+                                           "workbuddy", "anthropic", "llamacpp"};
   for (const std::string& name : wanted) {
     bool saw = false;
     for (const auto& product : products) {
@@ -594,9 +594,9 @@ TEST_CASE("serve API /api/products lists every product this build carries", "[se
   const auto& routes = j.at("routes").as_object();
   CHECK(routes.size() == products.size());
   CHECK(routes.at("ollama").as_array().size() == 2);
-  CHECK(routes.at("tencent").as_array().size() == 1);
+  CHECK(routes.at("workbuddy").as_array().size() == 1);
   CHECK(routes.at("openai").as_array().size() == 2);
-  CHECK(routes.at("nvidia").as_array().size() == 2);
+  CHECK(routes.at("nim").as_array().size() == 2);
   CHECK(routes.at("deepseek").as_array().size() == 1);
 }
 
@@ -1044,9 +1044,9 @@ TEST_CASE("serve API /api/products names the reasoning words a route reads", "[s
     return std::vector<std::string>{};
   };
 
-  CHECK(efforts("tencent", "chat-completions") ==
+  CHECK(efforts("workbuddy", "chat-completions") ==
         std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max"});
-  CHECK(efforts("nvidia", "responses") ==
+  CHECK(efforts("nim", "responses") ==
         std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
   CHECK(efforts("anthropic", "messages").empty());
 }

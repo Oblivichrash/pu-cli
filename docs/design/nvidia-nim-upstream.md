@@ -4,7 +4,7 @@ This separates the NVIDIA service that `pu` currently addresses from the NIM dep
 
 ## Current NVIDIA API route
 
-The `nvidia` product addresses the hosted OpenAI-compatible service at `https://integrate.api.nvidia.com/v1`. It has two routes:
+The `nim` product addresses the hosted OpenAI-compatible service at `https://integrate.api.nvidia.com/v1`. It has two routes:
 
 - `chat-completions`: `POST /v1/chat/completions`
 - `responses`: `POST /v1/responses`
@@ -52,13 +52,13 @@ A future NIM product, if added, should own:
 
 The common model layer should own only fields that have a consumer. In particular, hardware requirements should stay in `ModelEntry::raw` unless `pu` gains a consumer that selects or describes a deployment. Serving capabilities should enter `Capabilities` only when the profile explicitly declares them and the build acts on them.
 
-The hosted `nvidia` product should not silently acquire NGC registry addresses, credentials or model-id rules. If the two service planes need separate support, they should be separate products with separate routes.
+The hosted `nim` product should not silently acquire NGC registry addresses, credentials or model-id rules. If the two service planes need separate support, they should be separate products with separate routes.
 
 ## Migration order
 
 1. Finish probing repository discovery, the entity store and the profile schema, and record the observed answers in `nvidia-nim-fieldnotes.md`.
-2. Decide whether the deployment plane is a new `nim` product or a mode of the existing `nvidia` product. Separate products are the default when address, authentication and catalogue identity differ.
+2. Decide whether the deployment plane is a separate product or a mode of the existing `nim` product. Separate products are the default when address, authentication and catalogue identity differ.
 3. Give the new route a catalogue projection and a consumer for each field it keeps.
 4. Add request or deployment behaviour only after the catalogue identity is stable.
 
-Until then, the hosted `nvidia` routes remain the implemented behaviour.
+Until then, the hosted `nim` routes remain the implemented behaviour.

@@ -22,7 +22,7 @@ The request answered `200` with an OpenAI-compatible list:
 }
 ```
 
-This is the catalogue the current `nvidia` product reads.
+This is the catalogue the current `nim` product reads.
 
 ## NIM registry service
 

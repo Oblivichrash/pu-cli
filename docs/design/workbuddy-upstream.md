@@ -1,4 +1,4 @@
-# WorkBuddy / Tencent upstream contract
+# WorkBuddy upstream contract
 
 This note records the upstream facts `pu` targets directly. It distinguishes implemented behavior from upstream behavior that remains a migration target.
 
@@ -16,7 +16,7 @@ The catalogue is `GET /v3/config`. A successful read is cached for one hour and 
 
 ## Protocol target
 
-The current Tencent route is `chat-completions` and talks to the upstream directly. It does not depend on a local gateway or a client-facing `/v1/*` surface. Tencent may gain another protocol later; each route will then own that protocol's request and reply rules.
+The current WorkBuddy route is `chat-completions` and talks to the upstream directly. It does not depend on a local gateway or a client-facing `/v1/*` surface. WorkBuddy may gain another protocol later; each route will then own that protocol's request and reply rules.
 
 ## Catalogue projection
 
@@ -38,21 +38,21 @@ The projection, thinking menu and catalogue cache are implemented. Enterprise me
 
 ## Reasoning effort
 
-The Tencent route reads the selected model's effort list from the cached catalogue and applies this rank:
+The WorkBuddy route reads the selected model's effort list from the cached catalogue and applies this rank:
 
 `off < minimal < low < medium < high < xhigh < max`
 
 A supported word passes through. A word between two supported words takes the nearer one; a word outside the range takes the nearest end. An unknown model, missing table, absent field or unranked word passes through unchanged. `none` and `ultra` are not aliases for `off` or `max`.
 
-A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/products/tencent/reasoning.cpp`.
+A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/products/workbuddy/reasoning.cpp`.
 
 ## Request and stream rules
 
-The route's request rewrite lives in `src/products/tencent/payload.cpp`. It merges adjacent assistant tool calls, moves non-tool messages behind their tool results, drops orphaned calls and results, and applies the upstream token floor for the model ids that require it.
+The route's request rewrite lives in `src/products/workbuddy/payload.cpp`. It merges adjacent assistant tool calls, moves non-tool messages behind their tool results, drops orphaned calls and results, and applies the upstream token floor for the model ids that require it.
 
 The OpenAI-compatible stream parser accumulates parallel calls by `index`, falling back to the call id. `[DONE]` ends the visible stream; without it, a tool call whose arguments never became valid JSON is dropped.
 
-Tencent business codes are classified at the route. Queue and load codes may be repeated after their wait hint; capacity, quota and refusal codes are surfaced to the caller.
+WorkBuddy business codes are classified at the route. Queue and load codes may be repeated after their wait hint; capacity, quota and refusal codes are surfaced to the caller.
 
 ## Models and errors
 

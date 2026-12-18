@@ -289,7 +289,7 @@ TEST_CASE("An endpoint takes the product's own variable for its key", "[agent_co
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "model_binding": { "product": "tencent", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
+    "model_binding": { "product": "workbuddy", "protocol": "chat-completions", "model": "deepseek-v4.1-flash" }
   })");
 
   SECTION("set") {
@@ -311,7 +311,7 @@ TEST_CASE("A file that names a key is refused, and the refusal names the product
   TempConfigFile tmp;
   tmp.write(R"({
     "name": "solo",
-    "model_binding": { "product": "tencent", "protocol": "chat-completions", "model": "m", "api_key": "${MY_OWN_KEY}" }
+    "model_binding": { "product": "workbuddy", "protocol": "chat-completions", "model": "m", "api_key": "${MY_OWN_KEY}" }
   })");
 
   ScopedEnvVar own("MY_OWN_KEY", "from-the-file");
@@ -323,7 +323,7 @@ TEST_CASE("A file that names a key is refused, and the refusal names the product
 
 TEST_CASE("The setup writes no key; the product's variable is the key", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kTencent;
+  choice.product = model::ProductId::kWorkBuddy;
   choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
@@ -335,7 +335,7 @@ TEST_CASE("The setup writes no key; the product's variable is the key", "[setup]
 
 TEST_CASE("A product that reads a key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kTencent;
+  choice.product = model::ProductId::kWorkBuddy;
   choice.protocol = model::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "");
@@ -680,7 +680,7 @@ TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_conf
   tmp.write(R"({
         "name": "cb",
         "model_binding": {
-          "product": "tencent", "protocol": "chat-completions",
+          "product": "workbuddy", "protocol": "chat-completions",
           "model": "deepseek-v4.1-flash",
           "context_window": 250000
         }
@@ -729,7 +729,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
     "name": "source-agent",
     "description": "whatever it says",
     "model_binding": {
-      "product": "tencent", "protocol": "chat-completions",
+      "product": "workbuddy", "protocol": "chat-completions",
       "model": "some-model",
       "temperature": 0.3,
       "max_tokens": 4096,
@@ -743,7 +743,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
 
   const std::string rendered = config::FormatAgentEntry(model, source);
 
-  REQUIRE(rendered.find("\"name\": \"tencent-glm-5.3-flash\"") != std::string::npos);
+  REQUIRE(rendered.find("\"name\": \"workbuddy-glm-5.3-flash\"") != std::string::npos);
   REQUIRE(rendered.find("\"model\": \"glm-5.3-flash\"") != std::string::npos);
   REQUIRE(rendered.find("api_key") == std::string::npos);
   REQUIRE(rendered.find("\"max_tokens\": 4096") != std::string::npos);
@@ -756,7 +756,7 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
           "[agent_config]") {
   const boost::json::value source = json::parse(R"({
     "name": "source-agent",
-    "model_binding": {"product": "tencent", "protocol": "chat-completions", "model": "some-model"}
+    "model_binding": {"product": "workbuddy", "protocol": "chat-completions", "model": "some-model"}
   })");
 
   model::ModelEntry model{"glm-5.1", {}};
@@ -781,7 +781,7 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
 
 TEST_CASE("FindRawAgentEntry reads the file as written, not as resolved", "[agent_config]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"product": "tencent", "protocol": "chat-completions", "model": "m1", "address": "${HOST}"} })");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "workbuddy", "protocol": "chat-completions", "model": "m1", "address": "${HOST}"} })");
 
   const std::optional<boost::json::value> found =
       config::FindRawAgentEntry(tmp.path.string(), "a");
@@ -875,7 +875,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
     "description": "kept",
     "system_prompt": "kept as written",
     "model_binding": {
-      "product": "tencent", "protocol": "chat-completions",
+      "product": "workbuddy", "protocol": "chat-completions",
       "model": "m",
       "temperature": 0.3
     },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "products/tencent/reasoning.hpp"
+#include "products/workbuddy/reasoning.hpp"
 
 #include <algorithm>
 #include <array>
@@ -41,7 +41,7 @@ bool HasDisabledThinking(const boost::json::object& body) {
 
 }  // namespace
 
-std::string NormalizeTencentEffort(std::string_view requested,
+std::string NormalizeWorkBuddyEffort(std::string_view requested,
                                    std::span<const std::string> supported) {
   const std::optional<int> requested_rank = EffortRank(requested);
   if (!requested_rank.has_value() || supported.empty()) return std::string(requested);
@@ -60,7 +60,7 @@ std::string NormalizeTencentEffort(std::string_view requested,
   return std::string(kEffortRanks[static_cast<std::size_t>(*nearest)]);
 }
 
-void NormalizeTencentReasoning(boost::json::value& body,
+void NormalizeWorkBuddyReasoning(boost::json::value& body,
                                 std::span<const std::string> supported) {
   boost::json::object* object = body.if_object();
   if (object == nullptr) return;
@@ -73,7 +73,7 @@ void NormalizeTencentReasoning(boost::json::value& body,
 
   const auto effort = object->find("reasoning_effort");
   if (effort == object->end() || !effort->value().is_string()) return;
-  effort->value() = NormalizeTencentEffort(
+  effort->value() = NormalizeWorkBuddyEffort(
       boost::json::value_to<std::string>(effort->value()), supported);
 }
 

@@ -1,2 +1,0 @@
-add_library(pu_product_nvidia STATIC descriptor.cpp)
-target_link_libraries(pu_product_nvidia PUBLIC pu_llm_base)

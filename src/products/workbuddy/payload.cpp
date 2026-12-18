@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "products/tencent/payload.hpp"
+#include "products/workbuddy/payload.hpp"
 
 #include "pu/core/json.hpp"
 
@@ -216,7 +216,7 @@ void NormalizeToolHistory(boost::json::array& messages) {
 
 }  // namespace
 
-void NormalizeTencentRequest(boost::json::value& request) {
+void NormalizeWorkBuddyRequest(boost::json::value& request) {
   boost::json::object* body = request.if_object();
   if (body == nullptr) return;
 

@@ -67,8 +67,8 @@ std::span<const model::Product> RegisteredRows();
 std::span<const model::Product> OllamaRows();
 std::span<const model::Product> OpenAIRows();
 std::span<const model::Product> DeepSeekRows();
-std::span<const model::Product> NvidiaRows();
-std::span<const model::Product> TencentRows();
+std::span<const model::Product> NimRows();
+std::span<const model::Product> WorkBuddyRows();
 std::span<const model::Product> LlamaCppRows();
 std::span<const model::Product> AnthropicRows();
 

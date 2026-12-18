@@ -4,31 +4,31 @@
 #include <string>
 
 #include "tests/mocks/mock_http_client.hpp"
-#include "products/tencent/catalog.hpp"
+#include "products/workbuddy/catalog.hpp"
 
 using namespace pu;
 using namespace pu::tests;
 
-TEST_CASE("[tencent] the catalogue is read on the chat base's origin, not under it",
-          "[tencent]") {
-  REQUIRE(products::TencentCatalogUrl("https://copilot.tencent.com/v2") ==
+TEST_CASE("[workbuddy] the catalogue is read on the chat base's origin, not under it",
+          "[workbuddy]") {
+  REQUIRE(products::WorkBuddyCatalogUrl("https://copilot.tencent.com/v2") ==
           "https://copilot.tencent.com/v3/config");
 }
 
-TEST_CASE("[tencent] a base carrying no version segment keeps its path",
-          "[tencent]") {
-  REQUIRE(products::TencentCatalogUrl("https://copilot.example.com") ==
+TEST_CASE("[workbuddy] a base carrying no version segment keeps its path",
+          "[workbuddy]") {
+  REQUIRE(products::WorkBuddyCatalogUrl("https://copilot.example.com") ==
           "https://copilot.example.com/v3/config");
 }
 
-TEST_CASE("[tencent] only the trailing v2 segment is replaced", "[tencent]") {
-  REQUIRE(products::TencentCatalogUrl("https://proxy.example.com/copilot/v2") ==
+TEST_CASE("[workbuddy] only the trailing v2 segment is replaced", "[workbuddy]") {
+  REQUIRE(products::WorkBuddyCatalogUrl("https://proxy.example.com/copilot/v2") ==
           "https://proxy.example.com/copilot/v3/config");
 }
 
 namespace {
 
-std::string TencentBody() {
+std::string WorkBuddyBody() {
   std::string body = "{\"code\":0,\"data\":{";
   body += "\"agents\":[{\"name\":\"cli\",\"models\":[\"glm-5.1\",\"glm-5.3\"]}],";
   body += "\"models\":[";
@@ -44,14 +44,14 @@ std::string TencentBody() {
 
 }  // namespace
 
-TEST_CASE("[tencent] a catalogue entry carries what the address says about it",
-          "[tencent]") {
+TEST_CASE("[workbuddy] a catalogue entry carries what the address says about it",
+          "[workbuddy]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
-    return pu::http::Response{200, TencentBody()};
+    return pu::http::Response{200, WorkBuddyBody()};
   };
 
-  const products::TencentModelLister lister;
+  const products::WorkBuddyModelLister lister;
   const std::vector<model::ModelEntry> models =
       lister.ListModels("https://copilot.tencent.com/v2", "k", *mock);
 

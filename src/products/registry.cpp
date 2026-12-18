@@ -18,8 +18,8 @@ const std::array rows = {
     OllamaRows(),
     OpenAIRows(),
     DeepSeekRows(),
-    NvidiaRows(),
-    TencentRows(),
+    NimRows(),
+    WorkBuddyRows(),
     LlamaCppRows(),
     AnthropicRows(),
 };

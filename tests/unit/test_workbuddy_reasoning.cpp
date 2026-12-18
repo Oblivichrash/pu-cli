@@ -9,49 +9,49 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/model/model_binding.hpp"
 #include "tests/mocks/mock_http_client.hpp"
-#include "products/tencent/reasoning.hpp"
+#include "products/workbuddy/reasoning.hpp"
 
 using namespace pu;
 
-TEST_CASE("[tencent] a supported effort is sent unchanged", "[tencent]") {
+TEST_CASE("[workbuddy] a supported effort is sent unchanged", "[workbuddy]") {
   const std::vector<std::string> supported{"off", "low", "medium", "high"};
 
-  REQUIRE(products::NormalizeTencentEffort("medium", supported) == "medium");
+  REQUIRE(products::NormalizeWorkBuddyEffort("medium", supported) == "medium");
 }
 
-TEST_CASE("[tencent] an effort above the model range falls to its highest support",
-          "[tencent]") {
+TEST_CASE("[workbuddy] an effort above the model range falls to its highest support",
+          "[workbuddy]") {
   const std::vector<std::string> supported{"low", "medium", "high"};
 
-  REQUIRE(products::NormalizeTencentEffort("xhigh", supported) == "high");
+  REQUIRE(products::NormalizeWorkBuddyEffort("xhigh", supported) == "high");
 }
 
-TEST_CASE("[tencent] an effort below the model range rises to its lowest support",
-          "[tencent]") {
+TEST_CASE("[workbuddy] an effort below the model range rises to its lowest support",
+          "[workbuddy]") {
   const std::vector<std::string> supported{"medium", "high"};
 
-  REQUIRE(products::NormalizeTencentEffort("off", supported) == "medium");
+  REQUIRE(products::NormalizeWorkBuddyEffort("off", supported) == "medium");
 }
 
-TEST_CASE("[tencent] an unsupported effort between two levels takes the nearer one",
-          "[tencent]") {
+TEST_CASE("[workbuddy] an unsupported effort between two levels takes the nearer one",
+          "[workbuddy]") {
   const std::vector<std::string> supported{"low", "high"};
 
-  REQUIRE(products::NormalizeTencentEffort("medium", supported) == "low");
+  REQUIRE(products::NormalizeWorkBuddyEffort("medium", supported) == "low");
 }
 
-TEST_CASE("[tencent] none and ultra are not aliases", "[tencent]") {
+TEST_CASE("[workbuddy] none and ultra are not aliases", "[workbuddy]") {
   const std::vector<std::string> supported{"off", "low", "medium", "high", "xhigh", "max"};
 
-  REQUIRE(products::NormalizeTencentEffort("none", supported) == "none");
-  REQUIRE(products::NormalizeTencentEffort("ultra", supported) == "ultra");
+  REQUIRE(products::NormalizeWorkBuddyEffort("none", supported) == "none");
+  REQUIRE(products::NormalizeWorkBuddyEffort("ultra", supported) == "ultra");
 }
 
-TEST_CASE("[tencent] an unknown model leaves its effort unchanged", "[tencent]") {
-  REQUIRE(products::NormalizeTencentEffort("medium", {}) == "medium");
+TEST_CASE("[workbuddy] an unknown model leaves its effort unchanged", "[workbuddy]") {
+  REQUIRE(products::NormalizeWorkBuddyEffort("medium", {}) == "medium");
 }
 
-TEST_CASE("[tencent] disabled DeepSeek thinking removes both effort fields", "[tencent]") {
+TEST_CASE("[workbuddy] disabled DeepSeek thinking removes both effort fields", "[workbuddy]") {
   boost::json::value body = boost::json::parse(R"({
     "model": "deepseek-v4-pro",
     "reasoning_effort": "high",
@@ -60,25 +60,25 @@ TEST_CASE("[tencent] disabled DeepSeek thinking removes both effort fields", "[t
   })");
 
   const std::vector<std::string> supported{"off", "medium", "high"};
-  products::NormalizeTencentReasoning(body, supported);
+  products::NormalizeWorkBuddyReasoning(body, supported);
 
   REQUIRE_FALSE(body.as_object().contains("reasoning_effort"));
   REQUIRE_FALSE(body.as_object().contains("reasoningEffort"));
 }
 
-TEST_CASE("[tencent] the model effort table rewrites the request effort", "[tencent]") {
+TEST_CASE("[workbuddy] the model effort table rewrites the request effort", "[workbuddy]") {
   boost::json::value body = boost::json::parse(R"({
     "model": "deepseek-v4-pro",
     "reasoning_effort": "xhigh"
   })");
 
   const std::vector<std::string> supported{"off", "medium", "high"};
-  products::NormalizeTencentReasoning(body, supported);
+  products::NormalizeWorkBuddyReasoning(body, supported);
 
   REQUIRE(body.at("reasoning_effort") == "high");
 }
 
-TEST_CASE("[tencent] the provider uses the cached model effort table", "[tencent]") {
+TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workbuddy]") {
   auto [http, mock] = tests::MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&,
@@ -88,7 +88,7 @@ TEST_CASE("[tencent] the provider uses the cached model effort table", "[tencent
   };
 
   model::ModelBinding cfg;
-  cfg.product = model::ProductId::kTencent;
+  cfg.product = model::ProductId::kWorkBuddy;
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4-pro";

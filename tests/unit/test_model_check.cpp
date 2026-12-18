@@ -121,7 +121,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   for (const std::string& level : {std::string("auto"), std::string("none")}) {
     calls = 0;
     model::ModelBinding cfg =
-        ModelBindingOfType(model::ProductId::kTencent, "https://copilot.tencent.com/v2");
+        ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
     cfg.route_values["thinking"] = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
@@ -142,7 +142,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   AnswerWithContent(*mock, "p");
 
   model::ModelBinding cfg =
-      ModelBindingOfType(model::ProductId::kTencent, "https://copilot.tencent.com/v2");
+      ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
   cfg.route_values["thinking"] = "medium";
 
   model::ModelEntry needs_level{"glm-5.1", {}};
@@ -170,10 +170,10 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
   const std::string rendered =
-      llm::FormatModelList(EntriesOf({"alpha", "beta"}), "tencent", "https://x.invalid/v2",
+      llm::FormatModelList(EntriesOf({"alpha", "beta"}), "workbuddy", "https://x.invalid/v2",
                            "not-listed");
 
-  REQUIRE(rendered.find("2 model(s) reported by tencent") != std::string::npos);
+  REQUIRE(rendered.find("2 model(s) reported by workbuddy") != std::string::npos);
   REQUIRE(rendered.find("not-listed (active, not listed by this product)") != std::string::npos);
   REQUIRE(rendered.find("alpha (active)") == std::string::npos);
 }
@@ -183,7 +183,7 @@ TEST_CASE("[model_check] a listing carrying a price says so beside the model", "
   models[0].caps.credits = "x0.06 credits";
 
   const std::string rendered =
-      llm::FormatModelList(models, "tencent", "https://x.invalid/v2", "cheap");
+      llm::FormatModelList(models, "workbuddy", "https://x.invalid/v2", "cheap");
 
   REQUIRE(rendered.find("cheap (active)  x0.06 credits") != std::string::npos);
 }

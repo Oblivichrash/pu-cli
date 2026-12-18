@@ -56,7 +56,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the model binding is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the product's own catalogue says, which is where a number to write here comes from |
 
-The key is the product's own environment variable — `TENCENT_API_KEY` for `tencent`, `NVIDIA_API_KEY` for `nvidia` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
+The key is read from one fixed environment variable per product, named for who issues it — `NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
 
 ### Asking a directory that is not an agent of yours
 
@@ -73,13 +73,13 @@ Its sandbox is its own, taken from its own table, so what it may read is decided
 
 The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
 
-`tencent` is the direct WorkBuddy / Tencent upstream, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the product default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the product itself.
+`workbuddy` is the direct upstream operated by Tencent, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the product default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the product itself.
 
-The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate. The upstream client also has a fallback entrance, but `pu` does not fail over between entrances. See [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) for the contract and remaining work.
+The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate. The upstream client also has a fallback entrance, but `pu` does not fail over between entrances. See [workbuddy-upstream.md](design/workbuddy-upstream.md) for the contract and remaining work.
 
 ```json
 "model_binding": {
-  "product": "tencent",
+  "product": "workbuddy",
   "protocol": "chat-completions",
   "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4-flash"
@@ -94,7 +94,7 @@ Speech input is a route rather than a model property, and this build ships one: 
 
 ```json
 "model_binding": {
-  "product": "tencent",
+  "product": "workbuddy",
   "address": "https://www.workbuddy.cn/v2",
   "model": "deepseek-v4.1-flash",
   "transcription_address": "http://localhost:8099",
@@ -183,7 +183,7 @@ session  /home/me/work/.pu/session.json
   names  fast
 
 fast
-  product      tencent
+  product      workbuddy
   address         https://www.workbuddy.cn/v2   (default for this product)
   model        deepseek-v4.1-flash
   api_key      (from TENCENT_API_KEY: set, 59 characters)
@@ -208,8 +208,8 @@ Which product?
   1) ollama  ollama-native, chat-completions
   2) openai  chat-completions, responses
   3) deepseek
-  4) nvidia  chat-completions, responses
-  5) tencent
+  4) nim  chat-completions, responses
+  5) workbuddy
   6) llamacpp
   7) anthropic
 

@@ -145,10 +145,10 @@ TEST_CASE("CommandRouter gives /model-binding the address its type implies", "[r
   CommandReply reply;
   std::string output;
 
-  reply = f.Route("/model-binding tencent deepseek-v4-flash");
+  reply = f.Route("/model-binding workbuddy deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultAddressFor(model::ProductId::kTencent)) != std::string::npos);
+  REQUIRE(output.find(model::DefaultAddressFor(model::ProductId::kWorkBuddy)) != std::string::npos);
 
   reply = f.Route("/model-binding ollama llama3");
   REQUIRE(reply.ok);
@@ -197,22 +197,22 @@ TEST_CASE("CommandRouter reports one current state for /model-binding and /agent
   REQUIRE(output.find("chat") != std::string::npos);
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  reply = f.Route("/model-binding tencent deepseek-v4-flash");
+  reply = f.Route("/model-binding workbuddy deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("tencent") != std::string::npos);
+  REQUIRE(output.find("workbuddy") != std::string::npos);
 
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("chat") != std::string::npos);
-  REQUIRE(output.find("tencent") != std::string::npos);
+  REQUIRE(output.find("workbuddy") != std::string::npos);
   REQUIRE(output.find("deepseek-v4-flash") != std::string::npos);
 
   reply = f.Route("/model-binding");
   REQUIRE(reply.ok);
   const std::string current = reply.text;
-  REQUIRE(current.find("tencent") != std::string::npos);
+  REQUIRE(current.find("workbuddy") != std::string::npos);
   REQUIRE(current.find("deepseek-v4-flash") != std::string::npos);
 }
 

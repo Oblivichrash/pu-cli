@@ -18,8 +18,8 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
 | `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and effort vocabulary |
-| `nvidia` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
-| `tencent` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [tencent-workbuddy-upstream.md](design/tencent-workbuddy-upstream.md) |
+| `nim` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
+| `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
 | `llamacpp` | `chat-completions` | `http://localhost:8080/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key` and `anthropic-version` |
 
@@ -66,18 +66,18 @@ Usage has two owners:
 
 A count the endpoint does not report stays `0`. In particular, `total_tokens` is never summed from the other counts, and cache-miss tokens are not inferred.
 
-Billing is a product fact. `RouteSpec::billing` names the field inside the usage object and its unit; Tencent reports `credit` in `credits`, while a product that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
+Billing is a product fact. `RouteSpec::billing` names the field inside the usage object and its unit; WorkBuddy reports `credit` in `credits`, while a product that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
 
 ## Product request rewrites
 
-A route may own a request rewrite through `RouteSpec::normalize_request`; the common protocol does not name a product. Tencent's rewrite lives in `src/products/tencent/payload.cpp` and:
+A route may own a request rewrite through `RouteSpec::normalize_request`; the common protocol does not name a product. WorkBuddy's rewrite lives in `src/products/workbuddy/payload.cpp` and:
 
 - merges adjacent assistant tool calls,
 - moves non-tool messages behind their tool results,
 - drops orphaned calls and results,
 - applies the upstream token floor for the model ids that require it.
 
-The reasoning rewrite and business-code classification live beside it in `src/products/tencent/`.
+The reasoning rewrite and business-code classification live beside it in `src/products/workbuddy/`.
 
 ## Reading a stream
 
@@ -120,6 +120,6 @@ These are observations, not limits enforced by the build:
 | DeepSeek | `context_window: 1048576` in `/v1/models` |
 | Ollama `chat-completions` | no reachable catalogue field for the window |
 | NVIDIA NIM | no window in `/v1/models` |
-| Tencent | `maxInputTokens` in `/v3/config`; the enforced ceiling is lower than the published value |
+| WorkBuddy | `maxInputTokens` in `/v3/config`; the enforced ceiling is lower than the published value |
 
 `pu models --detail caps` prints the current observation. `model_binding.context_window` is the value used by the page's usage reading.

@@ -136,13 +136,13 @@ TEST_CASE("A level is a word the file names, whatever the route", "[model-bindin
 }
 
 TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
-  const model::RouteSpec& tencent =
-      model::RouteSpecFor(model::ProductId::kTencent, model::Protocol::kChatCompletions);
-  REQUIRE(tencent.usage_shape.usage_field == "usage");
-  REQUIRE(tencent.usage_shape.cached_token_fields.size() == 3);
-  REQUIRE(tencent.billing.kind == model::BillingKind::kReported);
-  REQUIRE(tencent.billing.field == "credit");
-  REQUIRE(tencent.billing.unit == "credits");
+  const model::RouteSpec& workbuddy =
+      model::RouteSpecFor(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions);
+  REQUIRE(workbuddy.usage_shape.usage_field == "usage");
+  REQUIRE(workbuddy.usage_shape.cached_token_fields.size() == 3);
+  REQUIRE(workbuddy.billing.kind == model::BillingKind::kReported);
+  REQUIRE(workbuddy.billing.field == "credit");
+  REQUIRE(workbuddy.billing.unit == "credits");
 
   const model::RouteSpec& openai =
       model::RouteSpecFor(model::ProductId::kOpenAI, model::Protocol::kChatCompletions);
@@ -151,7 +151,7 @@ TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding
 
 TEST_CASE("A model binding keeps its type through a round trip", "[model-binding]") {
   for (const model::ProductId type : {model::ProductId::kOllama, model::ProductId::kOpenAI,
-                                         model::ProductId::kTencent}) {
+                                         model::ProductId::kWorkBuddy}) {
     model::ModelBinding cfg;
     cfg.product = type;
     cfg.address = "https://example.invalid/v1";
@@ -182,13 +182,13 @@ TEST_CASE("A stored endpoint naming no product is refused rather than defaulted"
 }
 
 TEST_CASE("A type is named the same way in configuration and in an answer", "[model-binding]") {
-  REQUIRE(model::ParseProductId("tencent") == model::ProductId::kTencent);
+  REQUIRE(model::ParseProductId("workbuddy") == model::ProductId::kWorkBuddy);
   REQUIRE(model::ParseProductId("openai") == model::ProductId::kOpenAI);
   REQUIRE(model::ParseProductId("ollama") == model::ProductId::kOllama);
   REQUIRE(model::ParseProductId("anthropic") == model::ProductId::kAnthropic);
   REQUIRE_FALSE(model::ParseProductId("gpt").has_value());
 
-  REQUIRE(std::string(model::ProductName(model::ProductId::kTencent)) == "tencent");
+  REQUIRE(std::string(model::ProductName(model::ProductId::kWorkBuddy)) == "workbuddy");
   REQUIRE(std::string(model::ProductName(model::ProductId::kAnthropic)) == "anthropic");
 }
 
@@ -252,18 +252,18 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
   ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
-  ScopedEnvVar tencent("TENCENT_API_KEY", "the-tencent-key");
+  ScopedEnvVar workbuddy("TENCENT_API_KEY", "the-workbuddy-key");
 
   Runtime runtime;
   runtime.Initialize();
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-openai-key");
 
   model::ModelBinding replacement = runtime.CurrentModelBinding();
-  replacement.product = model::ProductId::kTencent;
+  replacement.product = model::ProductId::kWorkBuddy;
   replacement.protocol = model::Protocol::kChatCompletions;
   runtime.SwitchModelBinding(replacement);
 
-  REQUIRE(runtime.CurrentModelBinding().api_key == "the-tencent-key");
+  REQUIRE(runtime.CurrentModelBinding().api_key == "the-workbuddy-key");
 }
 
 TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
@@ -290,7 +290,7 @@ TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
 }
 
 TEST_CASE("A product name is one product, and the table answers for all of them", "[model-binding]") {
-  for (const char* name : {"ollama", "openai", "deepseek", "nvidia", "tencent",
+  for (const char* name : {"ollama", "openai", "deepseek", "nim", "workbuddy",
                           "anthropic", "llamacpp"}) {
     const std::optional<model::ProductId> id = model::ParseProductId(name);
     REQUIRE(id.has_value());
@@ -328,8 +328,8 @@ TEST_CASE("Ollama carries its local and cloud routes under one product", "[model
 
 TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[model-binding]") {
   REQUIRE(model::Products().size() == 7);
-  REQUIRE(model::CarriesProtocol(model::ProductId::kTencent, model::Protocol::kChatCompletions));
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kTencent, model::Protocol::kChatCompletions) ==
+  REQUIRE(model::CarriesProtocol(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions));
+  REQUIRE(model::DefaultAddressFor(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions) ==
           "https://www.workbuddy.cn/v2");
   REQUIRE(model::CarriesProtocol(model::ProductId::kOpenAI, model::Protocol::kResponses));
   REQUIRE(model::CarriesProtocol(model::ProductId::kNim, model::Protocol::kResponses));
@@ -345,15 +345,15 @@ TEST_CASE("A route the row does not list is still a route", "[model-binding]") {
   REQUIRE(llm::ShapeOf(derived).endpoint_path == "/messages");
   REQUIRE_FALSE(derived.default_address.empty());
 
-  REQUIRE_FALSE(model::CarriesProtocol(model::ProductId::kTencent, model::Protocol::kResponses));
+  REQUIRE_FALSE(model::CarriesProtocol(model::ProductId::kWorkBuddy, model::Protocol::kResponses));
   const model::RouteSpec& derived_responses =
-      model::EffectiveRoute(model::ProductId::kTencent, model::Protocol::kResponses);
+      model::EffectiveRoute(model::ProductId::kWorkBuddy, model::Protocol::kResponses);
   REQUIRE(derived_responses.protocol == model::Protocol::kResponses);
   REQUIRE(llm::ShapeOf(derived_responses).endpoint_path == "/responses");
 }
 
 TEST_CASE("Naming a product reaches it without an agents.json entry", "[model-binding]") {
-  const model::ModelBinding nim = model::ModelBindingForProduct("nvidia");
+  const model::ModelBinding nim = model::ModelBindingForProduct("nim");
   REQUIRE(nim.product == model::ProductId::kNim);
   REQUIRE(nim.address == "https://integrate.api.nvidia.com/v1");
 
@@ -368,8 +368,8 @@ TEST_CASE("Naming a product this build has not got says which it has", "[model-b
   } catch (const std::system_error& e) {
     const std::string message = e.what();
     REQUIRE(message.find("Unknown product") != std::string::npos);
-    REQUIRE(message.find("nvidia") != std::string::npos);
-    REQUIRE(message.find("tencent") != std::string::npos);
+    REQUIRE(message.find("nim") != std::string::npos);
+    REQUIRE(message.find("workbuddy") != std::string::npos);
   }
 }
 
@@ -384,13 +384,13 @@ TEST_CASE("A read-only command reads the session's endpoint until a product is n
   REQUIRE(inherited.product == runtime.CurrentModelBinding().product);
 
   const model::ModelBinding before = runtime.CurrentModelBinding();
-  const model::ModelBinding named = cli::ReadOnlyModelBinding("nvidia", "", runtime);
+  const model::ModelBinding named = cli::ReadOnlyModelBinding("nim", "", runtime);
   REQUIRE(named.product == model::ProductId::kNim);
   REQUIRE(runtime.CurrentModelBinding().product == before.product);
   REQUIRE(runtime.CurrentModelBinding().model == before.model);
 
   REQUIRE(cli::ReadOnlyModelBinding("", "chosen", runtime).model == "chosen");
-  REQUIRE(cli::ReadOnlyModelBinding("nvidia", "chosen", runtime).model == "chosen");
+  REQUIRE(cli::ReadOnlyModelBinding("nim", "chosen", runtime).model == "chosen");
 }
 
 TEST_CASE("Every protocol declares what it can carry", "[model-binding][protocol]") {

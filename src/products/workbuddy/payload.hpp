@@ -5,6 +5,6 @@
 
 namespace pu::products {
 
-void NormalizeTencentRequest(boost::json::value& request);
+void NormalizeWorkBuddyRequest(boost::json::value& request);
 
 }  // namespace pu::products

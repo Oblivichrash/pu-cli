@@ -37,7 +37,7 @@ enum class ProductId {
   kOpenAI,
   kDeepSeek,
   kNim,
-  kTencent,
+  kWorkBuddy,
   kAnthropic,
   kLlamaCpp,
 };

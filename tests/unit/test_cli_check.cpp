@@ -98,7 +98,7 @@ TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]"
 TEST_CASE("A product whose variable is not set is called out", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","model_binding":{"product": "tencent", "protocol": "chat-completions","address":"http://h:1","model":"m"}})");
+      R"({"name":"a","model_binding":{"product": "workbuddy", "protocol": "chat-completions","address":"http://h:1","model":"m"}})");
 
   pu::tests::ScopedEnvVar env("TENCENT_API_KEY", "");
 
