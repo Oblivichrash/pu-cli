@@ -67,7 +67,7 @@ struct ModelBinding {
     return speech_address.has_value() ? *speech_address : address;
   }
 
-  const RouteSpec& Route() const { return EffectiveRoute(product, protocol); }
+  const RouteSpec& Route() const { return RouteSpecFor(product, protocol); }
   Protocol ProtocolId() const { return protocol; }
 };
 

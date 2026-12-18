@@ -11,8 +11,6 @@
 
 namespace pu::products {
 
-inline constexpr std::size_t kProductCount = 7;
-
 inline constexpr std::string_view kLevelKey[] = {"thinking"};
 inline constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
 

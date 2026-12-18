@@ -109,15 +109,8 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   std::cerr << "Which protocol for " << row.name << "?\n";
   std::vector<model::Protocol> offered;
   for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
-  for (const std::string_view name : model::ProtocolNames()) {
-    const std::optional<model::Protocol> protocol = model::ParseProtocol(name);
-    if (!protocol) continue;
-    if (std::find(offered.begin(), offered.end(), *protocol) != offered.end()) continue;
-    offered.push_back(*protocol);
-  }
   for (std::size_t w = 0; w < offered.size(); ++w) {
     std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
-    if (w >= row.routes.size()) std::cerr << "  (this product's row does not list it)";
     switch (model::RouteAttachments(choice.product, offered[w])) {
       case model::AttachmentFormat::kMessagesBlocks:
         std::cerr << "  (pictures and documents)";
@@ -138,6 +131,16 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   if (!protocol) {
     std::cerr << "Not a protocol: " << *protocol_answer << ". One of: " << model::ProtocolNamesList()
               << "\n";
+    return std::nullopt;
+  }
+  if (!model::CarriesProtocol(choice.product, *protocol)) {
+    std::cerr << "Product " << row.name << " does not support protocol "
+              << model::ProtocolName(*protocol) << ". Supported protocols: ";
+    for (const model::RouteSpec& route : row.routes) {
+      if (&route != &row.routes.front()) std::cerr << ", ";
+      std::cerr << model::ProtocolName(route.protocol);
+    }
+    std::cerr << "\n";
     return std::nullopt;
   }
   choice.protocol = *protocol;

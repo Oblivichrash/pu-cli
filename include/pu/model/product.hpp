@@ -156,11 +156,6 @@ const Product& ProductForId(ProductId id);
 
 const RouteSpec& RouteSpecFor(ProductId id, std::optional<Protocol> protocol);
 
-// A route the product's row does not list, assembled from the protocol's own
-// shape. There is one assembled copy per product and protocol, so two products
-// asking for the same protocol do not share a row.
-const RouteSpec& EffectiveRoute(ProductId id, Protocol protocol);
-
 inline const RouteSpec& DefaultRoute(ProductId id) { return RouteSpecFor(id, std::nullopt); }
 
 bool CarriesProtocol(ProductId id, Protocol protocol);

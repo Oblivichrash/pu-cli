@@ -40,7 +40,7 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 
 }  // namespace
 
-TEST_CASE("The Tencent header set is the one the product is called by", "[workbuddy]") {
+TEST_CASE("The WorkBuddy header set is the one the product is called by", "[workbuddy]") {
   model::ModelBinding cfg;
   cfg.product = model::ProductId::kWorkBuddy;
   cfg.address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);

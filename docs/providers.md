@@ -25,7 +25,7 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 
 Every product names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
 
-A listed route states what the product currently declares. `model::EffectiveRoute` can still assemble a route for another protocol, so this build does not yet enforce the support matrix; a product may gain a protocol without changing the public route API.
+A listed route states what the product currently declares and is the support matrix. A model binding that names an undeclared protocol is refused when the configuration is read.
 
 ## Protocol differences
 

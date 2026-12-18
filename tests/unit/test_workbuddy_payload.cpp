@@ -7,7 +7,7 @@
 
 using namespace pu;
 
-TEST_CASE("Tencent request normalization applies the upstream token floor", "[workbuddy][payload]") {
+TEST_CASE("WorkBuddy request normalization applies the upstream token floor", "[workbuddy][payload]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"gpt-4o-mini",
     "max_tokens":8
@@ -18,7 +18,7 @@ TEST_CASE("Tencent request normalization applies the upstream token floor", "[wo
   CHECK(request.at("max_tokens") == 16);
 }
 
-TEST_CASE("Tencent request normalization leaves another model's token cap alone",
+TEST_CASE("WorkBuddy request normalization leaves another model's token cap alone",
           "[workbuddy][payload]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"deepseek-v4-flash",
@@ -30,7 +30,7 @@ TEST_CASE("Tencent request normalization leaves another model's token cap alone"
   CHECK(request.at("max_tokens") == 8);
 }
 
-TEST_CASE("Tencent request normalization merges adjacent tool calls", "[workbuddy][payload][tools]") {
+TEST_CASE("WorkBuddy request normalization merges adjacent tool calls", "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
     "messages":[
@@ -60,7 +60,7 @@ TEST_CASE("Tencent request normalization merges adjacent tool calls", "[workbudd
   CHECK(messages[3].at("tool_call_id") == "call_2");
 }
 
-TEST_CASE("Tencent request normalization moves non-tool messages behind results",
+TEST_CASE("WorkBuddy request normalization moves non-tool messages behind results",
           "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",
@@ -84,7 +84,7 @@ TEST_CASE("Tencent request normalization moves non-tool messages behind results"
   CHECK(messages[3].at("role") == "system");
 }
 
-TEST_CASE("Tencent request normalization removes orphan tool traffic",
+TEST_CASE("WorkBuddy request normalization removes orphan tool traffic",
           "[workbuddy][payload][tools]") {
   boost::json::value request = boost::json::parse(R"({
     "model":"m",

@@ -71,7 +71,7 @@ std::optional<std::string> ApiKeyFromEnvironment(ProductId id) {
 }
 
 bool RouteKeyRequired(ProductId id, Protocol protocol) {
-  return EffectiveRoute(id, protocol).key_requirement == KeyRequirement::kRequired;
+  return RouteSpecFor(id, protocol).key_requirement == KeyRequirement::kRequired;
 }
 
 bool ProductPrefixesAgentName(ProductId id) { return ProductForId(id).prefixes_agent_name; }

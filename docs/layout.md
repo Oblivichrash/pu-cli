@@ -31,7 +31,7 @@ src/
 └── main.cpp
 ```
 
-Each module owns a static-library target and lists its sources by hand. `products/` is the exception to one target per directory: each product has its own target, while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable.
+Each module owns a static-library target and lists its sources by hand. `products/` is the exception to one target per directory: each product has its own target, while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
@@ -71,7 +71,7 @@ A **product** is an API offering, a **protocol** is a wire format, and a **route
 
 The protocol owns the path, provider, request body and stream parser. A route reads those from `ProtocolSpec` instead of copying them. Product facts stay under `src/products/<product>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
 
-`model::EffectiveRoute` currently assembles and caches a route for a protocol a product did not list. The listed routes state what the product declares, but this build does not yet enforce them as a support matrix. A product can therefore gain a protocol without a public API migration.
+A product's listed routes are the support matrix. `model::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route to its descriptor.
 
 ## Usage and billing
 

@@ -9,7 +9,6 @@ What this build does not do, or does deliberately in a way a reader would otherw
 
 ## Routes and attachments
 
-- **A product's listed routes are not yet a capability gate.** `model::EffectiveRoute` can assemble a route for a protocol the product did not list, so configuration is not refused when it names a combination the upstream does not currently serve. Tencent may gain more protocols, and the support matrix will be tightened separately.
 - **The Anthropic attachment shape is reserved but not built.** The route advertises image and document blocks to the page, while the current projection refuses an attachment before it reaches the provider. Other routes carry images; no route currently sends a file.
 
 ## What a turn does that a reader may not expect

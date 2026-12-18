@@ -19,7 +19,7 @@ A fact moves only when its owner changes.
 
 A model id selects a catalogue entry. It does not normally select request fields: DeepSeek and Qwen words are sent through the route that owns them, and a model served by two protocols keeps each protocol's wire shape.
 
-The exception is an upstream contract that itself keys a rule by model id. Such a rule stays with that route and is documented as an upstream quirk; it does not become a global `gpt_*`, `qwen_*` or `deepseek_*` switch. Tencent's token floor is the current example and lives in `src/products/workbuddy/payload.cpp`.
+The exception is an upstream contract that itself keys a rule by model id. Such a rule stays with that route and is documented as an upstream quirk; it does not become a global `gpt_*`, `qwen_*` or `deepseek_*` switch. WorkBuddy's token floor is the current example and lives in `src/products/workbuddy/payload.cpp`.
 
 ## Configuration keys
 

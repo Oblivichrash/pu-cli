@@ -337,19 +337,16 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
           "https://integrate.api.nvidia.com/v1");
 }
 
-TEST_CASE("A route the row does not list is still a route", "[model-binding]") {
+TEST_CASE("A product refuses a protocol it does not declare", "[model-binding]") {
   REQUIRE_FALSE(model::CarriesProtocol(model::ProductId::kOllama, model::Protocol::kMessages));
-  const model::RouteSpec& derived =
-      model::EffectiveRoute(model::ProductId::kOllama, model::Protocol::kMessages);
-  REQUIRE(derived.protocol == model::Protocol::kMessages);
-  REQUIRE(llm::ShapeOf(derived).endpoint_path == "/messages");
-  REQUIRE_FALSE(derived.default_address.empty());
-
-  REQUIRE_FALSE(model::CarriesProtocol(model::ProductId::kWorkBuddy, model::Protocol::kResponses));
-  const model::RouteSpec& derived_responses =
-      model::EffectiveRoute(model::ProductId::kWorkBuddy, model::Protocol::kResponses);
-  REQUIRE(derived_responses.protocol == model::Protocol::kResponses);
-  REQUIRE(llm::ShapeOf(derived_responses).endpoint_path == "/responses");
+  try {
+    (void)model::RouteSpecFor(model::ProductId::kOllama, model::Protocol::kMessages);
+    FAIL("an undeclared route was accepted");
+  } catch (const std::system_error& e) {
+    const std::string message = e.what();
+    REQUIRE(message.find("does not support protocol 'messages'") != std::string::npos);
+    REQUIRE(message.find("Supported protocols: ollama-native, chat-completions") != std::string::npos);
+  }
 }
 
 TEST_CASE("Naming a product reaches it without an agents.json entry", "[model-binding]") {

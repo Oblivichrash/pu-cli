@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "products/product_support.hpp"
+#include "products/support.hpp"
 
 #include <array>
 #include <string_view>
