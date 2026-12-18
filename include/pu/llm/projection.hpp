@@ -9,7 +9,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::llm {
@@ -53,7 +53,7 @@ boost::json::array ProjectMessages(std::span<const ChatMessage> history,
                                    const ProviderCapabilities& capabilities,
                                    const PayloadLookup& lookup = {});
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, products::Protocol protocol,
                            const std::function<void(std::string_view path, std::string_view key)>&
                                on_key);
 

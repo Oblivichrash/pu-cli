@@ -9,7 +9,7 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_status.hpp"

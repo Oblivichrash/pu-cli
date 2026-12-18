@@ -106,10 +106,10 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
 
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
-  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+  if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     req.as_object()["reasoning"] =
         boost::json::value{{"effort", config_.reasoning.native_word}};
-  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+  } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     throw std::system_error{llm::errc::not_supported,
                             "this protocol does not carry a reasoning budget"};
   }
@@ -294,8 +294,8 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
     }
     acc_.usage = counted;
 
-    if (const model::Billing& billing = config_.billing;
-        billing.kind == model::BillingKind::kReported && !billing.field.empty()) {
+    if (const products::Billing& billing = config_.billing;
+        billing.kind == products::BillingKind::kReported && !billing.field.empty()) {
       if (json::HasKey(usage, billing.field) && usage.at(billing.field).is_number()) {
         counted.cost =
             Cost{usage.at(billing.field).to_number<double>(), std::string(billing.unit)};

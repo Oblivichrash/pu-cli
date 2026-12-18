@@ -6,7 +6,7 @@
 #include "pu/config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/llm/model_listing.hpp"
 
 #include <sstream>
@@ -124,8 +124,8 @@ std::string CommandRouter::Help() {
 
 CommandReply CommandRouter::HandleModelBinding(Args args) {
   if (args.empty()) {
-    const model::ModelBinding cfg = runtime_.CurrentModelBinding();
-    return Replied("Current model binding: " + std::string(model::ProductName(cfg.product)) +
+    const products::ModelBinding cfg = runtime_.CurrentModelBinding();
+    return Replied("Current model binding: " + std::string(products::ProductName(cfg.product)) +
                    " (model: " + cfg.model + ", address: " + cfg.address + ")");
   }
 
@@ -137,7 +137,7 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
       return Failed(DescribeError(e));
     }
     return Replied("Switched to agent: " + args[0] + " (" +
-                   std::string(model::ProductName(agent_config->model_binding.product)) + "/" +
+                   std::string(products::ProductName(agent_config->model_binding.product)) + "/" +
                    agent_config->model_binding.model + ")");
   }
 
@@ -149,17 +149,17 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
     return Failed("Usage: /model-binding <type> <model> [address]. A key is set in agents.json, not here.");
   }
 
-  const auto type = model::ParseProductId(args[0]);
+  const auto type = products::ParseProductId(args[0]);
   if (!type) {
-    return Failed("Unknown type: " + args[0] + ". Use " + model::ProductNames() + ".");
+    return Failed("Unknown type: " + args[0] + ". Use " + products::ProductNames() + ".");
   }
 
-  model::ModelBinding new_cfg;
+  products::ModelBinding new_cfg;
   new_cfg.product = *type;
-  new_cfg.protocol = model::DefaultRoute(*type).protocol;
+  new_cfg.protocol = products::DefaultRoute(*type).protocol;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
-  if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
+  if (new_cfg.address.empty()) new_cfg.address = products::DefaultAddressFor(*type);
 
   try {
     runtime_.SwitchModelBinding(new_cfg);
@@ -178,11 +178,11 @@ CommandReply CommandRouter::HandleModels(Args args) {
   return ReportModels(agent_config->model_binding);
 }
 
-CommandReply CommandRouter::ReportModels(const model::ModelBinding& cfg) {
+CommandReply CommandRouter::ReportModels(const products::ModelBinding& cfg) {
   try {
-    const std::vector<model::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
+    const std::vector<products::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
     return Replied(
-        llm::FormatModelList(models, model::ProductName(cfg.product), cfg.address, cfg.model));
+        llm::FormatModelList(models, products::ProductName(cfg.product), cfg.address, cfg.model));
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }
@@ -217,10 +217,10 @@ CommandReply CommandRouter::HandleRewind(Args args, Session& session) {
 }
 
 CommandReply CommandRouter::HandleReasoning(Args args) {
-  const model::ModelBinding binding = runtime_.CurrentModelBinding();
+  const products::ModelBinding binding = runtime_.CurrentModelBinding();
   const auto effort_text = [&] {
-    const std::optional<model::ReasoningEffort> effort = runtime_.CurrentReasoningEffort();
-    return effort ? std::string(model::ReasoningEffortName(*effort)) : std::string("auto");
+    const std::optional<products::ReasoningEffort> effort = runtime_.CurrentReasoningEffort();
+    return effort ? std::string(products::ReasoningEffortName(*effort)) : std::string("auto");
   };
   const auto budget_text = [&] {
     const std::optional<int> budget = runtime_.CurrentReasoningBudget();
@@ -228,7 +228,7 @@ CommandReply CommandRouter::HandleReasoning(Args args) {
   };
 
   if (args.empty()) {
-    if (binding.Route().reasoning_control == model::ReasoningControl::kBudget) {
+    if (binding.Route().reasoning_control == products::ReasoningControl::kBudget) {
       return Replied("Reasoning budget: " + budget_text() +
                      (runtime_.ReasoningBudgetOverride() ? " (set for this session)"
                                                        : " (from the agent's configuration)"));
@@ -253,7 +253,7 @@ CommandReply CommandRouter::HandleReasoning(Args args) {
   if (args.size() != 1) return Failed(FormatUsage("/reasoning", "[effort|auto|budget <tokens>]"));
 
   if (args[0] == "auto") {
-    if (binding.Route().reasoning_control == model::ReasoningControl::kBudget) {
+    if (binding.Route().reasoning_control == products::ReasoningControl::kBudget) {
       runtime_.SetReasoningBudget(std::nullopt);
       return Replied("Reasoning budget follows the agent's configuration again (" +
                      budget_text() + ").");
@@ -263,8 +263,8 @@ CommandReply CommandRouter::HandleReasoning(Args args) {
                    effort_text() + ").");
   }
 
-  const std::optional<model::ReasoningEffort> effort =
-      model::ParseReasoningEffort(args[0]);
+  const std::optional<products::ReasoningEffort> effort =
+      products::ParseReasoningEffort(args[0]);
   if (!effort) return Failed("Unknown reasoning effort '" + args[0] + "'.");
   runtime_.SetReasoningEffort(effort);
   return Replied("Reasoning effort: " + effort_text() + " for this session.");

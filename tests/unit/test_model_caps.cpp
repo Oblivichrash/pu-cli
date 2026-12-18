@@ -11,10 +11,10 @@
 namespace {
 
 namespace llm = pu::llm;
-namespace model = pu::model;
+namespace products = pu::products;
 
-model::ModelEntry ModelWith(const std::string& id, const model::Capabilities& caps) {
-  model::ModelEntry entry;
+products::ModelEntry ModelWith(const std::string& id, const products::Capabilities& caps) {
+  products::ModelEntry entry;
   entry.id = id;
   entry.caps = caps;
   return entry;
@@ -23,14 +23,14 @@ model::ModelEntry ModelWith(const std::string& id, const model::Capabilities& ca
 }  // namespace
 
 TEST_CASE("A capabilities row says what the model accepts and where it must be told", "[caps]") {
-  model::Capabilities caps;
+  products::Capabilities caps;
   caps.supports_tools = true;
   caps.supports_images = true;
-  caps.reasoning = model::ReasoningSupport{
-      {model::ReasoningEffort::kOff, model::ReasoningEffort::kMinimal,
-       model::ReasoningEffort::kLow, model::ReasoningEffort::kMedium,
-       model::ReasoningEffort::kHigh, model::ReasoningEffort::kXHigh,
-       model::ReasoningEffort::kMax},
+  caps.reasoning = products::ReasoningSupport{
+      {products::ReasoningEffort::kOff, products::ReasoningEffort::kMinimal,
+       products::ReasoningEffort::kLow, products::ReasoningEffort::kMedium,
+       products::ReasoningEffort::kHigh, products::ReasoningEffort::kXHigh,
+       products::ReasoningEffort::kMax},
       std::nullopt,
       true,
       true,
@@ -38,7 +38,7 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
   caps.max_input_tokens = 200000;
   caps.credits = "x0.17 credits";
 
-  const std::vector<model::ModelEntry> models = {ModelWith("deepseek-v4-pro", caps)};
+  const std::vector<products::ModelEntry> models = {ModelWith("deepseek-v4-pro", caps)};
   const std::string rendered =
       llm::FormatModelList(models, "workbuddy", "https://x.invalid/v2", "deepseek-v4-pro",
                            llm::ListingDetail::kCaps);
@@ -54,7 +54,7 @@ TEST_CASE("A capabilities row says what the model accepts and where it must be t
 }
 
 TEST_CASE("A column the product said nothing about is absent, not empty", "[caps]") {
-  const std::vector<model::ModelEntry> models = {ModelWith("plain", {})};
+  const std::vector<products::ModelEntry> models = {ModelWith("plain", {})};
   const std::string rendered = llm::FormatModelList(models, "ollama", "http://127.0.0.1:1",
                                                     "plain", llm::ListingDetail::kCaps);
 
@@ -66,10 +66,10 @@ TEST_CASE("A column the product said nothing about is absent, not empty", "[caps
 }
 
 TEST_CASE("The id list is unchanged by the capability renderer", "[caps]") {
-  model::Capabilities caps;
+  products::Capabilities caps;
   caps.supports_tools = true;
   caps.credits = "x0.06 credits";
-  const std::vector<model::ModelEntry> models = {ModelWith("cheap", caps)};
+  const std::vector<products::ModelEntry> models = {ModelWith("cheap", caps)};
 
   const std::string ids =
       llm::FormatModelList(models, "workbuddy", "https://x.invalid/v2", "cheap");
@@ -84,9 +84,9 @@ TEST_CASE("The id list is unchanged by the capability renderer", "[caps]") {
 }
 
 TEST_CASE("The active marker is the same column in both renderings", "[caps]") {
-  model::Capabilities caps;
+  products::Capabilities caps;
   caps.supports_tools = true;
-  const std::vector<model::ModelEntry> models = {ModelWith("a", {}), ModelWith("the-active", caps)};
+  const std::vector<products::ModelEntry> models = {ModelWith("a", {}), ModelWith("the-active", caps)};
 
   const std::string with_caps = llm::FormatModelList(models, "openai", "https://x.invalid/v1",
                                                      "the-active", llm::ListingDetail::kCaps);

@@ -16,8 +16,8 @@ struct ModelCheck {
   std::string detail;
 };
 
-std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
-                                     const std::vector<model::ModelEntry>& models,
+std::vector<ModelCheck> VerifyModels(const products::ModelBinding& cfg,
+                                     const std::vector<products::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http);
 
 }  // namespace pu::llm

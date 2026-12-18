@@ -27,7 +27,7 @@ ResponsesProvider::Config RemoteConfig() {
   ResponsesProvider::Config config;
   config.model = "gpt-5";
   config.api_key = "test-key";
-  config.protocol = model::Protocol::kResponses;
+  config.protocol = products::Protocol::kResponses;
   config.address = "https://api.openai.com/v1";
   return config;
 }

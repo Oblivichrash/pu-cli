@@ -21,8 +21,8 @@ using llm::StringField;
 using llm::TopLevelKeys;
 using llm::UnreadKeys;
 
-const model::CatalogShape& WorkBuddyCatalogShape() {
-  static const model::CatalogShape shape = {
+const products::CatalogShape& WorkBuddyCatalogShape() {
+  static const products::CatalogShape shape = {
       .container = "agents",
       .id_key = "models",
       .nested = "models",
@@ -36,12 +36,12 @@ const model::CatalogShape& WorkBuddyCatalogShape() {
   return shape;
 }
 
-void ApplyWorkBuddyReasoning(const boost::json::object& fields, model::Capabilities& caps) {
-  const model::ReasoningDialect dialect = WorkBuddyEffortDialect();
+void ApplyWorkBuddyReasoning(const boost::json::object& fields, products::Capabilities& caps) {
+  const products::ReasoningDialect dialect = WorkBuddyEffortDialect();
   const boost::json::value* reasoning = Field(fields, "reasoning");
   if (reasoning == nullptr || !reasoning->is_object()) return;
   const boost::json::object& object = reasoning->as_object();
-  model::ReasoningSupport support;
+  products::ReasoningSupport support;
   if (caps.reasoning) support.requires_level = caps.reasoning->requires_level;
   if (const boost::json::value* disable = Field(object, "canDisableThinking");
       disable != nullptr && disable->is_bool()) {
@@ -49,16 +49,16 @@ void ApplyWorkBuddyReasoning(const boost::json::object& fields, model::Capabilit
   }
   std::string native_default = StringField(object, "defaultEffort");
   if (native_default.empty()) native_default = StringField(object, "effort");
-  if (const std::optional<model::ReasoningEffort> effort =
-          model::CanonicalEffort(dialect, native_default);
+  if (const std::optional<products::ReasoningEffort> effort =
+          products::CanonicalEffort(dialect, native_default);
       effort) {
     support.default_level = effort;
   }
   if (const boost::json::value* efforts = Field(object, "supportedEfforts");
       efforts != nullptr && efforts->is_array()) {
     for (const std::string& native : ReadStrings(*efforts)) {
-      const std::optional<model::ReasoningEffort> effort =
-          model::CanonicalEffort(dialect, native);
+      const std::optional<products::ReasoningEffort> effort =
+          products::CanonicalEffort(dialect, native);
       if (effort) support.levels.push_back(*effort);
     }
   }
@@ -66,7 +66,7 @@ void ApplyWorkBuddyReasoning(const boost::json::object& fields, model::Capabilit
   if (caps.supports_images.value_or(false)) caps.modalities_input = {"text", "image"};
 }
 
-std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& parsed,
+std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& parsed,
                                                   const std::string& url) {
   const boost::json::object* top = parsed.if_object();
   const boost::json::value* payload = nullptr;
@@ -82,8 +82,8 @@ std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& pa
                                 TopLevelKeys(parsed)};
   }
 
-  const model::CatalogShape& shape = WorkBuddyCatalogShape();
-  std::vector<model::ModelEntry> models;
+  const products::CatalogShape& shape = WorkBuddyCatalogShape();
+  std::vector<products::ModelEntry> models;
   std::vector<std::string> listed;
   if (const boost::json::array* catalogue = ArrayAt(*payload, shape.id_key);
       catalogue != nullptr) {
@@ -93,9 +93,9 @@ std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& pa
       const std::string id = StringField(fields, "id");
       if (id.empty()) continue;
       listed.push_back(id);
-      model::Capabilities caps = llm::ReadCapabilities(fields, shape, WorkBuddyEffortDialect());
+      products::Capabilities caps = llm::ReadCapabilities(fields, shape, WorkBuddyEffortDialect());
       ApplyWorkBuddyReasoning(fields, caps);
-      model::ModelEntry model{id, std::move(caps), {}, {}, item};
+      products::ModelEntry model{id, std::move(caps), {}, {}, item};
       FillDisplay(shape, model);
       models.push_back(std::move(model));
     }
@@ -109,7 +109,7 @@ std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& pa
         for (const std::string& id : ReadStrings(*list)) {
           if (std::find(listed.begin(), listed.end(), id) != listed.end()) continue;
           listed.push_back(id);
-          model::ModelEntry entry;
+          products::ModelEntry entry;
           entry.id = id;
           models.push_back(std::move(entry));
         }
@@ -128,11 +128,11 @@ std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& pa
 WorkBuddyModelLister::WorkBuddyModelLister(std::vector<std::string> headers)
     : headers_(std::move(headers)) {}
 
-std::optional<model::ListingTarget> WorkBuddyModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{WorkBuddyCatalogUrl(address), WorkBuddyCatalogShape()};
+std::optional<products::ListingTarget> WorkBuddyModelLister::Target(const std::string& address) const {
+  return products::ListingTarget{WorkBuddyCatalogUrl(address), WorkBuddyCatalogShape()};
 }
 
-std::vector<model::ModelEntry> WorkBuddyModelLister::ListModels(const std::string& address,
+std::vector<products::ModelEntry> WorkBuddyModelLister::ListModels(const std::string& address,
                                                               const std::string& api_key,
                                                               http::HttpClient& http) const {
   const std::string url = WorkBuddyCatalogUrl(address);

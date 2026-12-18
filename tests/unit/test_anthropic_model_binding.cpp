@@ -26,7 +26,7 @@ MessagesProvider::Config RemoteConfig() {
   MessagesProvider::Config config;
   config.model = "claude-sonnet-4-20250514";
   config.api_key = "test-key";
-  config.protocol = model::Protocol::kMessages;
+  config.protocol = products::Protocol::kMessages;
   config.address = "https://api.anthropic.com/v1";
   config.max_tokens = 1024;
   return config;
@@ -294,7 +294,7 @@ TEST_CASE("MessagesProvider raises a reply that carries an error event", "[anthr
 TEST_CASE("MessagesProvider drops temperature when thinking is on", "[anthropic]") {
   MessagesProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
-  config.reasoning.kind = model::NativeReasoning::Kind::kBudget;
+  config.reasoning.kind = products::NativeReasoning::Kind::kBudget;
   config.reasoning.budget_tokens = 4096;
 
   Harness harness(std::move(config));
@@ -310,7 +310,7 @@ TEST_CASE("MessagesProvider sends the budget it is given, unchanged", "[anthropi
   // worth: 3000 is three thousand tokens of thinking, whatever a level would say.
   const auto budget_for = [](int budget) {
     MessagesProvider::Config config = RemoteConfig();
-    config.reasoning.kind = model::NativeReasoning::Kind::kBudget;
+    config.reasoning.kind = products::NativeReasoning::Kind::kBudget;
     config.reasoning.budget_tokens = budget;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
@@ -417,9 +417,9 @@ TEST_CASE("An Anthropic binding without a budget sends no reasoning control", "[
     write_cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
-  model::ModelBinding binding;
-  binding.product = model::ProductId::kAnthropic;
-  binding.protocol = model::Protocol::kMessages;
+  products::ModelBinding binding;
+  binding.product = products::ProductId::kAnthropic;
+  binding.protocol = products::Protocol::kMessages;
   binding.address = "https://api.anthropic.com/v1";
   binding.model = "claude-test";
   binding.api_key = "test-key";

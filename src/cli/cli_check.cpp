@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/model_binding.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
@@ -37,10 +37,10 @@ namespace {
 namespace fs = std::filesystem;
 
 
-std::string ApiKeyState(const model::ModelBinding& endpoint, std::vector<std::string>& warnings) {
-  const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.product));
+std::string ApiKeyState(const products::ModelBinding& endpoint, std::vector<std::string>& warnings) {
+  const std::string env_name = std::string(products::ApiKeyEnvFor(endpoint.product));
   if (!endpoint.api_key) {
-    if (model::RouteKeyRequired(endpoint.product, endpoint.protocol)) {
+    if (products::RouteKeyRequired(endpoint.product, endpoint.protocol)) {
       warnings.push_back(env_name + " is not set");
     }
     return "(from " + env_name + ": not set)";
@@ -94,12 +94,12 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
-  out << "  product      " << model::ProductName(entry.model_binding.product) << "\n";
+  out << "  product      " << products::ProductName(entry.model_binding.product) << "\n";
   out << "  address         " << entry.model_binding.address << "\n";
   out << "  model        " << entry.model_binding.model << "\n";
   out << "  api_key      " << ApiKeyState(entry.model_binding, warnings) << "\n";
   if (entry.model_binding.reasoning.effort) {
-    out << "  reasoning    " << model::ReasoningEffortName(*entry.model_binding.reasoning.effort) << "\n";
+    out << "  reasoning    " << products::ReasoningEffortName(*entry.model_binding.reasoning.effort) << "\n";
   } else if (entry.model_binding.reasoning.budget_tokens) {
     out << "  reasoning    " << *entry.model_binding.reasoning.budget_tokens << " tokens\n";
   } else {

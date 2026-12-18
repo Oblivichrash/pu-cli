@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-namespace pu::model {
+namespace pu::products {
 
 struct UsageFieldPath {
   std::string_view parent{};
@@ -25,4 +25,4 @@ struct UsageShape {
   };
 };
 
-}  // namespace pu::model
+}  // namespace pu::products

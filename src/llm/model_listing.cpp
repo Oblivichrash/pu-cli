@@ -4,7 +4,7 @@
 
 #include "llm/protocols/messages/provider.hpp"
 #include "llm/listing_support.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -13,8 +13,8 @@ namespace pu::llm {
 
 namespace {
 
-const model::CatalogShape& OllamaShape() {
-  static const model::CatalogShape shape = {
+const products::CatalogShape& OllamaShape() {
+  static const products::CatalogShape shape = {
       .path = "/api/tags",
       .container = "models",
       .id_key = "name",
@@ -22,8 +22,8 @@ const model::CatalogShape& OllamaShape() {
   return shape;
 }
 
-const model::CatalogShape& CompatibleCatalogShape() {
-  static const model::CatalogShape shape = {
+const products::CatalogShape& CompatibleCatalogShape() {
+  static const products::CatalogShape shape = {
       .path = "/models",
       .container = "data",
       .id_key = "id",
@@ -35,33 +35,33 @@ const model::CatalogShape& CompatibleCatalogShape() {
 
 }  // namespace
 
-std::optional<model::ListingTarget> OllamaNativeModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{address + OllamaShape().path, OllamaShape()};
+std::optional<products::ListingTarget> OllamaNativeModelLister::Target(const std::string& address) const {
+  return products::ListingTarget{address + OllamaShape().path, OllamaShape()};
 }
 
-std::optional<model::ListingTarget> OpenAICompatibleModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
+std::optional<products::ListingTarget> OpenAICompatibleModelLister::Target(const std::string& address) const {
+  return products::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
 }
 
-std::optional<model::ListingTarget> MessagesModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
+std::optional<products::ListingTarget> MessagesModelLister::Target(const std::string& address) const {
+  return products::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
 }
 
-std::vector<model::ModelEntry> OllamaNativeModelLister::ListModels(const std::string& address,
+std::vector<products::ModelEntry> OllamaNativeModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
   const std::string url = address + OllamaShape().path;
   return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), dialect_, url);
 }
 
-std::vector<model::ModelEntry> OpenAICompatibleModelLister::ListModels(const std::string& address,
+std::vector<products::ModelEntry> OpenAICompatibleModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
   const std::string url = address + CompatibleCatalogShape().path;
   return ReadFlat(FetchListing(url, api_key, {}, http), CompatibleCatalogShape(), dialect_, url);
 }
 
-std::vector<model::ModelEntry> MessagesModelLister::ListModels(const std::string& address,
+std::vector<products::ModelEntry> MessagesModelLister::ListModels(const std::string& address,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
   const std::string url = address + CompatibleCatalogShape().path;
@@ -71,8 +71,8 @@ std::vector<model::ModelEntry> MessagesModelLister::ListModels(const std::string
   return ReadFlat(FetchListing(url, api_key, headers, http, false), CompatibleCatalogShape(), dialect_, url);
 }
 
-std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint) {
-  const model::RouteSpec& route = endpoint.Route();
+std::optional<products::ListingTarget> ListingTargetForProduct(const products::ModelBinding& endpoint) {
+  const products::RouteSpec& route = endpoint.Route();
   if (route.make_adapter == nullptr) return std::nullopt;
   const std::shared_ptr<RouteAdapter> adapter = route.make_adapter();
   const std::unique_ptr<ModelLister> lister = adapter->MakeListing();
@@ -80,15 +80,15 @@ std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBi
   return lister->Target(endpoint.address);
 }
 
-std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint,
-                                             const std::vector<model::ModelEntry>& models) {
-  const std::optional<model::ListingTarget> target = ListingTargetForProduct(endpoint);
+std::vector<std::string> UnreadCatalogueKeys(const products::ModelBinding& endpoint,
+                                             const std::vector<products::ModelEntry>& models) {
+  const std::optional<products::ListingTarget> target = ListingTargetForProduct(endpoint);
   if (!target) return {};
   return UnreadKeys(target->shape, models);
 }
 
 
-std::string CapabilityLine(const model::Capabilities& caps) {
+std::string CapabilityLine(const products::Capabilities& caps) {
   std::ostringstream line;
   auto flag = [&](bool set, const char* name) {
     if (!set) return;
@@ -103,13 +103,13 @@ std::string CapabilityLine(const model::Capabilities& caps) {
     flag(caps.reasoning->can_disable, "reasoning-disable");
     if (caps.reasoning->default_level) {
       if (line.tellp() > 0) line << " ";
-      line << "default=" << model::ReasoningEffortName(*caps.reasoning->default_level);
+      line << "default=" << products::ReasoningEffortName(*caps.reasoning->default_level);
     }
     if (!caps.reasoning->levels.empty()) {
       if (line.tellp() > 0) line << " ";
       std::vector<std::string> levels;
-      for (model::ReasoningEffort effort : caps.reasoning->levels) {
-        levels.emplace_back(model::ReasoningEffortName(effort));
+      for (products::ReasoningEffort effort : caps.reasoning->levels) {
+        levels.emplace_back(products::ReasoningEffortName(effort));
       }
       line << "levels=" << text::Join(levels);
     }
@@ -121,25 +121,25 @@ std::string CapabilityLine(const model::Capabilities& caps) {
   return line.str();
 }
 
-std::string FormatModelList(const std::vector<model::ModelEntry>& models,
+std::string FormatModelList(const std::vector<products::ModelEntry>& models,
                             std::string_view product,
                             std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail) {
   const bool active_listed =
       std::any_of(models.begin(), models.end(),
-                  [&](const model::ModelEntry& model) { return model.id == active_model; });
+                  [&](const products::ModelEntry& model) { return model.id == active_model; });
 
   if (models.empty())
     return "No models reported by " + std::string(product) + " at " + std::string(address);
 
   std::size_t width = 0;
-  for (const model::ModelEntry& model : models) width = std::max(width, model.id.size());
+  for (const products::ModelEntry& model : models) width = std::max(width, model.id.size());
   width += std::string(" (active)").size();
 
   std::ostringstream oss;
   oss << models.size() << " model(s) reported by " << product << " at " << address << ":\n";
-  for (const model::ModelEntry& model : models) {
+  for (const products::ModelEntry& model : models) {
     std::ostringstream left;
     left << model.id;
     if (model.id == active_model) left << " (active)";

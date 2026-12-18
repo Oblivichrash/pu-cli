@@ -18,7 +18,7 @@
 #include <boost/json.hpp>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/profile.hpp"
+#include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"
 #include "pu/session/request.hpp"
@@ -120,7 +120,7 @@ class Executor {
 
   // What the catalogue said about the model this turn runs on. Unstated fields do not
   // constrain the turn; a stated field is enforced before a request leaves.
-  void SetModelProfile(model::ModelProfile profile) {
+  void SetModelProfile(products::ModelProfile profile) {
     model_profile_ = std::move(profile);
   }
   int EffectiveContextWindow() const {
@@ -190,7 +190,7 @@ class Executor {
   std::string approval_answer_note_;
 
   std::optional<config::SecurityPolicy> security_policy_;
-  model::ModelProfile model_profile_;
+  products::ModelProfile model_profile_;
   std::string system_prompt_;
   ToolContext::Spending spent_by_tools_;
   int next_tool_call_id_ = 0;

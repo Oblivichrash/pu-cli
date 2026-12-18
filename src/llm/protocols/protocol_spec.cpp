@@ -14,7 +14,7 @@ boost::json::value ProbeMessages(std::string_view prompt) {
 }
 
 constexpr int kProtocolSpecRows = 4;
-static_assert(kProtocolSpecRows == model::kProtocolCount,
+static_assert(kProtocolSpecRows == products::kProtocolCount,
               "a protocol without a protocol shape reads its reply as nothing");
 
 std::span<const ProtocolSpec> ProtocolSpecs() {

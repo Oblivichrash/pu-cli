@@ -148,7 +148,7 @@ TEST_CASE("CommandRouter gives /model-binding the address its type implies", "[r
   reply = f.Route("/model-binding workbuddy deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultAddressFor(model::ProductId::kWorkBuddy)) != std::string::npos);
+  REQUIRE(output.find(products::DefaultAddressFor(products::ProductId::kWorkBuddy)) != std::string::npos);
 
   reply = f.Route("/model-binding ollama llama3");
   REQUIRE(reply.ok);

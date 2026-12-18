@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace pu::model {
+namespace pu::products {
 
 enum class ReasoningEffort {
   kOff,
@@ -69,4 +69,4 @@ NativeReasoning ResolveReasoning(const ReasoningDialect& dialect,
                                   const ReasoningOptions& requested,
                                   const std::optional<ReasoningSupport>& support);
 
-}  // namespace pu::model
+}  // namespace pu::products

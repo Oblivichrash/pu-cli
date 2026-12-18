@@ -1,7 +1,8 @@
 # One static library per product keeps products isolated from each other at link
 # time: a product cannot reach another product's internals. The registry is the
 # one target that joins them, and it is explicit -- no static initializer chooses
-# which products this build carries or in what order.
+# which products this build carries or in what order. The product vocabulary's
+# implementation compiles here too: its query API is the registry's public face.
 add_subdirectory(ollama)
 add_subdirectory(openai)
 add_subdirectory(deepseek)
@@ -10,7 +11,13 @@ add_subdirectory(workbuddy)
 add_subdirectory(llamacpp)
 add_subdirectory(anthropic)
 
-add_library(pu_product_registry STATIC registry.cpp)
+add_library(pu_product_registry STATIC
+    registry.cpp
+    model_binding.cpp
+    product.cpp
+    profile.cpp
+    reasoning.cpp
+)
 target_link_libraries(pu_product_registry PUBLIC
     pu_product_ollama
     pu_product_openai

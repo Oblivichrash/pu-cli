@@ -15,7 +15,7 @@ constexpr std::string_view kContainers[] = {"message", "delta", "content_block",
 
 constexpr ReplyShape kReply{.containers = kContainers};
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
                                               ProviderContext context) {
   MessagesProvider::Config protocol;
@@ -24,7 +24,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
   return std::make_unique<MessagesProvider>(std::move(protocol), std::move(http));
 }
 
-std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
+std::string ProbeBody(const products::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -37,7 +37,7 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
 
 const ProtocolSpec& MessagesSpec() {
   static const ProtocolSpec shape{
-      .protocol = model::Protocol::kMessages,
+      .protocol = products::Protocol::kMessages,
       .name = "messages",
       .endpoint_path = "/messages",
       .capabilities = {.streaming = true,

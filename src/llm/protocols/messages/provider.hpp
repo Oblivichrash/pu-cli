@@ -21,7 +21,7 @@ class MessagesProvider : public StreamingProvider {
   static constexpr const char* kApiVersion = "2023-06-01";
 
   struct Config {
-    model::Protocol protocol = model::Protocol::kMessages;
+    products::Protocol protocol = products::Protocol::kMessages;
     std::string address;
     std::string model;
     float temperature = 0.7f;
@@ -30,7 +30,7 @@ class MessagesProvider : public StreamingProvider {
     int max_tokens = 8192;
     std::optional<float> top_p;
     std::vector<std::string> stop;
-    model::NativeReasoning reasoning;
+    products::NativeReasoning reasoning;
   };
 
   explicit MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

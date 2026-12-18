@@ -46,12 +46,12 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
       {"keep_alive", config_.keep_alive},
   };
 
-  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+  if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     req.as_object()["think"] =
-        config_.reasoning.effort == model::ReasoningEffort::kOff
+        config_.reasoning.effort == products::ReasoningEffort::kOff
             ? boost::json::value(false)
             : boost::json::value(config_.reasoning.native_word);
-  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+  } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     throw std::system_error{llm::errc::not_supported,
                             "this protocol does not carry a reasoning budget"};
   }

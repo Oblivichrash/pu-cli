@@ -10,7 +10,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/session/graph.hpp"
 #include "session/settings.hpp"
 #include "pu/session/usage.hpp"
@@ -47,10 +47,10 @@ struct SessionSpec {
 
   session::Overrides overrides;
 
-  std::optional<model::ReasoningEffort> ReasoningEffortOverride() const {
+  std::optional<products::ReasoningEffort> ReasoningEffortOverride() const {
     const auto it = overrides.find("reasoning_effort");
     if (it == overrides.end() || !it->value().is_string()) return std::nullopt;
-    return model::ParseReasoningEffort(boost::json::value_to<std::string>(it->value()));
+    return products::ParseReasoningEffort(boost::json::value_to<std::string>(it->value()));
   }
 
   std::optional<int> ReasoningBudgetOverride() const {
@@ -118,7 +118,7 @@ class Session {
   Continuation& ContinuationState() { return continuation_; }
 
   std::string ConversationIdFor(
-      const model::ModelBinding& endpoint,
+      const products::ModelBinding& endpoint,
       std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
   void ClearConversationIds() { conversation_ids_.clear(); }
 
@@ -127,9 +127,9 @@ class Session {
   bool HasPendingToolCalls() const { return conversation_->HasPendingToolCalls(); }
 
   std::unique_ptr<LLMProvider> CreateProvider(
-      const model::ModelBinding& endpoint, std::shared_ptr<http::HttpClient> http,
+      const products::ModelBinding& endpoint, std::shared_ptr<http::HttpClient> http,
       std::optional<std::string> conversation_id = std::nullopt,
-      const std::optional<model::ModelProfile>& profile = std::nullopt) const;
+      const std::optional<products::ModelProfile>& profile = std::nullopt) const;
 
   boost::json::value Serialize() const;
   static std::unique_ptr<Session> Deserialize(const boost::json::value& j);

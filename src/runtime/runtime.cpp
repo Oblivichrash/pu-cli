@@ -221,17 +221,17 @@ const config::AgentEntry& Runtime::ActiveAgent() const {
   return *agent_manager_->AgentConfig(agent_manager_->ActiveAgentName());
 }
 
-model::ModelBinding Runtime::ConfiguredModelBinding() const {
+products::ModelBinding Runtime::ConfiguredModelBinding() const {
   return ActiveAgent().model_binding;
 }
 
-model::ModelBinding Runtime::CurrentModelBinding() const {
-  const model::ModelBinding endpoint = ConfiguredModelBinding();
+products::ModelBinding Runtime::CurrentModelBinding() const {
+  const products::ModelBinding endpoint = ConfiguredModelBinding();
   if (!current_session_) return endpoint;
   return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
-std::optional<model::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
+std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
   return CurrentModelBinding().reasoning.effort;
 }
 
@@ -239,19 +239,19 @@ std::optional<int> Runtime::CurrentReasoningBudget() const {
   return CurrentModelBinding().reasoning.budget_tokens;
 }
 
-const model::ModelProfile& Runtime::CurrentProfile() const {
-  const model::ModelBinding endpoint = CurrentModelBinding();
-  const std::string key = std::string(model::ProductName(endpoint.product)) + "\x1f" +
-                          std::string(model::ProtocolName(endpoint.protocol)) + "\x1f" +
+const products::ModelProfile& Runtime::CurrentProfile() const {
+  const products::ModelBinding endpoint = CurrentModelBinding();
+  const std::string key = std::string(products::ProductName(endpoint.product)) + "\x1f" +
+                          std::string(products::ProtocolName(endpoint.protocol)) + "\x1f" +
                           endpoint.address + "\x1f" + endpoint.model;
   std::lock_guard<std::mutex> lock(profile_mutex_);
   if (profile_.has_value() && profile_key_ == key) return *profile_;
 
-  model::ModelProfile read;
+  products::ModelProfile read;
   try {
-    for (const model::ModelEntry& entry : llm::ListModels(endpoint, *http_client_)) {
+    for (const products::ModelEntry& entry : llm::ListModels(endpoint, *http_client_)) {
       if (entry.id != endpoint.model) continue;
-      read = model::ProfileOf(entry);
+      read = products::ProfileOf(entry);
       break;
     }
   } catch (const std::exception& e) {
@@ -264,13 +264,13 @@ const model::ModelProfile& Runtime::CurrentProfile() const {
 }
 
 int Runtime::ContextWindow() const {
-  const model::ModelBinding current = CurrentModelBinding();
+  const products::ModelBinding current = CurrentModelBinding();
   if (current.context_window) return *current.context_window;
-  const model::ModelProfile& profile = CurrentProfile();
+  const products::ModelProfile& profile = CurrentProfile();
   return profile.max_input_tokens.value_or(0);
 }
 
-std::optional<model::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
+std::optional<products::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
   if (!current_session_) return std::nullopt;
   std::lock_guard<std::mutex> lock(overrides_mutex_);
   return current_session_->Spec().ReasoningEffortOverride();
@@ -282,9 +282,9 @@ std::optional<int> Runtime::ReasoningBudgetOverride() const {
   return current_session_->Spec().ReasoningBudgetOverride();
 }
 
-void Runtime::SetReasoningEffort(std::optional<model::ReasoningEffort> effort) {
+void Runtime::SetReasoningEffort(std::optional<products::ReasoningEffort> effort) {
   SetSetting("reasoning_effort",
-             effort ? boost::json::value(std::string(model::ReasoningEffortName(*effort)))
+             effort ? boost::json::value(std::string(products::ReasoningEffortName(*effort)))
                     : boost::json::value());
 }
 
@@ -328,14 +328,14 @@ void Runtime::ClearSettings() {
 
 namespace {
 
-std::string ContinuationFingerprint(const model::ModelBinding& endpoint) {
-  return std::string(model::ProductName(endpoint.product)) + "|" +
-         std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
+std::string ContinuationFingerprint(const products::ModelBinding& endpoint) {
+  return std::string(products::ProductName(endpoint.product)) + "|" +
+         std::string(products::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
-                     const model::ModelBinding& endpoint) {
+                     const products::ModelBinding& endpoint) {
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
     if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
@@ -356,8 +356,8 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
   }
   usage.unread = result.unread;
   usage.binding.agent = session.Spec().agent_name;
-  usage.binding.product = model::ProductName(endpoint.product);
-  usage.binding.protocol = model::ProtocolName(endpoint.protocol);
+  usage.binding.product = products::ProductName(endpoint.product);
+  usage.binding.protocol = products::ProtocolName(endpoint.protocol);
   usage.binding.address = endpoint.address;
   usage.binding.model = result.model;
   session.Usage().Record(usage);
@@ -413,8 +413,8 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
       carried.push_back(std::move(block));
     }
 
-    const model::ModelBinding endpoint = CurrentModelBinding();
-    const model::ModelProfile profile = CurrentProfile();
+    const products::ModelBinding endpoint = CurrentModelBinding();
+    const products::ModelProfile profile = CurrentProfile();
     const std::string conversation_id = session->ConversationIdFor(endpoint);
     auto provider = session->CreateProvider(endpoint, http_client_, conversation_id, profile);
     Continuation* continuation = nullptr;
@@ -654,13 +654,13 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
   Activate(new_agent);
 }
 
-void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
+void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
   if (current_session_) current_session_->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.model_binding = endpoint;
   // The key belongs to the product: the endpoint in force takes the key of the
   // product it names, never the one the product it replaces was using.
-  switched.model_binding.api_key = model::ApiKeyFromEnvironment(switched.model_binding.product);
+  switched.model_binding.api_key = products::ApiKeyFromEnvironment(switched.model_binding.product);
   std::vector<config::AgentEntry> entries;
   for (const auto& name : agent_manager_->AgentNames()) {
     const auto* entry = agent_manager_->AgentConfig(name);
@@ -672,8 +672,8 @@ void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
   try {
     config::UpdateAgentModelBinding(
         config_path_, config::ModelBindingUpdate{
-                         .product = model::ProductName(endpoint.product),
-                         .protocol = std::string(model::ProtocolName(endpoint.protocol)),
+                         .product = products::ProductName(endpoint.product),
+                         .protocol = std::string(products::ProtocolName(endpoint.protocol)),
                          .model = endpoint.model,
                                                  .address = endpoint.address,
                                                  .temperature = endpoint.temperature,

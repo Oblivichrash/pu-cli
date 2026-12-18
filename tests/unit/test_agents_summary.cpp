@@ -18,7 +18,7 @@ pu::AgentManager AgentManagerOf(const std::string& name, const std::string& desc
   pu::config::AgentEntry entry;
   entry.name = name;
   entry.description = description;
-  entry.model_binding.product = pu::model::ProductId::kWorkBuddy;
+  entry.model_binding.product = pu::products::ProductId::kWorkBuddy;
   entry.model_binding.model = model;
   pu::AgentManager agents;
   agents.LoadAgentConfigs({entry});

@@ -3,10 +3,10 @@
 
 #include <optional>
 
-#include "pu/model/listing.hpp"
-#include "pu/model/reasoning.hpp"
+#include "pu/products/listing.hpp"
+#include "pu/products/reasoning.hpp"
 
-namespace pu::model {
+namespace pu::products {
 
 struct ModelProfile {
   std::optional<bool> images;
@@ -16,4 +16,4 @@ struct ModelProfile {
 
 ModelProfile ProfileOf(const ModelEntry& entry);
 
-}  // namespace pu::model
+}  // namespace pu::products

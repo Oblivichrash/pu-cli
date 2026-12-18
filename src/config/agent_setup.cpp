@@ -8,7 +8,7 @@
 #include "pu/core/json.hpp"
 
 
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include <boost/json.hpp>
 
@@ -42,12 +42,12 @@ void ValidateSetupChoice(const SetupChoice& choice) {
     throw std::system_error{config::errc::invalid_config, "a model binding needs a model: run the listing and pick one, or type its id"};
   }
 
-  const std::string_view env_name = model::ApiKeyEnvFor(choice.product);
-  if (model::RouteKeyRequired(choice.product, choice.protocol) &&
-      !model::ApiKeyFromEnvironment(choice.product)) {
+  const std::string_view env_name = products::ApiKeyEnvFor(choice.product);
+  if (products::RouteKeyRequired(choice.product, choice.protocol) &&
+      !products::ApiKeyFromEnvironment(choice.product)) {
     throw std::system_error{config::errc::invalid_config,
-                           std::string(model::ProductName(choice.product)) + " " +
-                               std::string(model::ProtocolName(choice.protocol)) +
+                           std::string(products::ProductName(choice.product)) + " " +
+                               std::string(products::ProtocolName(choice.protocol)) +
                                " reads its key from " + std::string(env_name) +
                                "; set that variable and run setup again"};
   }
@@ -55,8 +55,8 @@ void ValidateSetupChoice(const SetupChoice& choice) {
 
 std::string RenderSetupConfig(const SetupChoice& choice) {
   json::object endpoint;
-  endpoint["product"] = std::string(model::ProductName(choice.product));
-  endpoint["protocol"] = std::string(model::ProtocolName(choice.protocol));
+  endpoint["product"] = std::string(products::ProductName(choice.product));
+  endpoint["protocol"] = std::string(products::ProtocolName(choice.protocol));
   if (!Trimmed(choice.address).empty()) endpoint["address"] = Trimmed(choice.address);
   endpoint["model"] = Trimmed(choice.model);
 

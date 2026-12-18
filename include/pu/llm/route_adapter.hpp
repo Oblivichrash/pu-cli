@@ -11,8 +11,8 @@
 #include "llm/request_style.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/model/profile.hpp"
-#include "pu/model/reasoning.hpp"
+#include "pu/products/profile.hpp"
+#include "pu/products/reasoning.hpp"
 
 namespace pu::llm {
 
@@ -27,10 +27,10 @@ class RouteAdapter {
     return {};
   }
 
-  virtual std::vector<model::ReasoningEffort> FallbackEfforts() const { return {}; }
-  virtual model::NativeReasoning ResolveReasoning(
-      const model::ReasoningOptions& requested,
-      const model::ModelProfile& profile) const = 0;
+  virtual std::vector<products::ReasoningEffort> FallbackEfforts() const { return {}; }
+  virtual products::NativeReasoning ResolveReasoning(
+      const products::ReasoningOptions& requested,
+      const products::ModelProfile& profile) const = 0;
 
   virtual void AdaptWireRequest(boost::json::value& body) const { (void)body; }
   virtual errc ClassifyError(std::string_view native_code) const {
@@ -41,7 +41,7 @@ class RouteAdapter {
 
 struct ProviderContext {
   std::shared_ptr<RouteAdapter> route;
-  model::NativeReasoning reasoning;
+  products::NativeReasoning reasoning;
 };
 
 }  // namespace pu::llm

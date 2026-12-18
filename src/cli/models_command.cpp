@@ -16,22 +16,22 @@ namespace pu::cli {
 
 namespace {
 
-model::ModelEntry PickEntry(const std::vector<model::ModelEntry>& models,
+products::ModelEntry PickEntry(const std::vector<products::ModelEntry>& models,
                             const std::string& entry_id) {
-  for (const model::ModelEntry& listed : models) {
+  for (const products::ModelEntry& listed : models) {
     if (listed.id == entry_id) return listed;
   }
-  model::ModelEntry entry;
+  products::ModelEntry entry;
   entry.id = entry_id;
   return entry;
 }
 
 }  // namespace
 
-int RunModels(const ModelsOptions& options, const model::ModelBinding& endpoint,
+int RunModels(const ModelsOptions& options, const products::ModelBinding& endpoint,
               http::HttpClient& http, std::shared_ptr<http::HttpClient> shared_http,
               const std::string& config_path, const std::string& agent_name) {
-  const std::vector<model::ModelEntry> models = llm::ListModels(endpoint, http);
+  const std::vector<products::ModelEntry> models = llm::ListModels(endpoint, http);
 
   if (options.shape == ModelShape::kEntry) {
     const std::optional<boost::json::value> entry =
@@ -57,7 +57,7 @@ int RunModels(const ModelsOptions& options, const model::ModelBinding& endpoint,
 
   if (!options.verify) {
     std::cout << llm::FormatModelList(
-                     models, model::ProductName(endpoint.product), endpoint.address, endpoint.model,
+                     models, products::ProductName(endpoint.product), endpoint.address, endpoint.model,
                      options.shape == ModelShape::kCaps ? llm::ListingDetail::kCaps
                                                         : llm::ListingDetail::kIds)
               << "\n";

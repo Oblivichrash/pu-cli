@@ -15,7 +15,7 @@ constexpr std::string_view kContainers[] = {"item", "response", "usage"};
 
 constexpr ReplyShape kReply{.containers = kContainers, .deepening = "item"};
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
                                               ProviderContext context) {
   ResponsesProvider::Config protocol;
@@ -26,7 +26,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 
-std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
+std::string ProbeBody(const products::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -45,7 +45,7 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
 
 const ProtocolSpec& ResponsesSpec() {
   static const ProtocolSpec shape{
-      .protocol = model::Protocol::kResponses,
+      .protocol = products::Protocol::kResponses,
       .name = "responses",
       .endpoint_path = "/responses",
       .capabilities = {.streaming = true,

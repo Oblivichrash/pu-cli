@@ -18,14 +18,14 @@ namespace pu {
 class OllamaNativeProvider : public StreamingProvider {
  public:
   struct Config {
-    model::Protocol protocol = model::Protocol::kOllamaNative;
+    products::Protocol protocol = products::Protocol::kOllamaNative;
     std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
     llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
-    model::NativeReasoning reasoning;
+    products::NativeReasoning reasoning;
     std::optional<float> top_p;
     std::optional<int> seed;
     std::vector<std::string> stop;

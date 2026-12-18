@@ -11,7 +11,7 @@
 
 namespace pu::cli {
 
-int RunProbe(const ProbeOptions& options, const model::ModelBinding& endpoint,
+int RunProbe(const ProbeOptions& options, const products::ModelBinding& endpoint,
              http::HttpClient& http) {
   if (!options.listing && endpoint.model.empty()) {
     std::cerr << "a probe needs a model: pass --model, or --listing to read the catalogue\n";
@@ -33,7 +33,7 @@ int RunProbe(const ProbeOptions& options, const model::ModelBinding& endpoint,
       return 1;
     }
     raw_path = (std::filesystem::path(options.out_dir) /
-                (std::string(model::ProductName(endpoint.product)) + ".raw"))
+                (std::string(products::ProductName(endpoint.product)) + ".raw"))
                    .string();
     std::cout << "raw stream: " << *raw_path << "\n";
   }

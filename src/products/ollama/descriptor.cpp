@@ -6,17 +6,17 @@
 namespace pu::products {
 namespace {
 
-const std::array<model::RouteSpec, 2> kRoutes = {{
-    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434",
-                &MakeOllamaNativeRoute, model::ReasoningControl::kEffort,
-                model::KeyRequirement::kOptional),
-    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1",
-                &MakeOllamaCloudRoute, model::ReasoningControl::kEffort),
+const std::array<products::RouteSpec, 2> kRoutes = {{
+    ListedRoute(products::Protocol::kOllamaNative, "http://localhost:11434",
+                &MakeOllamaNativeRoute, products::ReasoningControl::kEffort,
+                products::KeyRequirement::kOptional),
+    ListedRoute(products::Protocol::kChatCompletions, "https://ollama.com/v1",
+                &MakeOllamaCloudRoute, products::ReasoningControl::kEffort),
 }};
 
-const std::array<model::Product, 1> kProduct = {{
-    model::Product{
-        .id = model::ProductId::kOllama,
+const std::array<products::Product, 1> kProduct = {{
+    products::Product{
+        .id = products::ProductId::kOllama,
         .name = "ollama",
         .api_key_env = "OLLAMA_API_KEY",
         .routes = kRoutes,
@@ -25,6 +25,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> OllamaRows() { return kProduct; }
+std::span<const products::Product> OllamaRows() { return kProduct; }
 
 }  // namespace pu::products

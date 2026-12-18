@@ -4,8 +4,8 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/profile.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/profile.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <boost/json.hpp>
 
@@ -21,12 +21,12 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-std::string MissingLevelReason(const model::ModelProfile& profile) {
+std::string MissingLevelReason(const products::ModelProfile& profile) {
   std::string reason = "this model is answered only with a reasoning effort";
   if (profile.reasoning && !profile.reasoning->levels.empty()) {
     std::vector<std::string> levels;
-    for (model::ReasoningEffort effort : profile.reasoning->levels) {
-      levels.emplace_back(model::ReasoningEffortName(effort));
+    for (products::ReasoningEffort effort : profile.reasoning->levels) {
+      levels.emplace_back(products::ReasoningEffortName(effort));
     }
     reason += " (" + text::Join(levels) + ")";
   }
@@ -35,8 +35,8 @@ std::string MissingLevelReason(const model::ModelProfile& profile) {
 
 }  // namespace
 
-std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
-                                     const std::vector<model::ModelEntry>& models,
+std::vector<ModelCheck> VerifyModels(const products::ModelBinding& cfg,
+                                     const std::vector<products::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http) {
   std::vector<ModelCheck> checks;
   checks.reserve(models.size());
@@ -46,25 +46,25 @@ std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
   ping.SetText("ping");
   const std::span<const ChatMessage> history(&ping, 1);
 
-  for (const model::ModelEntry& entry : models) {
+  for (const products::ModelEntry& entry : models) {
     ModelCheck check;
     check.model = entry.id;
 
-    const model::ModelProfile profile = model::ProfileOf(entry);
+    const products::ModelProfile profile = products::ProfileOf(entry);
     if (profile.reasoning && profile.reasoning->requires_level &&
         !cfg.reasoning.effort) {
       check.detail = MissingLevelReason(profile);
       checks.push_back(std::move(check));
       continue;
     }
-    if (profile.reasoning && cfg.reasoning.effort == model::ReasoningEffort::kOff &&
+    if (profile.reasoning && cfg.reasoning.effort == products::ReasoningEffort::kOff &&
         !profile.reasoning->can_disable) {
       check.detail = "this model does not allow reasoning to be turned off";
       checks.push_back(std::move(check));
       continue;
     }
 
-    model::ModelBinding probe = cfg;
+    products::ModelBinding probe = cfg;
     probe.model = entry.id;
     probe.max_tokens = kProbeMaxTokens;
 

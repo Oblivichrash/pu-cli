@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/core/text.hpp"
 
 #include <array>
@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-namespace pu::model {
+namespace pu::products {
 
 std::span<const std::string_view> ProtocolNames() {
   static const std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> names = [] {
@@ -82,4 +82,4 @@ Billing ProductBilling(ProductId id, std::optional<Protocol> protocol) {
   return ProductForId(id).billing;
 }
 
-}  // namespace pu::model
+}  // namespace pu::products

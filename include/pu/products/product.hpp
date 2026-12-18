@@ -8,9 +8,9 @@
 #include <string_view>
 #include <vector>
 
-#include "pu/model/listing.hpp"
-#include "pu/model/reasoning.hpp"
-#include "pu/model/usage_shape.hpp"
+#include "pu/products/listing.hpp"
+#include "pu/products/reasoning.hpp"
+#include "pu/products/usage_shape.hpp"
 
 namespace pu {
 
@@ -26,7 +26,7 @@ class RouteAdapter;
 
 }  // namespace pu
 
-namespace pu::model {
+namespace pu::products {
 
 struct ModelBinding;
 
@@ -126,4 +126,4 @@ inline const RouteSpec& DefaultRoute(ProductId id) { return RouteSpecFor(id, std
 bool CarriesProtocol(ProductId id, Protocol protocol);
 std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
 
-}  // namespace pu::model
+}  // namespace pu::products

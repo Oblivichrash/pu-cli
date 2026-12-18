@@ -24,7 +24,7 @@ ChatCompletionsProvider::Config ConfigWithTopP() {
   config.model = "moonshotai/kimi-k3.1-pro";
   config.address = "https://integrate.api.nvidia.com/v1";
   config.api_key = "test-key";
-  config.protocol = model::Protocol::kChatCompletions;
+  config.protocol = products::Protocol::kChatCompletions;
   config.address = "https://api.openai.com/v1";
   config.top_p = 0.92f;
   return config;

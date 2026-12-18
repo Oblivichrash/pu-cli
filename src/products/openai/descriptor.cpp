@@ -6,16 +6,16 @@
 namespace pu::products {
 namespace {
 
-const std::array<model::RouteSpec, 2> kRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://api.openai.com/v1",
-                &MakeOpenAiRoute, model::ReasoningControl::kEffort),
-    ListedRoute(model::Protocol::kResponses, "https://api.openai.com/v1",
-                &MakeOpenAiRoute, model::ReasoningControl::kEffort),
+const std::array<products::RouteSpec, 2> kRoutes = {{
+    ListedRoute(products::Protocol::kChatCompletions, "https://api.openai.com/v1",
+                &MakeOpenAiRoute, products::ReasoningControl::kEffort),
+    ListedRoute(products::Protocol::kResponses, "https://api.openai.com/v1",
+                &MakeOpenAiRoute, products::ReasoningControl::kEffort),
 }};
 
-const std::array<model::Product, 1> kProduct = {{
-    model::Product{
-        .id = model::ProductId::kOpenAI,
+const std::array<products::Product, 1> kProduct = {{
+    products::Product{
+        .id = products::ProductId::kOpenAI,
         .name = "openai",
         .api_key_env = "OPENAI_API_KEY",
         .routes = kRoutes,
@@ -24,6 +24,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> OpenAIRows() { return kProduct; }
+std::span<const products::Product> OpenAIRows() { return kProduct; }
 
 }  // namespace pu::products

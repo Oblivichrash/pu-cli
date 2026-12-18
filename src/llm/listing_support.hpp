@@ -59,10 +59,10 @@ inline std::vector<std::string> ReadStrings(const boost::json::value& array) {
   return values;
 }
 
-inline model::Capabilities ReadCapabilities(const boost::json::object& entry,
-                                            const model::CatalogShape& shape,
-                                            const model::ReasoningDialect& dialect) {
-  model::Capabilities caps;
+inline products::Capabilities ReadCapabilities(const boost::json::object& entry,
+                                            const products::CatalogShape& shape,
+                                            const products::ReasoningDialect& dialect) {
+  products::Capabilities caps;
   caps.supports_tools = OptionalBoolField(entry, shape.supports_tools);
   caps.supports_images = OptionalBoolField(entry, shape.supports_images);
   caps.max_input_tokens = OptionalIntField(entry, shape.max_input_tokens);
@@ -79,14 +79,14 @@ inline model::Capabilities ReadCapabilities(const boost::json::object& entry,
       OptionalBoolField(entry, shape.only_reasoning);
   if (supports_reasoning.value_or(false) || only_reasoning.value_or(false) ||
       !native_levels.empty()) {
-    model::ReasoningSupport reasoning;
+    products::ReasoningSupport reasoning;
     reasoning.requires_level = only_reasoning.value_or(false);
     for (const std::string& native : native_levels) {
-      const std::optional<model::ReasoningEffort> effort =
-          model::CanonicalEffort(dialect, native);
+      const std::optional<products::ReasoningEffort> effort =
+          products::CanonicalEffort(dialect, native);
       if (!effort) continue;
       reasoning.levels.push_back(*effort);
-      if (*effort == model::ReasoningEffort::kOff) reasoning.can_disable = true;
+      if (*effort == products::ReasoningEffort::kOff) reasoning.can_disable = true;
     }
     caps.reasoning = std::move(reasoning);
   }
@@ -123,7 +123,7 @@ inline const boost::json::array* ArrayAt(const boost::json::value& parsed, const
   return &it->value().as_array();
 }
 
-inline void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& entry) {
+inline void FillDisplay(const products::CatalogShape& shape, products::ModelEntry& entry) {
   const boost::json::object* fields = entry.raw.if_object();
   if (fields == nullptr) return;
   const std::string name_key = shape.name_key.empty() ? "name" : shape.name_key;
@@ -152,10 +152,10 @@ inline void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& ent
   }
 }
 
-inline std::vector<std::string> UnreadKeys(const model::CatalogShape& shape,
-                                           const std::vector<model::ModelEntry>& models) {
+inline std::vector<std::string> UnreadKeys(const products::CatalogShape& shape,
+                                           const std::vector<products::ModelEntry>& models) {
   std::map<std::string, int> seen;
-  for (const model::ModelEntry& model : models) {
+  for (const products::ModelEntry& model : models) {
     if (const boost::json::object* fields = model.raw.if_object()) {
       for (const auto& member : *fields) seen[member.key()] += 1;
     }
@@ -185,9 +185,9 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
   return joined;
 }
 
-inline std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed,
-                                               const model::CatalogShape& shape,
-                                               const model::ReasoningDialect& dialect,
+inline std::vector<products::ModelEntry> ReadFlat(const boost::json::value& parsed,
+                                               const products::CatalogShape& shape,
+                                               const products::ReasoningDialect& dialect,
                                                const std::string& url) {
   const boost::json::object* obj = parsed.if_object();
   std::optional<boost::json::array> container;
@@ -203,17 +203,17 @@ inline std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed,
                                 "\" array; its top-level keys were: " + TopLevelKeys(parsed)};
   }
 
-  std::vector<model::ModelEntry> models;
+  std::vector<products::ModelEntry> models;
   for (const auto& entry : *container) {
     if (!entry.is_object()) continue;
     const auto& fields = entry.as_object();
     const std::string id = StringField(fields, shape.id_key);
     if (id.empty()) continue;
-    model::Capabilities caps = ReadCapabilities(fields, shape, dialect);
+    products::Capabilities caps = ReadCapabilities(fields, shape, dialect);
     if (!caps.max_input_tokens || *caps.max_input_tokens == 0) {
       caps.max_input_tokens = OptionalIntField(fields, shape.context_window);
     }
-    model::ModelEntry model{id, std::move(caps), {}, {}, entry};
+    products::ModelEntry model{id, std::move(caps), {}, {}, entry};
     FillDisplay(shape, model);
     models.push_back(std::move(model));
   }

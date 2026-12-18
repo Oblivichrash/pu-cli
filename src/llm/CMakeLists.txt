@@ -10,12 +10,6 @@ add_library(pu_llm STATIC
     speech.cpp
     streaming_provider.cpp
     transcribe.cpp
-    # The model vocabulary compiles here: its registry-facing half and the wire
-    # machinery are one interdependent unit, so a separate target would cycle.
-    ../model/model_binding.cpp
-    ../model/product.cpp
-    ../model/profile.cpp
-    ../model/reasoning.cpp
     protocols/chat_completions/provider.cpp
     protocols/chat_completions/spec.cpp
     protocols/messages/provider.cpp

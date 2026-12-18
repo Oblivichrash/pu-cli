@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/session/session.hpp"
 
 namespace pu {
@@ -47,7 +47,7 @@ class CommandRouter {
 
   CommandReply HandleModelBinding(Args args);
   CommandReply HandleModels(Args args);
-  CommandReply ReportModels(const model::ModelBinding& cfg);
+  CommandReply ReportModels(const products::ModelBinding& cfg);
   CommandReply HandleAgents(Args args, Session& session);
   CommandReply HandleRewind(Args args, Session& session);
   CommandReply HandleReasoning(Args args);

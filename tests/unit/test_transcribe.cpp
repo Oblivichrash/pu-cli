@@ -3,8 +3,8 @@
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/transcribe.hpp"
-#include "pu/model/model_binding.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -20,9 +20,9 @@ using namespace pu;
 
 namespace {
 
-model::ModelBinding LlamaCppEndpoint() {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kLlamaCpp;
+products::ModelBinding LlamaCppEndpoint() {
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kLlamaCpp;
   cfg.address = "http://localhost:8080/v1";
   cfg.model = "voxtral";
   return cfg;
@@ -39,21 +39,21 @@ void AnswerWith(tests::MockHttpClient* mock, const std::string& reply) {
 }  // namespace
 
 TEST_CASE("A product that transcribes names the route it does", "[transcribe]") {
-  CHECK(model::ProductTranscriptionPath(model::ProductId::kLlamaCpp) == "/audio/transcriptions");
+  CHECK(products::ProductTranscriptionPath(products::ProductId::kLlamaCpp) == "/audio/transcriptions");
 }
 
 TEST_CASE("A product that does not transcribe names no route", "[transcribe]") {
-  for (const model::ProductId id : {model::ProductId::kOllama, model::ProductId::kAnthropic,
-                                    model::ProductId::kOpenAI}) {
+  for (const products::ProductId id : {products::ProductId::kOllama, products::ProductId::kAnthropic,
+                                    products::ProductId::kOpenAI}) {
     INFO("product " << static_cast<int>(id));
-    CHECK(model::ProductTranscriptionPath(id).empty());
+    CHECK(products::ProductTranscriptionPath(id).empty());
   }
 }
 
 TEST_CASE("Transcribe refuses without sending when the product has no route", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::ModelBinding cfg = LlamaCppEndpoint();
-  cfg.product = model::ProductId::kAnthropic;
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kAnthropic;
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF....", "audio/wav"),
                   std::system_error);
@@ -147,8 +147,8 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"bonjour"})");
 
-  model::ModelBinding cfg = LlamaCppEndpoint();
-  cfg.product = model::ProductId::kWorkBuddy;  // A cloud row with no route of its own.
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kWorkBuddy;  // A cloud row with no route of its own.
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4.1-flash";
   cfg.transcription_address = "http://localhost:8099";
@@ -163,8 +163,8 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
 
 TEST_CASE("A named dictation address without a path is not the chat row's path", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::ModelBinding cfg = LlamaCppEndpoint();
-  cfg.product = model::ProductId::kWorkBuddy;
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kWorkBuddy;
   cfg.transcription_address = "http://localhost:8099";
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), std::system_error);
@@ -175,7 +175,7 @@ TEST_CASE("A named dictation key signs the upload", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"ok"})");
 
-  model::ModelBinding cfg = LlamaCppEndpoint();
+  products::ModelBinding cfg = LlamaCppEndpoint();
   cfg.api_key = "chat-key";
   cfg.transcription_address = "http://localhost:8099";
   cfg.transcription_path = "/v1/audio/transcriptions";

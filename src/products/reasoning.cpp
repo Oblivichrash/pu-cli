@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/model/reasoning.hpp"
+#include "pu/products/reasoning.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace pu::model {
+namespace pu::products {
 namespace {
 
 constexpr std::array<ReasoningEffort, 8> kEfforts = {
@@ -172,4 +172,4 @@ NativeReasoning ResolveReasoning(const ReasoningDialect& dialect,
   return resolved;
 }
 
-}  // namespace pu::model
+}  // namespace pu::products

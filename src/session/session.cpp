@@ -170,9 +170,9 @@ void Session::SetAgent(const std::string& agent_name) {
 
 namespace {
 
-std::string ConversationKey(const model::ModelBinding& endpoint) {
-  return std::string(model::ProductName(endpoint.product)) + "|" +
-         std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
+std::string ConversationKey(const products::ModelBinding& endpoint) {
+  return std::string(products::ProductName(endpoint.product)) + "|" +
+         std::string(products::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
 
@@ -182,11 +182,11 @@ std::int64_t MillisecondsSinceEpoch(std::chrono::system_clock::time_point time) 
 
 }  // namespace
 
-std::string Session::ConversationIdFor(const model::ModelBinding& endpoint,
+std::string Session::ConversationIdFor(const products::ModelBinding& endpoint,
                                        std::chrono::system_clock::time_point now) {
   // Only a route that carries per-turn conversation headers needs this state; other
   // products would only gain a map they never read.
-  if (!model::RouteAdapterFor(endpoint.product, endpoint.protocol)->MakeRequestStyle("").turn_headers) return {};
+  if (!products::RouteAdapterFor(endpoint.product, endpoint.protocol)->MakeRequestStyle("").turn_headers) return {};
 
   const std::string key = ConversationKey(endpoint);
   const std::int64_t now_ms = MillisecondsSinceEpoch(now);
@@ -208,9 +208,9 @@ std::string Session::ConversationIdFor(const model::ModelBinding& endpoint,
 }
 
 std::unique_ptr<LLMProvider> Session::CreateProvider(
-    const model::ModelBinding& endpoint, std::shared_ptr<pu::http::HttpClient> http,
+    const products::ModelBinding& endpoint, std::shared_ptr<pu::http::HttpClient> http,
     std::optional<std::string> conversation_id,
-    const std::optional<model::ModelProfile>& profile) const {
+    const std::optional<products::ModelProfile>& profile) const {
   auto provider = llm::CreateProvider(endpoint, std::move(http), profile);
   if (conversation_id && !conversation_id->empty()) {
     if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {

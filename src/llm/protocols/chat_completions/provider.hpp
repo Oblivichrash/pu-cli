@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/http_client.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 #include "llm/request_style.hpp"
 #include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
@@ -33,7 +33,7 @@ namespace pu {
 class ChatCompletionsProvider : public StreamingProvider {
  public:
   struct Config {
-    model::Protocol protocol = model::Protocol::kChatCompletions;
+    products::Protocol protocol = products::Protocol::kChatCompletions;
     std::string address;
     std::string model;
     float temperature = 0.7f;
@@ -43,11 +43,11 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::optional<int> seed;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    model::NativeReasoning reasoning;
+    products::NativeReasoning reasoning;
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
-    model::UsageShape usage_shape;
-    model::Billing billing;
+    products::UsageShape usage_shape;
+    products::Billing billing;
     std::shared_ptr<llm::RouteAdapter> route;
   };
 

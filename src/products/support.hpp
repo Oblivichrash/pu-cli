@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/llm/route_adapter.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include <memory>
 #include <span>
@@ -19,30 +19,30 @@ enum class CatalogueKind {
 };
 
 
-inline model::ReasoningDialect WorkBuddyEffortDialect() {
-  model::ReasoningDialect dialect;
-  dialect.control = model::ReasoningControl::kEffort;
+inline products::ReasoningDialect WorkBuddyEffortDialect() {
+  products::ReasoningDialect dialect;
+  dialect.control = products::ReasoningControl::kEffort;
   dialect.labels = {
-      {model::ReasoningEffort::kOff, "off"},
-      {model::ReasoningEffort::kMinimal, "minimal"},
-      {model::ReasoningEffort::kLow, "low"},
-      {model::ReasoningEffort::kMedium, "medium"},
-      {model::ReasoningEffort::kHigh, "high"},
-      {model::ReasoningEffort::kXHigh, "xhigh"},
-      {model::ReasoningEffort::kMax, "max"},
+      {products::ReasoningEffort::kOff, "off"},
+      {products::ReasoningEffort::kMinimal, "minimal"},
+      {products::ReasoningEffort::kLow, "low"},
+      {products::ReasoningEffort::kMedium, "medium"},
+      {products::ReasoningEffort::kHigh, "high"},
+      {products::ReasoningEffort::kXHigh, "xhigh"},
+      {products::ReasoningEffort::kMax, "max"},
   };
   return dialect;
 }
 
-inline model::ReasoningDialect BudgetDialect() {
-  model::ReasoningDialect dialect;
-  dialect.control = model::ReasoningControl::kBudget;
+inline products::ReasoningDialect BudgetDialect() {
+  products::ReasoningDialect dialect;
+  dialect.control = products::ReasoningControl::kBudget;
   return dialect;
 }
 
 class StandardRouteAdapter final : public llm::RouteAdapter {
  public:
-  StandardRouteAdapter(CatalogueKind catalogue, model::ReasoningDialect dialect)
+  StandardRouteAdapter(CatalogueKind catalogue, products::ReasoningDialect dialect)
       : catalogue_(catalogue), dialect_(std::move(dialect)) {}
 
   std::unique_ptr<llm::ModelLister> MakeListing() const override {
@@ -57,8 +57,8 @@ class StandardRouteAdapter final : public llm::RouteAdapter {
     return {};
   }
 
-  std::vector<model::ReasoningEffort> FallbackEfforts() const override {
-    std::vector<model::ReasoningEffort> efforts;
+  std::vector<products::ReasoningEffort> FallbackEfforts() const override {
+    std::vector<products::ReasoningEffort> efforts;
     efforts.reserve(dialect_.labels.size());
     for (const auto& [effort, word] : dialect_.labels) {
       (void)word;
@@ -67,58 +67,58 @@ class StandardRouteAdapter final : public llm::RouteAdapter {
     return efforts;
   }
 
-  model::NativeReasoning ResolveReasoning(
-      const model::ReasoningOptions& requested,
-      const model::ModelProfile& profile) const override {
-    return model::ResolveReasoning(dialect_, requested, profile.reasoning);
+  products::NativeReasoning ResolveReasoning(
+      const products::ReasoningOptions& requested,
+      const products::ModelProfile& profile) const override {
+    return products::ResolveReasoning(dialect_, requested, profile.reasoning);
   }
 
  private:
   CatalogueKind catalogue_;
-  model::ReasoningDialect dialect_;
+  products::ReasoningDialect dialect_;
 };
 
 inline std::shared_ptr<llm::RouteAdapter> MakeOpenAiRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
-                                                model::NoneEffortDialect(true));
+                                                products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeDeepSeekRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
-                                                model::NoneEffortDialect(true));
+                                                products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeNimRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
-                                                model::NoneEffortDialect(false));
+                                                products::NoneEffortDialect(false));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeLlamaCppRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
-                                                model::NoneEffortDialect(true));
+                                                products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeOllamaNativeRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOllamaNative,
-                                                model::NoneEffortDialect(true));
+                                                products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeOllamaCloudRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
-                                                model::NoneEffortDialect(true));
+                                                products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<llm::RouteAdapter> MakeAnthropicRoute() {
   return std::make_shared<StandardRouteAdapter>(CatalogueKind::kMessages, BudgetDialect());
 }
 
-inline model::RouteSpec ListedRoute(model::Protocol protocol,
+inline products::RouteSpec ListedRoute(products::Protocol protocol,
                                     std::string_view default_address,
-                                    model::RouteAdapterFactory make_adapter,
-                                    model::ReasoningControl reasoning_control,
-                                    model::KeyRequirement key_requirement =
-                                        model::KeyRequirement::kRequired) {
-  return model::RouteSpec{
+                                    products::RouteAdapterFactory make_adapter,
+                                    products::ReasoningControl reasoning_control,
+                                    products::KeyRequirement key_requirement =
+                                        products::KeyRequirement::kRequired) {
+  return products::RouteSpec{
       .protocol = protocol,
       .default_address = default_address,
       .make_adapter = make_adapter,
@@ -128,13 +128,13 @@ inline model::RouteSpec ListedRoute(model::Protocol protocol,
   };
 }
 
-std::span<const model::Product> RegisteredRows();
-std::span<const model::Product> OllamaRows();
-std::span<const model::Product> OpenAIRows();
-std::span<const model::Product> DeepSeekRows();
-std::span<const model::Product> NimRows();
-std::span<const model::Product> WorkBuddyRows();
-std::span<const model::Product> LlamaCppRows();
-std::span<const model::Product> AnthropicRows();
+std::span<const products::Product> RegisteredRows();
+std::span<const products::Product> OllamaRows();
+std::span<const products::Product> OpenAIRows();
+std::span<const products::Product> DeepSeekRows();
+std::span<const products::Product> NimRows();
+std::span<const products::Product> WorkBuddyRows();
+std::span<const products::Product> LlamaCppRows();
+std::span<const products::Product> AnthropicRows();
 
 }  // namespace pu::products

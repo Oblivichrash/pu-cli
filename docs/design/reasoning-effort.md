@@ -47,7 +47,7 @@ An Anthropic messages route carries a token budget rather than named levels. It 
 
 | Fact | Owner |
 |---|---|
-| Canonical values and their relative meaning | This document and `model::ReasoningEffort` |
+| Canonical values and their relative meaning | This document and `products::ReasoningEffort` |
 | Native vocabulary and mapping | Product route adapter |
 | Levels supported by one model | Normalized model catalogue |
 | Wire field and shape | Protocol |

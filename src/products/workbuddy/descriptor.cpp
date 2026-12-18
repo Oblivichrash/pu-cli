@@ -91,8 +91,8 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
     return style;
   }
 
-  std::vector<model::ReasoningEffort> FallbackEfforts() const override {
-    std::vector<model::ReasoningEffort> efforts;
+  std::vector<products::ReasoningEffort> FallbackEfforts() const override {
+    std::vector<products::ReasoningEffort> efforts;
     for (const auto& [effort, word] : WorkBuddyEffortDialect().labels) {
       (void)word;
       efforts.push_back(effort);
@@ -100,10 +100,10 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
     return efforts;
   }
 
-  model::NativeReasoning ResolveReasoning(
-      const model::ReasoningOptions& requested,
-      const model::ModelProfile& profile) const override {
-    return model::ResolveReasoning(WorkBuddyEffortDialect(), requested, profile.reasoning);
+  products::NativeReasoning ResolveReasoning(
+      const products::ReasoningOptions& requested,
+      const products::ModelProfile& profile) const override {
+    return products::ResolveReasoning(WorkBuddyEffortDialect(), requested, profile.reasoning);
   }
 
   void AdaptWireRequest(boost::json::value& body) const override {
@@ -119,21 +119,21 @@ std::shared_ptr<llm::RouteAdapter> MakeWorkBuddyRoute() {
   return std::make_shared<WorkBuddyRouteAdapter>();
 }
 
-const std::array<model::RouteSpec, 1> kRoutes = {{
+const std::array<products::RouteSpec, 1> kRoutes = {{
     {
-        .protocol = model::Protocol::kChatCompletions,
+        .protocol = products::Protocol::kChatCompletions,
         .default_address = "https://www.workbuddy.cn/v2",
         .make_adapter = &MakeWorkBuddyRoute,
         .transcription_path = {},
-        .billing = {model::BillingKind::kReported, "credit", "credits"},
-        .key_requirement = model::KeyRequirement::kRequired,
-        .reasoning_control = model::ReasoningControl::kEffort,
+        .billing = {products::BillingKind::kReported, "credit", "credits"},
+        .key_requirement = products::KeyRequirement::kRequired,
+        .reasoning_control = products::ReasoningControl::kEffort,
     },
 }};
 
-const std::array<model::Product, 1> kProduct = {{
-    model::Product{
-        .id = model::ProductId::kWorkBuddy,
+const std::array<products::Product, 1> kProduct = {{
+    products::Product{
+        .id = products::ProductId::kWorkBuddy,
         .name = "workbuddy",
         .api_key_env = "TENCENT_API_KEY",
         .prefixes_agent_name = true,
@@ -143,6 +143,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> WorkBuddyRows() { return kProduct; }
+std::span<const products::Product> WorkBuddyRows() { return kProduct; }
 
 }  // namespace pu::products

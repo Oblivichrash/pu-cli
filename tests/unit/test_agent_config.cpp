@@ -2,7 +2,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/config/agent_setup.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -57,15 +57,15 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
   j.as_object()["security"] = security;
 
   json::value endpoint = {
-      {"product", (entry.model_binding.product == model::ProductId::kOpenAI) ? "openai" : "ollama"},
-      {"protocol", std::string(model::ProtocolName(entry.model_binding.protocol))},
+      {"product", (entry.model_binding.product == products::ProductId::kOpenAI) ? "openai" : "ollama"},
+      {"protocol", std::string(products::ProtocolName(entry.model_binding.protocol))},
       {"address", entry.model_binding.address},
       {"model", entry.model_binding.model},
       {"temperature", entry.model_binding.temperature},
   };
   if (entry.model_binding.reasoning.effort) {
     endpoint.as_object()["reasoning_effort"] =
-        std::string(model::ReasoningEffortName(*entry.model_binding.reasoning.effort));
+        std::string(products::ReasoningEffortName(*entry.model_binding.reasoning.effort));
   }
   if (entry.model_binding.context_window) {
     endpoint.as_object()["context_window"] = *entry.model_binding.context_window;
@@ -226,9 +226,9 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(cfg.name == "solo");
-  REQUIRE(cfg.model_binding.product == model::ProductId::kOllama);
+  REQUIRE(cfg.model_binding.product == products::ProductId::kOllama);
   REQUIRE(cfg.model_binding.model == "qwen2.5:0.5b");
-  REQUIRE(cfg.model_binding.address == model::DefaultAddressFor(model::ProductId::kOllama));
+  REQUIRE(cfg.model_binding.address == products::DefaultAddressFor(products::ProductId::kOllama));
 }
 
 TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config][delegation]") {
@@ -326,8 +326,8 @@ TEST_CASE("A file that names a key is refused, and the refusal names the product
 
 TEST_CASE("The setup writes no key; the product's variable is the key", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kWorkBuddy;
-  choice.protocol = model::Protocol::kChatCompletions;
+  choice.product = products::ProductId::kWorkBuddy;
+  choice.protocol = products::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "sk-from-the-environment");
   REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
@@ -338,8 +338,8 @@ TEST_CASE("The setup writes no key; the product's variable is the key", "[setup]
 
 TEST_CASE("A product that reads a key is refused when its variable is unset", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kWorkBuddy;
-  choice.protocol = model::Protocol::kChatCompletions;
+  choice.product = products::ProductId::kWorkBuddy;
+  choice.protocol = products::Protocol::kChatCompletions;
   choice.model = "m";
   ScopedEnvVar env("TENCENT_API_KEY", "");
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
@@ -347,18 +347,18 @@ TEST_CASE("A product that reads a key is refused when its variable is unset", "[
 }
 
 TEST_CASE("Every product names a key variable, and optional routes take none", "[setup]") {
-  for (const model::Product& product : model::Products()) {
+  for (const products::Product& product : products::Products()) {
     INFO(product.name);
-    REQUIRE(!model::ApiKeyEnvFor(product.id).empty());
+    REQUIRE(!products::ApiKeyEnvFor(product.id).empty());
   }
 
-  const std::vector<std::pair<model::ProductId, model::Protocol>> optional{
-      {model::ProductId::kLlamaCpp, model::Protocol::kChatCompletions},
-      {model::ProductId::kOllama, model::Protocol::kOllamaNative},
+  const std::vector<std::pair<products::ProductId, products::Protocol>> optional{
+      {products::ProductId::kLlamaCpp, products::Protocol::kChatCompletions},
+      {products::ProductId::kOllama, products::Protocol::kOllamaNative},
   };
   for (const auto& [id, protocol] : optional) {
-    INFO(model::ProductName(id));
-    REQUIRE_FALSE(model::RouteKeyRequired(id, protocol));
+    INFO(products::ProductName(id));
+    REQUIRE_FALSE(products::RouteKeyRequired(id, protocol));
     config::SetupChoice choice;
     choice.product = id;
     choice.protocol = protocol;
@@ -366,14 +366,14 @@ TEST_CASE("Every product names a key variable, and optional routes take none", "
     REQUIRE_NOTHROW(config::ValidateSetupChoice(choice));
   }
 
-  REQUIRE(model::RouteKeyRequired(model::ProductId::kOllama, model::Protocol::kChatCompletions));
+  REQUIRE(products::RouteKeyRequired(products::ProductId::kOllama, products::Protocol::kChatCompletions));
 
   ScopedEnvVar env("LLAMA_API_KEY", "sk-local");
   config::SetupChoice local;
-  local.product = model::ProductId::kLlamaCpp;
-  local.protocol = model::Protocol::kChatCompletions;
+  local.product = products::ProductId::kLlamaCpp;
+  local.protocol = products::Protocol::kChatCompletions;
   local.model = "m";
-  REQUIRE(model::ApiKeyEnvFor(model::ProductId::kLlamaCpp) == "LLAMA_API_KEY");
+  REQUIRE(products::ApiKeyEnvFor(products::ProductId::kLlamaCpp) == "LLAMA_API_KEY");
   REQUIRE(!boost::json::parse(config::RenderSetupConfig(local))
                .at("model_binding")
                .as_object()
@@ -383,8 +383,8 @@ TEST_CASE("Every product names a key variable, and optional routes take none", "
 TEST_CASE("Ollama cloud requires the key while its local route does not", "[setup]") {
   ScopedEnvVar env("OLLAMA_API_KEY", "");
   config::SetupChoice cloud;
-  cloud.product = model::ProductId::kOllama;
-  cloud.protocol = model::Protocol::kChatCompletions;
+  cloud.product = products::ProductId::kOllama;
+  cloud.protocol = products::Protocol::kChatCompletions;
   cloud.model = "m";
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(cloud),
                       Catch::Matchers::ContainsSubstring("OLLAMA_API_KEY"));
@@ -393,7 +393,7 @@ TEST_CASE("Ollama cloud requires the key while its local route does not", "[setu
 TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there is none",
           "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kOllama;
+  choice.product = products::ProductId::kOllama;
   choice.address = "http://localhost:9999";
   choice.model = "qwen2.5:0.5b";
   choice.agent_name = "default";
@@ -414,8 +414,8 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
 
 TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kOpenAI;
-  choice.protocol = model::Protocol::kChatCompletions;
+  choice.product = products::ProductId::kOpenAI;
+  choice.protocol = products::Protocol::kChatCompletions;
   choice.model = "gpt-4o-mini";
 
   ScopedEnvVar env("OPENAI_API_KEY", "");
@@ -425,7 +425,7 @@ TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
 
 TEST_CASE("A choice with no model is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kOllama;
+  choice.product = products::ProductId::kOllama;
   choice.model = "   ";
 
   REQUIRE_THROWS_WITH(config::ValidateSetupChoice(choice),
@@ -434,7 +434,7 @@ TEST_CASE("A choice with no model is refused", "[setup]") {
 
 TEST_CASE("A choice with no agent name is refused", "[setup]") {
   config::SetupChoice choice;
-  choice.product = model::ProductId::kOllama;
+  choice.product = products::ProductId::kOllama;
   choice.model = "m";
   choice.agent_name = " ";
 
@@ -452,7 +452,7 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
   }
 
   config::SetupChoice choice;
-  choice.product = model::ProductId::kOllama;
+  choice.product = products::ProductId::kOllama;
   choice.model = "other";
 
   REQUIRE_THROWS_WITH(config::WriteSetupConfig(choice, workspace.string()),
@@ -485,7 +485,7 @@ TEST_CASE("LoadAgentsConfig parses valid JSON", "[agent_config]") {
     config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
 
     REQUIRE(cfg.name == "chat");
-    REQUIRE(cfg.model_binding.product == model::ProductId::kOllama);
+    REQUIRE(cfg.model_binding.product == products::ProductId::kOllama);
     REQUIRE(cfg.model_binding.model == "qwen3.5:4b");
     REQUIRE(cfg.security.sandbox_root == "/tmp");
   }
@@ -540,7 +540,7 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   config::AgentEntry entry;
   entry.name = "test";
   entry.description = "desc";
-  entry.model_binding.product = model::ProductId::kOpenAI;
+  entry.model_binding.product = products::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.test.com";
   entry.model_binding.model = "test-model";
 
@@ -550,7 +550,7 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
   REQUIRE(loaded.name == "test");
-  REQUIRE(loaded.model_binding.product == model::ProductId::kOpenAI);
+  REQUIRE(loaded.model_binding.product == products::ProductId::kOpenAI);
   REQUIRE(loaded.model_binding.address == "https://api.test.com");
   REQUIRE(loaded.model_binding.api_key == "secret");
 }
@@ -575,9 +575,9 @@ TEST_CASE("ComposeSystemPrompt leaves a bare agent's prompt alone", "[agent_conf
 }
 
 TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kOllama;
-  cfg.protocol = model::Protocol::kOllamaNative;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kOllama;
+  cfg.protocol = products::Protocol::kOllamaNative;
   cfg.address = "http://localhost:11434";
   cfg.model = "llama3.2";
   cfg.temperature = 0.5f;
@@ -589,8 +589,8 @@ TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
 }
 
 TEST_CASE("CreateProvider creates OpenAIEndpoint", "[agent_config]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kOpenAI;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kOpenAI;
   cfg.address = "https://api.openai.com/v1";
   cfg.model = "gpt-4o-mini";
   cfg.api_key = "key";
@@ -630,7 +630,7 @@ TEST_CASE("LoadAgentsConfig reads a reasoning effort", "[agent_config]") {
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.model_binding.reasoning.effort == model::ReasoningEffort::kHigh);
+  REQUIRE(cfg.model_binding.reasoning.effort == products::ReasoningEffort::kHigh);
 }
 
 TEST_CASE("A top-level system prompt becomes the endpoint's prompt", "[agent_config]") {
@@ -715,15 +715,15 @@ TEST_CASE("Agents config writer round-trips a reasoning effort", "[agent_config]
   TempConfigFile tmp;
   config::AgentEntry entry;
   entry.name = "deepseek";
-  entry.model_binding.product = model::ProductId::kOpenAI;
+  entry.model_binding.product = products::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.deepseek.com/v1";
   entry.model_binding.model = "deepseek-reasoner";
-  entry.model_binding.reasoning.effort = model::ReasoningEffort::kMedium;
+  entry.model_binding.reasoning.effort = products::ReasoningEffort::kMedium;
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(loaded.model_binding.reasoning.effort == model::ReasoningEffort::kMedium);
+  REQUIRE(loaded.model_binding.reasoning.effort == products::ReasoningEffort::kMedium);
 }
 
 TEST_CASE("A rendered entry copies the file's own surroundings and expands nothing",
@@ -741,7 +741,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
     "security": {"sandbox_root": ".", "forbidden_patterns": ["the-change-directory-word"]}
   })");
 
-  model::ModelEntry model{"glm-5.3-flash", {}};
+  products::ModelEntry model{"glm-5.3-flash", {}};
   model.caps.credits = "x0.06 credits";
 
   const std::string rendered = config::FormatAgentEntry(model, source);
@@ -762,10 +762,10 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
     "model_binding": {"product": "workbuddy", "protocol": "chat-completions", "model": "some-model"}
   })");
 
-  model::ModelEntry model{"glm-5.1", {}};
-  model.caps.reasoning = model::ReasoningSupport{
-      {model::ReasoningEffort::kLow, model::ReasoningEffort::kMedium,
-       model::ReasoningEffort::kHigh},
+  products::ModelEntry model{"glm-5.1", {}};
+  model.caps.reasoning = products::ReasoningSupport{
+      {products::ReasoningEffort::kLow, products::ReasoningEffort::kMedium,
+       products::ReasoningEffort::kHigh},
       std::nullopt,
       false,
       true,
@@ -782,7 +782,7 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
     "model_binding": {"product": "openai", "protocol": "chat-completions", "address": "https://api.deepseek.com/v1", "model": "m"}
   })");
 
-  const std::string rendered = config::FormatAgentEntry(model::ModelEntry{"plain", {}}, source);
+  const std::string rendered = config::FormatAgentEntry(products::ModelEntry{"plain", {}}, source);
   REQUIRE(rendered.find("reasoning_effort") == std::string::npos);
   REQUIRE(rendered.find("\"name\": \"plain\"") != std::string::npos);
 }
@@ -903,9 +903,9 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   CHECK(text.find("\"delegates\"") != std::string::npos);
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  CHECK(cfg.model_binding.product == model::ProductId::kOllama);
+  CHECK(cfg.model_binding.product == products::ProductId::kOllama);
   CHECK(cfg.model_binding.model == "qwen");
-  CHECK(cfg.model_binding.address == model::DefaultAddressFor(model::ProductId::kOllama));
+  CHECK(cfg.model_binding.address == products::DefaultAddressFor(products::ProductId::kOllama));
 }
 
 TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][write]") {

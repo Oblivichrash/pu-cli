@@ -15,7 +15,7 @@ constexpr std::string_view kContainers[] = {"message"};
 
 constexpr ReplyShape kReply{.containers = kContainers};
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
                                               ProviderContext context) {
   OllamaNativeProvider::Config protocol;
@@ -24,7 +24,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
   return std::make_unique<OllamaNativeProvider>(std::move(protocol), std::move(http));
 }
 
-std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
+std::string ProbeBody(const products::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -36,7 +36,7 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
 
 const ProtocolSpec& OllamaNativeSpec() {
   static const ProtocolSpec shape{
-      .protocol = model::Protocol::kOllamaNative,
+      .protocol = products::Protocol::kOllamaNative,
       .name = "ollama-native",
       .endpoint_path = "/api/chat",
       .capabilities = {.streaming = true,

@@ -19,7 +19,7 @@ namespace pu {
 class ResponsesProvider : public StreamingProvider {
  public:
   struct Config {
-    model::Protocol protocol = model::Protocol::kResponses;
+    products::Protocol protocol = products::Protocol::kResponses;
     std::string address;
     std::string model;
     float temperature = 0.7f;
@@ -28,9 +28,9 @@ class ResponsesProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    model::NativeReasoning reasoning;
+    products::NativeReasoning reasoning;
     llm::RequestStyle request_style;
-    model::Billing billing;
+    products::Billing billing;
   };
 
   explicit ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

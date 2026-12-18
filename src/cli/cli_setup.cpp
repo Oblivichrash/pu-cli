@@ -10,7 +10,7 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include <algorithm>
 #include <iomanip>
@@ -37,8 +37,8 @@ std::optional<std::string> Ask(const std::string& question, const std::string& f
   return trimmed.empty() ? fallback : trimmed;
 }
 
-std::optional<model::ProductId> ParseProductAnswer(const std::string& answer,
-                                                   std::span<const model::Product> offered) {
+std::optional<products::ProductId> ParseProductAnswer(const std::string& answer,
+                                                   std::span<const products::Product> offered) {
   if (answer.empty()) return std::nullopt;
   bool digits = true;
   for (const char c : answer) {
@@ -54,7 +54,7 @@ std::optional<model::ProductId> ParseProductAnswer(const std::string& answer,
     }
     return std::nullopt;
   }
-  return model::ParseProductId(answer);
+  return products::ParseProductId(answer);
 }
 
 }  // namespace
@@ -69,14 +69,14 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
 
   std::cerr << "No agents.json here yet. Three questions and this workspace is ready.\n\n";
 
-  const std::span<const model::Product> all = model::Products();
+  const std::span<const products::Product> all = products::Products();
   if (all.empty()) {
     std::cerr << "No products are built into this binary.\n";
     return std::nullopt;
   }
 
   std::size_t widest = 0;
-  for (const model::Product& product : all) widest = std::max(widest, product.name.size());
+  for (const products::Product& product : all) widest = std::max(widest, product.name.size());
 
   std::cerr << "Which product?\n";
   for (std::size_t i = 0; i < all.size(); ++i) {
@@ -85,7 +85,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     if (all[i].routes.size() > 1) {
       std::cerr << "  ";
       for (std::size_t w = 0; w < all[i].routes.size(); ++w) {
-        std::cerr << (w == 0 ? "" : ", ") << model::ProtocolName(all[i].routes[w].protocol);
+        std::cerr << (w == 0 ? "" : ", ") << products::ProtocolName(all[i].routes[w].protocol);
       }
     }
     std::cerr << "\n";
@@ -94,24 +94,24 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
 
   const std::optional<std::string> product_answer = Ask("Product", std::string(all.front().name));
   if (!product_answer) return std::nullopt;
-  const std::optional<model::ProductId> chosen =
+  const std::optional<products::ProductId> chosen =
       ParseProductAnswer(*product_answer, all);
   if (!chosen) {
-    std::cerr << "Not a product: " << *product_answer << ". One of: " << model::ProductNames()
+    std::cerr << "Not a product: " << *product_answer << ". One of: " << products::ProductNames()
               << "\n";
     return std::nullopt;
   }
 
   config::SetupChoice choice;
   choice.product = *chosen;
-  choice.protocol = model::DefaultRoute(choice.product).protocol;
+  choice.protocol = products::DefaultRoute(choice.product).protocol;
 
-  const model::Product& row = model::ProductForId(choice.product);
+  const products::Product& row = products::ProductForId(choice.product);
   std::cerr << "Which protocol for " << row.name << "?\n";
-  std::vector<model::Protocol> offered;
-  for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
+  std::vector<products::Protocol> offered;
+  for (const products::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
   for (std::size_t w = 0; w < offered.size(); ++w) {
-    std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
+    std::cerr << "  " << (w + 1) << ") " << products::ProtocolName(offered[w]);
     const llm::ProtocolCapabilities& capabilities =
         llm::ProtocolSpecFor(offered[w]).capabilities;
     if (capabilities.image_input && capabilities.file_input) {
@@ -124,47 +124,47 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     std::cerr << "\n";
   }
   const std::optional<std::string> protocol_answer =
-      Ask("Protocol", std::string(model::ProtocolName(choice.protocol)));
+      Ask("Protocol", std::string(products::ProtocolName(choice.protocol)));
   if (!protocol_answer) return std::nullopt;
-  const std::optional<model::Protocol> protocol = model::ParseProtocol(*protocol_answer);
+  const std::optional<products::Protocol> protocol = products::ParseProtocol(*protocol_answer);
   if (!protocol) {
-    std::cerr << "Not a protocol: " << *protocol_answer << ". One of: " << model::ProtocolNamesList()
+    std::cerr << "Not a protocol: " << *protocol_answer << ". One of: " << products::ProtocolNamesList()
               << "\n";
     return std::nullopt;
   }
-  if (!model::CarriesProtocol(choice.product, *protocol)) {
+  if (!products::CarriesProtocol(choice.product, *protocol)) {
     std::cerr << "Product " << row.name << " does not support protocol "
-              << model::ProtocolName(*protocol) << ". Supported protocols: ";
-    for (const model::RouteSpec& route : row.routes) {
+              << products::ProtocolName(*protocol) << ". Supported protocols: ";
+    for (const products::RouteSpec& route : row.routes) {
       if (&route != &row.routes.front()) std::cerr << ", ";
-      std::cerr << model::ProtocolName(route.protocol);
+      std::cerr << products::ProtocolName(route.protocol);
     }
     std::cerr << "\n";
     return std::nullopt;
   }
   choice.protocol = *protocol;
 
-  const std::optional<std::string> address = Ask("URL", model::DefaultAddressFor(choice.product, choice.protocol));
+  const std::optional<std::string> address = Ask("URL", products::DefaultAddressFor(choice.product, choice.protocol));
   if (!address) return std::nullopt;
   choice.address = *address;
   // The key belongs to the product and is read from the product's own variable,
   // so the wizard asks for no key and writes none.
-  const std::string_view env_name = model::ApiKeyEnvFor(choice.product);
-  if (model::RouteKeyRequired(choice.product, choice.protocol) &&
-      !model::ApiKeyFromEnvironment(choice.product)) {
-    std::cerr << "\n" << model::ProductName(choice.product) << " "
-              << model::ProtocolName(choice.protocol) << " reads its key from " << env_name
+  const std::string_view env_name = products::ApiKeyEnvFor(choice.product);
+  if (products::RouteKeyRequired(choice.product, choice.protocol) &&
+      !products::ApiKeyFromEnvironment(choice.product)) {
+    std::cerr << "\n" << products::ProductName(choice.product) << " "
+              << products::ProtocolName(choice.protocol) << " reads its key from " << env_name
               << ", which is not set.\nSet it and run setup again.\n\n";
     return std::nullopt;
   }
 
-  model::ModelBinding probe;
+  products::ModelBinding probe;
   probe.product = choice.product;
   probe.protocol = choice.protocol;
-  probe.address = choice.address.empty() ? model::DefaultAddressFor(choice.product, choice.protocol) : choice.address;
-  probe.api_key = model::ApiKeyFromEnvironment(choice.product);
+  probe.address = choice.address.empty() ? products::DefaultAddressFor(choice.product, choice.protocol) : choice.address;
+  probe.api_key = products::ApiKeyFromEnvironment(choice.product);
 
-  std::vector<model::ModelEntry> listed;
+  std::vector<products::ModelEntry> listed;
   try {
     http::BeastHttpClient http;
     listed = llm::ListModels(probe, http);
@@ -177,7 +177,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     std::cerr << "\nWhat this product offers:\n";
     const std::size_t number_width = std::to_string(listed.size()).size();
     std::size_t id_width = 0;
-    for (const model::ModelEntry& entry : listed) id_width = std::max(id_width, entry.id.size());
+    for (const products::ModelEntry& entry : listed) id_width = std::max(id_width, entry.id.size());
 
     for (std::size_t i = 0; i < listed.size(); ++i) {
       std::cerr << "  " << std::setw(static_cast<int>(number_width)) << (i + 1) << ") "

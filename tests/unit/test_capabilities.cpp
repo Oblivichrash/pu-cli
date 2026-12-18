@@ -18,7 +18,7 @@ TEST_CASE("[capabilities] a listing naming only an id reports no capability",
   };
 
   const llm::OpenAICompatibleModelLister lister;
-  const std::vector<model::ModelEntry> models =
+  const std::vector<products::ModelEntry> models =
       lister.ListModels("https://x.example/v1", "", *mock);
 
   REQUIRE(models.size() == 2);
@@ -36,7 +36,7 @@ TEST_CASE("[capabilities] an ollama name is the id and carries no capability",
   };
 
   const llm::OllamaNativeModelLister lister;
-  const std::vector<model::ModelEntry> models =
+  const std::vector<products::ModelEntry> models =
       lister.ListModels("http://localhost:11434", "", *mock);
 
   REQUIRE(models.size() == 1);

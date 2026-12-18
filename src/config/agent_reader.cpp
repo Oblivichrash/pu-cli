@@ -2,7 +2,7 @@
 #include "config/agent_reader.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -108,13 +108,13 @@ paging::Budget ReadPaging(const json::value& value, const std::string& path) {
   return budget;
 }
 
-model::ModelBinding ReadModelBinding(const json::value& value, const std::string& path) {
+products::ModelBinding ReadModelBinding(const json::value& value, const std::string& path) {
   (void)path;
-  model::ModelBinding binding;
-  model::ReadModelBindingFields(binding, value);
+  products::ModelBinding binding;
+  products::ReadModelBindingFields(binding, value);
   binding.address = ExpandEnvironment(binding.address);
   binding.model = ExpandEnvironment(binding.model);
-  binding.api_key = model::ApiKeyFromEnvironment(binding.product);
+  binding.api_key = products::ApiKeyFromEnvironment(binding.product);
   if (binding.transcription_address)
     binding.transcription_address = ExpandEnvironment(*binding.transcription_address);
   binding.transcription_path = ExpandEnvironment(binding.transcription_path);
@@ -193,7 +193,7 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     Invalid(root + ".model_binding", "required object");
   entry.model_binding = ReadModelBinding(value.at("model_binding"), root + ".model_binding");
   if (entry.model_binding.address.empty())
-    entry.model_binding.address = model::DefaultAddressFor(entry.model_binding.product,
+    entry.model_binding.address = products::DefaultAddressFor(entry.model_binding.product,
                                                           entry.model_binding.protocol);
   if (entry.model_binding.model.empty())
     Invalid(root + ".model_binding.model", "required string");

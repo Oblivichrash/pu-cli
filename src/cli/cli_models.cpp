@@ -6,7 +6,7 @@
 #include <string>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "cli/models_command.hpp"
 

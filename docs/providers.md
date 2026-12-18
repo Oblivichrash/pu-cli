@@ -9,7 +9,7 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 - A **route** owns one product's facts on one protocol: default address, catalogue reader, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing. It does not copy the protocol's path or attachment encoding.
 - A **model catalogue** owns capabilities: tools, images, reasoning, supported canonical efforts and context window.
 
-`model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
+`products::UsageShape` names usage fields that differ on the same protocol; `products::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
 
 A product route is implemented by a `RouteAdapter`. The adapter reads the product's catalogue, maps canonical reasoning values to native words, supplies product headers, classifies native business codes and performs the small request rewrites that belong to that product. The protocol never branches on a product id.
 

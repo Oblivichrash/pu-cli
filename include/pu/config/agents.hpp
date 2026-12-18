@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/config/mcp_server.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/config/security_policy.hpp"
@@ -18,7 +18,7 @@ namespace pu::config {
 struct AgentEntry {
   std::string name;
   std::string description;
-  model::ModelBinding model_binding;
+  products::ModelBinding model_binding;
   SecurityPolicy security;
   paging::Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -46,7 +46,7 @@ ListenOptions ResolveListenOptions(const std::optional<std::string>& flag_bind,
                                    const std::optional<std::string>& env_port,
                                    const std::optional<ServeOptions>& from_file);
 
-std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source);
+std::string FormatAgentEntry(const products::ModelEntry& model, const boost::json::value& source);
 
 std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_path,
                                                     const std::string& agent_name);
@@ -65,7 +65,7 @@ struct ModelBindingUpdate {
   std::optional<int> context_window;
   std::string transcription_address;
   std::string transcription_path;
-  std::optional<model::ReasoningEffort> reasoning_effort;
+  std::optional<products::ReasoningEffort> reasoning_effort;
   std::optional<int> reasoning_budget;
 };
 

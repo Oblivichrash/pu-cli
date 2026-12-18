@@ -14,11 +14,11 @@ using namespace pu::tests;
 
 namespace {
 
-model::ModelBinding WorkBuddyBinding(const std::string& model = "hy4flash-free",
+products::ModelBinding WorkBuddyBinding(const std::string& model = "hy4flash-free",
                                    const std::string& address = "https://upstream.test/v2") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
-  cfg.protocol = model::Protocol::kChatCompletions;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = address;
   cfg.model = model;
   cfg.api_key = "test-key";
@@ -30,7 +30,7 @@ model::ModelBinding WorkBuddyBinding(const std::string& model = "hy4flash-free",
 TEST_CASE("a conversation id is stable for one endpoint and model", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
-  const model::ModelBinding cfg = WorkBuddyBinding();
+  const products::ModelBinding cfg = WorkBuddyBinding();
 
   const std::string first = session.ConversationIdFor(cfg, now);
   const std::string second = session.ConversationIdFor(cfg, now + 1h);
@@ -42,7 +42,7 @@ TEST_CASE("a conversation id is stable for one endpoint and model", "[session][w
 TEST_CASE("a changed model or address starts a new conversation id", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
-  const model::ModelBinding original = WorkBuddyBinding();
+  const products::ModelBinding original = WorkBuddyBinding();
 
   const std::string original_id = session.ConversationIdFor(original, now);
   const std::string model_id =
@@ -58,7 +58,7 @@ TEST_CASE("a changed model or address starts a new conversation id", "[session][
 TEST_CASE("an expired conversation id is replaced", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
-  const model::ModelBinding cfg = WorkBuddyBinding();
+  const products::ModelBinding cfg = WorkBuddyBinding();
 
   const std::string original = session.ConversationIdFor(cfg, now);
   const std::string replaced =
@@ -71,7 +71,7 @@ TEST_CASE("an expired conversation id is replaced", "[session][workbuddy]") {
 TEST_CASE("conversation ids survive a save and load", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
-  const model::ModelBinding cfg = WorkBuddyBinding();
+  const products::ModelBinding cfg = WorkBuddyBinding();
   const std::string id = session.ConversationIdFor(cfg, now);
 
   auto restored = Session::Deserialize(
@@ -83,7 +83,7 @@ TEST_CASE("conversation ids survive a save and load", "[session][workbuddy]") {
 TEST_CASE("clearing history also clears conversation ids", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
-  const model::ModelBinding cfg = WorkBuddyBinding();
+  const products::ModelBinding cfg = WorkBuddyBinding();
   const std::string original = session.ConversationIdFor(cfg, now);
 
   session.Messages().ClearHistory();
@@ -94,7 +94,7 @@ TEST_CASE("clearing history also clears conversation ids", "[session][workbuddy]
 
 TEST_CASE("CreateProvider sends the session's conversation id", "[session][workbuddy]") {
   Session session;
-  const model::ModelBinding cfg = WorkBuddyBinding();
+  const products::ModelBinding cfg = WorkBuddyBinding();
   const std::string id = session.ConversationIdFor(cfg);
 
   auto [http, mock] = MakeMockHttpClient();

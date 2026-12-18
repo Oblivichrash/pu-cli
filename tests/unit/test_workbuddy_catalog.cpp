@@ -52,7 +52,7 @@ TEST_CASE("[workbuddy] a catalogue entry carries what the address says about it"
   };
 
   const products::WorkBuddyModelLister lister;
-  const std::vector<model::ModelEntry> models =
+  const std::vector<products::ModelEntry> models =
       lister.ListModels("https://copilot.tencent.com/v2", "k", *mock);
 
   REQUIRE(models.size() == 2);
@@ -62,10 +62,10 @@ TEST_CASE("[workbuddy] a catalogue entry carries what the address says about it"
   REQUIRE(models[0].caps.reasoning);
   REQUIRE(models[0].caps.reasoning->requires_level);
   REQUIRE(models[0].caps.reasoning->levels ==
-          std::vector<model::ReasoningEffort>{model::ReasoningEffort::kOff,
-                                              model::ReasoningEffort::kHigh,
-                                              model::ReasoningEffort::kMax});
-  REQUIRE(models[0].caps.reasoning->default_level == model::ReasoningEffort::kHigh);
+          std::vector<products::ReasoningEffort>{products::ReasoningEffort::kOff,
+                                              products::ReasoningEffort::kHigh,
+                                              products::ReasoningEffort::kMax});
+  REQUIRE(models[0].caps.reasoning->default_level == products::ReasoningEffort::kHigh);
   REQUIRE(models[0].caps.reasoning->can_disable);
   REQUIRE(models[0].caps.modalities_input.empty());
   REQUIRE(models[0].caps.max_input_tokens == 200000);

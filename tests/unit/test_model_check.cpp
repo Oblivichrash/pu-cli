@@ -10,7 +10,7 @@
 
 #include "pu/llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -31,9 +31,9 @@ void AnswerWithContent(MockHttpClient& mock, const std::string& content) {
   };
 }
 
-std::vector<model::ModelEntry> EntriesOf(std::initializer_list<const char*> ids) {
-  std::vector<model::ModelEntry> entries;
-  for (const char* id : ids) entries.push_back(model::ModelEntry{id, {}});
+std::vector<products::ModelEntry> EntriesOf(std::initializer_list<const char*> ids) {
+  std::vector<products::ModelEntry> entries;
+  for (const char* id : ids) entries.push_back(products::ModelEntry{id, {}});
   return entries;
 }
 
@@ -45,7 +45,7 @@ TEST_CASE("[model_check] a model that answers is reported as answered",
   AnswerWithContent(*mock, "p");
 
   const auto checks = llm::VerifyModels(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"m-one", "m-two"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -62,7 +62,7 @@ TEST_CASE("[model_check] the probe names the model under test, not the active on
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"org/two"}),
       http);
 
   REQUIRE(mock->last_body.find("\"model\":\"org/two\"") != std::string::npos);
@@ -82,7 +82,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
   };
 
   const auto checks = llm::VerifyModels(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"),
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"),
       EntriesOf({"dead", "live"}), http);
 
   REQUIRE(checks.size() == 2);
@@ -97,7 +97,7 @@ TEST_CASE("[model_check] one token is asked for, and it rides the probe",
   AnswerWithContent(*mock, "p");
 
   (void)llm::VerifyModels(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), EntriesOf({"m"}), http);
 
   REQUIRE(mock->last_body.find("\"max_tokens\":1") != std::string::npos);
 }
@@ -114,24 +114,24 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
 
-  model::ModelEntry needs_level{"glm-5.1", {}};
-  needs_level.caps.reasoning = model::ReasoningSupport{
-      {model::ReasoningEffort::kLow, model::ReasoningEffort::kMedium,
-       model::ReasoningEffort::kHigh},
+  products::ModelEntry needs_level{"glm-5.1", {}};
+  needs_level.caps.reasoning = products::ReasoningSupport{
+      {products::ReasoningEffort::kLow, products::ReasoningEffort::kMedium,
+       products::ReasoningEffort::kHigh},
       std::nullopt,
       false,
       true,
   };
 
-  for (const std::optional<model::ReasoningEffort> level :
-       {std::optional<model::ReasoningEffort>{},
-        std::optional<model::ReasoningEffort>{model::ReasoningEffort::kOff}}) {
+  for (const std::optional<products::ReasoningEffort> level :
+       {std::optional<products::ReasoningEffort>{},
+        std::optional<products::ReasoningEffort>{products::ReasoningEffort::kOff}}) {
     calls = 0;
-    model::ModelBinding cfg =
-        ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
+    products::ModelBinding cfg =
+        ModelBindingOfType(products::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
     cfg.reasoning.effort = level;
 
-    const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
+    const auto checks = llm::VerifyModels(cfg, {needs_level, products::ModelEntry{"m-one", {}}}, http);
 
     REQUIRE(checks.size() == 2);
     REQUIRE(checks[0].model == "glm-5.1");
@@ -153,13 +153,13 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
   auto [http, mock] = MakeMockHttpClient();
   AnswerWithContent(*mock, "p");
 
-  model::ModelBinding cfg =
-      ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
-  cfg.reasoning.effort = model::ReasoningEffort::kMedium;
+  products::ModelBinding cfg =
+      ModelBindingOfType(products::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
+  cfg.reasoning.effort = products::ReasoningEffort::kMedium;
 
-  model::ModelEntry needs_level{"glm-5.1", {}};
-  needs_level.caps.reasoning = model::ReasoningSupport{
-      {model::ReasoningEffort::kMedium}, std::nullopt, false, true};
+  products::ModelEntry needs_level{"glm-5.1", {}};
+  needs_level.caps.reasoning = products::ReasoningSupport{
+      {products::ReasoningEffort::kMedium}, std::nullopt, false, true};
 
   const auto checks = llm::VerifyModels(cfg, {needs_level}, http);
 
@@ -169,7 +169,7 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
 
 TEST_CASE("[model_check] the listing is rendered the one way, whichever command asked",
           "[model_check]") {
-  const std::vector<model::ModelEntry> models = EntriesOf({"alpha", "the-active-model", "beta"});
+  const std::vector<products::ModelEntry> models = EntriesOf({"alpha", "the-active-model", "beta"});
 
   const std::string rendered =
       llm::FormatModelList(models, "openai", "https://example.invalid/v1", "the-active-model");
@@ -192,7 +192,7 @@ TEST_CASE("[model_check] a model outside the listing is still named as the activ
 }
 
 TEST_CASE("[model_check] a listing carrying a price says so beside the model", "[model_check]") {
-  std::vector<model::ModelEntry> models = EntriesOf({"cheap"});
+  std::vector<products::ModelEntry> models = EntriesOf({"cheap"});
   models[0].caps.credits = "x0.06 credits";
 
   const std::string rendered =

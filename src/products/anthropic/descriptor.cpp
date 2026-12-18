@@ -6,14 +6,14 @@
 namespace pu::products {
 namespace {
 
-const std::array<model::RouteSpec, 1> kRoutes = {{
-    ListedRoute(model::Protocol::kMessages, "https://api.anthropic.com/v1",
-                &MakeAnthropicRoute, model::ReasoningControl::kBudget),
+const std::array<products::RouteSpec, 1> kRoutes = {{
+    ListedRoute(products::Protocol::kMessages, "https://api.anthropic.com/v1",
+                &MakeAnthropicRoute, products::ReasoningControl::kBudget),
 }};
 
-const std::array<model::Product, 1> kProduct = {{
-    model::Product{
-        .id = model::ProductId::kAnthropic,
+const std::array<products::Product, 1> kProduct = {{
+    products::Product{
+        .id = products::ProductId::kAnthropic,
         .name = "anthropic",
         .api_key_env = "ANTHROPIC_API_KEY",
         .routes = kRoutes,
@@ -22,6 +22,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> AnthropicRows() { return kProduct; }
+std::span<const products::Product> AnthropicRows() { return kProduct; }
 
 }  // namespace pu::products

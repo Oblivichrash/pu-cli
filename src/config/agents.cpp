@@ -10,7 +10,7 @@
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 #include "config/os_reason.hpp"
 
@@ -37,9 +37,9 @@ namespace pu::config {
 
 namespace {
 
-std::string AgentNameFor(const model::ModelEntry& model, const std::string& product) {
-  const std::optional<model::ProductId> id = model::ParseProductId(product);
-  if (id && model::ProductPrefixesAgentName(*id)) return product + "-" + model.id;
+std::string AgentNameFor(const products::ModelEntry& model, const std::string& product) {
+  const std::optional<products::ProductId> id = products::ParseProductId(product);
+  if (id && products::ProductPrefixesAgentName(*id)) return product + "-" + model.id;
   return model.id;
 }
 
@@ -51,7 +51,7 @@ std::string StringMember(const boost::json::object& object, const char* key) {
 
 }  // unnamed namespace
 
-std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source) {
+std::string FormatAgentEntry(const products::ModelEntry& model, const boost::json::value& source) {
   const boost::json::object* src = source.if_object();
   if (src == nullptr) throw std::system_error{config::errc::invalid_config, "Cannot render an entry from something that is not an object"};
 
@@ -77,7 +77,7 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
     const std::string named = StringMember(copied, "reasoning_effort");
     if (named.empty()) {
       copied["reasoning_effort"] =
-          std::string(model::ReasoningEffortName(model.caps.reasoning->levels.back()));
+          std::string(products::ReasoningEffortName(model.caps.reasoning->levels.back()));
     }
   }
   entry["model_binding"] = std::move(copied);
@@ -244,7 +244,7 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   endpoint["temperature"] = update.temperature;
   if (update.reasoning_effort) {
     endpoint["reasoning_effort"] =
-        std::string(model::ReasoningEffortName(*update.reasoning_effort));
+        std::string(products::ReasoningEffortName(*update.reasoning_effort));
   } else {
     endpoint.erase("reasoning_effort");
   }

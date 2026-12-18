@@ -17,7 +17,7 @@ TEST_CASE("a stream with no valid data frames is refused", "[openai][stream]") {
   auto config = ChatCompletionsProvider::Config{};
   config.model = "gpt-4o-mini";
   config.api_key = "test-key";
-  config.protocol = model::Protocol::kChatCompletions;
+  config.protocol = products::Protocol::kChatCompletions;
   config.address = "https://api.openai.com/v1";
   Harness harness(std::move(config));
 

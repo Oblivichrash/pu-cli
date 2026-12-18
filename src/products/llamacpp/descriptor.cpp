@@ -6,20 +6,20 @@
 namespace pu::products {
 namespace {
 
-const std::array<model::RouteSpec, 1> kRoutes = {{
+const std::array<products::RouteSpec, 1> kRoutes = {{
     {
-        .protocol = model::Protocol::kChatCompletions,
+        .protocol = products::Protocol::kChatCompletions,
         .default_address = "http://localhost:8080/v1",
         .make_adapter = &MakeLlamaCppRoute,
         .transcription_path = "/audio/transcriptions",
-        .key_requirement = model::KeyRequirement::kOptional,
-        .reasoning_control = model::ReasoningControl::kEffort,
+        .key_requirement = products::KeyRequirement::kOptional,
+        .reasoning_control = products::ReasoningControl::kEffort,
     },
 }};
 
-const std::array<model::Product, 1> kProduct = {{
-    model::Product{
-        .id = model::ProductId::kLlamaCpp,
+const std::array<products::Product, 1> kProduct = {{
+    products::Product{
+        .id = products::ProductId::kLlamaCpp,
         .name = "llamacpp",
         .api_key_env = "LLAMA_API_KEY",
         .routes = kRoutes,
@@ -28,6 +28,6 @@ const std::array<model::Product, 1> kProduct = {{
 
 }  // namespace
 
-std::span<const model::Product> LlamaCppRows() { return kProduct; }
+std::span<const products::Product> LlamaCppRows() { return kProduct; }
 
 }  // namespace pu::products

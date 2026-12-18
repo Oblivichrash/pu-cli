@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 namespace pu {
 namespace http {
@@ -17,7 +17,7 @@ namespace pu::llm {
 
 // Synthesizes speech for `text` through the endpoint's speech route and returns the
 // waveform bytes (wav). An empty text answers with no bytes and no request.
-std::string Speak(const model::ModelBinding& cfg, pu::http::HttpClient& http,
+std::string Speak(const products::ModelBinding& cfg, pu::http::HttpClient& http,
                   const std::string& text);
 
 }  // namespace pu::llm

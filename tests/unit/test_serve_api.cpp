@@ -3,7 +3,7 @@
 
 #include "serve/serve_internal.hpp"
 #include "pu/cli/cli.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
@@ -519,9 +519,9 @@ TEST_CASE("serve API /api/model-binding emptied address returns the product's de
   const boost::json::value& endpoint = ModelBindingInFile(harness.Home());
   REQUIRE(endpoint.is_object());
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) ==
-        pu::model::DefaultAddressFor(pu::model::ProductId::kOllama));
+        pu::products::DefaultAddressFor(pu::products::ProductId::kOllama));
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("model_binding").at("address")) ==
-        pu::model::DefaultAddressFor(pu::model::ProductId::kOllama));
+        pu::products::DefaultAddressFor(pu::products::ProductId::kOllama));
 }
 
 TEST_CASE("serve API /api/model-binding refuses an address that is not a destination", "[serve][api]") {
@@ -567,7 +567,7 @@ TEST_CASE("serve API /api/model-binding keeps no address across a product change
   CHECK(boost::json::value_to<std::string>(endpoint.at("product")) == "openai");
   CHECK(boost::json::value_to<std::string>(endpoint.at("address")) != "http://10.0.0.7:11434");
   CHECK(boost::json::value_to<std::string>(ParseJson(res.body).at("model_binding").at("address")) ==
-        pu::model::DefaultAddressFor(pu::model::ProductId::kOpenAI));
+        pu::products::DefaultAddressFor(pu::products::ProductId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/products lists every product this build carries", "[serve][api]") {
@@ -618,7 +618,7 @@ TEST_CASE("serve API /api/products says what each product's address is",
   }
   const auto& openai = routes.at("openai").as_array().front().as_object();
   CHECK(boost::json::value_to<std::string>(openai.at("address")) ==
-        pu::model::DefaultAddressFor(pu::model::ProductId::kOpenAI));
+        pu::products::DefaultAddressFor(pu::products::ProductId::kOpenAI));
 }
 
 TEST_CASE("serve API /api/model-binding names the products when it refuses a name that is none",

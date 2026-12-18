@@ -2,7 +2,7 @@
 
 #include "llm/protocols/ollama_native/provider.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <boost/json.hpp>
@@ -24,9 +24,9 @@ OllamaNativeProvider::Config LocalConfig(const char* model = "llama3.2:1b",
 
 void SetNativeEffort(OllamaNativeProvider::Config& config, const std::string& native) {
   if (native == "auto") return;
-  config.reasoning.kind = model::NativeReasoning::Kind::kEffort;
-  config.reasoning.effort = native == "none" ? model::ReasoningEffort::kOff
-                                               : *model::ParseReasoningEffort(native);
+  config.reasoning.kind = products::NativeReasoning::Kind::kEffort;
+  config.reasoning.effort = native == "none" ? products::ReasoningEffort::kOff
+                                               : *products::ParseReasoningEffort(native);
   config.reasoning.native_word = native;
 }
 
@@ -48,7 +48,7 @@ TEST_CASE("OllamaNativeProvider request building", "[ollama]") {
 
 TEST_CASE("A model binding leaves the token cap unset until it is asked for", "[config]") {
   const auto config_from = [](const char* text) {
-    return boost::json::value_to<pu::model::ModelBinding>(boost::json::parse(text));
+    return boost::json::value_to<pu::products::ModelBinding>(boost::json::parse(text));
   };
 
   REQUIRE_FALSE(config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m"})").max_tokens.has_value());

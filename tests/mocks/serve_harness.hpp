@@ -333,8 +333,8 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
 
   boost::json::object endpoint;
   endpoint["product"] = JsonStr(product);
-  endpoint["protocol"] = JsonStr(std::string(model::ProtocolName(
-      model::DefaultRoute(model::ParseProductId(product).value()).protocol)));
+  endpoint["protocol"] = JsonStr(std::string(products::ProtocolName(
+      products::DefaultRoute(products::ParseProductId(product).value()).protocol)));
   endpoint["address"] =
       JsonStr(address_override.empty() ? "http://127.0.0.1:" + std::to_string(endpoint_port)
                                        : address_override);

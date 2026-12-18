@@ -8,11 +8,11 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/product.hpp"
-#include "pu/model/listing.hpp"
+#include "pu/products/product.hpp"
+#include "pu/products/listing.hpp"
 
 
-namespace pu::model {
+namespace pu::products {
 
 struct ModelBinding {
   ProductId product = ProductId::kOllama;
@@ -84,4 +84,4 @@ inline ModelBinding tag_invoke(boost::json::value_to_tag<ModelBinding>,
 
 ModelBinding ModelBindingForProduct(std::string_view product);
 
-}  // namespace pu::model
+}  // namespace pu::products

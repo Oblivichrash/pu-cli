@@ -14,7 +14,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/llm/model_check.hpp"

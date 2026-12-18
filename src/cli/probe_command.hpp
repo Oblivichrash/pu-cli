@@ -4,7 +4,7 @@
 
 #include <string>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/core/http_client.hpp"
 
 namespace pu::cli {
@@ -19,7 +19,7 @@ struct ProbeOptions {
   bool listing = false;
 };
 
-int RunProbe(const ProbeOptions& options, const model::ModelBinding& endpoint,
+int RunProbe(const ProbeOptions& options, const products::ModelBinding& endpoint,
              http::HttpClient& http);
 
 }  // namespace pu::cli

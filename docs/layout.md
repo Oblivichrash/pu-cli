@@ -20,8 +20,7 @@ src/
 ├── paging/     # budgets, cursors and pagers for tool output and history
 ├── llm/        # providers and wire protocols
 │   └── protocols/    # one directory per wire protocol
-├── model/      # product, binding, profile and reasoning value objects
-├── products/   # one directory and static library per product, plus the registry
+├── products/   # the product vocabulary, one library per product, and the registry
 ├── config/     # agents.json, setup, resolved model bindings
 ├── session/    # conversation graph and usage
 ├── tools/      # tools the model invokes
@@ -32,7 +31,7 @@ src/
 └── main.cpp
 ```
 
-Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. Two vocabulary directories compile into a neighboring unit's target: `src/model/` into `pu_llm`, because its registry-facing half and the wire machinery are one interdependent unit, and `src/paging/` into `pu_core`, because paging is a leaf utility every module reads. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
+Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. The product vocabulary's implementation compiles into the registry target beside it, so `src/products/` is one self-contained module. One vocabulary directory compiles into a neighboring unit's target: `src/paging/` into `pu_core`, because paging is a leaf utility every module reads. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
@@ -45,9 +44,9 @@ Each protocol owns a directory under `src/llm/protocols/` with its provider and 
 | Module | Links | Owns |
 |---|---|---|
 | `pu_core` | nothing | base services, paging and the lowest error categories |
-| `pu_llm` | `pu_core` | providers, protocols and model value objects |
+| `pu_llm` | `pu_core` | providers and protocols |
 | `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
-| `pu_product_registry` | all products, `pu_llm` | explicit product list and route readers |
+| `pu_product_registry` | all products, `pu_llm` | the product vocabulary, the explicit product list and route readers |
 | `pu_config` | `pu_product_registry` | agent table, setup and resolved bindings |
 | `pu_session` | `pu_config` | conversation and usage |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
@@ -64,7 +63,7 @@ A record belongs to the layer that parses it. `McpServerConfig` and `SecurityPol
 
 A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol.
 
-`include/pu/model/product.hpp` owns the public vocabulary:
+`include/pu/products/product.hpp` owns the public vocabulary:
 
 - `ProductId` names the products this build carries.
 - `Product` holds identity, its key environment and its `routes`.
@@ -75,15 +74,15 @@ The protocol owns the path, provider, request body, stream framing, tool shape a
 
 A product route owns the facts that belong to one product speaking one protocol. Its `RouteAdapter` reads the catalogue, supplies headers, maps canonical reasoning values to native words, classifies native business codes and performs product-specific request rewrites. The adapter lives under `src/products/<product>/`; shared adapter construction lives in `src/products/support.hpp`. The catalogue endpoint is a product fact, so the route chooses its reader rather than inheriting one from the protocol.
 
-Canonical user values live in `include/pu/model/reasoning.hpp`. A normalized model profile lives in `include/pu/model/profile.hpp`. The runtime, session, CLI and Web API speak those values; native reasoning words stay inside a product adapter.
+Canonical user values live in `include/pu/products/reasoning.hpp`. A normalized model profile lives in `include/pu/products/profile.hpp`. The runtime, session, CLI and Web API speak those values; native reasoning words stay inside a product adapter.
 
-A product's listed routes are the support matrix. `model::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
+A product's listed routes are the support matrix. `products::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
 
 ## Usage and billing
 
-`model::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
+`products::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
 
-`model::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
+`products::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
 
 ## Adding code
 

@@ -12,8 +12,8 @@
 namespace pu::products {
 namespace {
 
-const std::vector<std::span<const model::Product>>& ProductGroups() {
-  static const std::vector<std::span<const model::Product>> groups = {
+const std::vector<std::span<const products::Product>>& ProductGroups() {
+  static const std::vector<std::span<const products::Product>> groups = {
       OllamaRows(),
       OpenAIRows(),
       DeepSeekRows(),
@@ -27,9 +27,9 @@ const std::vector<std::span<const model::Product>>& ProductGroups() {
 
 }  // namespace
 
-std::span<const model::Product> RegisteredRows() {
-  static const std::vector<model::Product> all = [] {
-    std::vector<model::Product> products;
+std::span<const products::Product> RegisteredRows() {
+  static const std::vector<products::Product> all = [] {
+    std::vector<products::Product> products;
     for (const auto& group : ProductGroups()) {
       products.insert(products.end(), group.begin(), group.end());
     }
@@ -40,7 +40,7 @@ std::span<const model::Product> RegisteredRows() {
 
 }  // namespace pu::products
 
-namespace pu::model {
+namespace pu::products {
 
 std::span<const Product> Products() { return pu::products::RegisteredRows(); }
 
@@ -93,4 +93,4 @@ std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protoc
   return route.make_adapter();
 }
 
-}  // namespace pu::model
+}  // namespace pu::products

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/llm/field_capture.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -41,7 +41,7 @@ TEST_CASE("[probe] an openai stream names its fields at each level", "[probe]") 
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(mock->last_url == "https://x.example/v1/chat/completions");
@@ -62,7 +62,7 @@ TEST_CASE("[probe] an ollama stream reads its own shape", "[probe]") {
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(ModelBindingOfType(model::ProductId::kOllama, "http://localhost:11434"), *mock,
+      llm::CaptureFields(ModelBindingOfType(products::ProductId::kOllama, "http://localhost:11434"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(mock->last_url == "http://localhost:11434/api/chat");
@@ -79,7 +79,7 @@ TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
   };
 
   const llm::FieldCapture report =
-      llm::CaptureFields(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE_FALSE(report.stream_parsed);
@@ -99,7 +99,7 @@ TEST_CASE("[probe] an empty answer says the product sent nothing", "[probe]") {
                                const std::vector<std::string>&, pu::http::WriteCallback) {};
 
   const llm::FieldCapture report =
-      llm::CaptureFields(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock,
+      llm::CaptureFields(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock,
                        "Say the single word: pong", std::nullopt);
 
   REQUIRE(report.http_status == 200);
@@ -118,7 +118,7 @@ TEST_CASE("[probe] the raw stream lands where --out names", "[probe]") {
   const auto path = std::filesystem::temp_directory_path() / "pu_probe_test.raw";
   std::filesystem::remove(path);
 
-  llm::CaptureFields(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock,
+  llm::CaptureFields(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock,
                    "Say the single word: pong", path.string());
 
   REQUIRE(std::filesystem::file_size(path) == std::string(kOpenAIStream).size());
@@ -136,7 +136,7 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.parsed);
   REQUIRE(report.http_status == 200);
@@ -155,7 +155,7 @@ TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]")
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.shape_fields_absent.empty());
 }
@@ -168,7 +168,7 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
   };
 
   const llm::ListingReport report = llm::ProbeListing(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(report.parsed);
   REQUIRE(report.error.find("does not parse as JSON") != std::string::npos);
@@ -189,10 +189,10 @@ TEST_CASE("[probe] both report types answer success by whether the answer parsed
   };
 
   const llm::FieldCapture capture = llm::CaptureFields(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
   const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(capture.stream_parsed);
   REQUIRE(capture.Succeeded());
@@ -212,51 +212,51 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   };
 
   const llm::FieldCapture capture = llm::CaptureFields(
-      ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
+      ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
   const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());
 }
 
 TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
-  auto probe = [](model::ProductId type, const std::string& address,
-                  model::Protocol protocol) {
+  auto probe = [](products::ProductId type, const std::string& address,
+                  products::Protocol protocol) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
                                  const std::vector<std::string>&, pu::http::WriteCallback cb) {
       std::string frame = "data: [DONE]\n\n";
       cb(frame.data(), frame.size());
     };
-    model::ModelBinding endpoint = ModelBindingOfType(type, address);
+    products::ModelBinding endpoint = ModelBindingOfType(type, address);
     endpoint.product = type;
     endpoint.protocol = protocol;
     llm::CaptureFields(endpoint, *mock, "pong", std::nullopt);
     return boost::json::parse(mock->last_body).as_object();
   };
   const boost::json::object openai =
-      probe(model::ProductId::kOpenAI, "https://x.example/v1", model::Protocol::kChatCompletions);
+      probe(products::ProductId::kOpenAI, "https://x.example/v1", products::Protocol::kChatCompletions);
   REQUIRE(openai.at("messages").as_array().size() == 1);
   REQUIRE(openai.at("messages").as_array()[0].as_object().at("content") == "pong");
   REQUIRE(openai.contains("stream_options"));
   REQUIRE_FALSE(openai.contains("max_tokens"));
 
   const boost::json::object anthropic =
-      probe(model::ProductId::kAnthropic, "https://x.example", model::Protocol::kMessages);
+      probe(products::ProductId::kAnthropic, "https://x.example", products::Protocol::kMessages);
   REQUIRE(anthropic.at("max_tokens").as_int64() > 0);
   REQUIRE_FALSE(anthropic.contains("stream_options"));
 
   const boost::json::object responses =
-      probe(model::ProductId::kOpenAI, "https://x.example/v1", model::Protocol::kResponses);
+      probe(products::ProductId::kOpenAI, "https://x.example/v1", products::Protocol::kResponses);
   REQUIRE(responses.at("input").as_array()[0].as_object().at("type") == "message");
   REQUIRE(responses.at("input").as_array()[0].as_object().at("content").as_array()[0]
               .as_object().at("type") == "input_text");
   REQUIRE_FALSE(responses.contains("messages"));
 
   const boost::json::object ollama =
-      probe(model::ProductId::kOllama, "http://localhost:11434", model::Protocol::kOllamaNative);
+      probe(products::ProductId::kOllama, "http://localhost:11434", products::Protocol::kOllamaNative);
   REQUIRE(ollama.at("model") == "the-active-model");
   REQUIRE_FALSE(ollama.contains("stream_options"));
 }

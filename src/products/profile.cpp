@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/model/profile.hpp"
+#include "pu/products/profile.hpp"
 
-namespace pu::model {
+namespace pu::products {
 
 ModelProfile ProfileOf(const ModelEntry& entry) {
   ModelProfile profile;
@@ -11,4 +11,4 @@ ModelProfile ProfileOf(const ModelEntry& entry) {
   return profile;
 }
 
-}  // namespace pu::model
+}  // namespace pu::products

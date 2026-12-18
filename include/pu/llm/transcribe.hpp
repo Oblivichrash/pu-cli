@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 namespace pu {
 namespace http {
@@ -15,7 +15,7 @@ class HttpClient;
 
 namespace pu::llm {
 
-std::string Transcribe(const model::ModelBinding& cfg, pu::http::HttpClient& http,
+std::string Transcribe(const products::ModelBinding& cfg, pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language = {});
 

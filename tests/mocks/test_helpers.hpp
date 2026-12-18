@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/logging.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/session/session.hpp"
 
 #include <atomic>
@@ -176,16 +176,16 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-inline model::ModelBinding ModelBindingOnProtocol(model::ProductId type, model::Protocol protocol,
+inline products::ModelBinding ModelBindingOnProtocol(products::ProductId type, products::Protocol protocol,
                                     const std::string& address, const std::string& key = "") {
-  model::ModelBinding cfg;
+  products::ModelBinding cfg;
   cfg.product = type;
   cfg.protocol = protocol;
   cfg.address = address;
   cfg.model = "the-active-model";
   if (!key.empty()) {
     cfg.api_key = key;
-  } else if (model::RouteKeyRequired(type, protocol)) {
+  } else if (products::RouteKeyRequired(type, protocol)) {
     // A route that reads a key is given one, so a test about the wire is not
     // also a test about the key.
     cfg.api_key = "test-key";
@@ -193,9 +193,9 @@ inline model::ModelBinding ModelBindingOnProtocol(model::ProductId type, model::
   return cfg;
 }
 
-inline model::ModelBinding ModelBindingOfType(model::ProductId type, const std::string& address,
+inline products::ModelBinding ModelBindingOfType(products::ProductId type, const std::string& address,
                                      const std::string& key = "") {
-  return ModelBindingOnProtocol(type, model::DefaultRoute(type).protocol, address, key);
+  return ModelBindingOnProtocol(type, products::DefaultRoute(type).protocol, address, key);
 }
 
 }  // namespace pu::tests

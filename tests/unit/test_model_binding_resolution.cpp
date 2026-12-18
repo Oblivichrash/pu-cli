@@ -67,17 +67,17 @@ class EndpointSourceFixture {
 }  // namespace
 
 TEST_CASE("A model binding keeps a reasoning effort through a round trip", "[model-binding]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kDeepSeek;
-  cfg.protocol = model::Protocol::kChatCompletions;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kDeepSeek;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
-  cfg.reasoning.effort = model::ReasoningEffort::kHigh;
+  cfg.reasoning.effort = products::ReasoningEffort::kHigh;
 
-  const model::ModelBinding read =
-      boost::json::value_to<model::ModelBinding>(boost::json::value_from(cfg));
+  const products::ModelBinding read =
+      boost::json::value_to<products::ModelBinding>(boost::json::value_from(cfg));
 
-  REQUIRE(read.reasoning.effort == model::ReasoningEffort::kHigh);
+  REQUIRE(read.reasoning.effort == products::ReasoningEffort::kHigh);
   REQUIRE(read.model == "test-model");
 }
 
@@ -93,7 +93,7 @@ TEST_CASE("A key the route does not name is refused when the model binding is re
 
   const auto refusal = [](const boost::json::value& endpoint) {
     try {
-      boost::json::value_to<model::ModelBinding>(endpoint);
+      boost::json::value_to<products::ModelBinding>(endpoint);
     } catch (const std::system_error& e) {
       return std::string(e.what());
     }
@@ -126,36 +126,36 @@ TEST_CASE("A reasoning effort uses the canonical vocabulary", "[model-binding]")
       {"reasoning_effort", "ultra"},
   };
 
-  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).reasoning.effort == model::ReasoningEffort::kUltra);
+  REQUIRE(boost::json::value_to<products::ModelBinding>(raw).reasoning.effort == products::ReasoningEffort::kUltra);
 
   raw.as_object()["reasoning_effort"] = "made-up-word";
-  REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(raw), std::system_error);
+  REQUIRE_THROWS_AS(boost::json::value_to<products::ModelBinding>(raw), std::system_error);
 }
 
 TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
-  const model::RouteSpec& workbuddy =
-      model::RouteSpecFor(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions);
+  const products::RouteSpec& workbuddy =
+      products::RouteSpecFor(products::ProductId::kWorkBuddy, products::Protocol::kChatCompletions);
   REQUIRE(workbuddy.usage_shape.usage_field == "usage");
   REQUIRE(workbuddy.usage_shape.cached_token_fields.size() == 3);
-  REQUIRE(workbuddy.billing.kind == model::BillingKind::kReported);
+  REQUIRE(workbuddy.billing.kind == products::BillingKind::kReported);
   REQUIRE(workbuddy.billing.field == "credit");
   REQUIRE(workbuddy.billing.unit == "credits");
 
-  const model::RouteSpec& openai =
-      model::RouteSpecFor(model::ProductId::kOpenAI, model::Protocol::kChatCompletions);
-  REQUIRE(openai.billing.kind == model::BillingKind::kNone);
+  const products::RouteSpec& openai =
+      products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kChatCompletions);
+  REQUIRE(openai.billing.kind == products::BillingKind::kNone);
 }
 
 TEST_CASE("A model binding keeps its type through a round trip", "[model-binding]") {
-  for (const model::ProductId type : {model::ProductId::kOllama, model::ProductId::kOpenAI,
-                                         model::ProductId::kWorkBuddy}) {
-    model::ModelBinding cfg;
+  for (const products::ProductId type : {products::ProductId::kOllama, products::ProductId::kOpenAI,
+                                         products::ProductId::kWorkBuddy}) {
+    products::ModelBinding cfg;
     cfg.product = type;
     cfg.address = "https://example.invalid/v1";
     cfg.model = "test-model";
 
-    const model::ModelBinding read =
-        boost::json::value_to<model::ModelBinding>(boost::json::value_from(cfg));
+    const products::ModelBinding read =
+        boost::json::value_to<products::ModelBinding>(boost::json::value_from(cfg));
 
     REQUIRE(read.product == type);
   }
@@ -165,7 +165,7 @@ TEST_CASE("A stored endpoint naming a product this build has not got is refused"
   const boost::json::value stored = {
       {"product", "some-product"}, {"address", "https://example.invalid/v1"}, {"model", "test-model"}};
 
-  REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(stored), std::system_error);
+  REQUIRE_THROWS_AS(boost::json::value_to<products::ModelBinding>(stored), std::system_error);
 }
 
 TEST_CASE("A stored endpoint naming no product is refused rather than defaulted", "[model-binding]") {
@@ -174,19 +174,19 @@ TEST_CASE("A stored endpoint naming no product is refused rather than defaulted"
         boost::json::value{{"type", "openai"}, {"address", "https://example.invalid/v1"},
                            {"model", "test-model"}},
         boost::json::value{{"product", ""}, {"model", "test-model"}}}) {
-    REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(stored), std::system_error);
+    REQUIRE_THROWS_AS(boost::json::value_to<products::ModelBinding>(stored), std::system_error);
   }
 }
 
 TEST_CASE("A type is named the same way in configuration and in an answer", "[model-binding]") {
-  REQUIRE(model::ParseProductId("workbuddy") == model::ProductId::kWorkBuddy);
-  REQUIRE(model::ParseProductId("openai") == model::ProductId::kOpenAI);
-  REQUIRE(model::ParseProductId("ollama") == model::ProductId::kOllama);
-  REQUIRE(model::ParseProductId("anthropic") == model::ProductId::kAnthropic);
-  REQUIRE_FALSE(model::ParseProductId("gpt").has_value());
+  REQUIRE(products::ParseProductId("workbuddy") == products::ProductId::kWorkBuddy);
+  REQUIRE(products::ParseProductId("openai") == products::ProductId::kOpenAI);
+  REQUIRE(products::ParseProductId("ollama") == products::ProductId::kOllama);
+  REQUIRE(products::ParseProductId("anthropic") == products::ProductId::kAnthropic);
+  REQUIRE_FALSE(products::ParseProductId("gpt").has_value());
 
-  REQUIRE(std::string(model::ProductName(model::ProductId::kWorkBuddy)) == "workbuddy");
-  REQUIRE(std::string(model::ProductName(model::ProductId::kAnthropic)) == "anthropic");
+  REQUIRE(std::string(products::ProductName(products::ProductId::kWorkBuddy)) == "workbuddy");
+  REQUIRE(std::string(products::ProductName(products::ProductId::kAnthropic)) == "anthropic");
 }
 
 TEST_CASE("A session spec carries only the agent and the reasoning override", "[model-binding]") {
@@ -203,7 +203,7 @@ TEST_CASE("A session spec carries only the agent and the reasoning override", "[
   REQUIRE(restored.has_value());
   REQUIRE(restored->agent_name == "chat");
   REQUIRE(restored->overrides.at("reasoning_effort") == "low");
-  REQUIRE(restored->ReasoningEffortOverride() == model::ReasoningEffort::kLow);
+  REQUIRE(restored->ReasoningEffortOverride() == products::ReasoningEffort::kLow);
 }
 
 TEST_CASE("Editing agents.json is enough to change the model binding", "[model-binding]") {
@@ -235,7 +235,7 @@ TEST_CASE("Switching the model binding keeps the agent and the tooling", "[model
   REQUIRE(runtime.CurrentModelBinding().model == "test-model");
   const auto names_before = runtime.Agents().AgentNames();
 
-  model::ModelBinding replacement = runtime.CurrentModelBinding();
+  products::ModelBinding replacement = runtime.CurrentModelBinding();
   replacement.model = "other-model";
   runtime.SwitchModelBinding(replacement);
 
@@ -255,9 +255,9 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   runtime.Initialize();
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-openai-key");
 
-  model::ModelBinding replacement = runtime.CurrentModelBinding();
-  replacement.product = model::ProductId::kWorkBuddy;
-  replacement.protocol = model::Protocol::kChatCompletions;
+  products::ModelBinding replacement = runtime.CurrentModelBinding();
+  replacement.product = products::ProductId::kWorkBuddy;
+  replacement.protocol = products::Protocol::kChatCompletions;
   runtime.SwitchModelBinding(replacement);
 
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-workbuddy-key");
@@ -289,55 +289,55 @@ TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
 TEST_CASE("A product name is one product, and the table answers for all of them", "[model-binding]") {
   for (const char* name : {"ollama", "openai", "deepseek", "nim", "workbuddy",
                           "anthropic", "llamacpp"}) {
-    const std::optional<model::ProductId> id = model::ParseProductId(name);
+    const std::optional<products::ProductId> id = products::ParseProductId(name);
     REQUIRE(id.has_value());
-    REQUIRE(std::string(model::ProductName(*id)) == name);
-    REQUIRE_FALSE(model::DefaultAddressFor(*id).empty());
+    REQUIRE(std::string(products::ProductName(*id)) == name);
+    REQUIRE_FALSE(products::DefaultAddressFor(*id).empty());
   }
 }
 
 TEST_CASE("A product names its routes, and only some have more than one", "[model-binding]") {
-  for (const model::Product& product : model::Products()) {
+  for (const products::Product& product : products::Products()) {
     REQUIRE_FALSE(product.routes.empty());
-    REQUIRE(model::CarriesProtocol(product.id, product.routes.front().protocol));
-    for (const model::RouteSpec& variant : product.routes) {
-      REQUIRE(model::CarriesProtocol(product.id, variant.protocol));
+    REQUIRE(products::CarriesProtocol(product.id, product.routes.front().protocol));
+    for (const products::RouteSpec& variant : product.routes) {
+      REQUIRE(products::CarriesProtocol(product.id, variant.protocol));
       REQUIRE_FALSE(variant.default_address.empty());
       REQUIRE_FALSE(llm::ShapeOf(variant).endpoint_path.empty());
-      REQUIRE(std::string(model::ProtocolName(variant.protocol)) ==
-              std::string(model::ProtocolNames()[
+      REQUIRE(std::string(products::ProtocolName(variant.protocol)) ==
+              std::string(products::ProtocolNames()[
                   static_cast<size_t>(variant.protocol)]));
     }
-    REQUIRE(model::DefaultAddressFor(product.id) == product.routes.front().default_address);
+    REQUIRE(products::DefaultAddressFor(product.id) == product.routes.front().default_address);
   }
 }
 
 TEST_CASE("Ollama carries its local and cloud routes under one product", "[model-binding]") {
-  REQUIRE(model::CarriesProtocol(model::ProductId::kOllama, model::Protocol::kOllamaNative));
-  REQUIRE(model::CarriesProtocol(model::ProductId::kOllama, model::Protocol::kChatCompletions));
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kOllama, model::Protocol::kOllamaNative) ==
+  REQUIRE(products::CarriesProtocol(products::ProductId::kOllama, products::Protocol::kOllamaNative));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kOllama, products::Protocol::kChatCompletions));
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kOllama, products::Protocol::kOllamaNative) ==
           "http://localhost:11434");
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kOllama, model::Protocol::kChatCompletions) ==
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kOllama, products::Protocol::kChatCompletions) ==
           "https://ollama.com/v1");
-  REQUIRE_FALSE(model::RouteKeyRequired(model::ProductId::kOllama, model::Protocol::kOllamaNative));
-  REQUIRE(model::RouteKeyRequired(model::ProductId::kOllama, model::Protocol::kChatCompletions));
+  REQUIRE_FALSE(products::RouteKeyRequired(products::ProductId::kOllama, products::Protocol::kOllamaNative));
+  REQUIRE(products::RouteKeyRequired(products::ProductId::kOllama, products::Protocol::kChatCompletions));
 }
 
 TEST_CASE("Two products answer two protocols, and each route keeps its own address", "[model-binding]") {
-  REQUIRE(model::Products().size() == 7);
-  REQUIRE(model::CarriesProtocol(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions));
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kWorkBuddy, model::Protocol::kChatCompletions) ==
+  REQUIRE(products::Products().size() == 7);
+  REQUIRE(products::CarriesProtocol(products::ProductId::kWorkBuddy, products::Protocol::kChatCompletions));
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kWorkBuddy, products::Protocol::kChatCompletions) ==
           "https://www.workbuddy.cn/v2");
-  REQUIRE(model::CarriesProtocol(model::ProductId::kOpenAI, model::Protocol::kResponses));
-  REQUIRE(model::CarriesProtocol(model::ProductId::kNim, model::Protocol::kResponses));
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kNim, model::Protocol::kResponses) ==
+  REQUIRE(products::CarriesProtocol(products::ProductId::kOpenAI, products::Protocol::kResponses));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kNim, products::Protocol::kResponses));
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kNim, products::Protocol::kResponses) ==
           "https://integrate.api.nvidia.com/v1");
 }
 
 TEST_CASE("A product refuses a protocol it does not declare", "[model-binding]") {
-  REQUIRE_FALSE(model::CarriesProtocol(model::ProductId::kOllama, model::Protocol::kMessages));
+  REQUIRE_FALSE(products::CarriesProtocol(products::ProductId::kOllama, products::Protocol::kMessages));
   try {
-    (void)model::RouteSpecFor(model::ProductId::kOllama, model::Protocol::kMessages);
+    (void)products::RouteSpecFor(products::ProductId::kOllama, products::Protocol::kMessages);
     FAIL("an undeclared route was accepted");
   } catch (const std::system_error& e) {
     const std::string message = e.what();
@@ -347,17 +347,17 @@ TEST_CASE("A product refuses a protocol it does not declare", "[model-binding]")
 }
 
 TEST_CASE("Naming a product reaches it without an agents.json entry", "[model-binding]") {
-  const model::ModelBinding nim = model::ModelBindingForProduct("nim");
-  REQUIRE(nim.product == model::ProductId::kNim);
+  const products::ModelBinding nim = products::ModelBindingForProduct("nim");
+  REQUIRE(nim.product == products::ProductId::kNim);
   REQUIRE(nim.address == "https://integrate.api.nvidia.com/v1");
 
-  REQUIRE(model::ModelBindingForProduct("deepseek").address == "https://api.deepseek.com/v1");
-  REQUIRE(model::ModelBindingForProduct("openai").address == "https://api.openai.com/v1");
+  REQUIRE(products::ModelBindingForProduct("deepseek").address == "https://api.deepseek.com/v1");
+  REQUIRE(products::ModelBindingForProduct("openai").address == "https://api.openai.com/v1");
 }
 
 TEST_CASE("Naming a product this build has not got says which it has", "[model-binding]") {
   try {
-    (void)model::ModelBindingForProduct("frobnicate");
+    (void)products::ModelBindingForProduct("frobnicate");
     FAIL("a product this build has not got was accepted");
   } catch (const std::system_error& e) {
     const std::string message = e.what();
@@ -374,12 +374,12 @@ TEST_CASE("A read-only command reads the session's endpoint until a product is n
   Runtime runtime;
   runtime.Initialize();
 
-  const model::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", runtime);
+  const products::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", runtime);
   REQUIRE(inherited.product == runtime.CurrentModelBinding().product);
 
-  const model::ModelBinding before = runtime.CurrentModelBinding();
-  const model::ModelBinding named = cli::ReadOnlyModelBinding("nim", "", runtime);
-  REQUIRE(named.product == model::ProductId::kNim);
+  const products::ModelBinding before = runtime.CurrentModelBinding();
+  const products::ModelBinding named = cli::ReadOnlyModelBinding("nim", "", runtime);
+  REQUIRE(named.product == products::ProductId::kNim);
   REQUIRE(runtime.CurrentModelBinding().product == before.product);
   REQUIRE(runtime.CurrentModelBinding().model == before.model);
 
@@ -389,7 +389,7 @@ TEST_CASE("A read-only command reads the session's endpoint until a product is n
 
 TEST_CASE("Every protocol declares what it can carry", "[model-binding][protocol]") {
   const std::span<const pu::llm::ProtocolSpec> specs = pu::llm::ProtocolSpecs();
-  REQUIRE(specs.size() == static_cast<std::size_t>(model::kProtocolCount));
+  REQUIRE(specs.size() == static_cast<std::size_t>(products::kProtocolCount));
 
   for (const auto& spec : specs) {
     CHECK(spec.name.size() != 0);

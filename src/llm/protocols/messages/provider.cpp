@@ -129,11 +129,11 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (!config_.stop.empty()) req.as_object()["stop_sequences"] = boost::json::value_from(config_.stop);
 
-  if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+  if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     req.as_object()["thinking"] = boost::json::value{
         {"type", "enabled"}, {"budget_tokens", config_.reasoning.budget_tokens}};
     req.as_object().erase("temperature");
-  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+  } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     throw std::system_error{llm::errc::not_supported,
                             "this protocol does not carry a reasoning effort"};
   }

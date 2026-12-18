@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/reasoning.hpp"
+#include "pu/products/reasoning.hpp"
 
-namespace pu::model {
+namespace pu::products {
 
 struct Capabilities {
   std::optional<bool> supports_tools;
@@ -49,4 +49,4 @@ struct ListingTarget {
   CatalogShape shape;
 };
 
-}  // namespace pu::model
+}  // namespace pu::products

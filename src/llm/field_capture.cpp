@@ -19,13 +19,13 @@ namespace pu::llm {
 
 namespace {
 
-model::Protocol ProtocolOf(const model::ModelBinding& endpoint) { return endpoint.ProtocolId(); }
+products::Protocol ProtocolOf(const products::ModelBinding& endpoint) { return endpoint.ProtocolId(); }
 
-std::vector<std::string> ProbeHeaders(const model::ModelBinding& endpoint,
+std::vector<std::string> ProbeHeaders(const products::ModelBinding& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
   if (headers.empty()) {
-    headers = model::RouteAdapterFor(endpoint.product, endpoint.protocol)->ListingHeaders();
+    headers = products::RouteAdapterFor(endpoint.product, endpoint.protocol)->ListingHeaders();
   }
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
@@ -37,7 +37,7 @@ std::vector<std::string> ProbeHeaders(const model::ModelBinding& endpoint,
   return headers;
 }
 
-std::string ProbeBody(const model::ModelBinding& endpoint, const std::string& prompt) {
+std::string ProbeBody(const products::ModelBinding& endpoint, const std::string& prompt) {
   return ShapeOf(endpoint.Route()).probe_body(endpoint, prompt);
 }
 
@@ -54,7 +54,7 @@ void ForEachFrame(const std::string& raw, Fn&& on_frame) {
   parser.Finish();
 }
 
-void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
+void CollectReplyKeys(const boost::json::value& frame, products::Protocol protocol,
                       std::map<std::string, std::set<std::string>>& keys) {
   ForEachReplyKeyAtPath(
       frame, protocol,
@@ -65,10 +65,10 @@ void CollectReplyKeys(const boost::json::value& frame, model::Protocol protocol,
 
 }  // namespace
 
-FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpClient& http,
+FieldCapture CaptureFields(const products::ModelBinding& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path) {
   FieldCapture report;
-  report.product = model::ProductName(endpoint.product);
+  report.product = products::ProductName(endpoint.product);
   report.address = endpoint.address;
   report.model = endpoint.model;
 
@@ -88,7 +88,7 @@ FieldCapture CaptureFields(const model::ModelBinding& endpoint, pu::http::HttpCl
     out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
   }
 
-  const model::Protocol protocol = ProtocolOf(endpoint);
+  const products::Protocol protocol = ProtocolOf(endpoint);
   ForEachFrame(raw, [&](const boost::json::value& frame) {
     ++report.frames;
     CollectReplyKeys(frame, protocol, report.keys);
@@ -118,11 +118,11 @@ void CollectListingKeys(const boost::json::value& entry, std::map<std::string, s
 
 }  // namespace
 
-ListingReport ProbeListing(const model::ModelBinding& endpoint, pu::http::HttpClient& http) {
+ListingReport ProbeListing(const products::ModelBinding& endpoint, pu::http::HttpClient& http) {
   ListingReport report;
-  report.product = model::ProductName(endpoint.product);
+  report.product = products::ProductName(endpoint.product);
 
-  const std::optional<model::ListingTarget> target = ListingTargetForProduct(endpoint);
+  const std::optional<products::ListingTarget> target = ListingTargetForProduct(endpoint);
   if (!target) {
     report.error = "no listing is known for product " + report.product;
     return report;

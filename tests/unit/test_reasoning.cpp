@@ -5,9 +5,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "pu/model/reasoning.hpp"
+#include "pu/products/reasoning.hpp"
 
-using namespace pu::model;
+using namespace pu::products;
 
 namespace {
 

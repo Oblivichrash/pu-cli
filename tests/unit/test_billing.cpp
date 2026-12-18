@@ -9,13 +9,13 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 
 namespace {
 
-pu::ChatCompletionsProvider::Config ConfigWithUsage(pu::model::Billing billing) {
+pu::ChatCompletionsProvider::Config ConfigWithUsage(pu::products::Billing billing) {
   pu::ChatCompletionsProvider::Config config;
   config.model = "test-model";
   config.billing = billing;
@@ -45,7 +45,7 @@ TEST_CASE("A price is read only from the field the product names", "[openai][usa
     cb(buffer.data(), buffer.size());
   };
 
-  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::model::BillingKind::kReported, "credit", "credits"}),
+  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::products::BillingKind::kReported, "credit", "credits"}),
                                std::move(mock_http));
   auto priced = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
   REQUIRE(priced.usage.has_value());
@@ -86,7 +86,7 @@ TEST_CASE("A price that is not a number is not read as one", "[openai][usage][bi
     cb(buffer.data(), buffer.size());
   };
 
-  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::model::BillingKind::kReported, "credit", "credits"}),
+  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::products::BillingKind::kReported, "credit", "credits"}),
                                std::move(mock_http));
   auto result = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
 

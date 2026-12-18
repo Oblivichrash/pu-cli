@@ -20,7 +20,7 @@
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
-#include "pu/model/profile.hpp"
+#include "pu/products/profile.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/session/session.hpp"
 #include "pu/tools/toolbox.hpp"
@@ -80,7 +80,7 @@ class Runtime {
 
   void SetDefaultAgent(const std::string& agent_name);
   void SwitchAgent(const config::AgentEntry& new_agent);
-  void SwitchModelBinding(const model::ModelBinding& endpoint);
+  void SwitchModelBinding(const products::ModelBinding& endpoint);
 
   std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
   const std::string& ConfigPath() const { return config_path_; }
@@ -126,19 +126,19 @@ class Runtime {
 
   bool RewindBefore(size_t turn);
 
-  model::ModelBinding CurrentModelBinding() const;
+  products::ModelBinding CurrentModelBinding() const;
 
-  std::optional<model::ReasoningEffort> CurrentReasoningEffort() const;
+  std::optional<products::ReasoningEffort> CurrentReasoningEffort() const;
   std::optional<int> CurrentReasoningBudget() const;
   int ContextWindow() const;
   // What the catalogue says about the model in force: the entry named by the binding,
   // read from the product's catalogue when it can be reached, and all-unstated when it
   // cannot. Cached for the binding it was read for.
-  const model::ModelProfile& CurrentProfile() const;
-  std::optional<model::ReasoningEffort> ReasoningEffortOverride() const;
+  const products::ModelProfile& CurrentProfile() const;
+  std::optional<products::ReasoningEffort> ReasoningEffortOverride() const;
   std::optional<int> ReasoningBudgetOverride() const;
 
-  void SetReasoningEffort(std::optional<model::ReasoningEffort> effort);
+  void SetReasoningEffort(std::optional<products::ReasoningEffort> effort);
   void SetReasoningBudget(std::optional<int> budget_tokens);
 
   session::Overrides Overrides() const;
@@ -147,7 +147,7 @@ class Runtime {
   void ClearSettings();
 
  private:
-  model::ModelBinding ConfiguredModelBinding() const;
+  products::ModelBinding ConfiguredModelBinding() const;
   void Activate(const config::AgentEntry& agent);
   void RebuildToolbox(const config::AgentEntry& agent);
   void SaveCurrentSession();
@@ -181,7 +181,7 @@ class Runtime {
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
 
   mutable std::mutex profile_mutex_;
-  mutable std::optional<model::ModelProfile> profile_;
+  mutable std::optional<products::ModelProfile> profile_;
   mutable std::string profile_key_;
 };
 

@@ -247,7 +247,7 @@ void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const 
 
 }  // namespace
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, products::Protocol protocol,
                            const std::function<void(std::string_view, std::string_view)>& on_key) {
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();

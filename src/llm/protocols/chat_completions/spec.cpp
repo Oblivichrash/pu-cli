@@ -23,7 +23,7 @@ constexpr ReplyShape kReply{
     .deepening = "usage",
 };
 
-std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
+std::string ProbeBody(const products::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
       {"stream", true},
@@ -33,8 +33,8 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
 }
 
 pu::ChatCompletionsProvider::Config OpenAIConfig(
-    const model::ModelBinding& cfg, const ProviderContext& context) {
-  const model::RouteSpec& route = cfg.Route();
+    const products::ModelBinding& cfg, const ProviderContext& context) {
+  const products::RouteSpec& route = cfg.Route();
   pu::ChatCompletionsProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens;
@@ -46,7 +46,7 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   return protocol;
 }
 
-std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
+std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
                                               ProviderContext context) {
   return std::make_unique<pu::ChatCompletionsProvider>(OpenAIConfig(cfg, context), std::move(http));
@@ -56,7 +56,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
 
 const ProtocolSpec& ChatCompletionsSpec() {
   static const ProtocolSpec shape{
-      .protocol = model::Protocol::kChatCompletions,
+      .protocol = products::Protocol::kChatCompletions,
       .name = "chat-completions",
       .endpoint_path = "/chat/completions",
       .capabilities = {.streaming = true,

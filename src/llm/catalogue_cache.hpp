@@ -7,7 +7,7 @@
 // policy is transport-shared, not a product's: an hour on success, five minutes of
 // empty on failure so a flapping upstream is felt once, not by every caller.
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <chrono>
 #include <map>
@@ -33,7 +33,7 @@ struct CatalogueKey {
 class CatalogueCache {
  public:
   struct Entry {
-    std::vector<model::ModelEntry> models;
+    std::vector<products::ModelEntry> models;
     std::chrono::steady_clock::time_point read_at;
     bool failed = false;
   };
@@ -56,7 +56,7 @@ class CatalogueCache {
     return it->second;
   }
 
-  void Store(const CatalogueKey& key, std::vector<model::ModelEntry> models) {
+  void Store(const CatalogueKey& key, std::vector<products::ModelEntry> models) {
     const std::lock_guard<std::mutex> lock(mutex_);
     entries_[key] = Entry{std::move(models), std::chrono::steady_clock::now(), false};
   }

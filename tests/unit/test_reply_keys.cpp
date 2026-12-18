@@ -9,7 +9,7 @@
 #include "pu/llm/projection.hpp"
 
 using namespace pu::llm;
-using pu::model::Protocol;
+using pu::products::Protocol;
 
 namespace {
 

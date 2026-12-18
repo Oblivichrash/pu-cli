@@ -35,15 +35,15 @@ ChatCompletionsProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
   config.model = model;
   config.address = address;
   config.api_key = "test-key";
-  config.protocol = model::Protocol::kChatCompletions;
+  config.protocol = products::Protocol::kChatCompletions;
   config.address = address;
   return config;
 }
 
 void SetNativeEffort(ChatCompletionsProvider::Config& config, const std::string& native) {
-  config.reasoning.kind = model::NativeReasoning::Kind::kEffort;
-  config.reasoning.effort = native == "none" ? model::ReasoningEffort::kOff
-                                               : *model::ParseReasoningEffort(native);
+  config.reasoning.kind = products::NativeReasoning::Kind::kEffort;
+  config.reasoning.effort = native == "none" ? products::ReasoningEffort::kOff
+                                               : *products::ParseReasoningEffort(native);
   config.reasoning.native_word = native;
 }
 
@@ -912,7 +912,7 @@ TEST_CASE("ChatCompletionsProvider ignores the fields that name an event", "[ope
 
 TEST_CASE("ChatCompletionsProvider reads the counts a cached prompt is billed with", "[openai][usage]") {
   auto config = RemoteConfig("gpt-4o-mini");
-  config.billing = {pu::model::BillingKind::kReported, "credit", "credits"};
+  config.billing = {pu::products::BillingKind::kReported, "credit", "credits"};
 
   Harness harness(std::move(config));
 
@@ -1016,7 +1016,7 @@ TEST_CASE("The default shapes read the OpenAI field names", "[openai][usage]") {
   REQUIRE(response.reasoning_field == "reasoning_content");
   REQUIRE(response.finish_reason_field == "finish_reason");
 
-  const model::UsageShape usage;
+  const products::UsageShape usage;
   REQUIRE(usage.usage_field == "usage");
   REQUIRE(usage.prompt_tokens_field == "prompt_tokens");
   REQUIRE(usage.completion_tokens_field == "completion_tokens");

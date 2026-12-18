@@ -10,7 +10,7 @@ This note names the owner of each model or route fact. It changes no runtime beh
 | Default address, catalogue, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing field/unit | Product route | `RouteAdapter`, `src/products/` |
 | Tools, images, reasoning, supported canonical efforts and context window | Model catalogue | `Capabilities`, `ModelProfile`, `/api/catalogue` |
 | A sampling key the model fixes | The model's refusal at runtime | [sampling-refusal.md](sampling-refusal.md) |
-| Canonical reasoning values | Shared domain | `model::ReasoningEffort`, [reasoning-effort.md](reasoning-effort.md) |
+| Canonical reasoning values | Shared domain | `products::ReasoningEffort`, [reasoning-effort.md](reasoning-effort.md) |
 | Counts and cost of one completed call | The protocol and route that read the reply | `TokenUsage` |
 
 A fact moves only when its owner changes.

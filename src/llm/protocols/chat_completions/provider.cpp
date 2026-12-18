@@ -41,10 +41,10 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .attachments = llm::ProjectionFormat::kChatCompletionsBlocks,
 };
 
-int CachedTokens(const boost::json::value& usage, const model::UsageShape& shape) {
+int CachedTokens(const boost::json::value& usage, const products::UsageShape& shape) {
   int counted = 0;
   bool found = false;
-  for (const model::UsageFieldPath& path : shape.cached_token_fields) {
+  for (const products::UsageFieldPath& path : shape.cached_token_fields) {
     const boost::json::value* source = &usage;
     if (!path.parent.empty()) {
       const boost::json::object* object = usage.if_object();
@@ -148,9 +148,9 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
     };
   }
 
-  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+  if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     req.as_object()["reasoning_effort"] = config_.reasoning.native_word;
-  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+  } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     throw std::system_error{llm::errc::not_supported,
                             "this protocol does not carry a reasoning budget"};
   }
@@ -267,7 +267,7 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
     }
   }
 
-  const model::UsageShape& usage_shape = config_.usage_shape;
+  const products::UsageShape& usage_shape = config_.usage_shape;
   if (!usage_shape.usage_field.empty() && json::HasKey(j, usage_shape.usage_field) &&
       j.at(usage_shape.usage_field).is_object()) {
     const boost::json::value& usage = j.at(usage_shape.usage_field);
@@ -292,7 +292,7 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
         usage_shape.total_tokens_field,
         usage_shape.reasoning_tokens_parent,
     };
-    for (const model::UsageFieldPath& path : usage_shape.cached_token_fields) {
+    for (const products::UsageFieldPath& path : usage_shape.cached_token_fields) {
       known.push_back(path.parent.empty() ? path.field : path.parent);
     }
     if (!config_.billing.field.empty()) known.push_back(config_.billing.field);
@@ -302,13 +302,13 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
     if (!usage_shape.reasoning_tokens_parent.empty()) {
       nested_parents.insert(usage_shape.reasoning_tokens_parent);
     }
-    for (const model::UsageFieldPath& path : usage_shape.cached_token_fields) {
+    for (const products::UsageFieldPath& path : usage_shape.cached_token_fields) {
       if (!path.parent.empty()) nested_parents.insert(path.parent);
     }
     for (const std::string_view parent : nested_parents) {
       if (!json::HasKey(usage, parent) || !usage.at(parent).is_object()) continue;
       std::vector<std::string_view> nested;
-      for (const model::UsageFieldPath& candidate : usage_shape.cached_token_fields) {
+      for (const products::UsageFieldPath& candidate : usage_shape.cached_token_fields) {
         if (candidate.parent == parent) nested.push_back(candidate.field);
       }
       if (parent == usage_shape.reasoning_tokens_parent) {
@@ -317,7 +317,7 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
       NoteUnreadKeys(usage.at(parent), std::string("usage.") + std::string(parent), nested);
     }
 
-    if (config_.billing.kind == model::BillingKind::kReported &&
+    if (config_.billing.kind == products::BillingKind::kReported &&
         !config_.billing.field.empty()) {
       if (json::HasKey(usage, config_.billing.field)) {
         const boost::json::value& price = usage.at(config_.billing.field);

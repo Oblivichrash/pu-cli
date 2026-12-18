@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/llm_provider.hpp"
@@ -41,9 +41,9 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 }  // namespace
 
 TEST_CASE("The WorkBuddy header set is the one the product is called by", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
-  cfg.address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -80,9 +80,9 @@ TEST_CASE("The WorkBuddy header set is the one the product is called by", "[work
 }
 
 TEST_CASE("A workbuddy endpoint is the OpenAI protocol at the Tencent address", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
-  cfg.address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -99,7 +99,7 @@ TEST_CASE("A workbuddy endpoint is the OpenAI protocol at the Tencent address", 
   provider->Chat(ChatRequest(history, {}));
 
   REQUIRE(mock_ptr->last_url ==
-          model::DefaultAddressFor(model::ProductId::kWorkBuddy) + "/chat/completions");
+          products::DefaultAddressFor(products::ProductId::kWorkBuddy) + "/chat/completions");
   REQUIRE(mock_ptr->last_body.find("\"stream\":true") != std::string::npos);
   REQUIRE(HeaderValue(mock_ptr->last_headers, "Authorization") == "Bearer key");
   REQUIRE(HasHeader(mock_ptr->last_headers, "X-Agent-Intent"));
@@ -107,9 +107,9 @@ TEST_CASE("A workbuddy endpoint is the OpenAI protocol at the Tencent address", 
 }
 
 TEST_CASE("A workbuddy provider keeps one conversation across its turns", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
-  cfg.address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -137,9 +137,9 @@ TEST_CASE("A workbuddy provider keeps one conversation across its turns", "[work
 }
 
 TEST_CASE("Two workbuddy providers are two conversations", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
-  cfg.address = model::DefaultAddressFor(model::ProductId::kWorkBuddy);
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
 
@@ -162,12 +162,12 @@ TEST_CASE("Two workbuddy providers are two conversations", "[workbuddy]") {
 }
 
 TEST_CASE("Every endpoint type carries a thinking level", "[workbuddy][openai][ollama]") {
-  REQUIRE(model::DefaultAddressFor(model::ProductId::kOllama) == "http://localhost:11434");
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kOllama) == "http://localhost:11434");
 }
 
 TEST_CASE("A configured address is not overridden", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
   cfg.address = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -189,8 +189,8 @@ TEST_CASE("A configured address is not overridden", "[workbuddy]") {
 }
 
 TEST_CASE("CreateProvider refuses an endpoint that names no address", "[workbuddy]") {
-  model::ModelBinding cfg;
-  cfg.product = model::ProductId::kWorkBuddy;
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();

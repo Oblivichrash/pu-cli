@@ -22,10 +22,10 @@ class WorkBuddyModelLister final : public llm::ModelLister {
  public:
   explicit WorkBuddyModelLister(std::vector<std::string> headers = {});
 
-  std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
+  std::vector<products::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                             http::HttpClient& http) const override;
 
-  std::optional<model::ListingTarget> Target(const std::string& address) const override;
+  std::optional<products::ListingTarget> Target(const std::string& address) const override;
 
  private:
   std::vector<std::string> headers_;

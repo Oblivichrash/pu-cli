@@ -3,7 +3,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/speech.hpp"
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <string>
 #include <system_error>
@@ -17,8 +17,8 @@ using namespace pu;
 
 namespace {
 
-model::ModelBinding OmniEndpoint() {
-  model::ModelBinding cfg;
+products::ModelBinding OmniEndpoint() {
+  products::ModelBinding cfg;
   cfg.address = "http://127.0.0.1:8492/v1";
   cfg.model = "LFM3-Omni-2B";
   return cfg;
@@ -39,7 +39,7 @@ TEST_CASE("Speak posts the OpenAI speech shape to the endpoint's own host", "[sp
   auto [mock, raw] = tests::MakeMockHttpClient();
   AnswerWith(raw, 200, "RIFF----WAVE");
 
-  const model::ModelBinding cfg = OmniEndpoint();
+  const products::ModelBinding cfg = OmniEndpoint();
   const std::string wav = llm::Speak(cfg, *mock, "hello");
 
   CHECK(wav == "RIFF----WAVE");
@@ -53,7 +53,7 @@ TEST_CASE("A speech voice and a dedicated address travel on the request", "[spee
   auto [mock, raw] = tests::MakeMockHttpClient();
   AnswerWith(raw, 200, "RIFF----WAVE");
 
-  model::ModelBinding cfg = OmniEndpoint();
+  products::ModelBinding cfg = OmniEndpoint();
   cfg.speech_address = "http://127.0.0.1:8493/v1";
   cfg.speech_voice = "male";
   llm::Speak(cfg, *mock, "hello");

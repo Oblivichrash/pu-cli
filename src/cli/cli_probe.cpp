@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_output.hpp"

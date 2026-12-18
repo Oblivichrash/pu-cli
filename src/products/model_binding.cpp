@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
 #include <system_error>
-#include "pu/model/model_binding.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include "pu/core/json.hpp"
 
-#include "pu/model/product.hpp"
+#include "pu/products/product.hpp"
 
 
 #include <memory>
 #include <utility>
 
-namespace pu::model {
+namespace pu::products {
 
 namespace {
 
@@ -152,4 +152,4 @@ ModelBinding ModelBindingForProduct(std::string_view product) {
   return cfg;
 }
 
-}  // namespace pu::model
+}  // namespace pu::products

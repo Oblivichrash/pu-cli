@@ -355,15 +355,15 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   auto session = runtime.DefaultSession();
   if (!session) throw std::system_error{errc::no_active_session, "No active session"};
 
-  const model::ModelBinding endpoint = runtime.CurrentModelBinding();
+  const products::ModelBinding endpoint = runtime.CurrentModelBinding();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
-  body["product"] = model::ProductName(endpoint.product);
+  body["product"] = products::ProductName(endpoint.product);
   body["model_binding_model"] = endpoint.model;
   body["model_binding_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
   body["reasoning_effort"] = endpoint.reasoning.effort
-                                  ? boost::json::value(std::string(model::ReasoningEffortName(
+                                  ? boost::json::value(std::string(products::ReasoningEffortName(
                                         *endpoint.reasoning.effort)))
                                   : boost::json::value("auto");
   body["reasoning_budget"] = endpoint.reasoning.budget_tokens
@@ -371,7 +371,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
                                  : boost::json::value();
   if (const auto override_effort = runtime.ReasoningEffortOverride()) {
     body["reasoning_effort_override"] =
-        std::string(model::ReasoningEffortName(*override_effort));
+        std::string(products::ReasoningEffortName(*override_effort));
   }
   if (const auto override_budget = runtime.ReasoningBudgetOverride()) {
     body["reasoning_budget_override"] = *override_budget;
@@ -449,12 +449,12 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
 }
 
 boost::json::value ModelBindingAsJson(Call& call) {
-  const model::ModelBinding current = call.runtime.CurrentModelBinding();
+  const products::ModelBinding current = call.runtime.CurrentModelBinding();
   boost::json::object body{
-      {"product", model::ProductName(current.product)},
+      {"product", products::ProductName(current.product)},
       {"model", current.model},
       {"address", current.address},
-      {"protocol", std::string(model::ProtocolName(current.protocol))},
+      {"protocol", std::string(products::ProtocolName(current.protocol))},
   };
   body["temperature"] = current.temperature;
   body["max_tokens"] = current.max_tokens ? boost::json::value(*current.max_tokens) : boost::json::value();
@@ -463,7 +463,7 @@ boost::json::value ModelBindingAsJson(Call& call) {
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
   body["reasoning_effort"] = current.reasoning.effort
-                                  ? boost::json::value(std::string(model::ReasoningEffortName(
+                                  ? boost::json::value(std::string(products::ReasoningEffortName(
                                         *current.reasoning.effort)))
                                   : boost::json::value("auto");
   body["reasoning_budget"] = current.reasoning.budget_tokens
@@ -477,11 +477,11 @@ boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) 
 }
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
-  const model::ModelBinding current = call.runtime.CurrentModelBinding();
+  const products::ModelBinding current = call.runtime.CurrentModelBinding();
   const llm::ProtocolCapabilities& capabilities =
       llm::ProtocolSpecFor(current.ProtocolId()).capabilities;
   boost::json::array kinds;
-  const std::string name = std::string(model::ProtocolName(current.ProtocolId()));
+  const std::string name = std::string(products::ProtocolName(current.ProtocolId()));
   if (capabilities.image_input) kinds.emplace_back("image");
   kinds.emplace_back("text");
   if (capabilities.file_input) kinds.emplace_back("file");
@@ -498,7 +498,7 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
     }
   }
   return boost::json::object{
-      {"product", model::ProductName(current.product)},
+      {"product", products::ProductName(current.product)},
       {"attachments", name},
       {"kinds", std::move(kinds)},
       {"accept", accept},
@@ -509,27 +509,27 @@ boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
   boost::json::array products;
   boost::json::object routes;
   boost::json::object default_protocols;
-  for (const model::Product& product : model::Products()) {
+  for (const products::Product& product : products::Products()) {
     const std::string name(product.name);
     products.emplace_back(name);
     default_protocols[name] =
-        std::string(model::ProtocolName(model::DefaultRoute(product.id).protocol));
+        std::string(products::ProtocolName(products::DefaultRoute(product.id).protocol));
     boost::json::array variants;
-    for (const model::RouteSpec& variant : product.routes) {
+    for (const products::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
       const std::shared_ptr<llm::RouteAdapter> adapter =
-          model::RouteAdapterFor(product.id, variant.protocol);
+          products::RouteAdapterFor(product.id, variant.protocol);
       std::vector<std::string> efforts;
-      for (model::ReasoningEffort effort : adapter->FallbackEfforts()) {
-        efforts.emplace_back(model::ReasoningEffortName(effort));
+      for (products::ReasoningEffort effort : adapter->FallbackEfforts()) {
+        efforts.emplace_back(products::ReasoningEffortName(effort));
       }
       variants.emplace_back(boost::json::object{
-          {"protocol", model::ProtocolName(variant.protocol)},
+          {"protocol", products::ProtocolName(variant.protocol)},
           {"address", std::string(variant.default_address)},
           {"efforts", boost::json::value_from(efforts)},
-          {"reasoning_control", variant.reasoning_control == model::ReasoningControl::kBudget
+          {"reasoning_control", variant.reasoning_control == products::ReasoningControl::kBudget
                                    ? "budget"
-                                   : variant.reasoning_control == model::ReasoningControl::kEffort
+                                   : variant.reasoning_control == products::ReasoningControl::kEffort
                                          ? "effort"
                                          : "none"},
           {"capabilities", boost::json::object{
@@ -556,33 +556,33 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
   boost::json::array models;
   std::string error;
   std::string protocol_answered;
-  const model::Product* product = model::FindProduct(product_name);
+  const products::Product* product = products::FindProduct(product_name);
   if (product == nullptr) {
     error = "No product is named '" + product_name + "'.";
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
       throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
-                           std::string(model::ProtocolNamesList())};
+                           std::string(products::ProtocolNamesList())};
     }
-    const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+    const std::optional<products::Protocol> parsed = products::ParseProtocol(protocol_name);
     if (!parsed) {
       throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
-                           std::string(model::ProtocolNamesList())};
+                           std::string(products::ProtocolNamesList())};
     }
-    const model::Protocol protocol = *parsed;
-    protocol_answered = std::string(model::ProtocolName(protocol));
-    const std::string default_address = model::DefaultAddressFor(product->id, protocol);
-    model::ModelBinding endpoint;
+    const products::Protocol protocol = *parsed;
+    protocol_answered = std::string(products::ProtocolName(protocol));
+    const std::string default_address = products::DefaultAddressFor(product->id, protocol);
+    products::ModelBinding endpoint;
     endpoint.product = product->id;
     endpoint.protocol = protocol;
-    const model::ModelBinding current = call.runtime.CurrentModelBinding();
+    const products::ModelBinding current = call.runtime.CurrentModelBinding();
     const bool same_route = current.product == product->id && current.protocol == protocol;
     endpoint.address = same_route && !current.address.empty() ? current.address : default_address;
     if (endpoint.address.find("${") != std::string::npos) endpoint.address = default_address;
-    endpoint.api_key = model::ApiKeyFromEnvironment(product->id);
+    endpoint.api_key = products::ApiKeyFromEnvironment(product->id);
     try {
-      for (const model::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
+      for (const products::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
         boost::json::object item{{"id", entry.id}};
         if (!entry.label.empty()) item["label"] = entry.label;
         if (!entry.summary.empty()) item["summary"] = entry.summary;
@@ -591,11 +591,11 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
         bool only_reasoning = false;
         bool can_disable = false;
         if (entry.caps.reasoning) {
-          for (model::ReasoningEffort effort : entry.caps.reasoning->levels) {
-            efforts.emplace_back(model::ReasoningEffortName(effort));
+          for (products::ReasoningEffort effort : entry.caps.reasoning->levels) {
+            efforts.emplace_back(products::ReasoningEffortName(effort));
           }
           if (entry.caps.reasoning->default_level) {
-            default_effort = std::string(model::ReasoningEffortName(*entry.caps.reasoning->default_level));
+            default_effort = std::string(products::ReasoningEffortName(*entry.caps.reasoning->default_level));
           }
           only_reasoning = entry.caps.reasoning->requires_level;
           can_disable = entry.caps.reasoning->can_disable;
@@ -654,31 +654,31 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
   if (product.empty()) throw std::system_error{errc::invalid_body, "Missing 'product'"};
   if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
-  const std::optional<model::ProductId> id = model::ParseProductId(product);
+  const std::optional<products::ProductId> id = products::ParseProductId(product);
   if (!id) {
-    throw std::system_error{errc::invalid_body, "Unknown product: " + product + "; name one of " + model::ProductNames()};
+    throw std::system_error{errc::invalid_body, "Unknown product: " + product + "; name one of " + products::ProductNames()};
   }
   const std::string address = AddressFromBody(body);
-  model::ModelBinding next = call.runtime.CurrentModelBinding();
+  products::ModelBinding next = call.runtime.CurrentModelBinding();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
     throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
-                         std::string(model::ProtocolNamesList())};
+                         std::string(products::ProtocolNamesList())};
   }
-  const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+  const std::optional<products::Protocol> parsed = products::ParseProtocol(protocol_name);
   if (!parsed) {
     throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
-                         std::string(model::ProtocolNamesList())};
+                         std::string(products::ProtocolNamesList())};
   }
-  const model::Protocol protocol = *parsed;
+  const products::Protocol protocol = *parsed;
   const bool route_changed = next.product != *id || next.protocol != protocol;
   if (route_changed) {
-    next.reasoning = model::ReasoningOptions{};
-    next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
+    next.reasoning = products::ReasoningOptions{};
+    next.address = address.empty() ? products::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
     next.address = address;
   } else if (json::HasKey(body, "address")) {
-    next.address = model::DefaultAddressFor(*id, protocol);
+    next.address = products::DefaultAddressFor(*id, protocol);
   }
   next.product = *id;
   next.protocol = protocol;
@@ -744,7 +744,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     }
   }
   if (json::HasKey(body, "reasoning_effort")) {
-    if (next.Route().reasoning_control != model::ReasoningControl::kEffort) {
+    if (next.Route().reasoning_control != products::ReasoningControl::kEffort) {
       throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};
     }
     const boost::json::value& raw = body.at("reasoning_effort");
@@ -757,14 +757,14 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
       if (name == "auto") {
         next.reasoning.effort.reset();
       } else {
-        const std::optional<model::ReasoningEffort> effort = model::ParseReasoningEffort(name);
+        const std::optional<products::ReasoningEffort> effort = products::ParseReasoningEffort(name);
         if (!effort) throw std::system_error{errc::invalid_body, "Unknown reasoning effort '" + name + "'"};
         next.reasoning.effort = effort;
       }
     }
   }
   if (json::HasKey(body, "reasoning_budget")) {
-    if (next.Route().reasoning_control != model::ReasoningControl::kBudget) {
+    if (next.Route().reasoning_control != products::ReasoningControl::kBudget) {
       throw std::system_error{errc::invalid_body, "This route does not carry a reasoning budget"};
     }
     const boost::json::value& raw = body.at("reasoning_budget");
@@ -779,7 +779,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   }
   if (json::HasKey(body, "api_key")) {
     throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the product's own variable, " +
-                          std::string(model::ApiKeyEnvFor(next.product))};
+                          std::string(products::ApiKeyEnvFor(next.product))};
   }
   for (const auto& [key, value] : body.as_object()) {
     if (key == "product" || key == "protocol" || key == "address" || key == "model" ||

@@ -17,8 +17,8 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/route_adapter.hpp"
-#include "pu/model/model_binding.hpp"
-#include "pu/model/product.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 
 namespace pu::http {
 class HttpClient;
@@ -46,13 +46,13 @@ struct ProtocolCapabilities {
 };
 
 struct ProtocolSpec {
-  model::Protocol protocol;
+  products::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
-  std::string (*probe_body)(const model::ModelBinding&, std::string_view prompt);
-  std::unique_ptr<LLMProvider> (*make_provider)(const model::ModelBinding&,
+  std::string (*probe_body)(const products::ModelBinding&, std::string_view prompt);
+  std::unique_ptr<LLMProvider> (*make_provider)(const products::ModelBinding&,
                                                 std::shared_ptr<http::HttpClient>,
                                                 ProviderContext);
 };
@@ -64,14 +64,14 @@ const ProtocolSpec& ResponsesSpec();
 
 std::span<const ProtocolSpec> ProtocolSpecs();
 
-inline const ProtocolSpec& ProtocolSpecFor(model::Protocol protocol) {
+inline const ProtocolSpec& ProtocolSpecFor(products::Protocol protocol) {
   return ProtocolSpecs()[static_cast<std::size_t>(protocol)];
 }
 
 // The shape a route speaks: the path it is reached at, the provider it is
 // answered by, the probe body it takes and the attachments it carries are the
 // protocol's, and a route that copied them could disagree with it.
-inline const ProtocolSpec& ShapeOf(const model::RouteSpec& route) {
+inline const ProtocolSpec& ShapeOf(const products::RouteSpec& route) {
   return ProtocolSpecs()[static_cast<std::size_t>(route.protocol)];
 }
 
@@ -79,7 +79,7 @@ std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
 template <typename Config>
-void FillProtocolConfig(Config& protocol, const model::ModelBinding& cfg,
+void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
                         const ProviderContext& context) {
   protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
