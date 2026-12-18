@@ -10,10 +10,10 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "http://localhost:8080/v1",
+        .make_adapter = &MakeLlamaCppRoute,
         .transcription_path = "/audio/transcriptions",
         .key_requirement = model::KeyRequirement::kOptional,
-        .keys = kLevelKey,
-        .effort_names = CloudEfforts,
+        .reasoning_control = model::ReasoningControl::kEffort,
     },
 }};
 

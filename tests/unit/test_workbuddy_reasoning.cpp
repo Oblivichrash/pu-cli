@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
 
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -8,74 +9,80 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/model/model_binding.hpp"
+#include "pu/model/reasoning.hpp"
 #include "tests/mocks/mock_http_client.hpp"
-#include "products/workbuddy/reasoning.hpp"
+#include "products/support.hpp"
 
 using namespace pu;
 
-TEST_CASE("[workbuddy] a supported effort is sent unchanged", "[workbuddy]") {
-  const std::vector<std::string> supported{"off", "low", "medium", "high"};
+namespace {
 
-  REQUIRE(products::NormalizeWorkBuddyEffort("medium", supported) == "medium");
+model::ReasoningSupport Support(std::vector<model::ReasoningEffort> levels,
+                                bool can_disable = false) {
+  model::ReasoningSupport support;
+  support.levels = std::move(levels);
+  support.can_disable = can_disable;
+  return support;
+}
+
+model::NativeReasoning Resolve(model::ReasoningEffort requested,
+                               std::optional<model::ReasoningSupport> support = std::nullopt) {
+  model::ReasoningOptions options;
+  options.effort = requested;
+  return model::ResolveReasoning(products::WorkBuddyEffortDialect(), options, support);
+}
+
+}  // namespace
+
+TEST_CASE("[workbuddy] a supported effort is sent unchanged", "[workbuddy]") {
+  const auto resolved = Resolve(model::ReasoningEffort::kMedium,
+                                Support({model::ReasoningEffort::kOff,
+                                         model::ReasoningEffort::kLow,
+                                         model::ReasoningEffort::kMedium,
+                                         model::ReasoningEffort::kHigh},
+                                        true));
+  REQUIRE(resolved.native_word == "medium");
 }
 
 TEST_CASE("[workbuddy] an effort above the model range falls to its highest support",
           "[workbuddy]") {
-  const std::vector<std::string> supported{"low", "medium", "high"};
-
-  REQUIRE(products::NormalizeWorkBuddyEffort("xhigh", supported) == "high");
+  const auto resolved = Resolve(model::ReasoningEffort::kXHigh,
+                                Support({model::ReasoningEffort::kLow,
+                                         model::ReasoningEffort::kMedium,
+                                         model::ReasoningEffort::kHigh}));
+  REQUIRE(resolved.native_word == "high");
 }
 
-TEST_CASE("[workbuddy] an effort below the model range rises to its lowest support",
+TEST_CASE("[workbuddy] off is refused when the model cannot disable reasoning",
           "[workbuddy]") {
-  const std::vector<std::string> supported{"medium", "high"};
-
-  REQUIRE(products::NormalizeWorkBuddyEffort("off", supported) == "medium");
+  REQUIRE_THROWS_AS(
+      Resolve(model::ReasoningEffort::kOff,
+              Support({model::ReasoningEffort::kMedium, model::ReasoningEffort::kHigh})),
+      std::invalid_argument);
 }
 
 TEST_CASE("[workbuddy] an unsupported effort between two levels takes the nearer one",
           "[workbuddy]") {
-  const std::vector<std::string> supported{"low", "high"};
-
-  REQUIRE(products::NormalizeWorkBuddyEffort("medium", supported) == "low");
+  const auto resolved = Resolve(model::ReasoningEffort::kMedium,
+                                Support({model::ReasoningEffort::kLow,
+                                         model::ReasoningEffort::kHigh}));
+  REQUIRE(resolved.native_word == "low");
 }
 
-TEST_CASE("[workbuddy] none and ultra are not aliases", "[workbuddy]") {
-  const std::vector<std::string> supported{"off", "low", "medium", "high", "xhigh", "max"};
-
-  REQUIRE(products::NormalizeWorkBuddyEffort("none", supported) == "none");
-  REQUIRE(products::NormalizeWorkBuddyEffort("ultra", supported) == "ultra");
+TEST_CASE("[workbuddy] max and ultra are not aliases", "[workbuddy]") {
+  const auto support = Support({model::ReasoningEffort::kOff,
+                                model::ReasoningEffort::kLow,
+                                model::ReasoningEffort::kMedium,
+                                model::ReasoningEffort::kHigh,
+                                model::ReasoningEffort::kXHigh,
+                                model::ReasoningEffort::kMax},
+                               true);
+  REQUIRE(Resolve(model::ReasoningEffort::kMax, support).native_word == "max");
+  REQUIRE_THROWS_AS(Resolve(model::ReasoningEffort::kUltra, support), std::invalid_argument);
 }
 
 TEST_CASE("[workbuddy] an unknown model leaves its effort unchanged", "[workbuddy]") {
-  REQUIRE(products::NormalizeWorkBuddyEffort("medium", {}) == "medium");
-}
-
-TEST_CASE("[workbuddy] disabled DeepSeek thinking removes both effort fields", "[workbuddy]") {
-  boost::json::value body = boost::json::parse(R"({
-    "model": "deepseek-v4-pro",
-    "reasoning_effort": "high",
-    "reasoningEffort": "high",
-    "extra_body": {"thinking": {"type": "disabled"}}
-  })");
-
-  const std::vector<std::string> supported{"off", "medium", "high"};
-  products::NormalizeWorkBuddyReasoning(body, supported);
-
-  REQUIRE_FALSE(body.as_object().contains("reasoning_effort"));
-  REQUIRE_FALSE(body.as_object().contains("reasoningEffort"));
-}
-
-TEST_CASE("[workbuddy] the model effort table rewrites the request effort", "[workbuddy]") {
-  boost::json::value body = boost::json::parse(R"({
-    "model": "deepseek-v4-pro",
-    "reasoning_effort": "xhigh"
-  })");
-
-  const std::vector<std::string> supported{"off", "medium", "high"};
-  products::NormalizeWorkBuddyReasoning(body, supported);
-
-  REQUIRE(body.at("reasoning_effort") == "high");
+  REQUIRE(Resolve(model::ReasoningEffort::kMedium).native_word == "medium");
 }
 
 TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workbuddy]") {
@@ -93,7 +100,7 @@ TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workb
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4-pro";
   cfg.api_key = "key";
-  cfg.route_values["thinking"] = "xhigh";
+  cfg.reasoning.effort = model::ReasoningEffort::kXHigh;
 
   int catalogue_reads = 0;
   mock->simulate_get = [&catalogue_reads](const std::string&, const std::vector<std::string>&) {
@@ -102,7 +109,11 @@ TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workb
         200, R"({"data":{"models":[{"id":"deepseek-v4-pro","reasoning":{"supportedEfforts":["off","medium","high"]}}]}})"};
   };
 
-  auto provider = llm::CreateProvider(cfg, http);
+  model::ModelProfile profile;
+  for (const model::ModelEntry& entry : llm::ListModels(cfg, *http)) {
+    if (entry.id == cfg.model) profile = model::ProfileOf(entry);
+  }
+  auto provider = llm::CreateProvider(cfg, http, profile);
   ChatMessage message;
   message.role = "user";
   message.SetText("Hi");
@@ -114,7 +125,7 @@ TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workb
   REQUIRE(body.at("reasoning_effort") == "high");
   REQUIRE(catalogue_reads == 1);
 
-  auto second_provider = llm::CreateProvider(cfg, http);
+  auto second_provider = llm::CreateProvider(cfg, http, profile);
   REQUIRE(second_provider != nullptr);
   REQUIRE(catalogue_reads == 1);
 }

@@ -12,7 +12,9 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/llm/transcribe.hpp"
+#include "pu/model/profile.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -34,41 +36,30 @@ void RequireRouteKey(const model::ModelBinding& cfg) {
                              std::string(model::ApiKeyEnvFor(cfg.product)) + ", which is not set"};
 }
 
-}  // namespace
-
-std::unique_ptr<pu::LLMProvider> CreateProvider(const model::ModelBinding& cfg,
-                                               std::shared_ptr<pu::http::HttpClient> http) {
-  model::ProductForConfig(cfg);
-  RequireRouteKey(cfg);
-  return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http));
-}
-
-std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http) {
-  RequireRouteKey(cfg);
+std::vector<model::ModelEntry> ListModelsWithAdapter(
+    const model::ModelBinding& cfg, pu::http::HttpClient& http,
+    const std::shared_ptr<RouteAdapter>& adapter) {
   const CatalogueKey key{std::string(model::ProductName(cfg.product)), cfg.address,
                          cfg.api_key.value_or("")};
   if (const std::optional<CatalogueCache::Entry> cached =
           CatalogueCache::Instance().Find(key)) {
-    // A failed read is kept so an outage is felt once, but it is not an answer:
-    // "empty" would read as the product listing nothing, so the caller still sees
-    // the failure, without the wire being asked again.
     if (cached->failed) {
       throw std::system_error{core::errc::timed_out,
                               "the catalogue at " + cfg.address + " was just unread"};
     }
     return cached->models;
   }
-  const model::RouteSpec& route = cfg.Route();
-  const std::unique_ptr<pu::llm::ModelLister> listing =
-      route.make_listing ? route.make_listing() : ShapeOf(route).make_listing();
+  const std::unique_ptr<pu::llm::ModelLister> listing = adapter->MakeListing();
+  if (!listing) {
+    throw std::system_error{llm::errc::not_supported,
+                            "this route does not publish a model catalogue"};
+  }
   try {
     std::vector<model::ModelEntry> models =
         listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
     CatalogueCache::Instance().Store(key, models);
     return models;
   } catch (const std::system_error& e) {
-    // An outage the cache is for; a shape the lister refuses is an answer the
-    // upstream gave, and the next read should ask for a fresh one.
     static const llm::errc kAnswers[] = {llm::errc::bad_response, llm::errc::provider_refused,
                                          llm::errc::not_supported};
     const bool an_answer = std::any_of(std::begin(kAnswers), std::end(kAnswers),
@@ -78,11 +69,32 @@ std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::ht
   }
 }
 
-std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http,
-                                          const model::CatalogShape& shape) {
+}  // namespace
+
+std::unique_ptr<pu::LLMProvider> CreateProvider(
+    const model::ModelBinding& cfg, std::shared_ptr<pu::http::HttpClient> http,
+    const std::optional<model::ModelProfile>& profile) {
+  model::ProductForConfig(cfg);
   RequireRouteKey(cfg);
-  const std::string url = cfg.address + (shape.path.empty() ? "/models" : shape.path);
-  return ReadCatalogue(url, cfg.api_key.value_or(""), {}, http, shape);
+  const std::shared_ptr<RouteAdapter> adapter =
+      model::RouteAdapterFor(cfg.product, cfg.protocol);
+
+  ProviderContext context;
+  context.route = adapter;
+  try {
+    context.reasoning = adapter->ResolveReasoning(
+        cfg.reasoning, profile.value_or(model::ModelProfile{}));
+  } catch (const std::invalid_argument& e) {
+    throw std::system_error{llm::errc::not_supported, e.what()};
+  }
+  return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http), std::move(context));
+}
+
+std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::http::HttpClient& http) {
+  RequireRouteKey(cfg);
+  const std::shared_ptr<RouteAdapter> adapter =
+      model::RouteAdapterFor(cfg.product, cfg.protocol);
+  return ListModelsWithAdapter(cfg, http, adapter);
 }
 
 }  // namespace pu::llm

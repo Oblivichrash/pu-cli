@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "pu/core/http_client.hpp"
@@ -46,33 +47,50 @@ std::string CapabilityLine(const model::Capabilities& caps);
 
 class OllamaNativeModelLister final : public ModelLister {
  public:
+  explicit OllamaNativeModelLister(
+      model::ReasoningDialect dialect = model::NoneEffortDialect(true))
+      : dialect_(std::move(dialect)) {}
+
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
 
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
+
+ private:
+  model::ReasoningDialect dialect_;
 };
 
 class OpenAICompatibleModelLister final : public ModelLister {
  public:
+  explicit OpenAICompatibleModelLister(
+      model::ReasoningDialect dialect = model::NoneEffortDialect(true))
+      : dialect_(std::move(dialect)) {}
+
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
 
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
+
+ private:
+  model::ReasoningDialect dialect_;
 };
 
 class MessagesModelLister final : public ModelLister {
  public:
+  explicit MessagesModelLister(
+      model::ReasoningDialect dialect = model::NoneEffortDialect(true))
+      : dialect_(std::move(dialect)) {}
+
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
 
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
+
+ private:
+  model::ReasoningDialect dialect_;
 };
 
 std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint);
-
-std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
-                                             const std::vector<std::string>& headers,
-                                             http::HttpClient& http, const model::CatalogShape& shape);
 
 std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint,
                                              const std::vector<model::ModelEntry>& models);

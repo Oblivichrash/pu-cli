@@ -115,22 +115,34 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   };
 
   model::ModelEntry needs_level{"glm-5.1", {}};
-  needs_level.caps.only_reasoning = true;
-  needs_level.caps.efforts = {"low", "medium", "high"};
+  needs_level.caps.reasoning = model::ReasoningSupport{
+      {model::ReasoningEffort::kLow, model::ReasoningEffort::kMedium,
+       model::ReasoningEffort::kHigh},
+      std::nullopt,
+      false,
+      true,
+  };
 
-  for (const std::string& level : {std::string("auto"), std::string("none")}) {
+  for (const std::optional<model::ReasoningEffort> level :
+       {std::optional<model::ReasoningEffort>{},
+        std::optional<model::ReasoningEffort>{model::ReasoningEffort::kOff}}) {
     calls = 0;
     model::ModelBinding cfg =
         ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
-    cfg.route_values["thinking"] = level;
+    cfg.reasoning.effort = level;
 
     const auto checks = llm::VerifyModels(cfg, {needs_level, model::ModelEntry{"m-one", {}}}, http);
 
     REQUIRE(checks.size() == 2);
     REQUIRE(checks[0].model == "glm-5.1");
     REQUIRE_FALSE(checks[0].answered);
-    REQUIRE(checks[0].detail.find("reasoning level") != std::string::npos);
-    REQUIRE(checks[0].detail.find("low, medium, high") != std::string::npos);
+    if (!level) {
+      REQUIRE(checks[0].detail.find("reasoning effort") != std::string::npos);
+      REQUIRE(checks[0].detail.find("low, medium, high") != std::string::npos);
+    } else {
+      REQUIRE(checks[0].detail.find("does not allow reasoning to be turned off") !=
+              std::string::npos);
+    }
     REQUIRE(checks[1].answered);
     REQUIRE(calls == 1);
   }
@@ -143,10 +155,11 @@ TEST_CASE("[model_check] a level the endpoint sets is what the probe carries",
 
   model::ModelBinding cfg =
       ModelBindingOfType(model::ProductId::kWorkBuddy, "https://copilot.tencent.com/v2");
-  cfg.route_values["thinking"] = "medium";
+  cfg.reasoning.effort = model::ReasoningEffort::kMedium;
 
   model::ModelEntry needs_level{"glm-5.1", {}};
-  needs_level.caps.only_reasoning = true;
+  needs_level.caps.reasoning = model::ReasoningSupport{
+      {model::ReasoningEffort::kMedium}, std::nullopt, false, true};
 
   const auto checks = llm::VerifyModels(cfg, {needs_level}, http);
 

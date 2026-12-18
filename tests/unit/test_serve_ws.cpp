@@ -121,7 +121,7 @@ boost::json::value StoredConversation(pu::tests::ServeHarness& harness) {
 void WaitForTheTurnToReachTheEndpoint(pu::tests::ServeHarness& harness) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
   while (std::chrono::steady_clock::now() < deadline) {
-    if (harness.EndpointRequests() > 0) return;
+    if (harness.ChatRequests() > 0) return;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   FAIL("the turn never reached the endpoint");

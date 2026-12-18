@@ -25,8 +25,7 @@ std::vector<std::string> ProbeHeaders(const model::ModelBinding& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
   if (headers.empty()) {
-    const model::RouteSpec& route = endpoint.Route();
-    headers = route.listing_headers ? route.listing_headers() : ShapeOf(route).listing_headers();
+    headers = model::RouteAdapterFor(endpoint.product, endpoint.protocol)->ListingHeaders();
   }
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;

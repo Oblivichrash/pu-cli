@@ -68,12 +68,16 @@ A **product** is an API offering, a **protocol** is a wire format, and a **route
 
 - `ProductId` names the products this build carries.
 - `Product` holds identity, its key environment and its `routes`.
-- `RouteSpec` holds the protocol, default address, catalogue, headers, attachment format, key requirement, route keys, usage shape, billing and optional product rewrites.
+- `RouteSpec` holds the protocol, default address, route adapter factory, key requirement, reasoning control, usage shape and billing.
 - `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
 
-The protocol owns the path, provider, request body and stream parser. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them. A product may override a protocol catalogue reader or headers, and its other facts stay under `src/products/<product>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
+The protocol owns the path, provider, request body, stream framing, tool shape and attachment encoding. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them.
 
-A product's listed routes are the support matrix. `model::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route to its descriptor.
+A product route owns the facts that belong to one product speaking one protocol. Its `RouteAdapter` reads the catalogue, supplies headers, maps canonical reasoning values to native words, classifies native business codes and performs product-specific request rewrites. The adapter lives under `src/products/<product>/`; shared adapter construction lives in `src/products/support.hpp`. The catalogue endpoint is a product fact, so the route chooses its reader rather than inheriting one from the protocol.
+
+Canonical user values live in `include/pu/model/reasoning.hpp`. A normalized model profile lives in `include/pu/model/profile.hpp`. The runtime, session, CLI and Web API speak those values; native reasoning words stay inside a product adapter.
+
+A product's listed routes are the support matrix. `model::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
 
 ## Usage and billing
 

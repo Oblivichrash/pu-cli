@@ -7,8 +7,8 @@ namespace pu::products {
 namespace {
 
 const std::array<model::RouteSpec, 1> kRoutes = {{
-    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1", kLevelKey,
-                CloudEfforts),
+    ListedRoute(model::Protocol::kChatCompletions, "https://api.deepseek.com/v1",
+                &MakeDeepSeekRoute, model::ReasoningControl::kEffort),
 }};
 
 const std::array<model::Product, 1> kProduct = {{

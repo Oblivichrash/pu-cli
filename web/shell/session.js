@@ -45,9 +45,9 @@ function describeSetting(entry) {
 
 function settingControl(entry) {
   let control;
-  if (entry.type === "enum" && entry.name === "thinking") {
+  if (entry.type === "enum" && entry.name === "reasoning_effort") {
     control = document.createElement("select");
-    for (const level of thinkingLevelsNow()) {
+    for (const level of reasoningLevelsNow()) {
       const option = document.createElement("option");
       option.value = level;
       option.textContent = level;
@@ -74,7 +74,7 @@ function renderSettings(settings) {
   const rows = PU.composer.settingsRows;
   if (!rows) return;
   rows.replaceChildren();
-  const modelOwned = new Set(["temperature", "max_tokens", "thinking"]);
+  const modelOwned = new Set(["temperature", "max_tokens", "reasoning_effort", "reasoning_budget"]);
   for (const entry of PU.composer.settings) {
     if (modelOwned.has(entry.name)) continue;
     const row = document.createElement("label");
@@ -250,7 +250,8 @@ async function loadEndpoints() {
       top_p: binding.top_p === undefined ? null : binding.top_p,
       seed: binding.seed === undefined ? null : binding.seed,
       context_window: binding.context_window === undefined ? null : binding.context_window,
-      thinking: binding.thinking === undefined ? "auto" : binding.thinking,
+      reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
+      reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
     renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
                          binding.protocol || "");
@@ -407,9 +408,18 @@ async function saveSettings() {
     }
     payload[key] = value;
   }
-  const thinking = document.getElementById("md-thinking");
-  if (thinking) {
-    payload.thinking = thinking.value === "auto" ? null : thinking.value;
+  const effort = document.getElementById("md-reasoning-effort");
+  if (effort && !effort.parentElement.hidden) {
+    payload.reasoning_effort = effort.value === "auto" ? null : effort.value;
+  }
+  const budget = document.getElementById("md-reasoning-budget");
+  if (budget && !budget.parentElement.hidden) {
+    const text = budget.value.trim();
+    payload.reasoning_budget = text === "" ? null : Number(text);
+    if (text !== "" && (!Number.isFinite(payload.reasoning_budget) || payload.reasoning_budget <= 0)) {
+      setModelBindingError("reasoning_budget must be a positive number.");
+      return false;
+    }
   }
   let failure = await postEndpoint(payload, "The settings could not be saved");
   if (failure) {

@@ -16,6 +16,7 @@
 #include "llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/model/model_binding.hpp"
 #include "pu/model/product.hpp"
 
@@ -48,14 +49,12 @@ struct ProtocolSpec {
   model::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
-  model::AttachmentFormat attachments;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
   std::string (*probe_body)(const model::ModelBinding&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const model::ModelBinding&,
-                                                std::shared_ptr<http::HttpClient>);
-  std::unique_ptr<ModelLister> (*make_listing)();
-  std::vector<std::string> (*listing_headers)();
+                                                std::shared_ptr<http::HttpClient>,
+                                                ProviderContext);
 };
 
 const ProtocolSpec& ChatCompletionsSpec();
@@ -79,29 +78,16 @@ inline const ProtocolSpec& ShapeOf(const model::RouteSpec& route) {
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
-inline llm::RequestStyle RequestStyleFor(const model::ModelBinding& cfg) {
-  const model::RouteSpec& route = cfg.Route();
-  llm::RequestStyle style;
-  for (const std::string_view line : route.static_headers) style.static_headers.emplace_back(line);
-  style.turn_headers = route.per_turn_headers;
-  style.conversation_id = uuid::Generate();
-  return style;
-}
-
 template <typename Config>
-void FillProtocolConfig(Config& protocol, const model::ModelBinding& cfg) {
+void FillProtocolConfig(Config& protocol, const model::ModelBinding& cfg,
+                        const ProviderContext& context) {
   protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
-  protocol.request_style = RequestStyleFor(cfg);
+  protocol.request_style = context.route->MakeRequestStyle(uuid::Generate());
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;
   protocol.api_key = cfg.api_key.value_or("");
-  if constexpr (requires { protocol.thinking; }) {
-    protocol.thinking = cfg.Thinking();
-  }
-  if constexpr (requires { protocol.thinking_budget; }) {
-    protocol.thinking_budget = cfg.ThinkingBudget();
-  }
+  protocol.reasoning = context.reasoning;
   protocol.top_p = cfg.top_p;
   protocol.stop = cfg.stop;
 }

@@ -2,7 +2,6 @@
 #include "pu/llm/protocol_spec.hpp"
 
 
-#include "pu/llm/model_listing.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 
 #include <memory>
@@ -24,10 +23,6 @@ constexpr ReplyShape kReply{
     .deepening = "usage",
 };
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAICompatibleModelLister>(); }
-
-std::vector<std::string> NoListingHeaders() { return {}; }
-
 std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
       {"model", cfg.model},
@@ -38,27 +33,23 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
 }
 
 pu::ChatCompletionsProvider::Config OpenAIConfig(
-    const model::ModelBinding& cfg, const std::shared_ptr<pu::http::HttpClient>& http) {
+    const model::ModelBinding& cfg, const ProviderContext& context) {
   const model::RouteSpec& route = cfg.Route();
   pu::ChatCompletionsProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
+  FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
   protocol.seed = cfg.seed;
   protocol.usage_shape = route.usage_shape;
   protocol.billing = route.billing;
-  protocol.normalize_request = route.normalize_request;
-  if (route.supported_efforts != nullptr) {
-    protocol.supported_efforts = route.supported_efforts(cfg, http);
-  }
-  protocol.normalize_reasoning = route.normalize_reasoning;
-  protocol.business_kind = route.business_kind;
+  protocol.route = context.route;
   return protocol;
 }
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
-                                              std::shared_ptr<pu::http::HttpClient> http) {
-  return std::make_unique<pu::ChatCompletionsProvider>(OpenAIConfig(cfg, http), std::move(http));
+                                              std::shared_ptr<pu::http::HttpClient> http,
+                                              ProviderContext context) {
+  return std::make_unique<pu::ChatCompletionsProvider>(OpenAIConfig(cfg, context), std::move(http));
 }
 
 }  // namespace
@@ -68,13 +59,17 @@ const ProtocolSpec& ChatCompletionsSpec() {
       .protocol = model::Protocol::kChatCompletions,
       .name = "chat-completions",
       .endpoint_path = "/chat/completions",
-      .attachments = model::AttachmentFormat::kChatCompletionsBlocks,
-      .capabilities = {true, true, true, false, true, true, true, false},
+      .capabilities = {.streaming = true,
+                       .tool_calls = true,
+                       .image_input = true,
+                       .file_input = false,
+                       .structured_output = true,
+                       .reasoning = true,
+                       .usage = true,
+                       .server_state = false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
-      .make_listing = &MakeListing,
-      .listing_headers = &NoListingHeaders,
   };
   return shape;
 }

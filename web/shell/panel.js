@@ -106,7 +106,7 @@ function routeEffortsNow(product, protocol) {
   return route && Array.isArray(route.efforts) ? route.efforts : [];
 }
 
-function thinkingLevelsNow() {
+function reasoningLevelsNow() {
   const product = (PU.composer.productSelect ? PU.composer.productSelect.value : "") || PU.productShown;
   const route = modelQueryRoute(product);
   const catalogue = modelCatalogueFor(product, route);
@@ -120,15 +120,13 @@ function thinkingLevelsNow() {
   const fromRoute = routeEffortsNow(product, route);
   const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
     .filter((level) => level !== "auto");
-  // A level is a word the route and model answer. "auto" clears a choice, and
-  // "none" is only a word here when the model or route lists it.
-  const canDisable = !caps || caps.can_disable_thinking !== false;
-  const available = canDisable ? offered : offered.filter((level) => level !== "none");
+  const canDisable = !caps || caps.can_disable_reasoning !== false;
+  const available = canDisable ? offered : offered.filter((level) => level !== "off");
   const levels = caps && caps.only_reasoning
-    ? available.filter((level) => level !== "none") : ["auto"].concat(available);
+    ? available.filter((level) => level !== "off") : ["auto"].concat(available);
   if (levels.length > 0) return levels;
-  const named = String(PU.modelBindingParamsShown.thinking || "");
-  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "none") return [named];
+  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
+  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "off") return [named];
   return ["auto"];
 }
 

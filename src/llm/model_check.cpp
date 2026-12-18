@@ -4,7 +4,7 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/constraints.hpp"
+#include "pu/model/profile.hpp"
 #include "pu/model/model_binding.hpp"
 
 #include <boost/json.hpp>
@@ -21,20 +21,14 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-bool SendsNoLevel(const std::string& level) {
-  return level == "none" || level == "auto";
-}
-
-std::string MissingLevelReason(const model::ModelConstraints& constraints,
-                               const std::string& level) {
-  std::string reason =
-      level == "none"
-          ? "this model is answered only with a reasoning level and this endpoint turns "
-            "reasoning off; name one of the levels the model lists"
-          : "this model is answered only with a reasoning level and this endpoint names "
-            "none; name one of the levels the model lists";
-  if (!constraints.levels.empty()) {
-    reason += " (" + text::Join(constraints.levels) + ")";
+std::string MissingLevelReason(const model::ModelProfile& profile) {
+  std::string reason = "this model is answered only with a reasoning effort";
+  if (profile.reasoning && !profile.reasoning->levels.empty()) {
+    std::vector<std::string> levels;
+    for (model::ReasoningEffort effort : profile.reasoning->levels) {
+      levels.emplace_back(model::ReasoningEffortName(effort));
+    }
+    reason += " (" + text::Join(levels) + ")";
   }
   return reason;
 }
@@ -56,10 +50,16 @@ std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
     ModelCheck check;
     check.model = entry.id;
 
-    const model::ModelConstraints constraints = model::ConstraintsOf(entry);
-    if (constraints.effort == model::ModelConstraints::Effort::kRequired &&
-        SendsNoLevel(cfg.Thinking())) {
-      check.detail = MissingLevelReason(constraints, cfg.Thinking());
+    const model::ModelProfile profile = model::ProfileOf(entry);
+    if (profile.reasoning && profile.reasoning->requires_level &&
+        !cfg.reasoning.effort) {
+      check.detail = MissingLevelReason(profile);
+      checks.push_back(std::move(check));
+      continue;
+    }
+    if (profile.reasoning && cfg.reasoning.effort == model::ReasoningEffort::kOff &&
+        !profile.reasoning->can_disable) {
+      check.detail = "this model does not allow reasoning to be turned off";
       checks.push_back(std::move(check));
       continue;
     }
@@ -69,7 +69,7 @@ std::vector<ModelCheck> VerifyModels(const model::ModelBinding& cfg,
     probe.max_tokens = kProbeMaxTokens;
 
     try {
-      std::unique_ptr<LLMProvider> provider = llm::CreateProvider(probe, http);
+      std::unique_ptr<LLMProvider> provider = llm::CreateProvider(probe, http, profile);
       provider->Chat(ProbeRequest(history));
       check.answered = true;
     } catch (const std::exception& e) {

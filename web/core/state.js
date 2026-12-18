@@ -40,7 +40,7 @@ const PU = {
   modelTyped: false,
   modelLoadSeq: 0,
   modelBindingAddressShown: "",
-  thinkingChoiceTouched: false,
+  reasoningChoiceTouched: false,
   modelBindingParamsShown: {
     temperature: null,
     max_tokens: null,

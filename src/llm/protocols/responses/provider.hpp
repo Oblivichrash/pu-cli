@@ -4,6 +4,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "llm/request_style.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -27,7 +28,7 @@ class ResponsesProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    std::string thinking = "auto";
+    model::NativeReasoning reasoning;
     llm::RequestStyle request_style;
     model::Billing billing;
   };

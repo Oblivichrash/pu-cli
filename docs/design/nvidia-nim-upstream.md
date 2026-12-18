@@ -9,7 +9,7 @@ The `nim` product addresses the hosted OpenAI-compatible service at `https://int
 - `chat-completions`: `POST /v1/chat/completions`
 - `responses`: `POST /v1/responses`
 
-Both routes use the generic OpenAI-compatible catalogue at `/v1/models`. The route publishes the measured reasoning vocabulary `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The measured observations are in [reasoning-effort.md](reasoning-effort.md), and the general capability ownership rules are in [model-capabilities.md](model-capabilities.md).
+Both routes use the generic OpenAI-compatible catalogue at `/v1/models`. The route maps the canonical reasoning vocabulary to its measured native words `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The measured observations are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md), and the general capability ownership rules are in [model-capabilities.md](model-capabilities.md).
 
 The current product therefore describes the hosted serving plane only. It does not list NIM registry images, NeMo entity records, or deployment profiles.
 

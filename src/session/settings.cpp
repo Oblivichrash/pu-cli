@@ -32,14 +32,27 @@ struct Setting {
   Applier apply;
 };
 
-boost::json::value ReadThinking(const boost::json::value& raw) {
-  const std::string name = raw.is_string() ? boost::json::value_to<std::string>(raw) : "";
-  if (name == "default") {
+boost::json::value ReadReasoningEffort(const boost::json::value& raw) {
+  if (!raw.is_string()) {
     throw std::system_error{session::errc::invalid_value,
-                            "thinking 'default' is not a level; use 'auto'"};
+                            "reasoning_effort must be a string"};
   }
-  if (name == "auto") return boost::json::value{};  // clears the override
+  const std::string name = boost::json::value_to<std::string>(raw);
+  if (name == "auto") return boost::json::value{};
+  const std::optional<model::ReasoningEffort> effort = model::ParseReasoningEffort(name);
+  if (!effort) {
+    throw std::system_error{session::errc::invalid_value,
+                            "unknown reasoning effort '" + name + "'"};
+  }
   return boost::json::string(name);
+}
+
+boost::json::value ReadReasoningBudget(const boost::json::value& raw) {
+  if (!raw.is_int64() || raw.as_int64() <= 0) {
+    throw std::system_error{session::errc::invalid_value,
+                            "reasoning_budget must be a positive whole number of tokens"};
+  }
+  return raw;
 }
 
 boost::json::value ReadTemperature(const boost::json::value& raw) {
@@ -64,38 +77,67 @@ boost::json::value ReadMaxTokens(const boost::json::value& raw) {
   return value;
 }
 
-const std::array<Setting, 3>& Table() {
-  static const std::array<Setting, 3> kSettings{{
-      {"thinking", "enum", &ReadThinking,
-       [](const model::ModelBinding& endpoint) { return boost::json::value(endpoint.Thinking()); },
+const std::array<Setting, 4>& Table() {
+  static const std::array<Setting, 4> kSettings{{
+      {"reasoning_effort", "enum", &ReadReasoningEffort,
+       [](const model::ModelBinding& endpoint) {
+         if (!endpoint.reasoning.effort) return boost::json::value("auto");
+         return boost::json::value(
+             std::string(model::ReasoningEffortName(*endpoint.reasoning.effort)));
+       },
        [](InForce& in_force, const boost::json::value& value) {
-         // A level belongs to the model, so it is only held where this route
-         // asks for one; the messages route thinks through a budget instead.
-         if (model::RouteNamesKey(in_force.model_binding, "thinking")) {
-           in_force.model_binding.route_values["thinking"] = value;
+         if (in_force.model_binding.Route().reasoning_control !=
+             model::ReasoningControl::kEffort) {
+           return;
          }
+         if (value.is_null()) {
+           in_force.model_binding.reasoning.effort.reset();
+           return;
+         }
+         in_force.model_binding.reasoning.effort =
+             model::ParseReasoningEffort(boost::json::value_to<std::string>(value));
+       }},
+      {"reasoning_budget", "int", &ReadReasoningBudget,
+       [](const model::ModelBinding& endpoint) {
+         if (!endpoint.reasoning.budget_tokens) return boost::json::value();
+         return boost::json::value(*endpoint.reasoning.budget_tokens);
+       },
+       [](InForce& in_force, const boost::json::value& value) {
+         if (in_force.model_binding.Route().reasoning_control !=
+             model::ReasoningControl::kBudget) {
+           return;
+         }
+         if (value.is_null()) {
+           in_force.model_binding.reasoning.budget_tokens.reset();
+           return;
+         }
+         in_force.model_binding.reasoning.budget_tokens =
+             static_cast<int>(value.as_int64());
        }},
       {"temperature", "float", &ReadTemperature,
        [](const model::ModelBinding& endpoint) {
          return boost::json::value(static_cast<double>(endpoint.temperature));
        },
        [](InForce& in_force, const boost::json::value& value) {
-         in_force.model_binding.temperature = value.is_double()
-                                            ? static_cast<float>(value.as_double())
-                                            : static_cast<float>(value.as_int64());
+         in_force.model_binding.temperature = static_cast<float>(value.as_double());
        }},
       {"max_tokens", "int", &ReadMaxTokens,
        [](const model::ModelBinding& endpoint) {
-         return endpoint.max_tokens ? boost::json::value(*endpoint.max_tokens) : boost::json::value();
+         if (!endpoint.max_tokens) return boost::json::value();
+         return boost::json::value(*endpoint.max_tokens);
        },
        [](InForce& in_force, const boost::json::value& value) {
+         if (value.is_null()) {
+           in_force.model_binding.max_tokens.reset();
+           return;
+         }
          in_force.model_binding.max_tokens = static_cast<int>(value.as_int64());
        }},
   }};
   return kSettings;
 }
 
-const Setting* FindSetting(std::string_view name) {
+const Setting* FindSetting(const std::string& name) {
   for (const Setting& setting : Table()) {
     if (name == setting.name) return &setting;
   }
@@ -111,23 +153,12 @@ std::string KnownNames() {
 
 namespace {
 
-// What the catalogue said about the model, checked against the level a session asks
-// for. A model whose own list of words is published accepts only those words; a model
-// that answers only with a level refuses `none` and `auto`. A model the catalogue
-// listed nothing for accepts the word as written, as before.
-std::string RefusedThinking(const model::ModelConstraints& constraints,
-                            const std::string& level) {
-  if (constraints.effort == model::ModelConstraints::Effort::kRequired &&
-      (level == "none" || level == "auto")) {
-    return "the model is answered only with a reasoning level; name one of the levels it lists";
-  }
-  if (!constraints.levels.empty()) {
-    for (const std::string& word : constraints.levels) {
-      if (word == level) return "";
-    }
-    std::string listed;
-    for (const std::string& word : constraints.levels) listed += (listed.empty() ? "" : ", ") + word;
-    return "the model lists reasoning levels (" + listed + "), not '" + level + "'";
+std::string RefusedReasoning(const model::ModelProfile& profile,
+                              const std::optional<model::ReasoningEffort>& effort) {
+  const model::ReasoningSupport* support = profile.reasoning ? &*profile.reasoning : nullptr;
+  if (!support) return "";
+  if (effort && *effort == model::ReasoningEffort::kOff && !support->can_disable) {
+    return "the model does not allow reasoning to be turned off";
   }
   return "";
 }
@@ -136,16 +167,28 @@ std::string RefusedThinking(const model::ModelConstraints& constraints,
 
 boost::json::value ParseSetting(const std::string& name, const boost::json::value& raw,
                                 const model::ModelBinding& binding,
-                                const model::ModelConstraints& constraints) {
+                                const model::ModelProfile& profile) {
   const Setting* setting = FindSetting(name);
   if (setting == nullptr) {
     throw std::system_error{session::errc::invalid_value, "Unknown setting '" + name + "': " + KnownNames()};
   }
+  const model::ReasoningControl control = binding.Route().reasoning_control;
+  if (name == "reasoning_effort" && control != model::ReasoningControl::kEffort) {
+    throw std::system_error{session::errc::invalid_value,
+                            "this route does not carry a reasoning effort"};
+  }
+  if (name == "reasoning_budget" && control != model::ReasoningControl::kBudget) {
+    throw std::system_error{session::errc::invalid_value,
+                            "this route does not carry a reasoning budget"};
+  }
   if (raw.is_null()) return boost::json::value{};
   boost::json::value value = setting->read(raw);
-  if (name == "thinking" && value.is_string() &&
-      model::RouteNamesKey(binding, "thinking")) {
-    const std::string refused = RefusedThinking(constraints, boost::json::value_to<std::string>(value));
+  if (name == "reasoning_effort") {
+    std::optional<model::ReasoningEffort> effort;
+    if (value.is_string()) {
+      effort = model::ParseReasoningEffort(boost::json::value_to<std::string>(value));
+    }
+    const std::string refused = RefusedReasoning(profile, effort);
     if (!refused.empty()) {
       throw std::system_error{session::errc::invalid_value, refused};
     }
@@ -157,6 +200,14 @@ std::vector<SettingView> ViewSettings(const model::ModelBinding& agent_endpoint,
                                       const Overrides& overrides) {
   std::vector<SettingView> views;
   for (const Setting& setting : Table()) {
+    if (std::string_view(setting.name) == "reasoning_effort" &&
+        agent_endpoint.Route().reasoning_control != model::ReasoningControl::kEffort) {
+      continue;
+    }
+    if (std::string_view(setting.name) == "reasoning_budget" &&
+        agent_endpoint.Route().reasoning_control != model::ReasoningControl::kBudget) {
+      continue;
+    }
     SettingView view;
     view.name = setting.name;
     view.type = setting.type;

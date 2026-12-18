@@ -60,7 +60,7 @@ struct OutputBlock {
   std::string id;
   Kind kind = Kind::kText;
   std::string text;
-  // Anthropic returns a signature with a thinking block and requires it back
+  // Anthropic returns a signature with a reasoning block and requires it back
   // verbatim on later turns. It belongs to this block, not to a parallel list.
   std::string signature;
   ToolCall tool;
@@ -237,7 +237,7 @@ struct TokenUsage {
   int completion_tokens = 0;
   int total_tokens = 0;
   int cached_tokens = 0;
-  // The thinking a product counts separately from the reply, where it reports one.
+  // The reasoning a product counts separately from the reply, where it reports one.
   std::optional<int> reasoning_tokens;
   std::optional<Cost> cost;
 };

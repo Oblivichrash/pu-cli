@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/llm/protocol_spec.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/model/product.hpp"
 
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,45 +12,119 @@
 
 namespace pu::products {
 
-inline constexpr std::string_view kLevelKey[] = {"thinking"};
-inline constexpr std::string_view kBudgetKey[] = {"thinking_budget"};
-
-inline constexpr std::string_view kOllamaEfforts[] = {
-    "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
-};
-inline constexpr std::string_view kCloudEfforts[] = {
-    "none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max",
+enum class CatalogueKind {
+  kOpenAICompatible,
+  kOllamaNative,
+  kMessages,
 };
 
-inline constexpr std::span<const std::string_view> KeysFor(model::Protocol protocol) {
-  return protocol == model::Protocol::kMessages ? std::span<const std::string_view>(kBudgetKey)
-                                                : std::span<const std::string_view>(kLevelKey);
+
+inline model::ReasoningDialect WorkBuddyEffortDialect() {
+  model::ReasoningDialect dialect;
+  dialect.control = model::ReasoningControl::kEffort;
+  dialect.labels = {
+      {model::ReasoningEffort::kOff, "off"},
+      {model::ReasoningEffort::kMinimal, "minimal"},
+      {model::ReasoningEffort::kLow, "low"},
+      {model::ReasoningEffort::kMedium, "medium"},
+      {model::ReasoningEffort::kHigh, "high"},
+      {model::ReasoningEffort::kXHigh, "xhigh"},
+      {model::ReasoningEffort::kMax, "max"},
+  };
+  return dialect;
 }
 
-inline std::vector<std::string> NoListingHeaders() { return {}; }
-
-inline std::vector<std::string> Words(std::span<const std::string_view> source) {
-  std::vector<std::string> out;
-  out.reserve(source.size());
-  for (const std::string_view word : source) out.emplace_back(word);
-  return out;
+inline model::ReasoningDialect BudgetDialect() {
+  model::ReasoningDialect dialect;
+  dialect.control = model::ReasoningControl::kBudget;
+  return dialect;
 }
 
-inline std::vector<std::string> OllamaEfforts() { return Words(kOllamaEfforts); }
-inline std::vector<std::string> CloudEfforts() { return Words(kCloudEfforts); }
+class StandardRouteAdapter final : public llm::RouteAdapter {
+ public:
+  StandardRouteAdapter(CatalogueKind catalogue, model::ReasoningDialect dialect)
+      : catalogue_(catalogue), dialect_(std::move(dialect)) {}
 
-inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view default_address,
-                                    std::span<const std::string_view> keys = {},
-                                    std::vector<std::string> (*effort_names)() = nullptr,
+  std::unique_ptr<llm::ModelLister> MakeListing() const override {
+    switch (catalogue_) {
+      case CatalogueKind::kOpenAICompatible:
+        return std::make_unique<llm::OpenAICompatibleModelLister>(dialect_);
+      case CatalogueKind::kOllamaNative:
+        return std::make_unique<llm::OllamaNativeModelLister>(dialect_);
+      case CatalogueKind::kMessages:
+        return std::make_unique<llm::MessagesModelLister>(dialect_);
+    }
+    return {};
+  }
+
+  std::vector<model::ReasoningEffort> FallbackEfforts() const override {
+    std::vector<model::ReasoningEffort> efforts;
+    efforts.reserve(dialect_.labels.size());
+    for (const auto& [effort, word] : dialect_.labels) {
+      (void)word;
+      efforts.push_back(effort);
+    }
+    return efforts;
+  }
+
+  model::NativeReasoning ResolveReasoning(
+      const model::ReasoningOptions& requested,
+      const model::ModelProfile& profile) const override {
+    return model::ResolveReasoning(dialect_, requested, profile.reasoning);
+  }
+
+ private:
+  CatalogueKind catalogue_;
+  model::ReasoningDialect dialect_;
+};
+
+inline std::shared_ptr<llm::RouteAdapter> MakeOpenAiRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+                                                model::NoneEffortDialect(true));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeDeepSeekRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+                                                model::NoneEffortDialect(true));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeNimRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+                                                model::NoneEffortDialect(false));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeLlamaCppRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+                                                model::NoneEffortDialect(true));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeOllamaNativeRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOllamaNative,
+                                                model::NoneEffortDialect(true));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeOllamaCloudRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+                                                model::NoneEffortDialect(true));
+}
+
+inline std::shared_ptr<llm::RouteAdapter> MakeAnthropicRoute() {
+  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kMessages, BudgetDialect());
+}
+
+inline model::RouteSpec ListedRoute(model::Protocol protocol,
+                                    std::string_view default_address,
+                                    model::RouteAdapterFactory make_adapter,
+                                    model::ReasoningControl reasoning_control,
                                     model::KeyRequirement key_requirement =
                                         model::KeyRequirement::kRequired) {
   return model::RouteSpec{
       .protocol = protocol,
       .default_address = default_address,
+      .make_adapter = make_adapter,
       .transcription_path = {},
       .key_requirement = key_requirement,
-      .keys = keys,
-      .effort_names = effort_names,
+      .reasoning_control = reasoning_control,
   };
 }
 

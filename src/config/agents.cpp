@@ -72,9 +72,13 @@ std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::
   boost::json::object copied = *endpoint;
   copied.erase("api_key");
   copied["model"] = model.id;
-  if (model.caps.only_reasoning && !model.caps.efforts.empty()) {
-    const std::string named = StringMember(copied, "thinking");
-    if (named.empty() || named == "auto") copied["thinking"] = model.caps.efforts.back();
+  if (model.caps.reasoning && model.caps.reasoning->requires_level &&
+      !model.caps.reasoning->levels.empty()) {
+    const std::string named = StringMember(copied, "reasoning_effort");
+    if (named.empty()) {
+      copied["reasoning_effort"] =
+          std::string(model::ReasoningEffortName(model.caps.reasoning->levels.back()));
+    }
   }
   entry["model_binding"] = std::move(copied);
 
@@ -238,15 +242,16 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
     endpoint["address"] = update.address;
   }
   endpoint["temperature"] = update.temperature;
-  if (update.thinking.empty() || update.thinking == "auto") {
-    endpoint.erase("thinking");
+  if (update.reasoning_effort) {
+    endpoint["reasoning_effort"] =
+        std::string(model::ReasoningEffortName(*update.reasoning_effort));
   } else {
-    endpoint["thinking"] = update.thinking;
+    endpoint.erase("reasoning_effort");
   }
-  if (update.thinking_budget) {
-    endpoint["thinking_budget"] = *update.thinking_budget;
+  if (update.reasoning_budget) {
+    endpoint["reasoning_budget"] = *update.reasoning_budget;
   } else {
-    endpoint.erase("thinking_budget");
+    endpoint.erase("reasoning_budget");
   }
   if (update.max_tokens) {
     endpoint["max_tokens"] = *update.max_tokens;

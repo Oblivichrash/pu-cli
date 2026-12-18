@@ -13,6 +13,7 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/core/uuid.hpp"
 #include "pu/paging/origin.hpp"
@@ -185,7 +186,7 @@ std::string Session::ConversationIdFor(const model::ModelBinding& endpoint,
                                        std::chrono::system_clock::time_point now) {
   // Only a route that carries per-turn conversation headers needs this state; other
   // products would only gain a map they never read.
-  if (endpoint.Route().per_turn_headers == nullptr) return {};
+  if (!model::RouteAdapterFor(endpoint.product, endpoint.protocol)->MakeRequestStyle("").turn_headers) return {};
 
   const std::string key = ConversationKey(endpoint);
   const std::int64_t now_ms = MillisecondsSinceEpoch(now);
@@ -208,8 +209,9 @@ std::string Session::ConversationIdFor(const model::ModelBinding& endpoint,
 
 std::unique_ptr<LLMProvider> Session::CreateProvider(
     const model::ModelBinding& endpoint, std::shared_ptr<pu::http::HttpClient> http,
-    std::optional<std::string> conversation_id) const {
-  auto provider = llm::CreateProvider(endpoint, std::move(http));
+    std::optional<std::string> conversation_id,
+    const std::optional<model::ModelProfile>& profile) const {
+  auto provider = llm::CreateProvider(endpoint, std::move(http), profile);
   if (conversation_id && !conversation_id->empty()) {
     if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
       streaming->SetConversationId(std::move(*conversation_id));

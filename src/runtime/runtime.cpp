@@ -231,47 +231,66 @@ model::ModelBinding Runtime::CurrentModelBinding() const {
   return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
-std::string Runtime::CurrentThinkingLevel() const { return CurrentModelBinding().Thinking(); }
+std::optional<model::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
+  return CurrentModelBinding().reasoning.effort;
+}
 
-const model::ModelConstraints& Runtime::CurrentConstraints() const {
+std::optional<int> Runtime::CurrentReasoningBudget() const {
+  return CurrentModelBinding().reasoning.budget_tokens;
+}
+
+const model::ModelProfile& Runtime::CurrentProfile() const {
   const model::ModelBinding endpoint = CurrentModelBinding();
   const std::string key = std::string(model::ProductName(endpoint.product)) + "\x1f" +
                           std::string(model::ProtocolName(endpoint.protocol)) + "\x1f" +
                           endpoint.address + "\x1f" + endpoint.model;
-  std::lock_guard<std::mutex> lock(constraints_mutex_);
-  if (constraints_.has_value() && constraints_key_ == key) return *constraints_;
+  std::lock_guard<std::mutex> lock(profile_mutex_);
+  if (profile_.has_value() && profile_key_ == key) return *profile_;
 
-  model::ModelConstraints read;
+  model::ModelProfile read;
   try {
     for (const model::ModelEntry& entry : llm::ListModels(endpoint, *http_client_)) {
       if (entry.id != endpoint.model) continue;
-      read = model::ConstraintsOf(entry);
+      read = model::ProfileOf(entry);
       break;
     }
   } catch (const std::exception& e) {
-    spdlog::debug("catalogue unreadable for {}; model constraints stay unstated: {}",
+    spdlog::debug("catalogue unreadable for {}; model profile stays unstated: {}",
                   endpoint.model, e.what());
   }
-  constraints_ = std::move(read);
-  constraints_key_ = key;
-  return *constraints_;
+  profile_ = std::move(read);
+  profile_key_ = key;
+  return *profile_;
 }
 
 int Runtime::ContextWindow() const {
   const model::ModelBinding current = CurrentModelBinding();
   if (current.context_window) return *current.context_window;
-  const model::ModelConstraints& constraints = CurrentConstraints();
-  return constraints.max_input_tokens > 0 ? constraints.max_input_tokens : 0;
+  const model::ModelProfile& profile = CurrentProfile();
+  return profile.max_input_tokens.value_or(0);
 }
 
-std::optional<std::string> Runtime::ThinkingOverride() const {
+std::optional<model::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
   if (!current_session_) return std::nullopt;
   std::lock_guard<std::mutex> lock(overrides_mutex_);
-  return current_session_->Spec().ThinkingOverride();
+  return current_session_->Spec().ReasoningEffortOverride();
 }
 
-void Runtime::SetThinkingWord(std::optional<std::string> level) {
-  SetSetting("thinking", level ? boost::json::value(*level) : boost::json::value());
+std::optional<int> Runtime::ReasoningBudgetOverride() const {
+  if (!current_session_) return std::nullopt;
+  std::lock_guard<std::mutex> lock(overrides_mutex_);
+  return current_session_->Spec().ReasoningBudgetOverride();
+}
+
+void Runtime::SetReasoningEffort(std::optional<model::ReasoningEffort> effort) {
+  SetSetting("reasoning_effort",
+             effort ? boost::json::value(std::string(model::ReasoningEffortName(*effort)))
+                    : boost::json::value());
+}
+
+void Runtime::SetReasoningBudget(std::optional<int> budget_tokens) {
+  SetSetting("reasoning_budget",
+             budget_tokens ? boost::json::value(*budget_tokens) : boost::json::value());
 }
 
 session::Overrides Runtime::Overrides() const {
@@ -286,7 +305,7 @@ std::vector<session::SettingView> Runtime::Settings() const {
 
 void Runtime::SetSetting(const std::string& name, const boost::json::value& raw) {
   const boost::json::value value =
-      session::ParseSetting(name, raw, CurrentModelBinding(), CurrentConstraints());
+      session::ParseSetting(name, raw, CurrentModelBinding(), CurrentProfile());
   {
     std::lock_guard<std::mutex> lock(overrides_mutex_);
     auto& overrides = DefaultSession()->Spec().overrides;
@@ -395,8 +414,9 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
     }
 
     const model::ModelBinding endpoint = CurrentModelBinding();
+    const model::ModelProfile profile = CurrentProfile();
     const std::string conversation_id = session->ConversationIdFor(endpoint);
-    auto provider = session->CreateProvider(endpoint, http_client_, conversation_id);
+    auto provider = session->CreateProvider(endpoint, http_client_, conversation_id, profile);
     Continuation* continuation = nullptr;
     if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
             .capabilities.server_state) {
@@ -408,6 +428,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
         return buffer ? buffer->payload() : std::string{};
       });
     }
+    executor_->SetModelProfile(profile);
     Executor::Turn turn = Executor::Turn::For(*provider, toolbox_);
     turn.output_callback = output_callback;
     turn.cancel_token = cancel_token;
@@ -663,11 +684,8 @@ void Runtime::SwitchModelBinding(const model::ModelBinding& endpoint) {
                                                  .transcription_address =
                                                      endpoint.transcription_address.value_or(""),
                                                  .transcription_path = endpoint.transcription_path,
-                                                 .thinking = endpoint.Thinking(),
-                                                 .thinking_budget = endpoint.ThinkingBudget() == 0
-                                                                        ? std::nullopt
-                                                                        : std::optional<int>(
-                                                                              endpoint.ThinkingBudget()),
+                                                 .reasoning_effort = endpoint.reasoning.effort,
+                                                 .reasoning_budget = endpoint.reasoning.budget_tokens,
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());

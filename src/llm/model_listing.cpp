@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/model_listing.hpp"
-#include "pu/llm/protocol_spec.hpp"
+#include "pu/llm/route_adapter.hpp"
 
 #include "llm/protocols/messages/provider.hpp"
 #include "llm/listing_support.hpp"
@@ -51,14 +51,14 @@ std::vector<model::ModelEntry> OllamaNativeModelLister::ListModels(const std::st
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
   const std::string url = address + OllamaShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), url);
+  return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), dialect_, url);
 }
 
 std::vector<model::ModelEntry> OpenAICompatibleModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
   const std::string url = address + CompatibleCatalogShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), CompatibleCatalogShape(), url);
+  return ReadFlat(FetchListing(url, api_key, {}, http), CompatibleCatalogShape(), dialect_, url);
 }
 
 std::vector<model::ModelEntry> MessagesModelLister::ListModels(const std::string& address,
@@ -68,13 +68,14 @@ std::vector<model::ModelEntry> MessagesModelLister::ListModels(const std::string
   std::vector<std::string> headers;
   if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
   headers.push_back(std::string("anthropic-version: ") + MessagesProvider::kApiVersion);
-  return ReadFlat(FetchListing(url, api_key, headers, http, false), CompatibleCatalogShape(), url);
+  return ReadFlat(FetchListing(url, api_key, headers, http, false), CompatibleCatalogShape(), dialect_, url);
 }
 
 std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint) {
   const model::RouteSpec& route = endpoint.Route();
-  const std::unique_ptr<ModelLister> lister =
-      route.make_listing ? route.make_listing() : ShapeOf(route).make_listing();
+  if (route.make_adapter == nullptr) return std::nullopt;
+  const std::shared_ptr<RouteAdapter> adapter = route.make_adapter();
+  const std::unique_ptr<ModelLister> lister = adapter->MakeListing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
 }
@@ -86,11 +87,6 @@ std::vector<std::string> UnreadCatalogueKeys(const model::ModelBinding& endpoint
   return UnreadKeys(target->shape, models);
 }
 
-std::vector<model::ModelEntry> ReadCatalogue(const std::string& url, const std::string& api_key,
-                                             const std::vector<std::string>& headers,
-                                             http::HttpClient& http, const model::CatalogShape& shape) {
-  return ReadFlat(FetchListing(url, api_key, headers, http), shape, url);
-}
 
 std::string CapabilityLine(const model::Capabilities& caps) {
   std::ostringstream line;
@@ -99,22 +95,28 @@ std::string CapabilityLine(const model::Capabilities& caps) {
     if (line.tellp() > 0) line << " ";
     line << name;
   };
-  flag(caps.supports_tools, "tools");
-  flag(caps.supports_images, "images");
-  flag(caps.supports_reasoning, "reasoning");
-  flag(caps.only_reasoning, "only-reasoning");
-  flag(caps.can_disable_thinking, "thinking-disable");
-  if (!caps.default_effort.empty()) {
-    if (line.tellp() > 0) line << " ";
-    line << "default=" << caps.default_effort;
+  flag(caps.supports_tools.value_or(false), "tools");
+  flag(caps.supports_images.value_or(false), "images");
+  flag(caps.reasoning.has_value(), "reasoning");
+  if (caps.reasoning) {
+    flag(caps.reasoning->requires_level, "only-reasoning");
+    flag(caps.reasoning->can_disable, "reasoning-disable");
+    if (caps.reasoning->default_level) {
+      if (line.tellp() > 0) line << " ";
+      line << "default=" << model::ReasoningEffortName(*caps.reasoning->default_level);
+    }
+    if (!caps.reasoning->levels.empty()) {
+      if (line.tellp() > 0) line << " ";
+      std::vector<std::string> levels;
+      for (model::ReasoningEffort effort : caps.reasoning->levels) {
+        levels.emplace_back(model::ReasoningEffortName(effort));
+      }
+      line << "levels=" << text::Join(levels);
+    }
   }
-  if (!caps.efforts.empty()) {
+  if (caps.max_input_tokens.value_or(0) > 0) {
     if (line.tellp() > 0) line << " ";
-    line << "levels=" << text::Join(caps.efforts);
-  }
-  if (caps.max_input_tokens > 0) {
-    if (line.tellp() > 0) line << " ";
-    line << "max-in=" << caps.max_input_tokens;
+    line << "max-in=" << *caps.max_input_tokens;
   }
   return line.str();
 }

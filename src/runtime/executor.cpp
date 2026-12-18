@@ -122,7 +122,7 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
     return invalid;
   }
 
-  if (model_constraints_.images.has_value() && !*model_constraints_.images) {
+  if (model_profile_.images.has_value() && !*model_profile_.images) {
     for (const ContentBlock& block : attachments) {
       if (block.kind != BlockKind::kImage) continue;
       invalid.has_error = true;
@@ -220,7 +220,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
   request.history = history;
   request.tools = tools;
   request.cancel_token = turn.cancel_token;
-  // Whether the thinking this turn streamed is mid-line on stderr, for a reader no frame
+  // Whether the reasoning this turn streamed is mid-line on stderr, for a reader no frame
   // path is forwarding to.
   bool reasoning_open = false;
   const auto close_reasoning = [&] {
@@ -276,10 +276,10 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
         if (turn.output_callback) {
           turn.output_callback(event);
         } else {
-          // The thinking goes beside the answer, on stderr: stdout carries what was asked
+          // The reasoning goes beside the answer, on stderr: stdout carries what was asked
           // for, and a pipe reads the reply alone.
           if (!reasoning_open) {
-            std::cerr << "\nthinking:\n";
+            std::cerr << "\nreasoning:\n";
             reasoning_open = true;
           }
           std::cerr << event.text << std::flush;
@@ -478,7 +478,7 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
           llm::ProjectReasoningText(ReasoningOutputBlocks(chat_result.output_blocks));
       if (response.empty() && !reasoning_text.empty()) {
         response = reasoning_text;
-        spdlog::debug("Using reasoning as final response (thinking mode)");
+        spdlog::debug("Using reasoning as final response (reasoning mode)");
       }
       result.content = std::move(response);
       const std::string notice = chat_result.notice;

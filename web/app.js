@@ -28,7 +28,7 @@ const followProtocol = () => {
   const protocol = PU.composer.protocolSelect ? PU.composer.protocolSelect.value : "";
   PU.protocolShown = protocol;
   if (PU.composer.addressInput) PU.composer.addressInput.value = routeAddress(product, protocol);
-  renderThinkingChoices();
+  renderReasoningChoices();
   loadModelsFor(product, protocol);
 };
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);

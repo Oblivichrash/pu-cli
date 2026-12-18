@@ -158,7 +158,8 @@ class FakeHttpServer {
   explicit FakeHttpServer(Responder responder, int response_delay_ms = 0)
       : responder_(std::make_shared<Responder>(std::move(responder))),
         response_delay_ms_(response_delay_ms),
-        requests_(std::make_shared<std::atomic<int>>(0)) {
+        requests_(std::make_shared<std::atomic<int>>(0)),
+        request_log_(std::make_shared<RequestLog>()) {
     ioc_ = std::make_shared<net::io_context>();
     acceptor_ = std::make_shared<tcp::acceptor>(
         *ioc_, tcp::endpoint(net::ip::make_address("127.0.0.1"), 0));
@@ -179,6 +180,13 @@ class FakeHttpServer {
 
   int Requests() const { return requests_->load(); }
 
+  int RequestsTo(std::string_view target) const {
+    std::lock_guard<std::mutex> lock(request_log_->mutex);
+    return static_cast<int>(std::count_if(
+        request_log_->targets.begin(), request_log_->targets.end(),
+        [&](const std::string& seen) { return seen == target; }));
+  }
+
   void Stop() {
     if (stop_requested_.exchange(true)) return;
     if (server_thread_.joinable()) {
@@ -189,6 +197,11 @@ class FakeHttpServer {
   }
 
  private:
+  struct RequestLog {
+    std::mutex mutex;
+    std::vector<std::string> targets;
+  };
+
   std::vector<std::thread> TakeConnections() {
     std::lock_guard<std::mutex> lock(connections_mutex_);
     return std::move(connections_);
@@ -200,8 +213,8 @@ class FakeHttpServer {
         std::lock_guard<std::mutex> lock(connections_mutex_);
         connections_.emplace_back([s = std::move(socket), responder = responder_,
                                    delay = response_delay_ms_, requests = requests_,
-                                   this]() mutable {
-          Serve(std::move(s), responder, delay, requests);
+                                   request_log = request_log_, this]() mutable {
+          Serve(std::move(s), responder, delay, requests, request_log);
           std::thread::id mine = std::this_thread::get_id();
           std::thread self;
           {
@@ -225,13 +238,18 @@ class FakeHttpServer {
   std::vector<std::thread> connections_;
 
   static void Serve(tcp::socket socket, const std::shared_ptr<Responder>& responder,
-                    int response_delay_ms, const std::shared_ptr<std::atomic<int>>& requests) {
+                    int response_delay_ms, const std::shared_ptr<std::atomic<int>>& requests,
+                    const std::shared_ptr<RequestLog>& request_log) {
     try {
       beast::flat_buffer buffer;
       http::request<http::string_body> req;
       http::read(socket, buffer, req);
 
       requests->fetch_add(1);
+      {
+        std::lock_guard<std::mutex> lock(request_log->mutex);
+        request_log->targets.emplace_back(req.target());
+      }
       if (response_delay_ms > 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(response_delay_ms));
       }
@@ -252,6 +270,7 @@ class FakeHttpServer {
   int port_ = 0;
   int response_delay_ms_ = 0;
   std::shared_ptr<std::atomic<int>> requests_;
+  std::shared_ptr<RequestLog> request_log_;
   std::thread server_thread_;
   std::atomic<bool> stop_requested_{false};
 };
@@ -259,6 +278,8 @@ class FakeHttpServer {
 class FakeEndpoint : public FakeHttpServer {
  public:
   explicit FakeEndpoint(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
+
+  int ChatRequests() const { return RequestsTo("/api/chat"); }
 
   static void ReportUsage(int prompt_tokens, int completion_tokens, int total_tokens = 0) {
     prompt_tokens_.store(prompt_tokens, std::memory_order_relaxed);
@@ -319,7 +340,7 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
                                        : address_override);
   endpoint["model"] = JsonStr("test-model");
   // A messages endpoint thinks only through a budget, so the fixture names one.
-  if (endpoint["protocol"] == "messages") endpoint["thinking_budget"] = 8192;
+  if (endpoint["protocol"] == "messages") endpoint["reasoning_budget"] = 8192;
 
   boost::json::object security;
   security["sandbox_root"] = JsonStr(".");
@@ -592,6 +613,7 @@ class ServeHarness {
   int Port() const { return port_; }
 
   int EndpointRequests() const { return endpoint_ ? endpoint_->Requests() : 0; }
+  int ChatRequests() const { return endpoint_ ? endpoint_->ChatRequests() : 0; }
 
   Runtime& RuntimeRef() { return *runtime_; }
 

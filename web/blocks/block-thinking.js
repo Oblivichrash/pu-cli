@@ -59,7 +59,7 @@ class ReasoningBlock extends HTMLElement {
     const header = document.createElement("div");
     this.labelEl = document.createElement("span");
     this.labelEl.className = "reasoning-label";
-    this.labelEl.textContent = "Thinking";
+    this.labelEl.textContent = "Reasoning";
     this.statusEl = document.createElement("span");
     this.statusEl.className = "tool-status";
     header.append(this.labelEl, this.statusEl);

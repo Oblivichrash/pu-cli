@@ -37,28 +37,46 @@ Protocol ReadProtocol(const boost::json::value& j) {
   return *parsed;
 }
 
-void ReadRouteValues(ModelBinding& cfg, const boost::json::value& j) {
-  for (const std::string_view key : cfg.Route().keys) {
-    if (!json::HasKey(j, key)) continue;
-    cfg.route_values[std::string(key)] = j.at(key);
-  }
-  for (const auto& [key, value] : j.as_object()) {
-    if (key == "system_prompt") {
+void ReadReasoning(ModelBinding& cfg, const boost::json::value& j) {
+  const ReasoningControl control = cfg.Route().reasoning_control;
+  if (json::HasKey(j, "reasoning_effort")) {
+    if (control != ReasoningControl::kEffort) {
       throw std::system_error{config::errc::invalid_config,
-                              "'system_prompt' belongs at the agent level, not inside model_binding"};
+                              "'reasoning_effort' does not belong to " +
+                                  std::string(ProductName(cfg.product)) + " " +
+                                  std::string(ProtocolName(cfg.protocol))};
     }
-    if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
-        key == "temperature" || key == "max_tokens" || key == "top_p" ||
-        key == "seed" || key == "stop" || key == "response_schema" ||
-        key == "context_window" ||
-        key.rfind("transcription_", 0) == 0 || key.rfind("speech_", 0) == 0) {
-      continue;
+    const boost::json::value& raw = j.at("reasoning_effort");
+    if (!raw.is_string()) {
+      throw std::system_error{config::errc::invalid_config,
+                              "'reasoning_effort' must be a string"};
     }
-    if (RouteNamesKey(cfg, key)) continue;
-    throw std::system_error{config::errc::invalid_config, "'endpoint." + std::string(key) + "' does not belong to " +
-                       std::string(ProductName(cfg.product)) + " " +
-                       std::string(ProtocolName(cfg.protocol)) + "; it carries " +
-                       RouteKeyList(cfg)};
+    const std::string name = boost::json::value_to<std::string>(raw);
+    if (name == "auto") {
+      cfg.reasoning.effort.reset();
+    } else {
+      const std::optional<ReasoningEffort> effort = ParseReasoningEffort(name);
+      if (!effort) {
+        throw std::system_error{config::errc::invalid_config,
+                                "Unknown reasoning effort '" + name + "'"};
+      }
+      cfg.reasoning.effort = effort;
+    }
+  }
+
+  if (json::HasKey(j, "reasoning_budget")) {
+    if (control != ReasoningControl::kBudget) {
+      throw std::system_error{config::errc::invalid_config,
+                              "'reasoning_budget' does not belong to " +
+                                  std::string(ProductName(cfg.product)) + " " +
+                                  std::string(ProtocolName(cfg.protocol))};
+    }
+    const boost::json::value& raw = j.at("reasoning_budget");
+    if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{config::errc::invalid_config,
+                              "'reasoning_budget' must be a positive whole number of tokens"};
+    }
+    cfg.reasoning.budget_tokens = static_cast<int>(raw.as_int64());
   }
 }
 
@@ -71,7 +89,7 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.model = json::ValueOrDefault<std::string>(j, "model", "");
   if (json::HasKey(j, "api_key")) {
     throw std::system_error{config::errc::invalid_config, "'endpoint.api_key' is not read: the key is the product's own variable, " +
-                       std::string(ApiKeyEnvFor(cfg.product))};
+                               std::string(ApiKeyEnvFor(cfg.product))};
   }
   cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
   cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
@@ -86,10 +104,24 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
   cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
   cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");
-  ReadRouteValues(cfg, j);
-  if (cfg.RouteValue("thinking") == "default") {
+  ReadReasoning(cfg, j);
+
+  for (const auto& [key, value] : j.as_object()) {
+    (void)value;
+    if (key == "system_prompt") {
+      throw std::system_error{config::errc::invalid_config,
+                              "'system_prompt' belongs at the agent level, not inside model_binding"};
+    }
+    if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
+        key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "seed" || key == "stop" || key == "response_schema" ||
+        key == "context_window" || key == "reasoning_effort" ||
+        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0 ||
+        key.rfind("speech_", 0) == 0) {
+      continue;
+    }
     throw std::system_error{config::errc::invalid_config,
-                            "'thinking' is 'default'; use 'auto'"};
+                            "'endpoint." + std::string(key) + "' is not read by this build"};
   }
 }
 

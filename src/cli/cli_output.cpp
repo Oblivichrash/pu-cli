@@ -47,7 +47,7 @@ void CliOutput::operator()(const OutputEvent& event) {
     case OutputEvent::Kind::kReasoning:
       if (event.text.empty()) break;
       if (!state_->reasoning_open) {
-        std::cerr << "\nthinking:\n";
+        std::cerr << "\nreasoning:\n";
         state_->reasoning_open = true;
       }
       std::cerr << event.text << std::flush;

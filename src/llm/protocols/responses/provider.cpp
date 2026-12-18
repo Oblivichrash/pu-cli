@@ -37,6 +37,10 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
   }
 
   for (const ContentBlock& block : message.content) {
+    if (block.kind == BlockKind::kFile) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry file attachments"};
+    }
     if (block.kind != BlockKind::kImage) continue;
     std::string payload = block.HasPayload() ? block.data : std::string();
     if (payload.empty() && lookup) payload = lookup(block);
@@ -102,8 +106,12 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
 
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
-  if (config_.thinking != "auto") {
-    req.as_object()["reasoning"] = boost::json::value{{"effort", config_.thinking}};
+  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+    req.as_object()["reasoning"] =
+        boost::json::value{{"effort", config_.reasoning.native_word}};
+  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+    throw std::system_error{llm::errc::not_supported,
+                            "this protocol does not carry a reasoning budget"};
   }
 
   std::string instructions;

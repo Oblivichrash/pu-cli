@@ -98,11 +98,12 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   out << "  address         " << entry.model_binding.address << "\n";
   out << "  model        " << entry.model_binding.model << "\n";
   out << "  api_key      " << ApiKeyState(entry.model_binding, warnings) << "\n";
-  if (const std::string level = entry.model_binding.Thinking(); !level.empty()) {
-    out << "  thinking     " << level << "\n";
-  }
-  if (const int budget = entry.model_binding.ThinkingBudget(); budget > 0) {
-    out << "  budget       " << budget << "\n";
+  if (entry.model_binding.reasoning.effort) {
+    out << "  reasoning    " << model::ReasoningEffortName(*entry.model_binding.reasoning.effort) << "\n";
+  } else if (entry.model_binding.reasoning.budget_tokens) {
+    out << "  reasoning    " << *entry.model_binding.reasoning.budget_tokens << " tokens\n";
+  } else {
+    out << "  reasoning    auto\n";
   }
   if (entry.model_binding.max_tokens) {
     out << "  max_tokens   " << *entry.model_binding.max_tokens << "\n";

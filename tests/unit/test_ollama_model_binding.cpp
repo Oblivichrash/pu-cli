@@ -22,6 +22,14 @@ OllamaNativeProvider::Config LocalConfig(const char* model = "llama3.2:1b",
   return config;
 }
 
+void SetNativeEffort(OllamaNativeProvider::Config& config, const std::string& native) {
+  if (native == "auto") return;
+  config.reasoning.kind = model::NativeReasoning::Kind::kEffort;
+  config.reasoning.effort = native == "none" ? model::ReasoningEffort::kOff
+                                               : *model::ParseReasoningEffort(native);
+  config.reasoning.native_word = native;
+}
+
 }  // namespace
 
 TEST_CASE("OllamaNativeProvider request building", "[ollama]") {
@@ -54,7 +62,7 @@ TEST_CASE("A model binding leaves the token cap unset until it is asked for", "[
 TEST_CASE("OllamaNativeProvider sends a thinking level as top-level think", "[ollama]") {
   const auto body_for = [](const std::string& level) {
     auto config = LocalConfig();
-    config.thinking = level;
+    SetNativeEffort(config, level);
     Harness harness(std::move(config));
     return harness.BodyOf("Hello");
   };

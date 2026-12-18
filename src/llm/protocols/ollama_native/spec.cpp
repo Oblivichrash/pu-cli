@@ -16,16 +16,13 @@ constexpr std::string_view kContainers[] = {"message"};
 constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
-                                              std::shared_ptr<pu::http::HttpClient> http) {
+                                              std::shared_ptr<pu::http::HttpClient> http,
+                                              ProviderContext context) {
   OllamaNativeProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
+  FillProtocolConfig(protocol, cfg, context);
   protocol.seed = cfg.seed;
   return std::make_unique<OllamaNativeProvider>(std::move(protocol), std::move(http));
 }
-
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OllamaNativeModelLister>(); }
-
-std::vector<std::string> NoListingHeaders() { return {}; }
 
 std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   return ProbeBodyJson({
@@ -42,13 +39,17 @@ const ProtocolSpec& OllamaNativeSpec() {
       .protocol = model::Protocol::kOllamaNative,
       .name = "ollama-native",
       .endpoint_path = "/api/chat",
-      .attachments = model::AttachmentFormat::kOllamaNativeImages,
-      .capabilities = {true, true, true, false, false, true, true, false},
+      .capabilities = {.streaming = true,
+                       .tool_calls = true,
+                       .image_input = true,
+                       .file_input = false,
+                       .structured_output = false,
+                       .reasoning = true,
+                       .usage = true,
+                       .server_state = false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
-      .make_listing = &MakeListing,
-      .listing_headers = &NoListingHeaders,
   };
   return shape;
 }

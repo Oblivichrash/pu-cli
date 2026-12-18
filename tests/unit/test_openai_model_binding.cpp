@@ -40,6 +40,13 @@ ChatCompletionsProvider::Config RemoteConfig(const char* model = "gpt-4o-mini",
   return config;
 }
 
+void SetNativeEffort(ChatCompletionsProvider::Config& config, const std::string& native) {
+  config.reasoning.kind = model::NativeReasoning::Kind::kEffort;
+  config.reasoning.effort = native == "none" ? model::ReasoningEffort::kOff
+                                               : *model::ParseReasoningEffort(native);
+  config.reasoning.native_word = native;
+}
+
 }  // namespace
 
 TEST_CASE("ChatCompletionsProvider uses the protocol endpoint path", "[openai]") {
@@ -261,7 +268,7 @@ TEST_CASE("ChatCompletionsProvider turns thinking off with the level the api nam
   // this used to send was accepted and inert there, so thinking went on anyway.
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = "none";
+  SetNativeEffort(config, "none");
 
   Harness harness(std::move(config));
 
@@ -281,7 +288,6 @@ TEST_CASE("ChatCompletionsProvider turns thinking off with the level the api nam
 TEST_CASE("ChatCompletionsProvider sends nothing about thinking for the absent level", "[openai]") {
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
-  config.thinking = "auto";
 
   Harness harness(std::move(config));
 
@@ -302,7 +308,7 @@ TEST_CASE("ChatCompletionsProvider sends a named level as reasoning_effort", "[o
   for (const std::string& level : {std::string("low"), std::string("medium"), std::string("high")}) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
-    config.thinking = level;
+    SetNativeEffort(config, level);
 
     Harness harness(std::move(config));
 
@@ -324,7 +330,7 @@ TEST_CASE("ChatCompletionsProvider sends each level as itself, not as a neighbou
   const auto effort_for = [](const std::string& level) {
     auto config = RemoteConfig("o4-mini");
     config.api_key = "test-key";
-    config.thinking = level;
+    SetNativeEffort(config, level);
 
     Harness harness(std::move(config));
 

@@ -26,7 +26,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = false,
     .sends_tool_name = true,
     .omits_empty_tool_call_id = true,
-    .attachments = llm::AttachmentFormat::kOllamaNativeImages,
+    .attachments = llm::ProjectionFormat::kOllamaNativeImages,
 };
 
 }  // namespace
@@ -46,9 +46,14 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
       {"keep_alive", config_.keep_alive},
   };
 
-  if (config_.thinking != "auto") {
-    req.as_object()["think"] = config_.thinking == "none" ? boost::json::value(false)
-                                                          : boost::json::value(config_.thinking);
+  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+    req.as_object()["think"] =
+        config_.reasoning.effort == model::ReasoningEffort::kOff
+            ? boost::json::value(false)
+            : boost::json::value(config_.reasoning.native_word);
+  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+    throw std::system_error{llm::errc::not_supported,
+                            "this protocol does not carry a reasoning budget"};
   }
 
   boost::json::object& options = req.as_object()["options"].as_object();

@@ -23,10 +23,9 @@ TEST_CASE("[capabilities] a listing naming only an id reports no capability",
 
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].id == "plain");
-  REQUIRE_FALSE(models[0].caps.supports_tools);
-  REQUIRE_FALSE(models[0].caps.only_reasoning);
-  REQUIRE(models[0].caps.efforts.empty());
-  REQUIRE(models[0].caps.max_input_tokens == 0);
+  REQUIRE_FALSE(models[0].caps.supports_tools.has_value());
+  REQUIRE_FALSE(models[0].caps.reasoning.has_value());
+  REQUIRE_FALSE(models[0].caps.max_input_tokens.has_value());
 }
 
 TEST_CASE("[capabilities] an ollama name is the id and carries no capability",
@@ -42,5 +41,5 @@ TEST_CASE("[capabilities] an ollama name is the id and carries no capability",
 
   REQUIRE(models.size() == 1);
   REQUIRE(models[0].id == "gpt-oss:20b");
-  REQUIRE_FALSE(models[0].caps.supports_reasoning);
+  REQUIRE_FALSE(models[0].caps.reasoning.has_value());
 }

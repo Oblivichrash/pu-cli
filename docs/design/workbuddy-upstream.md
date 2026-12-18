@@ -22,29 +22,28 @@ The current WorkBuddy route is `chat-completions` and talks to the upstream dire
 
 `/v3/config` is the source of truth for model capabilities:
 
-| Upstream field | Projected field |
+| Upstream field | Canonical projection |
 |---|---|
-| `supportsReasoning` | `supports_reasoning` |
-| `reasoning.canDisableThinking` | `can_disable_thinking` |
-| `onlyReasoning` | `only_reasoning` |
-| `supportsImages` | `supports_images` and text/image input modalities |
-| `reasoning.supportedEfforts` | `reasoning_supported_efforts` |
-| `reasoning.defaultEffort` | `reasoning_default_effort` |
-| `supported_reasoning_levels` | compatible levels derived from supported efforts |
+| `supportsReasoning` | presence of `ReasoningSupport` |
+| `reasoning.canDisableThinking` | `ReasoningSupport::can_disable` |
+| `onlyReasoning` | `ReasoningSupport::requires_level` |
+| `supportsImages` | image capability and text/image input modalities |
+| `reasoning.supportedEfforts` | canonical `ReasoningSupport::levels` |
+| `reasoning.defaultEffort` | canonical `ReasoningSupport::default_level` |
 
-Zero values are omitted. A default effort is emitted only when it is present in the model's effort list. A bare model name shared by several realms declares only their common capabilities; explicit `cn:` and `global:` names can name one realm.
+The adapter maps WorkBuddy's native `off` to canonical `off`; the other observed words already have the same spelling. A default effort is emitted only when it is present in the model's effort list. A bare model name shared by several realms declares only their common capabilities; explicit `cn:` and `global:` names can name one realm.
 
-The projection, thinking menu and catalogue cache are implemented. Enterprise merging and cross-realm capability intersection are not.
+The projection, reasoning menu and catalogue cache are implemented. Enterprise merging and cross-realm capability intersection are not.
 
 ## Reasoning effort
 
-The WorkBuddy route reads the selected model's effort list from the cached catalogue and applies this rank:
+The WorkBuddy route reads the selected model's effort list from the cached catalogue and applies this canonical rank:
 
 `off < minimal < low < medium < high < xhigh < max`
 
-A supported word passes through. A word between two supported words takes the nearer one; a word outside the range takes the nearest end. An unknown model, missing table, absent field or unranked word passes through unchanged. `none` and `ultra` are not aliases for `off` or `max`.
+A supported canonical effort maps to the same native word. A canonical level between two supported levels takes the nearer one; a level outside the range takes the nearest end. `off`, `max` and `ultra` are exact: `off` is refused when the model cannot disable reasoning, and `max` and `ultra` are never converted into one another or another level. An unknown model, missing table or absent field leaves the route vocabulary in charge.
 
-A DeepSeek `thinking.type="disabled"` marker removes both `reasoning_effort` and `reasoningEffort`. The rewrite lives in `src/products/workbuddy/reasoning.cpp`.
+The canonical contract is in [reasoning-effort.md](reasoning-effort.md). WorkBuddy's observed native vocabulary is in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md).
 
 ## Request and stream rules
 

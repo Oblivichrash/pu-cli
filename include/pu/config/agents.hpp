@@ -65,8 +65,8 @@ struct ModelBindingUpdate {
   std::optional<int> context_window;
   std::string transcription_address;
   std::string transcription_path;
-  std::string thinking = "auto";
-  std::optional<int> thinking_budget;
+  std::optional<model::ReasoningEffort> reasoning_effort;
+  std::optional<int> reasoning_budget;
 };
 
 void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);

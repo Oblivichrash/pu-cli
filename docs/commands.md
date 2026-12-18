@@ -32,6 +32,6 @@ A minimal child file is:
 }
 ```
 
-Images attached with `--image` are stored in the pager and sent on routes that carry pictures; the transcript keeps their ids. Files attached with `--file` are stored but currently refused before they reach a provider. See [paging.md](paging.md), [providers.md](providers.md) and [limitations.md](limitations.md).
+Images attached with `--image` are stored in the pager and sent on routes that carry pictures; the transcript keeps their ids. Files attached with `--file` are sent by the Anthropic messages route as document blocks; another route refuses the file instead of dropping it. See [paging.md](paging.md), [providers.md](providers.md) and [limitations.md](limitations.md).
 
-`pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured product belongs to `pu probe`. `ask` and `chat` write live tool progress to stderr while stdout stays the answer; `--show-usage` adds token counts, price and turn duration to stderr.
+`/reasoning` shows or changes the session reasoning effort; `/reasoning budget N` changes a budget route. `pu --help` lists the common flags and the commands; `pu <command> --help` prints a command's own page. `pu sse` takes a bare URL and raw headers, so it needs no `agents.json` and opens no session; a request to a configured product belongs to `pu probe`. `ask` and `chat` write live tool progress to stderr while stdout stays the answer; `--show-usage` adds token counts, price and turn duration to stderr.

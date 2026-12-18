@@ -4,6 +4,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/model/product.hpp"
 #include "llm/request_style.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <map>
@@ -42,16 +43,12 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::optional<int> seed;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
-    std::string thinking = "auto";
+    model::NativeReasoning reasoning;
     llm::RequestStyle request_style;
     llm::ResponseShape shape;
     model::UsageShape usage_shape;
     model::Billing billing;
-    model::RequestNormalizer normalize_request = nullptr;
-    std::vector<std::string> supported_efforts;
-    void (*normalize_reasoning)(boost::json::value&, std::span<const std::string>) = nullptr;
-    // The route's answer for one of the upstream's own business codes.
-    llm::errc (*business_kind)(std::string_view code) = nullptr;
+    std::shared_ptr<llm::RouteAdapter> route;
   };
 
   explicit ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http);

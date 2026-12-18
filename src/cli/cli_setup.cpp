@@ -9,6 +9,7 @@
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/model_listing.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/model/product.hpp"
 
 #include <algorithm>
@@ -111,16 +112,14 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
   for (const model::RouteSpec& variant : row.routes) offered.push_back(variant.protocol);
   for (std::size_t w = 0; w < offered.size(); ++w) {
     std::cerr << "  " << (w + 1) << ") " << model::ProtocolName(offered[w]);
-    switch (model::RouteAttachments(choice.product, offered[w])) {
-      case model::AttachmentFormat::kMessagesBlocks:
-        std::cerr << "  (pictures and documents)";
-        break;
-      case model::AttachmentFormat::kNone:
-        std::cerr << "  (text only)";
-        break;
-      default:
-        std::cerr << "  (pictures, no documents)";
-        break;
+    const llm::ProtocolCapabilities& capabilities =
+        llm::ProtocolSpecFor(offered[w]).capabilities;
+    if (capabilities.image_input && capabilities.file_input) {
+      std::cerr << "  (pictures and documents)";
+    } else if (capabilities.image_input) {
+      std::cerr << "  (pictures, no documents)";
+    } else {
+      std::cerr << "  (text only)";
     }
     std::cerr << "\n";
   }

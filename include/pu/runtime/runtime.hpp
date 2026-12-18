@@ -20,7 +20,7 @@
 #include "pu/runtime/executor.hpp"
 #include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
-#include "pu/model/constraints.hpp"
+#include "pu/model/profile.hpp"
 #include "pu/paging/paging.hpp"
 #include "pu/session/session.hpp"
 #include "pu/tools/toolbox.hpp"
@@ -128,15 +128,18 @@ class Runtime {
 
   model::ModelBinding CurrentModelBinding() const;
 
-  std::string CurrentThinkingLevel() const;
+  std::optional<model::ReasoningEffort> CurrentReasoningEffort() const;
+  std::optional<int> CurrentReasoningBudget() const;
   int ContextWindow() const;
   // What the catalogue says about the model in force: the entry named by the binding,
   // read from the product's catalogue when it can be reached, and all-unstated when it
   // cannot. Cached for the binding it was read for.
-  const model::ModelConstraints& CurrentConstraints() const;
-  std::optional<std::string> ThinkingOverride() const;
+  const model::ModelProfile& CurrentProfile() const;
+  std::optional<model::ReasoningEffort> ReasoningEffortOverride() const;
+  std::optional<int> ReasoningBudgetOverride() const;
 
-  void SetThinkingWord(std::optional<std::string> level);
+  void SetReasoningEffort(std::optional<model::ReasoningEffort> effort);
+  void SetReasoningBudget(std::optional<int> budget_tokens);
 
   session::Overrides Overrides() const;
   std::vector<session::SettingView> Settings() const;
@@ -177,9 +180,9 @@ class Runtime {
 
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
 
-  mutable std::mutex constraints_mutex_;
-  mutable std::optional<model::ModelConstraints> constraints_;
-  mutable std::string constraints_key_;
+  mutable std::mutex profile_mutex_;
+  mutable std::optional<model::ModelProfile> profile_;
+  mutable std::string profile_key_;
 };
 
 }  // namespace pu

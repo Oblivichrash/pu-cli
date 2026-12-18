@@ -4,6 +4,7 @@
 
 
 #include "pu/core/json.hpp"
+#include "pu/llm/model_factory.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
 #include <system_error>
@@ -293,7 +294,8 @@ TEST_CASE("MessagesProvider raises a reply that carries an error event", "[anthr
 TEST_CASE("MessagesProvider drops temperature when thinking is on", "[anthropic]") {
   MessagesProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
-  config.thinking_budget = 4096;
+  config.reasoning.kind = model::NativeReasoning::Kind::kBudget;
+  config.reasoning.budget_tokens = 4096;
 
   Harness harness(std::move(config));
   const auto body = harness.BodyOf("Hello");
@@ -308,7 +310,8 @@ TEST_CASE("MessagesProvider sends the budget it is given, unchanged", "[anthropi
   // worth: 3000 is three thousand tokens of thinking, whatever a level would say.
   const auto budget_for = [](int budget) {
     MessagesProvider::Config config = RemoteConfig();
-    config.thinking_budget = budget;
+    config.reasoning.kind = model::NativeReasoning::Kind::kBudget;
+    config.reasoning.budget_tokens = budget;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
   };
@@ -376,4 +379,58 @@ TEST_CASE("A block kind the model does not know rides the turn as data", "[anthr
 
   REQUIRE(result.unread.at("content_block.type") == "web_search_result");
   REQUIRE(result.unread.at("content_block").is_object());
+}
+TEST_CASE("MessagesProvider sends text, image and document blocks in one message", "[anthropic]") {
+  Harness harness(RemoteConfig());
+  ChatMessage message;
+  message.id = 1;
+  message.role = "user";
+  message.content = {
+      ContentBlock{BlockKind::kText, "look", {}, {}, {}, {}},
+      ContentBlock{BlockKind::kImage, {}, "abc", "image/png", "shot.png", {}},
+      ContentBlock{BlockKind::kFile, {}, "xyz", "text/plain", "note.txt", {}},
+  };
+  const std::vector<ChatMessage> history{message};
+  harness->Chat(ChatRequest(history, {}));
+
+  const boost::json::value body = harness.Body();
+  const auto& blocks = body.at("messages").as_array().front().at("content").as_array();
+  REQUIRE(blocks.size() == 3);
+  REQUIRE(blocks[0].at("type") == "text");
+  REQUIRE(blocks[0].at("text") == "look");
+  REQUIRE(blocks[1].at("type") == "image");
+  REQUIRE(blocks[1].at("source").at("media_type") == "image/png");
+  REQUIRE(blocks[1].at("source").at("data") == "YWJj");
+  REQUIRE(blocks[2].at("type") == "document");
+  REQUIRE(blocks[2].at("title") == "note.txt");
+  REQUIRE(blocks[2].at("source").at("media_type") == "text/plain");
+  REQUIRE(blocks[2].at("source").at("data") == "eHl6");
+}
+TEST_CASE("An Anthropic binding without a budget sends no reasoning control", "[anthropic]") {
+  auto [http, mock] = tests::MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               pu::http::WriteCallback write_cb) {
+    const std::string chunk =
+        "event: message_stop\n"
+        "data: {\"type\":\"message_stop\"}\n\n";
+    write_cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+
+  model::ModelBinding binding;
+  binding.product = model::ProductId::kAnthropic;
+  binding.protocol = model::Protocol::kMessages;
+  binding.address = "https://api.anthropic.com/v1";
+  binding.model = "claude-test";
+  binding.api_key = "test-key";
+  auto provider = llm::CreateProvider(binding, http);
+
+  ChatMessage message;
+  message.role = "user";
+  message.SetText("Hi");
+  const std::vector<ChatMessage> history{message};
+  provider->Chat(ChatRequest(history, {}));
+
+  const boost::json::value body = boost::json::parse(mock->last_body);
+  REQUIRE_FALSE(body.as_object().contains("thinking"));
 }

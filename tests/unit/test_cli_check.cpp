@@ -145,7 +145,7 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
       "model_binding": {
         "product": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m",
         "temperature": 0.2, "max_tokens": 16,
-        "thinking": "low", "context_window": 4096
+        "reasoning_effort": "low", "context_window": 4096
       },
       "security": {
         "sandbox_root": ".", "max_command_length": 100,

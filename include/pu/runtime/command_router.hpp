@@ -50,7 +50,7 @@ class CommandRouter {
   CommandReply ReportModels(const model::ModelBinding& cfg);
   CommandReply HandleAgents(Args args, Session& session);
   CommandReply HandleRewind(Args args, Session& session);
-  CommandReply HandleThinking(Args args);
+  CommandReply HandleReasoning(Args args);
 
   Runtime& runtime_;
   std::unordered_map<std::string, Command> commands_;

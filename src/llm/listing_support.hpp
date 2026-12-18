@@ -30,9 +30,11 @@ inline const boost::json::value* Field(const boost::json::object& object, const 
   return it == object.end() ? nullptr : &it->value();
 }
 
-inline bool BoolField(const boost::json::object& object, const std::string& name) {
+inline std::optional<bool> OptionalBoolField(const boost::json::object& object,
+                                              const std::string& name) {
   const boost::json::value* value = Field(object, name);
-  return value != nullptr && value->is_bool() && value->as_bool();
+  if (value == nullptr || !value->is_bool()) return std::nullopt;
+  return value->as_bool();
 }
 
 inline std::string StringField(const boost::json::object& object, const std::string& name) {
@@ -41,9 +43,11 @@ inline std::string StringField(const boost::json::object& object, const std::str
                                                 : std::string{};
 }
 
-inline int IntField(const boost::json::object& object, const std::string& name) {
+inline std::optional<int> OptionalIntField(const boost::json::object& object,
+                                            const std::string& name) {
   const boost::json::value* value = Field(object, name);
-  return value != nullptr && value->is_int64() ? static_cast<int>(value->as_int64()) : 0;
+  if (value == nullptr || !value->is_int64()) return std::nullopt;
+  return static_cast<int>(value->as_int64());
 }
 
 inline std::vector<std::string> ReadStrings(const boost::json::value& array) {
@@ -56,18 +60,35 @@ inline std::vector<std::string> ReadStrings(const boost::json::value& array) {
 }
 
 inline model::Capabilities ReadCapabilities(const boost::json::object& entry,
-                                            const model::CatalogShape& shape) {
+                                            const model::CatalogShape& shape,
+                                            const model::ReasoningDialect& dialect) {
   model::Capabilities caps;
-  caps.supports_tools = BoolField(entry, shape.supports_tools);
-  caps.supports_images = BoolField(entry, shape.supports_images);
-  caps.supports_reasoning = BoolField(entry, shape.supports_reasoning);
-  caps.only_reasoning = BoolField(entry, shape.only_reasoning);
-  caps.max_input_tokens = IntField(entry, shape.max_input_tokens);
+  caps.supports_tools = OptionalBoolField(entry, shape.supports_tools);
+  caps.supports_images = OptionalBoolField(entry, shape.supports_images);
+  caps.max_input_tokens = OptionalIntField(entry, shape.max_input_tokens);
   caps.credits = StringField(entry, shape.credits);
 
+  std::vector<std::string> native_levels;
   if (const boost::json::value* efforts = Field(entry, shape.efforts_key);
       efforts != nullptr) {
-    caps.efforts = ReadStrings(*efforts);
+    native_levels = ReadStrings(*efforts);
+  }
+  const std::optional<bool> supports_reasoning =
+      OptionalBoolField(entry, shape.supports_reasoning);
+  const std::optional<bool> only_reasoning =
+      OptionalBoolField(entry, shape.only_reasoning);
+  if (supports_reasoning.value_or(false) || only_reasoning.value_or(false) ||
+      !native_levels.empty()) {
+    model::ReasoningSupport reasoning;
+    reasoning.requires_level = only_reasoning.value_or(false);
+    for (const std::string& native : native_levels) {
+      const std::optional<model::ReasoningEffort> effort =
+          model::CanonicalEffort(dialect, native);
+      if (!effort) continue;
+      reasoning.levels.push_back(*effort);
+      if (*effort == model::ReasoningEffort::kOff) reasoning.can_disable = true;
+    }
+    caps.reasoning = std::move(reasoning);
   }
   return caps;
 }
@@ -116,8 +137,8 @@ inline void FillDisplay(const model::CatalogShape& shape, model::ModelEntry& ent
     if (!name.empty() && name != entry.id) parts.push_back(std::move(name));
   }
   if (!entry.caps.credits.empty()) parts.push_back(entry.caps.credits);
-  if (entry.caps.max_input_tokens > 0) {
-    parts.push_back(std::to_string(entry.caps.max_input_tokens) + " in");
+  if (entry.caps.max_input_tokens.value_or(0) > 0) {
+    parts.push_back(std::to_string(*entry.caps.max_input_tokens) + " in");
   }
   if (!parts.empty()) {
     entry.label = entry.id + " - " + parts.front();
@@ -166,6 +187,7 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
 
 inline std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed,
                                                const model::CatalogShape& shape,
+                                               const model::ReasoningDialect& dialect,
                                                const std::string& url) {
   const boost::json::object* obj = parsed.if_object();
   std::optional<boost::json::array> container;
@@ -187,9 +209,9 @@ inline std::vector<model::ModelEntry> ReadFlat(const boost::json::value& parsed,
     const auto& fields = entry.as_object();
     const std::string id = StringField(fields, shape.id_key);
     if (id.empty()) continue;
-    model::Capabilities caps = ReadCapabilities(fields, shape);
-    if (caps.max_input_tokens == 0) {
-      caps.max_input_tokens = IntField(fields, shape.context_window);
+    model::Capabilities caps = ReadCapabilities(fields, shape, dialect);
+    if (!caps.max_input_tokens || *caps.max_input_tokens == 0) {
+      caps.max_input_tokens = OptionalIntField(fields, shape.context_window);
     }
     model::ModelEntry model{id, std::move(caps), {}, {}, entry};
     FillDisplay(shape, model);

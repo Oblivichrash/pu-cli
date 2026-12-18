@@ -13,7 +13,7 @@ function settingsFill() {
   const shownProduct = productSelect ? productSelect.value : PU.productShown;
   const shownProtocol = PU.protocolShown || productDefaultProtocol(shownProduct);
   const cached = modelCatalogueFor(shownProduct, shownProtocol);
-  PU.thinkingChoiceTouched = false;
+  PU.reasoningChoiceTouched = false;
   fillModelChoices(cached ? cached.models : [], PU.modelBindingModelShown || "", "", false);
   const numbers = {
     "md-temperature": PU.modelBindingParamsShown.temperature,
@@ -26,7 +26,7 @@ function settingsFill() {
     const input = document.getElementById(id);
     if (input) input.value = showNumber(value);
   }
-  renderThinkingChoices();
+  renderReasoningChoices();
   modelError("");
   loadModelsFor(shownProduct, shownProtocol);
 }
@@ -43,27 +43,37 @@ function showNumber(value) {
   return String(Math.round(n * 1e6) / 1e6);
 }
 
-function renderThinkingChoices() {
-  const select = document.getElementById("md-thinking");
+function renderReasoningChoices() {
+  const select = document.getElementById("md-reasoning-effort");
+  const budget = document.getElementById("md-reasoning-budget");
+  const product = (PU.composer.productSelect ? PU.composer.productSelect.value : "") || PU.productShown;
+  const protocol = PU.protocolShown || productDefaultProtocol(product);
+  const route = productRoutes(product).find((item) => item.protocol === protocol);
+  const control = route ? route.reasoning_control : "none";
+  if (select) select.parentElement.hidden = control !== "effort";
+  if (budget) budget.parentElement.hidden = control !== "budget";
   if (!select) return;
-  const levels = thinkingLevelsNow();
+  const levels = reasoningLevelsNow();
   const held = select.value;
-  const named = String(PU.modelBindingParamsShown.thinking || "");
-  const wanted = PU.thinkingChoiceTouched && levels.includes(held) ? held : named;
+  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
+  const wanted = PU.reasoningChoiceTouched && levels.includes(held) ? held : named;
   const target = levels.includes(wanted) ? wanted : levels[0];
   select.replaceChildren();
   for (const level of levels) select.append(new Option(level, level));
   select.value = target;
+  if (budget) budget.value = PU.modelBindingParamsShown.reasoning_budget === null
+    || PU.modelBindingParamsShown.reasoning_budget === undefined
+    ? "" : String(PU.modelBindingParamsShown.reasoning_budget);
 }
 
-function wireThinkingChoices() {
+function wireReasoningChoices() {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
-  const select = document.getElementById("md-thinking");
-  if (menu) menu.addEventListener("change", () => renderThinkingChoices());
-  if (typed) typed.addEventListener("input", () => renderThinkingChoices());
+  const select = document.getElementById("md-reasoning-effort");
+  if (menu) menu.addEventListener("change", () => renderReasoningChoices());
+  if (typed) typed.addEventListener("input", () => renderReasoningChoices());
   if (select) {
-    select.addEventListener("change", () => { PU.thinkingChoiceTouched = true; });
+    select.addEventListener("change", () => { PU.reasoningChoiceTouched = true; });
   }
 }
 
@@ -93,7 +103,7 @@ function fillModelChoices(models, current, error, loading) {
     } else if (!loading) {
       modelError("");
     }
-    if (!loading) renderThinkingChoices();
+    if (!loading) renderReasoningChoices();
     return;
   }
   for (const model of known) {
@@ -102,7 +112,7 @@ function fillModelChoices(models, current, error, loading) {
   }
   if (shown) menu.value = shown;
   modelError("");
-  renderThinkingChoices();
+  renderReasoningChoices();
 }
 
 function modelError(message) {
@@ -128,4 +138,4 @@ async function withBusy(button, work) {
   }
 }
 
-wireThinkingChoices();
+wireReasoningChoices();

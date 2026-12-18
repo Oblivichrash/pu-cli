@@ -306,7 +306,7 @@ TEST_CASE("serve API /api/model-binding says what is in force", "[serve][api]") 
   REQUIRE(!obj.contains("products"));
   REQUIRE(!obj.contains("models"));
   REQUIRE(!obj.contains("model_error"));
-  CHECK(obj.at("thinking") == "auto");
+  CHECK(obj.at("reasoning_effort") == "auto");
 }
 
 TEST_CASE("serve API /api/catalogue asks the configured address, not the product default", "[serve][api]") {
@@ -394,23 +394,23 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   CHECK(harness.EndpointRequests() == 0);
 }
 
-TEST_CASE("serve API /api/model-binding writes a thinking level into the agent file", "[serve][api]") {
+TEST_CASE("serve API /api/model-binding writes a reasoning effort into the agent file", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
   for (const auto& [sent, expected] : std::vector<std::pair<std::string, std::string>>{
-           {"none", "none"}, {"low", "low"}, {"medium", "medium"}, {"high", "high"}}) {
+           {"off", "off"}, {"low", "low"}, {"medium", "medium"}, {"high", "high"}}) {
     const auto res = client.PostFull("/api/model-binding",
                                      boost::json::object{{"product", "ollama"},
                       {"protocol", "ollama-native"},
                                                          {"model", "test-model"},
-                                                         {"thinking", sent}});
+                                                         {"reasoning_effort", sent}});
     REQUIRE(res.status == 200);
     const boost::json::value written = ModelBindingInFile(harness.Home());
     REQUIRE(written.is_object());
-    CHECK(boost::json::value_to<std::string>(written.at("thinking")) == expected);
+    CHECK(boost::json::value_to<std::string>(written.at("reasoning_effort")) == expected);
     const boost::json::value echoed = ParseJson(res.body);
-    CHECK(boost::json::value_to<std::string>(echoed.at("model_binding").at("thinking")) == expected);
+    CHECK(boost::json::value_to<std::string>(echoed.at("model_binding").at("reasoning_effort")) == expected);
   }
 }
 
@@ -421,40 +421,35 @@ TEST_CASE("serve API /api/model-binding writes auto as the word the loader reads
   REQUIRE(client.PostFull("/api/model-binding", boost::json::object{{"product", "ollama"},
                       {"protocol", "ollama-native"},
                                                              {"model", "test-model"},
-                                                             {"thinking", "high"}})
+                                                             {"reasoning_effort", "high"}})
               .status == 200);
   const auto res = client.PostFull("/api/model-binding", boost::json::object{{"product", "ollama"},
                       {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
-                                                                       {"thinking", "auto"}});
+                                                                       {"reasoning_effort", "auto"}});
   REQUIRE(res.status == 200);
   const boost::json::value written = ModelBindingInFile(harness.Home());
   REQUIRE(written.is_object());
   // "auto" is the absence of a level, so the file names none at all.
-  CHECK_FALSE(written.as_object().contains("thinking"));
+  CHECK_FALSE(written.as_object().contains("reasoning_effort"));
   CHECK(boost::json::value_to<std::string>(
-      ParseJson(res.body).at("model_binding").at("thinking")) == "auto");
+      ParseJson(res.body).at("model_binding").at("reasoning_effort")) == "auto");
 }
 
-TEST_CASE("serve API /api/model-binding keeps the word it was given, and writes it", "[serve][api]") {
-  // Whether a word means anything is the product's answer, not this API's: an
-  // unknown one is kept as written and refused by whoever reads it.
+TEST_CASE("serve API /api/model-binding refuses an unknown reasoning effort", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  REQUIRE(client
-              .PostFull("/api/model-binding",
-                        boost::json::object{{"product", "deepseek"},
-                                            {"protocol", "chat-completions"},
-                                            {"model", "test-model"},
-                                            {"thinking", "loud"}})
-              .status == 200);
-  const boost::json::value written = ModelBindingInFile(harness.Home());
-  REQUIRE(written.is_object());
-  CHECK(boost::json::value_to<std::string>(written.at("thinking")) == "loud");
+  const auto response = client.PostFull(
+      "/api/model-binding",
+      boost::json::object{{"product", "deepseek"},
+                          {"protocol", "chat-completions"},
+                          {"model", "test-model"},
+                          {"reasoning_effort", "loud"}});
+  CHECK(response.status != 200);
 }
 
-TEST_CASE("serve API /api/model-binding refuses a thinking budget where no budget exists",
+TEST_CASE("serve API /api/model-binding refuses a reasoning budget where no budget exists",
           "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
@@ -462,11 +457,11 @@ TEST_CASE("serve API /api/model-binding refuses a thinking budget where no budge
   const auto res = client.PostFull("/api/model-binding", boost::json::object{{"product", "ollama"},
                                                                        {"protocol", "ollama-native"},
                                                                        {"model", "test-model"},
-                                                                       {"thinking_budget", 4096}});
+                                                                       {"reasoning_budget", 4096}});
   CHECK(res.status != 200);
 }
 
-TEST_CASE("serve API /api/model-binding refuses a thinking level on a messages endpoint",
+TEST_CASE("serve API /api/model-binding refuses a reasoning effort on a messages endpoint",
           "[serve][api]") {
   ServeHarness harness("anthropic");
   auto client = harness.Client();
@@ -474,7 +469,7 @@ TEST_CASE("serve API /api/model-binding refuses a thinking level on a messages e
   const auto res = client.PostFull("/api/model-binding", boost::json::object{{"product", "anthropic"},
                                                                        {"protocol", "messages"},
                                                                        {"model", "test-model"},
-                                                                       {"thinking", "high"}});
+                                                                       {"reasoning_effort", "high"}});
   CHECK(res.status != 200);
 }
 
@@ -655,16 +650,16 @@ TEST_CASE("serve API /api/settings names every setting and where it came from",
   const auto& settings = j.at("settings").as_array();
   REQUIRE(settings.size() == 3);
 
-  bool saw_thinking = false;
+  bool saw_reasoning = false;
   for (const auto& setting : settings) {
     const std::string name = boost::json::value_to<std::string>(setting.at("name"));
     CHECK(boost::json::value_to<std::string>(setting.at("source")) == "agent");
-    if (name == "thinking") {
-      saw_thinking = true;
+    if (name == "reasoning_effort") {
+      saw_reasoning = true;
       CHECK(setting.at("value") == "auto");
     }
   }
-  CHECK(saw_thinking);
+  CHECK(saw_reasoning);
 
   const auto session_j = ParseJson(client.Get("/api/session"));
   REQUIRE(session_j.at("settings").as_array().size() == 3);
@@ -676,28 +671,28 @@ TEST_CASE("serve API /api/settings accepts a value and reports it as the session
   auto client = harness.Client();
 
   auto set_j = ParseJson(client.Post("/api/settings",
-                                     boost::json::object{{"name", "thinking"}, {"value", "high"}}));
+                                     boost::json::object{{"name", "reasoning_effort"}, {"value", "high"}}));
   REQUIRE(set_j.at("success") == true);
-  bool thinking_from_session = false;
+  bool reasoning_from_session = false;
   for (const auto& setting : set_j.at("settings").as_array()) {
-    if (setting.at("name") != "thinking") continue;
-    thinking_from_session = true;
+    if (setting.at("name") != "reasoning_effort") continue;
+    reasoning_from_session = true;
     CHECK(setting.at("value") == "high");
     CHECK(setting.at("source") == "session");
     CHECK(setting.at("agent_value") == "auto");
   }
-  CHECK(thinking_from_session);
+  CHECK(reasoning_from_session);
 
   const auto after = ParseJson(client.Get("/api/session"));
-  REQUIRE(after.at("thinking") == "high");
-  REQUIRE(after.at("thinking_override") == "high");
+  REQUIRE(after.at("reasoning_effort") == "high");
+  REQUIRE(after.at("reasoning_effort_override") == "high");
 
   auto cleared =
-      ParseJson(client.Post("/api/settings", boost::json::object{{"name", "thinking"}}));
+      ParseJson(client.Post("/api/settings", boost::json::object{{"name", "reasoning_effort"}}));
   REQUIRE(cleared.at("success") == true);
   const auto back = ParseJson(client.Get("/api/session"));
-  REQUIRE(back.at("thinking") == "auto");
-  REQUIRE_FALSE(back.as_object().count("thinking_override") == 1);
+  REQUIRE(back.at("reasoning_effort") == "auto");
+  REQUIRE_FALSE(back.as_object().count("reasoning_effort_override") == 1);
 }
 
 TEST_CASE("serve API /api/settings reset drops every override", "[serve][api]") {
@@ -746,10 +741,10 @@ TEST_CASE("serve API /api/settings refuses a value the setting cannot take", "[s
   REQUIRE(out_of_range.status == 400);
   CHECK(out_of_range.body.find("between 0 and 2") != std::string::npos);
 
-  const auto old_thinking_word = client.PostFull(
-      "/api/settings", boost::json::object{{"name", "thinking"}, {"value", "default"}});
-  REQUIRE(old_thinking_word.status == 400);
-  CHECK(old_thinking_word.body.find("use 'auto'") != std::string::npos);
+  const auto old_reasoning_word = client.PostFull(
+      "/api/settings", boost::json::object{{"name", "reasoning_effort"}, {"value", "default"}});
+  REQUIRE(old_reasoning_word.status == 400);
+  CHECK(old_reasoning_word.body.find("unknown reasoning effort") != std::string::npos);
 
   const auto missing = client.PostFull("/api/settings", boost::json::object{});
   REQUIRE(missing.status == 400);
@@ -1045,9 +1040,11 @@ TEST_CASE("serve API /api/products names the reasoning words a route reads", "[s
   };
 
   CHECK(efforts("workbuddy", "chat-completions") ==
-        std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "ultra", "max"});
+        std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max"});
   CHECK(efforts("nim", "responses") ==
-        std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
+        std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max"});
+  CHECK(efforts("openai", "chat-completions") ==
+        std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"});
   CHECK(efforts("anthropic", "messages").empty());
 }
 

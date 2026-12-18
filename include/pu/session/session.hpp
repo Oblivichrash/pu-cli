@@ -47,10 +47,16 @@ struct SessionSpec {
 
   session::Overrides overrides;
 
-  std::optional<std::string> ThinkingOverride() const {
-    const auto it = overrides.find("thinking");
+  std::optional<model::ReasoningEffort> ReasoningEffortOverride() const {
+    const auto it = overrides.find("reasoning_effort");
     if (it == overrides.end() || !it->value().is_string()) return std::nullopt;
-    return boost::json::value_to<std::string>(it->value());
+    return model::ParseReasoningEffort(boost::json::value_to<std::string>(it->value()));
+  }
+
+  std::optional<int> ReasoningBudgetOverride() const {
+    const auto it = overrides.find("reasoning_budget");
+    if (it == overrides.end() || !it->value().is_int64()) return std::nullopt;
+    return static_cast<int>(it->value().as_int64());
   }
 
   boost::json::value Serialize() const {
@@ -79,7 +85,7 @@ struct SessionSpec {
   }
 };
 
-inline constexpr int kSessionSchemaVersion = 14;
+inline constexpr int kSessionSchemaVersion = 15;
 inline constexpr std::chrono::hours kConversationIdLifetime{24 * 7};
 
 struct ConversationIdentity {
@@ -122,7 +128,8 @@ class Session {
 
   std::unique_ptr<LLMProvider> CreateProvider(
       const model::ModelBinding& endpoint, std::shared_ptr<http::HttpClient> http,
-      std::optional<std::string> conversation_id = std::nullopt) const;
+      std::optional<std::string> conversation_id = std::nullopt,
+      const std::optional<model::ModelProfile>& profile = std::nullopt) const;
 
   boost::json::value Serialize() const;
   static std::unique_ptr<Session> Deserialize(const boost::json::value& j);

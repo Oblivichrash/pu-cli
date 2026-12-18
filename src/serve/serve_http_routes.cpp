@@ -363,9 +363,19 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["model_binding_model"] = endpoint.model;
   body["model_binding_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = endpoint.Thinking();
-  if (const auto override_level = runtime.ThinkingOverride()) {
-    body["thinking_override"] = *override_level;
+  body["reasoning_effort"] = endpoint.reasoning.effort
+                                  ? boost::json::value(std::string(model::ReasoningEffortName(
+                                        *endpoint.reasoning.effort)))
+                                  : boost::json::value("auto");
+  body["reasoning_budget"] = endpoint.reasoning.budget_tokens
+                                 ? boost::json::value(*endpoint.reasoning.budget_tokens)
+                                 : boost::json::value();
+  if (const auto override_effort = runtime.ReasoningEffortOverride()) {
+    body["reasoning_effort_override"] =
+        std::string(model::ReasoningEffortName(*override_effort));
+  }
+  if (const auto override_budget = runtime.ReasoningBudgetOverride()) {
+    body["reasoning_budget_override"] = *override_budget;
   }
   body["server"] = boost::json::object{
       {"name", WorkspaceLabel(runtime.WorkspaceRoot().string())},
@@ -453,8 +463,13 @@ boost::json::value ModelBindingAsJson(Call& call) {
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.Thinking();
-  for (const auto& [key, value] : current.route_values) body[key] = value;
+  body["reasoning_effort"] = current.reasoning.effort
+                                  ? boost::json::value(std::string(model::ReasoningEffortName(
+                                        *current.reasoning.effort)))
+                                  : boost::json::value("auto");
+  body["reasoning_budget"] = current.reasoning.budget_tokens
+                                 ? boost::json::value(*current.reasoning.budget_tokens)
+                                 : boost::json::value();
   return body;
 }
 
@@ -464,30 +479,13 @@ boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) 
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
   const model::ModelBinding current = call.runtime.CurrentModelBinding();
-  const model::AttachmentFormat protocol = model::RouteAttachments(current.product, current.ProtocolId());
+  const llm::ProtocolCapabilities& capabilities =
+      llm::ProtocolSpecFor(current.ProtocolId()).capabilities;
   boost::json::array kinds;
-  std::string name;
-  switch (protocol) {
-    case model::AttachmentFormat::kNone:
-      name = "none";
-      break;
-    case model::AttachmentFormat::kChatCompletionsBlocks:
-      name = "openai_blocks";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      break;
-    case model::AttachmentFormat::kMessagesBlocks:
-      name = "anthropic_blocks";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      kinds.emplace_back("file");
-      break;
-    case model::AttachmentFormat::kOllamaNativeImages:
-      name = "ollama_images";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      break;
-  }
+  const std::string name = std::string(model::ProtocolName(current.ProtocolId()));
+  if (capabilities.image_input) kinds.emplace_back("image");
+  kinds.emplace_back("text");
+  if (capabilities.file_input) kinds.emplace_back("file");
   std::string accept;
   for (const boost::json::value& kind : kinds) {
     const std::string k = boost::json::value_to<std::string>(kind);
@@ -520,10 +518,21 @@ boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
     boost::json::array variants;
     for (const model::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
+      const std::shared_ptr<llm::RouteAdapter> adapter =
+          model::RouteAdapterFor(product.id, variant.protocol);
+      std::vector<std::string> efforts;
+      for (model::ReasoningEffort effort : adapter->FallbackEfforts()) {
+        efforts.emplace_back(model::ReasoningEffortName(effort));
+      }
       variants.emplace_back(boost::json::object{
           {"protocol", model::ProtocolName(variant.protocol)},
           {"address", std::string(variant.default_address)},
-          {"efforts", boost::json::value_from(model::RouteEffortNames(product.id, variant.protocol))},
+          {"efforts", boost::json::value_from(efforts)},
+          {"reasoning_control", variant.reasoning_control == model::ReasoningControl::kBudget
+                                   ? "budget"
+                                   : variant.reasoning_control == model::ReasoningControl::kEffort
+                                         ? "effort"
+                                         : "none"},
           {"capabilities", boost::json::object{
                                {"streaming", caps.streaming},
                                {"tool_calls", caps.tool_calls},
@@ -578,18 +587,37 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
         boost::json::object item{{"id", entry.id}};
         if (!entry.label.empty()) item["label"] = entry.label;
         if (!entry.summary.empty()) item["summary"] = entry.summary;
+        boost::json::array efforts;
+        std::optional<std::string> default_effort;
+        bool only_reasoning = false;
+        bool can_disable = false;
+        if (entry.caps.reasoning) {
+          for (model::ReasoningEffort effort : entry.caps.reasoning->levels) {
+            efforts.emplace_back(model::ReasoningEffortName(effort));
+          }
+          if (entry.caps.reasoning->default_level) {
+            default_effort = std::string(model::ReasoningEffortName(*entry.caps.reasoning->default_level));
+          }
+          only_reasoning = entry.caps.reasoning->requires_level;
+          can_disable = entry.caps.reasoning->can_disable;
+        }
+        const auto optional_bool = [](const std::optional<bool>& value) {
+          return value ? boost::json::value(*value) : boost::json::value();
+        };
         item["capabilities"] = boost::json::object{
-            {"tools", entry.caps.supports_tools},
-            {"images", entry.caps.supports_images},
-            {"reasoning", entry.caps.supports_reasoning},
-            {"only_reasoning", entry.caps.only_reasoning},
-            {"can_disable_thinking", entry.caps.can_disable_thinking},
-            {"efforts", boost::json::value_from(entry.caps.efforts)},
-            {"supported_reasoning_levels", boost::json::value_from(entry.caps.supported_reasoning_levels)},
-            {"default_effort", entry.caps.default_effort},
+            {"tools", optional_bool(entry.caps.supports_tools)},
+            {"images", optional_bool(entry.caps.supports_images)},
+            {"reasoning", entry.caps.reasoning ? boost::json::value(true) : boost::json::value()},
+            {"only_reasoning", only_reasoning},
+            {"can_disable_reasoning", can_disable},
+            {"efforts", std::move(efforts)},
+            {"default_effort", default_effort ? boost::json::value(*default_effort) : boost::json::value()},
             {"modalities", boost::json::object{{"input", boost::json::value_from(entry.caps.modalities_input)}}},
-            {"max_input_tokens", entry.caps.max_input_tokens},
-            {"credits", entry.caps.credits},
+            {"max_input_tokens", entry.caps.max_input_tokens
+                                    ? boost::json::value(*entry.caps.max_input_tokens)
+                                    : boost::json::value()},
+            {"credits", entry.caps.credits.empty() ? boost::json::value()
+                                                   : boost::json::value(entry.caps.credits)},
         };
         models.emplace_back(std::move(item));
       }
@@ -646,6 +674,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   const model::Protocol protocol = *parsed;
   const bool route_changed = next.product != *id || next.protocol != protocol;
   if (route_changed) {
+    next.reasoning = model::ReasoningOptions{};
     next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
     next.address = address;
@@ -715,18 +744,39 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  // A key this route does not name is refused here rather than kept and
-  // ignored: a value in the file that means nothing is a failure to state, not a
-  // default to fall back on.
-  next.route_values.clear();
-  for (const std::string_view key : next.Route().keys) {
-    if (!json::HasKey(body, key)) continue;
-    const boost::json::value& raw = body.at(key);
-    if (raw.is_null()) continue;
-    next.route_values[std::string(key)] = raw;
+  if (json::HasKey(body, "reasoning_effort")) {
+    if (next.Route().reasoning_control != model::ReasoningControl::kEffort) {
+      throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};
+    }
+    const boost::json::value& raw = body.at("reasoning_effort");
+    if (raw.is_null()) {
+      next.reasoning.effort.reset();
+    } else if (!raw.is_string()) {
+      throw std::system_error{errc::invalid_body, "'reasoning_effort' must be a string"};
+    } else {
+      const std::string name = boost::json::value_to<std::string>(raw);
+      if (name == "auto") {
+        next.reasoning.effort.reset();
+      } else {
+        const std::optional<model::ReasoningEffort> effort = model::ParseReasoningEffort(name);
+        if (!effort) throw std::system_error{errc::invalid_body, "Unknown reasoning effort '" + name + "'"};
+        next.reasoning.effort = effort;
+      }
+    }
   }
-  if (next.RouteValue("thinking") == "default") {
-    throw std::system_error{errc::invalid_body, "'thinking' is 'default'; use 'auto'"};
+  if (json::HasKey(body, "reasoning_budget")) {
+    if (next.Route().reasoning_control != model::ReasoningControl::kBudget) {
+      throw std::system_error{errc::invalid_body, "This route does not carry a reasoning budget"};
+    }
+    const boost::json::value& raw = body.at("reasoning_budget");
+    if (raw.is_null()) {
+      next.reasoning.budget_tokens.reset();
+    } else if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{errc::invalid_body,
+                              "'reasoning_budget' must be a positive whole number of tokens"};
+    } else {
+      next.reasoning.budget_tokens = static_cast<int>(raw.as_int64());
+    }
   }
   if (json::HasKey(body, "api_key")) {
     throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the product's own variable, " +
@@ -736,17 +786,15 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
-        key == "context_window" || key.rfind("transcription_", 0) == 0) {
+        key == "context_window" || key == "reasoning_effort" ||
+        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0) {
       continue;
     }
-    if (!model::RouteNamesKey(next, key)) {
-      throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' does not belong to " +
-                           std::string(model::ProductName(next.product)) + " " +
-                           std::string(model::ProtocolName(next.protocol)) + "; it carries " +
-                           model::RouteKeyList(next)};
-    }
+    throw std::system_error{errc::invalid_body,
+                            "'" + std::string(key) + "' is not read by this build"};
   }
   call.runtime.SwitchModelBinding(next);
+  call.runtime.ClearSettings();
   return ModelBindingAsJson(call);
 }
 

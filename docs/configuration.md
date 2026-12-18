@@ -4,7 +4,7 @@ Every field `pu` reads. Where a value belongs to the build rather than to a file
 
 ## `agents.json`
 
-The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or `~/.pu/agents.json` (user, resolved from `HOME`, which Windows does not set by default). See [Configure](../README.md#configuration) for a full example.
+The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or `~/.pu/agents.json` (user, resolved from `HOME`, which Windows does not set by default). See [Configure](../README.md#quick-start) for a full example.
 
 **Top-level fields**
 
@@ -46,14 +46,14 @@ The file describes one agent. The fields below are that agent's, at the top leve
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `product` | — | Required. One of the rows in [providers.md](providers.md#which-provider-a-request-reaches); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
+| `product` | — | Required. One of the rows in [providers.md](providers.md#product-routes); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
 | `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the product's default; a missing or empty name is refused. Only a protocol listed by the selected product may be named. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. An undeclared product/protocol pair is refused when the file is read. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `temperature` | `0.7` | |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
-| `thinking` | `auto` | A word the model itself answers, sent unchanged; `auto` sends nothing and lets the product decide, and the old word `default` is refused. Which words a model answers is its own answer: `/api/catalogue` names them per model, the Web sheet offers `auto` beside exactly those words for models that can be answered without a level and lists `none` only when the model does, and a level the model does not list is refused by the product with its own reason. Set it per session with `/thinking`, the Web header, or `POST /api/settings` with `{"name":"thinking","value":"low"}`. Only a route that has a thinking field reads this key, and a route that does not refuses it rather than ignoring it |
-| `thinking_budget` | — | The `messages` route's only way to think: the tokens set aside for reasoning, sent unchanged as `thinking.budget_tokens`. This api has no words for how hard to think, so the route takes a number and no level; naming `thinking` on it, or naming this key anywhere else, is refused when the model binding is read |
+| `reasoning_effort` | `auto` | A canonical reasoning effort: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. `auto` sends no control and lets the product and model decide. The product route maps the canonical value to its native vocabulary; `max` and `ultra` are distinct and are never converted into one another. Set it per session with `/reasoning`, the configuration sheet, or `POST /api/settings` with `{"name":"reasoning_effort","value":"low"}`. Only an effort route accepts this key; another route refuses it rather than ignoring it. The contract is in [reasoning-effort.md](design/reasoning-effort.md) |
+| `reasoning_budget` | — | The Anthropic `messages` route's reasoning control: a positive number of tokens sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Naming it on another route, or naming `reasoning_effort` on this one, is refused when the model binding is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the product's own catalogue says, which is where a number to write here comes from |
 
 The key is read from one fixed environment variable per product, named for who issues it — `NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
@@ -187,7 +187,7 @@ fast
   address         https://www.workbuddy.cn/v2   (default for this product)
   model        deepseek-v4.1-flash
   api_key      (from TENCENT_API_KEY: set, 59 characters)
-  thinking     auto
+  reasoning   auto
   context      250000
   sandbox      /home/me/work
   forbids      'X1', 'X2'

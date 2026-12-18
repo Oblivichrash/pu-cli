@@ -6,10 +6,12 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 
 - A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding. Shared provider implementations are named after the protocol (`chat-completions`, `messages`, `ollama-native`, `responses`), not after the product that first introduced it.
 - A **product** owns its identity and the routes it speaks.
-- A **route** owns one product's facts on one protocol: default address, catalogue override, headers, key requirement, request rewrite, usage aliases and billing. It does not copy the protocol's path, attachment shape or default catalogue reader.
-- A **model catalogue** owns capabilities: tools, images, reasoning, effort words and context window.
+- A **route** owns one product's facts on one protocol: default address, catalogue reader, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing. It does not copy the protocol's path or attachment encoding.
+- A **model catalogue** owns capabilities: tools, images, reasoning, supported canonical efforts and context window.
 
 `model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
+
+A product route is implemented by a `RouteAdapter`. The adapter reads the product's catalogue, maps canonical reasoning values to native words, supplies product headers, classifies native business codes and performs the small request rewrites that belong to that product. The protocol never branches on a product id.
 
 ## Product routes
 
@@ -17,11 +19,11 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 |---|---|---|---|
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
-| `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and effort vocabulary |
+| `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and reasoning vocabulary |
 | `nim` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
 | `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
 | `llamacpp` | `chat-completions` | `http://localhost:8080/v1` | local keyless server and `/audio/transcriptions` |
-| `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key` and `anthropic-version` |
+| `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key`, `anthropic-version` and a reasoning token budget |
 
 Every product names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
 
@@ -34,9 +36,9 @@ A listed route states what the product currently declares and is the support mat
 | Endpoint | `{address}/api/chat` | `{address}/chat/completions` | `{address}/messages` |
 | Auth | bearer when a key is set | bearer when a key is set | `x-api-key`; no bearer |
 | Stream | NDJSON, ends at `done:true` | SSE, normally ends at `[DONE]` | SSE with named events, ends at `message_stop` |
-| Temperature | `options.temperature` | `temperature` | `temperature`; omitted while thinking is enabled |
+| Temperature | `options.temperature` | `temperature` | `temperature`; omitted while reasoning is enabled |
 | Token cap | not sent | `max_tokens` when configured | always sent because the API requires it |
-| Thinking | `think:false` for `none`, otherwise the word | `reasoning_effort` | `thinking:{type:"enabled",budget_tokens}` |
+| Reasoning | `think:false` for canonical `off`, otherwise the native word | `reasoning_effort` | `thinking:{type:"enabled",budget_tokens}` |
 | Tool result | `role`, `tool_name`, `tool_call_id` | `role`, `tool_call_id` | `tool_result` block with `tool_use_id` |
 | Tool arguments | JSON object | JSON string | JSON object under `input` |
 | Reasoning reply | `message.thinking` | `delta.reasoning_content` | `thinking_delta`, with its signature kept beside it |
@@ -45,17 +47,20 @@ A listed route states what the product currently declares and is the support mat
 
 `responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [responses-remote-state.md](design/responses-remote-state.md).
 
+The canonical reasoning contract and the native vocabulary observations are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
+
 ## Attachments
 
-The session stores attachment bytes in the pager and keeps only their ids. Projection encodes them for the route:
+The session stores attachment bytes in the pager and keeps only their ids. The protocol encodes them:
 
-| Route shape | Encoding |
+| Protocol | Encoding |
 |---|---|
-| OpenAI content blocks | `image_url` items containing a `data:<media_type>;base64,` URL |
-| Ollama native images | base64 strings in the message's `images` array |
-| Anthropic blocks | reserved for image and document blocks, but the current projection refuses attachments before they are sent |
+| `chat-completions` | `image_url` items containing a `data:<media_type>;base64,` URL; files are refused |
+| `ollama-native` | base64 strings in the message's `images` array; files are refused |
+| `responses` | `input_image` items; files are refused |
+| `messages` | Anthropic `image` and `document` blocks with base64 sources |
 
-A file is therefore not sent by the current build. A dropped payload is refused rather than encoded as empty bytes. Size limits live in [configuration.md](configuration.md).
+A file is therefore sent only by the Anthropic messages protocol. A protocol that cannot carry one refuses it instead of silently dropping it. A dropped payload is also refused rather than encoded as empty bytes. Size limits live in [configuration.md](configuration.md).
 
 ## Usage and billing
 
@@ -70,56 +75,21 @@ Billing is a product fact. `RouteSpec::billing` names the field inside the usage
 
 ## Product request rewrites
 
-A route may own a request rewrite through `RouteSpec::normalize_request`; the common protocol does not name a product. WorkBuddy's rewrite lives in `src/products/workbuddy/payload.cpp` and:
+A route adapter may rewrite the request after the protocol has encoded it. WorkBuddy's rewrite lives in `src/products/workbuddy/payload.cpp` and:
 
 - merges adjacent assistant tool calls,
 - moves non-tool messages behind their tool results,
 - drops orphaned calls and results,
 - applies the upstream token floor for the model ids that require it.
 
-The reasoning rewrite and business-code classification live beside it in `src/products/workbuddy/`.
-
-## Reading a stream
-
-`core::SseParser` owns SSE framing. It joins multiple `data:` lines, accepts a final frame without a blank line, ignores `event`, `id` and `retry`, and can treat bare lines as events for NDJSON. A frame with no parseable data is a `bad_response`, not an empty reply.
-
-OpenAI-compatible parallel tool calls are accumulated by `index`, falling back to the call id. `[DONE]` ends the visible stream; without it, a tool call whose arguments never became valid JSON is dropped.
-
-Unknown keys, block kinds, event kinds and finish reasons are recorded in the turn's unread field with their dotted path and value. The record is capped at 512 bytes per value and 16 KiB per turn. `pu probe` remains the full census tool.
+Reasoning is resolved before this stage, so the rewrite does not interpret reasoning words. Business-code classification lives beside it in `src/products/workbuddy/`.
 
 ## Retries and deadlines
 
-`src/core/retry.cpp` decides whether a failure is worth repeating. `408`, `429`, `500`, `502`, `503` and `504` are retried; other `4xx` responses are not. The wait doubles from 500 ms to an 8 s ceiling, and a valid `Retry-After` replaces it.
-
-`HttpBudgets` bounds each request phase:
-
-| Budget | Value | Bounds |
-|---|---:|---|
-| `connect` | 10s | TCP and TLS |
-| `write_idle` | 30s | request body |
-| `header_idle` | 30s | response headers |
-| `stream_idle` | 300s | idle time between body bytes |
-| `read_idle` | 30s | catalogue or health read |
-
-A timed-out request gets one fresh attempt, not the full retry count. Retries stop once text, reasoning or a tool call has reached the reader.
+`core::WithRetry` decides whether a failure is worth repeating. `408`, `429`, `500`, `502`, `503` and `504` are retried; other `4xx` responses are not. The wait doubles from 500 ms to an 8 s ceiling, and a valid `Retry-After` replaces it. A timed-out request gets one fresh attempt, not the full retry count. Retries stop once text, reasoning or a tool call has reached the reader.
 
 ## Adding a product or protocol
 
-A product is a directory under `src/products/<product>/`, one static library, and one explicit entry in `src/products/registry.cpp`. Most products need one `ListedRoute`; a product with a different catalogue, headers, request rewrite, usage shape or billing declares those on its route.
+A product is a directory under `src/products/<product>/`, one static library, and one explicit entry in `src/products/registry.cpp`. Its route adapter owns the product's catalogue, headers, reasoning vocabulary, request rewrite, error classification, usage aliases and billing.
 
-A protocol is one file under `src/llm/protocols/`, one `ProtocolSpec` row, and a provider only when its stream needs a different parser. The protocol owns the path and body; the route reads them rather than copying them.
-
-The measured effort vocabularies are in [reasoning-effort.md](design/reasoning-effort.md), and the model-capability boundary is in [model-capabilities.md](design/model-capabilities.md).
-
-## Observed context windows
-
-These are observations, not limits enforced by the build:
-
-| Endpoint | Observation |
-|---|---|
-| DeepSeek | `context_window: 1048576` in `/v1/models` |
-| Ollama `chat-completions` | no reachable catalogue field for the window |
-| NVIDIA NIM | no window in `/v1/models` |
-| WorkBuddy | `maxInputTokens` in `/v3/config`; the enforced ceiling is lower than the published value |
-
-`pu models --detail caps` prints the current observation. `model_binding.context_window` is the value used by the page's usage reading.
+A protocol is one directory under `src/llm/protocols/`, one `ProtocolSpec` row and a provider when its stream needs a different parser. The protocol owns the path, body, stream framing, tool shape and attachment encoding; the route reads them rather than copying them.

@@ -8,10 +8,8 @@
 #include <string_view>
 #include <vector>
 
-#include <boost/json.hpp>
-
-#include "pu/llm/error.hpp"
 #include "pu/model/listing.hpp"
+#include "pu/model/reasoning.hpp"
 #include "pu/model/usage_shape.hpp"
 
 namespace pu {
@@ -23,7 +21,7 @@ class HttpClient;
 }
 
 namespace llm {
-class ModelLister;
+class RouteAdapter;
 }
 
 }  // namespace pu
@@ -68,57 +66,24 @@ struct Billing {
   std::string_view unit;
 };
 
-enum class AttachmentFormat {
-  kNone,
-  kChatCompletionsBlocks,
-  kMessagesBlocks,
-  kOllamaNativeImages,
-};
-
 std::span<const std::string_view> ProtocolNames();
 std::string_view ProtocolName(Protocol protocol);
 std::optional<Protocol> ParseProtocol(std::string_view name);
 
 std::string_view ProtocolNamesList();
 
-using RequestNormalizer = void (*)(boost::json::value&);
+using RouteAdapterFactory = std::shared_ptr<llm::RouteAdapter> (*)();
 
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
-  // A product may override the protocol's catalogue reader and headers.
-  std::unique_ptr<llm::ModelLister> (*make_listing)() = nullptr;
-  std::vector<std::string> (*listing_headers)() = nullptr;
+  RouteAdapterFactory make_adapter = nullptr;
   std::string_view transcription_path;
-  AttachmentFormat attachments = AttachmentFormat::kNone;
-  std::span<const std::string_view> static_headers{};
-  std::vector<std::string> (*per_turn_headers)(std::string_view conversation_id) = nullptr;
   Billing billing{};
   KeyRequirement key_requirement = KeyRequirement::kRequired;
-  // The keys this route reads from agents.json's endpoint object. A key a route
-  // does not name is refused rather than ignored, so a value cannot sit in the
-  // file meaning nothing.
-  std::span<const std::string_view> keys{};
+  ReasoningControl reasoning_control = ReasoningControl::kNone;
   UsageShape usage_shape{};
-  RequestNormalizer normalize_request = nullptr;
-  // Answers what became of a request the upstream named by one of its own business
-  // codes; a default-constructed errc when the code means nothing on this route.
-  llm::errc (*business_kind)(std::string_view code) = nullptr;
-  // Words a route reads where its catalogue publishes none. This is the route's
-  // measured vocabulary, not a model capability: a catalogue entry that names
-  // levels still decides first.
-  std::vector<std::string> (*effort_names)() = nullptr;
-  // The effort words the catalogue says the selected model accepts.
-  std::vector<std::string> (*supported_efforts)(
-      const ModelBinding&, const std::shared_ptr<http::HttpClient>&) = nullptr;
-  // A route's request rewrite for reasoning fields it owns.
-  void (*normalize_reasoning)(boost::json::value&, std::span<const std::string>) = nullptr;
 };
-
-// The levels a model says its own chat template renders, highest-alias only.
-// The vocabulary is the product's, so it is read from the catalogue rather than
-// kept as a second list here that would drift from it.
-std::vector<std::string> RouteEffortNames(ProductId id, Protocol protocol);
 
 std::string DefaultAddressFor(ProductId id, std::optional<Protocol> protocol = std::nullopt);
 
@@ -159,9 +124,6 @@ const RouteSpec& RouteSpecFor(ProductId id, std::optional<Protocol> protocol);
 inline const RouteSpec& DefaultRoute(ProductId id) { return RouteSpecFor(id, std::nullopt); }
 
 bool CarriesProtocol(ProductId id, Protocol protocol);
-
-AttachmentFormat RouteAttachments(ProductId id, Protocol protocol);
-
-std::string ProductsTakingFiles();
+std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
 
 }  // namespace pu::model

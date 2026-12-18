@@ -2,6 +2,7 @@
 #include "products/support.hpp"
 
 #include "pu/config/error.hpp"
+#include "pu/llm/route_adapter.hpp"
 
 #include <span>
 #include <string>
@@ -75,11 +76,6 @@ const RouteSpec& RouteSpecFor(ProductId id, std::optional<Protocol> protocol) {
           std::string(ProtocolName(*protocol)) + "'. Supported protocols: " + supported};
 }
 
-std::vector<std::string> RouteEffortNames(ProductId id, Protocol protocol) {
-  const RouteSpec& route = RouteSpecFor(id, protocol);
-  return route.effort_names ? route.effort_names() : std::vector<std::string>{};
-}
-
 bool CarriesProtocol(ProductId id, Protocol protocol) {
   for (const RouteSpec& route : ProductForId(id).routes) {
     if (route.protocol == protocol) return true;
@@ -87,22 +83,14 @@ bool CarriesProtocol(ProductId id, Protocol protocol) {
   return false;
 }
 
-AttachmentFormat RouteAttachments(ProductId, Protocol protocol) {
-  return llm::ProtocolSpecFor(protocol).attachments;
-}
-
-std::string ProductsTakingFiles() {
-  std::string names;
-  for (const Product& product : Products()) {
-    bool takes_files = false;
-    for (const RouteSpec& route : product.routes) {
-      if (llm::ProtocolSpecFor(route.protocol).attachments == AttachmentFormat::kMessagesBlocks) takes_files = true;
-    }
-    if (!takes_files) continue;
-    if (!names.empty()) names += " or ";
-    names += product.name;
+std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol) {
+  const RouteSpec& route = RouteSpecFor(id, protocol);
+  if (route.make_adapter == nullptr) {
+    throw std::system_error{config::errc::invalid_config,
+                            "Route has no product adapter: " + std::string(ProductName(id)) + " " +
+                                std::string(ProtocolName(protocol))};
   }
-  return names;
+  return route.make_adapter();
 }
 
 }  // namespace pu::model

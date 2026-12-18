@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,9 +25,7 @@ struct ModelBinding {
   float temperature = 0.7f;
   std::optional<std::string> system_prompt;
   std::optional<int> max_tokens;
-  // The values of the keys this route names beyond the ones above, held as the
-  // file wrote them. A route that does not name a key cannot carry it.
-  std::map<std::string, boost::json::value> route_values;
+  ReasoningOptions reasoning;
   std::optional<float> top_p;
   std::optional<int> seed;
   std::vector<std::string> stop;
@@ -41,24 +38,6 @@ struct ModelBinding {
   std::optional<std::string> speech_address;
   std::optional<std::string> speech_voice;
 
-  std::string Thinking() const {
-    const std::string level = RouteValue("thinking");
-    return level.empty() ? "auto" : level;
-  }
-  int ThinkingBudget() const { return RouteInt("thinking_budget"); }
-
-  std::string RouteValue(std::string_view key) const {
-    const auto it = route_values.find(std::string(key));
-    if (it == route_values.end() || !it->second.is_string()) return "";
-    return boost::json::value_to<std::string>(it->second);
-  }
-
-  int RouteInt(std::string_view key) const {
-    const auto it = route_values.find(std::string(key));
-    if (it == route_values.end() || !it->second.is_int64()) return 0;
-    return static_cast<int>(it->second.as_int64());
-  }
-
   std::string TranscriptionHost() const {
     return transcription_address.has_value() ? *transcription_address : address;
   }
@@ -70,22 +49,6 @@ struct ModelBinding {
   const RouteSpec& Route() const { return RouteSpecFor(product, protocol); }
   Protocol ProtocolId() const { return protocol; }
 };
-
-inline std::string RouteKeyList(const ModelBinding& cfg) {
-  std::string names;
-  for (const std::string_view named : cfg.Route().keys) {
-    if (!names.empty()) names += ", ";
-    names += std::string(named);
-  }
-  return names.empty() ? std::string("no thinking key") : names;
-}
-
-inline bool RouteNamesKey(const ModelBinding& cfg, std::string_view key) {
-  for (const std::string_view named : cfg.Route().keys) {
-    if (named == key) return true;
-  }
-  return false;
-}
 
 void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j);
 ModelBinding ReadModelBinding(const boost::json::value& j);
@@ -100,10 +63,11 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"temperature", cfg.temperature},
   };
   j.as_object()["protocol"] = ProtocolName(cfg.protocol);
-  if (RouteNamesKey(cfg, "thinking")) j.as_object()["thinking"] = cfg.Thinking();
-  for (const auto& [key, value] : cfg.route_values) {
-    if (key == "thinking") continue;
-    j.as_object()[key] = value;
+  if (cfg.reasoning.effort) {
+    j.as_object()["reasoning_effort"] = std::string(ReasoningEffortName(*cfg.reasoning.effort));
+  }
+  if (cfg.reasoning.budget_tokens) {
+    j.as_object()["reasoning_budget"] = *cfg.reasoning.budget_tokens;
   }
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;

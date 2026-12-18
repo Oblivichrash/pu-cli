@@ -4,6 +4,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "llm/request_style.hpp"
+#include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -29,8 +30,7 @@ class MessagesProvider : public StreamingProvider {
     int max_tokens = 8192;
     std::optional<float> top_p;
     std::vector<std::string> stop;
-    std::string thinking = "auto";
-    std::optional<int> thinking_budget;
+    model::NativeReasoning reasoning;
   };
 
   explicit MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

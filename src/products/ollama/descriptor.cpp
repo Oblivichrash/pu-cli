@@ -7,10 +7,11 @@ namespace pu::products {
 namespace {
 
 const std::array<model::RouteSpec, 2> kRoutes = {{
-    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434", kLevelKey,
-                OllamaEfforts, model::KeyRequirement::kOptional),
-    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1", kLevelKey,
-                CloudEfforts),
+    ListedRoute(model::Protocol::kOllamaNative, "http://localhost:11434",
+                &MakeOllamaNativeRoute, model::ReasoningControl::kEffort,
+                model::KeyRequirement::kOptional),
+    ListedRoute(model::Protocol::kChatCompletions, "https://ollama.com/v1",
+                &MakeOllamaCloudRoute, model::ReasoningControl::kEffort),
 }};
 
 const std::array<model::Product, 1> kProduct = {{

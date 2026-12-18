@@ -66,7 +66,10 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
   };
 
   for (const ContentBlock& block : message.content) {
-    if (block.kind == BlockKind::kText) continue;
+    if (block.kind == BlockKind::kText) {
+      if (!block.text.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", block.text}});
+      continue;
+    }
     if (block.kind == BlockKind::kImage) {
       blocks.push_back(boost::json::value{
           {"type", "image"},
@@ -93,20 +96,8 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
     }
   }
 
-  if (blocks.empty() && !message.content.empty()) {
-    for (const ContentBlock& block : message.content) {
-      if (block.IsText() && !block.text.empty()) {
-        blocks.push_back(boost::json::value{{"type", "text"}, {"text", block.text}});
-      }
-    }
-  }
   if (blocks.empty()) blocks.push_back(boost::json::value{{"type", "text"}, {"text", ""}});
   return boost::json::value{{"role", message.role}, {"content", std::move(blocks)}};
-}
-
-boost::json::value ThinkingField(const std::optional<int>& budget) {
-  if (!budget) return nullptr;
-  return boost::json::value{{"type", "enabled"}, {"budget_tokens", *budget}};
 }
 
 }  // namespace
@@ -138,10 +129,13 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (!config_.stop.empty()) req.as_object()["stop_sequences"] = boost::json::value_from(config_.stop);
 
-  if (boost::json::value thinking = ThinkingField(config_.thinking_budget);
-      !thinking.is_null()) {
-    req.as_object()["thinking"] = std::move(thinking);
+  if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+    req.as_object()["thinking"] = boost::json::value{
+        {"type", "enabled"}, {"budget_tokens", config_.reasoning.budget_tokens}};
     req.as_object().erase("temperature");
+  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+    throw std::system_error{llm::errc::not_supported,
+                            "this protocol does not carry a reasoning effort"};
   }
 
   std::string system_text;

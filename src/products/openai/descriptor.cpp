@@ -7,20 +7,10 @@ namespace pu::products {
 namespace {
 
 const std::array<model::RouteSpec, 2> kRoutes = {{
-    {
-        .protocol = model::Protocol::kChatCompletions,
-        .default_address = "https://api.openai.com/v1",
-        .transcription_path = {},
-        .keys = kLevelKey,
-        .effort_names = CloudEfforts,
-    },
-    {
-        .protocol = model::Protocol::kResponses,
-        .default_address = "https://api.openai.com/v1",
-        .transcription_path = {},
-        .keys = kLevelKey,
-        .effort_names = CloudEfforts,
-    },
+    ListedRoute(model::Protocol::kChatCompletions, "https://api.openai.com/v1",
+                &MakeOpenAiRoute, model::ReasoningControl::kEffort),
+    ListedRoute(model::Protocol::kResponses, "https://api.openai.com/v1",
+                &MakeOpenAiRoute, model::ReasoningControl::kEffort),
 }};
 
 const std::array<model::Product, 1> kProduct = {{

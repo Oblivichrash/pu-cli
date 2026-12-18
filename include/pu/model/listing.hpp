@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-
 #include <boost/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "pu/model/reasoning.hpp"
 
 namespace pu::model {
 
 struct Capabilities {
-  bool supports_tools = false;
-  bool supports_images = false;
-  bool supports_reasoning = false;
-  bool only_reasoning = false;
-  bool can_disable_thinking = false;
-  std::vector<std::string> efforts;
-  std::vector<std::string> supported_reasoning_levels;
-  std::string default_effort;
-  std::vector<std::string> modalities_input;
-  int max_input_tokens = 0;
+  std::optional<bool> supports_tools;
+  std::optional<bool> supports_images;
+  std::optional<ReasoningSupport> reasoning;
+  std::optional<int> max_input_tokens;
   std::string credits;
+  std::vector<std::string> modalities_input;
 };
 
 struct ModelEntry {

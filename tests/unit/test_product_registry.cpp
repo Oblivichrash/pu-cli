@@ -3,6 +3,7 @@
 
 #include "pu/model/model_binding.hpp"
 #include "pu/model/product.hpp"
+#include "pu/llm/route_adapter.hpp"
 
 #include <set>
 #include <string>
@@ -63,6 +64,36 @@ TEST_CASE("A product refuses every protocol it does not declare", "[product][reg
       }
       if (declared) continue;
       REQUIRE_THROWS_AS(model::RouteSpecFor(product.id, protocol), std::system_error);
+    }
+  }
+}
+TEST_CASE("Every product route owns an adapter that matches its reasoning control",
+          "[product][registry]") {
+  for (const model::Product& product : model::Products()) {
+    for (const model::RouteSpec& route : product.routes) {
+      REQUIRE(route.make_adapter != nullptr);
+      const std::shared_ptr<llm::RouteAdapter> adapter =
+          model::RouteAdapterFor(product.id, route.protocol);
+      REQUIRE(adapter != nullptr);
+      if (route.reasoning_control == model::ReasoningControl::kEffort) {
+        REQUIRE_FALSE(adapter->FallbackEfforts().empty());
+        model::ReasoningOptions options;
+        options.effort = model::ReasoningEffort::kHigh;
+        const model::NativeReasoning resolved =
+            adapter->ResolveReasoning(options, model::ModelProfile{});
+        REQUIRE(resolved.kind == model::NativeReasoning::Kind::kEffort);
+        REQUIRE(resolved.native_word == "high");
+      } else if (route.reasoning_control == model::ReasoningControl::kBudget) {
+        REQUIRE(adapter->FallbackEfforts().empty());
+        model::ReasoningOptions options;
+        options.budget_tokens = 4096;
+        const model::NativeReasoning resolved =
+            adapter->ResolveReasoning(options, model::ModelProfile{});
+        REQUIRE(resolved.kind == model::NativeReasoning::Kind::kBudget);
+        REQUIRE(resolved.budget_tokens == 4096);
+      } else {
+        REQUIRE(adapter->FallbackEfforts().empty());
+      }
     }
   }
 }

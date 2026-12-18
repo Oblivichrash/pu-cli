@@ -533,7 +533,7 @@ TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
 
   REQUIRE(result.content == "pong");
   // The thinking went to stderr, under a line of its own; stdout keeps the reply alone.
-  REQUIRE(thinking.str().find("\nthinking:\n") != std::string::npos);
+  REQUIRE(thinking.str().find("\nreasoning:\n") != std::string::npos);
   REQUIRE(thinking.str().find("the user wants one word") != std::string::npos);
 
   platform::ShutdownToken()->store(was_set, std::memory_order_release);

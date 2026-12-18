@@ -16,17 +16,12 @@ constexpr std::string_view kContainers[] = {"message", "delta", "content_block",
 constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
-                                              std::shared_ptr<pu::http::HttpClient> http) {
+                                              std::shared_ptr<pu::http::HttpClient> http,
+                                              ProviderContext context) {
   MessagesProvider::Config protocol;
-  FillProtocolConfig(protocol, cfg);
+  FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
   return std::make_unique<MessagesProvider>(std::move(protocol), std::move(http));
-}
-
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<MessagesModelLister>(); }
-
-std::vector<std::string> ListingHeaders() {
-  return {std::string("anthropic-version: ") + MessagesProvider::kApiVersion};
 }
 
 std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
@@ -45,13 +40,17 @@ const ProtocolSpec& MessagesSpec() {
       .protocol = model::Protocol::kMessages,
       .name = "messages",
       .endpoint_path = "/messages",
-      .attachments = model::AttachmentFormat::kMessagesBlocks,
-      .capabilities = {true, true, true, true, false, true, true, false},
+      .capabilities = {.streaming = true,
+                       .tool_calls = true,
+                       .image_input = true,
+                       .file_input = true,
+                       .structured_output = false,
+                       .reasoning = true,
+                       .usage = true,
+                       .server_state = false},
       .reply = kReply,
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
-      .make_listing = &MakeListing,
-      .listing_headers = &ListingHeaders,
   };
   return shape;
 }

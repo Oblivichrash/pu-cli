@@ -358,3 +358,12 @@ TEST_CASE("A product that refuses continuations stops being offered one", "[resp
   REQUIRE(bodies.size() == 2);
   REQUIRE_FALSE(result.response_id.has_value());
 }
+TEST_CASE("ResponsesProvider refuses a file attachment instead of dropping it", "[responses]") {
+  Harness harness(RemoteConfig());
+  ChatMessage message;
+  message.id = 1;
+  message.role = "user";
+  message.content = {ContentBlock{BlockKind::kFile, {}, "xyz", "text/plain", "note.txt", {}}};
+  const std::vector<ChatMessage> history{message};
+  REQUIRE_THROWS_AS(harness->Chat(ChatRequest(history, {})), std::system_error);
+}

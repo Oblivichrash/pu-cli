@@ -62,8 +62,11 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
       {"address", entry.model_binding.address},
       {"model", entry.model_binding.model},
       {"temperature", entry.model_binding.temperature},
-      {"thinking", entry.model_binding.Thinking()},
   };
+  if (entry.model_binding.reasoning.effort) {
+    endpoint.as_object()["reasoning_effort"] =
+        std::string(model::ReasoningEffortName(*entry.model_binding.reasoning.effort));
+  }
   if (entry.model_binding.context_window) {
     endpoint.as_object()["context_window"] = *entry.model_binding.context_window;
   }
@@ -614,7 +617,7 @@ TEST_CASE("ExpandEnvVars warns on undefined variable", "[agent_config]") {
   REQUIRE(cfg.model_binding.system_prompt->empty());
 }
 
-TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
+TEST_CASE("LoadAgentsConfig reads a reasoning effort", "[agent_config]") {
   TempConfigFile tmp;
   std::string json = R"({
         "name": "deepseek",
@@ -622,12 +625,12 @@ TEST_CASE("LoadAgentsConfig reads a thinking level", "[agent_config]") {
           "product": "openai", "protocol": "chat-completions",
           "address": "https://api.deepseek.com/v1",
           "model": "deepseek-reasoner",
-          "thinking": "high"
+          "reasoning_effort": "high"
         }
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.model_binding.Thinking() == "high");
+  REQUIRE(cfg.model_binding.reasoning.effort == model::ReasoningEffort::kHigh);
 }
 
 TEST_CASE("A top-level system prompt becomes the endpoint's prompt", "[agent_config]") {
@@ -659,7 +662,7 @@ TEST_CASE("A nested system prompt is refused", "[agent_config]") {
                       Catch::Matchers::ContainsSubstring("'system_prompt' belongs at the agent level"));
 }
 
-TEST_CASE("A thinking level named default is refused", "[agent_config]") {
+TEST_CASE("An unknown reasoning effort is refused", "[agent_config]") {
   TempConfigFile tmp;
   tmp.write(R"({
         "name": "chat",
@@ -667,12 +670,12 @@ TEST_CASE("A thinking level named default is refused", "[agent_config]") {
           "product": "openai", "protocol": "chat-completions",
           "address": "https://api.openai.com/v1",
           "model": "gpt-4.1",
-          "thinking": "default"
+          "reasoning_effort": "default"
         }
       })");
 
   REQUIRE_THROWS_WITH(config::LoadAgentConfig(tmp.path.string()),
-                      Catch::Matchers::ContainsSubstring("use 'auto'"));
+                      Catch::Matchers::ContainsSubstring("Unknown reasoning effort"));
 }
 
 TEST_CASE("LoadAgentsConfig reads the context window a file names", "[agent_config]") {
@@ -705,22 +708,22 @@ TEST_CASE("LoadAgentsConfig uses defaults for an absent endpoint option", "[agen
       })";
   tmp.write(json);
   config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(cfg.model_binding.Thinking() == "auto");
+  REQUIRE_FALSE(cfg.model_binding.reasoning.effort.has_value());
 }
 
-TEST_CASE("Agents config writer round-trips a thinking level", "[agent_config]") {
+TEST_CASE("Agents config writer round-trips a reasoning effort", "[agent_config]") {
   TempConfigFile tmp;
   config::AgentEntry entry;
   entry.name = "deepseek";
   entry.model_binding.product = model::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.deepseek.com/v1";
   entry.model_binding.model = "deepseek-reasoner";
-  entry.model_binding.route_values["thinking"] = "medium";
+  entry.model_binding.reasoning.effort = model::ReasoningEffort::kMedium;
 
   REQUIRE_NOTHROW(WriteAgentsConfigForTest(tmp.path.string(), entry));
 
   config::AgentEntry loaded = config::LoadAgentConfig(tmp.path.string());
-  REQUIRE(loaded.model_binding.Thinking() == "medium");
+  REQUIRE(loaded.model_binding.reasoning.effort == model::ReasoningEffort::kMedium);
 }
 
 TEST_CASE("A rendered entry copies the file's own surroundings and expands nothing",
@@ -733,7 +736,7 @@ TEST_CASE("A rendered entry copies the file's own surroundings and expands nothi
       "model": "some-model",
       "temperature": 0.3,
       "max_tokens": 4096,
-      "thinking": "high"
+      "reasoning_effort": "high"
     },
     "security": {"sandbox_root": ".", "forbidden_patterns": ["the-change-directory-word"]}
   })");
@@ -760,11 +763,16 @@ TEST_CASE("A rendered entry names a level a reasoning-only model cannot run with
   })");
 
   model::ModelEntry model{"glm-5.1", {}};
-  model.caps.only_reasoning = true;
-  model.caps.efforts = {"low", "medium", "high"};
+  model.caps.reasoning = model::ReasoningSupport{
+      {model::ReasoningEffort::kLow, model::ReasoningEffort::kMedium,
+       model::ReasoningEffort::kHigh},
+      std::nullopt,
+      false,
+      true,
+  };
 
   const std::string rendered = config::FormatAgentEntry(model, source);
-  REQUIRE(rendered.find("\"thinking\": \"high\"") != std::string::npos);
+  REQUIRE(rendered.find("\"reasoning_effort\": \"high\"") != std::string::npos);
 }
 
 TEST_CASE("A rendered entry leaves a model that does not require a level alone",
@@ -775,7 +783,7 @@ TEST_CASE("A rendered entry leaves a model that does not require a level alone",
   })");
 
   const std::string rendered = config::FormatAgentEntry(model::ModelEntry{"plain", {}}, source);
-  REQUIRE(rendered.find("thinking") == std::string::npos);
+  REQUIRE(rendered.find("reasoning_effort") == std::string::npos);
   REQUIRE(rendered.find("\"name\": \"plain\"") != std::string::npos);
 }
 

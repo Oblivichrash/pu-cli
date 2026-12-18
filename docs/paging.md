@@ -38,7 +38,7 @@ A line count alone is not a size, though. A minified JSON document is one line o
 Two limits follow from the store being a store:
 
 - **Reading never re-runs the command and never replaces what is stored.** Only running a new command stores a new run, so a model may read as much of one command's output as it needs before running the next.
-- **A stored run expires only when it is dropped** — the last 8 runs within 4 MiB, both configurable under [`paging`](configuration.md#paging). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake — a bare counter would have made the first run of every process the same run. A line number whose run is gone is refused.
+- **A stored run expires only when it is dropped** — the last 8 runs within 4 MiB, both configurable under [`paging`](configuration.md#model-binding-and-protocol-contract). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake — a bare counter would have made the first run of every process the same run. A line number whose run is gone is refused.
 
 ## A turn keeps one page per source
 

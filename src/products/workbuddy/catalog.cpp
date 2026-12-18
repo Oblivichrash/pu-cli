@@ -2,6 +2,7 @@
 #include "products/workbuddy/catalog.hpp"
 
 #include "llm/listing_support.hpp"
+#include "products/support.hpp"
 
 #include <boost/json.hpp>
 
@@ -13,7 +14,6 @@ namespace pu::products {
 namespace {
 
 using llm::ArrayAt;
-using llm::BoolField;
 using llm::Field;
 using llm::FillDisplay;
 using llm::ReadStrings;
@@ -37,24 +37,33 @@ const model::CatalogShape& WorkBuddyCatalogShape() {
 }
 
 void ApplyWorkBuddyReasoning(const boost::json::object& fields, model::Capabilities& caps) {
+  const model::ReasoningDialect dialect = WorkBuddyEffortDialect();
   const boost::json::value* reasoning = Field(fields, "reasoning");
   if (reasoning == nullptr || !reasoning->is_object()) return;
   const boost::json::object& object = reasoning->as_object();
+  model::ReasoningSupport support;
+  if (caps.reasoning) support.requires_level = caps.reasoning->requires_level;
   if (const boost::json::value* disable = Field(object, "canDisableThinking");
       disable != nullptr && disable->is_bool()) {
-    caps.can_disable_thinking = disable->as_bool();
+    support.can_disable = disable->as_bool();
   }
-  caps.default_effort = StringField(object, "defaultEffort");
-  if (caps.default_effort.empty()) caps.default_effort = StringField(object, "effort");
+  std::string native_default = StringField(object, "defaultEffort");
+  if (native_default.empty()) native_default = StringField(object, "effort");
+  if (const std::optional<model::ReasoningEffort> effort =
+          model::CanonicalEffort(dialect, native_default);
+      effort) {
+    support.default_level = effort;
+  }
   if (const boost::json::value* efforts = Field(object, "supportedEfforts");
       efforts != nullptr && efforts->is_array()) {
-    caps.efforts = ReadStrings(*efforts);
+    for (const std::string& native : ReadStrings(*efforts)) {
+      const std::optional<model::ReasoningEffort> effort =
+          model::CanonicalEffort(dialect, native);
+      if (effort) support.levels.push_back(*effort);
+    }
   }
-  for (const std::string& level : caps.efforts) {
-    if (level.empty() || level == "off" || level == "none") continue;
-    caps.supported_reasoning_levels.push_back(level);
-  }
-  if (caps.supports_images) caps.modalities_input = {"text", "image"};
+  caps.reasoning = std::move(support);
+  if (caps.supports_images.value_or(false)) caps.modalities_input = {"text", "image"};
 }
 
 std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& parsed,
@@ -84,7 +93,7 @@ std::vector<model::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& pa
       const std::string id = StringField(fields, "id");
       if (id.empty()) continue;
       listed.push_back(id);
-      model::Capabilities caps = llm::ReadCapabilities(fields, shape);
+      model::Capabilities caps = llm::ReadCapabilities(fields, shape, WorkBuddyEffortDialect());
       ApplyWorkBuddyReasoning(fields, caps);
       model::ModelEntry model{id, std::move(caps), {}, {}, item};
       FillDisplay(shape, model);

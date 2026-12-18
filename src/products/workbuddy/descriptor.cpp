@@ -4,7 +4,6 @@
 #include "pu/core/uuid.hpp"
 #include "products/workbuddy/catalog.hpp"
 #include "products/workbuddy/payload.hpp"
-#include "products/workbuddy/reasoning.hpp"
 
 #include "pu/llm/model_factory.hpp"
 
@@ -76,38 +75,59 @@ llm::errc BusinessKind(std::string_view code) {
   return llm::errc{};
 }
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() {
-  return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
-}
-
-std::vector<std::string> SupportedEfforts(
-    const model::ModelBinding& cfg, const std::shared_ptr<pu::http::HttpClient>& http) {
-  try {
-    for (const model::ModelEntry& entry : llm::ListModels(cfg, *http)) {
-      if (entry.id == cfg.model) return entry.caps.efforts;
-    }
-  } catch (const std::exception&) {
-    return {};
+class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
+ public:
+  std::unique_ptr<llm::ModelLister> MakeListing() const override {
+    return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
   }
-  return {};
+
+  std::vector<std::string> ListingHeaders() const override { return ::pu::products::ListingHeaders(); }
+
+  llm::RequestStyle MakeRequestStyle(std::string_view conversation_id) const override {
+    llm::RequestStyle style;
+    for (const std::string_view line : kRequestHeaders) style.static_headers.emplace_back(line);
+    style.turn_headers = &TurnHeaders;
+    style.conversation_id = std::string(conversation_id);
+    return style;
+  }
+
+  std::vector<model::ReasoningEffort> FallbackEfforts() const override {
+    std::vector<model::ReasoningEffort> efforts;
+    for (const auto& [effort, word] : WorkBuddyEffortDialect().labels) {
+      (void)word;
+      efforts.push_back(effort);
+    }
+    return efforts;
+  }
+
+  model::NativeReasoning ResolveReasoning(
+      const model::ReasoningOptions& requested,
+      const model::ModelProfile& profile) const override {
+    return model::ResolveReasoning(WorkBuddyEffortDialect(), requested, profile.reasoning);
+  }
+
+  void AdaptWireRequest(boost::json::value& body) const override {
+    NormalizeWorkBuddyRequest(body);
+  }
+
+  llm::errc ClassifyError(std::string_view native_code) const override {
+    return BusinessKind(native_code);
+  }
+};
+
+std::shared_ptr<llm::RouteAdapter> MakeWorkBuddyRoute() {
+  return std::make_shared<WorkBuddyRouteAdapter>();
 }
 
 const std::array<model::RouteSpec, 1> kRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "https://www.workbuddy.cn/v2",
-        .make_listing = &MakeListing,
-        .listing_headers = &ListingHeaders,
+        .make_adapter = &MakeWorkBuddyRoute,
         .transcription_path = {},
-        .static_headers = kRequestHeaders,
-        .per_turn_headers = &TurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},
-        .keys = kLevelKey,
-        .normalize_request = &NormalizeWorkBuddyRequest,
-        .business_kind = &BusinessKind,
-        .effort_names = CloudEfforts,
-        .supported_efforts = &SupportedEfforts,
-        .normalize_reasoning = &NormalizeWorkBuddyReasoning,
+        .key_requirement = model::KeyRequirement::kRequired,
+        .reasoning_control = model::ReasoningControl::kEffort,
     },
 }};
 

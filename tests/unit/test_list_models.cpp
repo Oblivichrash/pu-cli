@@ -135,9 +135,16 @@ TEST_CASE("[list_models] a model's own effort levels are what the listing report
   const auto models = llm::ListModels(
       ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.size() == 2);
-  REQUIRE(models[0].caps.efforts ==
-          std::vector<std::string>{"none", "minimal", "low", "medium", "high", "xhigh", "max"});
-  REQUIRE(models[1].caps.efforts.empty());
+  REQUIRE(models[0].caps.reasoning);
+  REQUIRE(models[0].caps.reasoning->levels ==
+          std::vector<model::ReasoningEffort>{model::ReasoningEffort::kOff,
+                                              model::ReasoningEffort::kMinimal,
+                                              model::ReasoningEffort::kLow,
+                                              model::ReasoningEffort::kMedium,
+                                              model::ReasoningEffort::kHigh,
+                                              model::ReasoningEffort::kXHigh,
+                                              model::ReasoningEffort::kMax});
+  REQUIRE_FALSE(models[1].caps.reasoning.has_value());
 }
 
 TEST_CASE("[list_models] a declared window is read when no capability field named one",
@@ -154,39 +161,11 @@ TEST_CASE("[list_models] a declared window is read when no capability field name
       ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].caps.max_input_tokens == 8192);
-  REQUIRE(models[1].caps.max_input_tokens == 0);
+  REQUIRE_FALSE(models[1].caps.max_input_tokens.has_value());
 }
 
-TEST_CASE("[list_models] a schema's own display names feed the label and the summary",
-          "[list_models]") {
+TEST_CASE("[list_models] an api key rides the request as a bearer header", "[list_models]") {
   auto [http, mock] = MakeMockHttpClient();
-  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
-    return pu::http::Response{200, R"({"data":[
-      {"id":"one","display_name":"Model One","blurb":"The first","credits":"x1"}
-    ]})"};
-  };
-
-  model::ModelBinding endpoint = ModelBindingOfType(model::ProductId::kOpenAI, "https://x.example/v1");
-  const model::CatalogShape named{
-      .container = "data",
-      .id_key = "id",
-      .credits = "credits",
-      .name_key = "display_name",
-      .description_keys = {"blurb"},
-  };
-  const auto models = llm::ListModels(endpoint, *mock, named);
-  REQUIRE(models.size() == 1);
-  REQUIRE(models[0].label == "one - Model One * x1");
-  REQUIRE(models[0].summary == "The first");
-
-  const auto plain = llm::ListModels(endpoint, *mock);
-  REQUIRE(plain[0].label.empty());
-  REQUIRE(plain[0].summary.empty());
-  const std::vector<std::string> unread = llm::UnreadCatalogueKeys(endpoint, plain);
-  REQUIRE(std::find(unread.begin(), unread.end(), "display_name (1)") != unread.end());
-}
-
-TEST_CASE("[list_models] an api key rides the request as a bearer header", "[list_models]") {  auto [http, mock] = MakeMockHttpClient();
   mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
     return pu::http::Response{200, R"({"data":[]})"};
   };

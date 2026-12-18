@@ -63,6 +63,8 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | What an endpoint puts on the wire | `docs/providers.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
 | WorkBuddy upstream contract and migration target | `docs/design/workbuddy-upstream.md` |
+| Canonical reasoning effort and its ownership | `docs/design/reasoning-effort.md` |
+| Observed native reasoning vocabularies | `docs/design/reasoning-effort-fieldnotes.md` |
 | Direction for multi-agent serving, isolation and OIDC | `docs/design/multi-agent.md` |
 | Owners of model capabilities, route keys, and catalogue metadata | `docs/design/model-capabilities.md` |
 | Hosted NVIDIA routes and the candidate NIM deployment services | `docs/design/nvidia-nim-upstream.md` |

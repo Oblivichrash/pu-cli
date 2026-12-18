@@ -53,7 +53,8 @@ Hosted products use the same shape with a key in the environment; see [docs/conf
 | [docs/errors.md](docs/errors.md) | Exit statuses and the exception hierarchy |
 | [docs/limitations.md](docs/limitations.md) | What this build does not do |
 | [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
-| [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | What each product accepts as a thinking level, measured |
+| [docs/design/reasoning-effort.md](docs/design/reasoning-effort.md) | The canonical reasoning effort contract and its ownership |
+| [docs/design/reasoning-effort-fieldnotes.md](docs/design/reasoning-effort-fieldnotes.md) | Native reasoning vocabularies observed on each product |
 | [docs/design/sampling-refusal.md](docs/design/sampling-refusal.md) | What each model refuses of the sampling keys, measured |
 | [docs/design/multi-agent.md](docs/design/multi-agent.md) | Direction for multiple agents, capability security and OIDC |
 | [docs/design/model-capabilities.md](docs/design/model-capabilities.md) | Owners of model capabilities, route keys and catalogue metadata |

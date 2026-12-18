@@ -38,7 +38,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
     .tool_calls_carry_type = true,
     .sends_tool_name = false,
     .omits_empty_tool_call_id = false,
-    .attachments = llm::AttachmentFormat::kChatCompletionsBlocks,
+    .attachments = llm::ProjectionFormat::kChatCompletionsBlocks,
 };
 
 int CachedTokens(const boost::json::value& usage, const model::UsageShape& shape) {
@@ -148,8 +148,11 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
     };
   }
 
-  if (config_.thinking != "auto") {
-    req.as_object()["reasoning_effort"] = config_.thinking;
+  if (config_.reasoning.kind == model::NativeReasoning::Kind::kEffort) {
+    req.as_object()["reasoning_effort"] = config_.reasoning.native_word;
+  } else if (config_.reasoning.kind == model::NativeReasoning::Kind::kBudget) {
+    throw std::system_error{llm::errc::not_supported,
+                            "this protocol does not carry a reasoning budget"};
   }
 
   req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());
@@ -165,10 +168,7 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
     }
     req.as_object()["tools"] = tools_json;
   }
-  if (config_.normalize_reasoning != nullptr) {
-    config_.normalize_reasoning(req, config_.supported_efforts);
-  }
-  if (config_.normalize_request != nullptr) config_.normalize_request(req);
+  if (config_.route) config_.route->AdaptWireRequest(req);
   return boost::json::serialize(req);
 }
 
@@ -176,8 +176,8 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
   if (saw_done_) return;
   const std::string business_code =
       llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
-  const llm::errc kind = config_.business_kind != nullptr && !business_code.empty()
-                             ? config_.business_kind(business_code)
+  const llm::errc kind = config_.route && !business_code.empty()
+                             ? config_.route->ClassifyError(business_code)
                              : llm::errc{};
   if (kind != llm::errc{}) {
     throw http::StatusError{llm::make_error_code(kind), 200,

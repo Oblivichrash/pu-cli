@@ -144,9 +144,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     projected.as_object()["content"] = boost::json::value();
   } else if (!has_attachments) {
     projected.as_object()["content"] = message.Text();
-  } else if (capabilities.attachments == AttachmentFormat::kChatCompletionsBlocks) {
+  } else if (capabilities.attachments == ProjectionFormat::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
-  } else if (capabilities.attachments == AttachmentFormat::kOllamaNativeImages) {
+  } else if (capabilities.attachments == ProjectionFormat::kOllamaNativeImages) {
     projected.as_object()["content"] = message.Text();
     boost::json::array images;
     for (const ContentBlock& block : message.content) {
@@ -163,8 +163,6 @@ boost::json::value ProjectMessage(const ChatMessage& message,
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    throw std::system_error{errc::not_supported, "this product's attachment protocol is not built here yet"};
   } else {
     throw std::system_error{errc::not_supported, "this product takes no attachments. Remove the attachment, or switch "
                          "to a product that carries one"};

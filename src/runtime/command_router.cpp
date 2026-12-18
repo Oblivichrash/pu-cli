@@ -47,7 +47,7 @@ std::string CommandRouter::FormatUsage(const std::string& cmd, const std::string
 const std::vector<std::string>& CommandRouter::CommandOrder() {
   static const std::vector<std::string> order = {"/help",     "/model-binding", "/agents",
                                                  "/models",   "/clear",   "/rewind",
-                                                 "/thinking"};
+                                                 "/reasoning"};
   return order;
 }
 
@@ -75,12 +75,13 @@ CommandRouter::CommandRouter(Runtime& runtime) : runtime_(runtime) {
       {"/rewind",
        {"  /rewind <turn>         Step back to before a turn; the next message replaces it\n",
         [this](Args args, Session& session) { return HandleRewind(args, session); }}},
-      {"/thinking",
-       {"  /thinking              Show the thinking level this session asks for\n"
-        "  /thinking <level>      none, minimal, low, medium, high, xhigh, max, ultra,\n"
+      {"/reasoning",
+       {"  /reasoning             Show the reasoning control this session asks for\n"
+        "  /reasoning <effort>    off, minimal, low, medium, high, xhigh, max, ultra,\n"
         "                         or auto (the model binding decides)\n"
-        "  /thinking auto         Follow the agent's configuration again\n",
-        [this](Args args, Session&) { return HandleThinking(args); }}},
+        "  /reasoning budget <n>  Set a reasoning token budget\n"
+        "  /reasoning auto        Follow the agent's configuration again\n",
+        [this](Args args, Session&) { return HandleReasoning(args); }}},
   };
 }
 
@@ -155,6 +156,7 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
 
   model::ModelBinding new_cfg;
   new_cfg.product = *type;
+  new_cfg.protocol = model::DefaultRoute(*type).protocol;
   new_cfg.model = args[1];
   if (args.size() > 2) new_cfg.address = args[2];
   if (new_cfg.address.empty()) new_cfg.address = model::DefaultAddressFor(*type);
@@ -214,26 +216,58 @@ CommandReply CommandRouter::HandleRewind(Args args, Session& session) {
                  "one does.");
 }
 
-CommandReply CommandRouter::HandleThinking(Args args) {
-  const auto current = [&] { return runtime_.CurrentThinkingLevel(); };
+CommandReply CommandRouter::HandleReasoning(Args args) {
+  const model::ModelBinding binding = runtime_.CurrentModelBinding();
+  const auto effort_text = [&] {
+    const std::optional<model::ReasoningEffort> effort = runtime_.CurrentReasoningEffort();
+    return effort ? std::string(model::ReasoningEffortName(*effort)) : std::string("auto");
+  };
+  const auto budget_text = [&] {
+    const std::optional<int> budget = runtime_.CurrentReasoningBudget();
+    return budget ? std::to_string(*budget) : std::string("auto");
+  };
 
   if (args.empty()) {
-    return Replied("Thinking: " + current() + (runtime_.ThinkingOverride()
-                                                   ? " (set for this session)"
-                                                   : " (from the agent's configuration)"));
+    if (binding.Route().reasoning_control == model::ReasoningControl::kBudget) {
+      return Replied("Reasoning budget: " + budget_text() +
+                     (runtime_.ReasoningBudgetOverride() ? " (set for this session)"
+                                                       : " (from the agent's configuration)"));
+    }
+    return Replied("Reasoning effort: " + effort_text() +
+                   (runtime_.ReasoningEffortOverride() ? " (set for this session)"
+                                                       : " (from the agent's configuration)"));
   }
 
-  if (args.size() > 1) return Failed(FormatUsage("/thinking", "[level|auto]"));
+  if (args[0] == "budget") {
+    if (args.size() != 2) return Failed(FormatUsage("/reasoning", "budget <tokens>"));
+    try {
+      const int budget = std::stoi(args[1]);
+      if (budget <= 0) return Failed("The reasoning budget must be a positive number of tokens.");
+      runtime_.SetReasoningBudget(budget);
+      return Replied("Reasoning budget: " + budget_text() + " for this session.");
+    } catch (const std::exception&) {
+      return Failed("The reasoning budget must be a positive whole number of tokens.");
+    }
+  }
 
-  if (args[0] == "default") return Failed("Thinking 'default' is not a level; use 'auto'.");
+  if (args.size() != 1) return Failed(FormatUsage("/reasoning", "[effort|auto|budget <tokens>]"));
 
   if (args[0] == "auto") {
-    runtime_.SetThinkingWord(std::nullopt);
-    return Replied("Thinking follows the agent's configuration again (" + current() + ").");
+    if (binding.Route().reasoning_control == model::ReasoningControl::kBudget) {
+      runtime_.SetReasoningBudget(std::nullopt);
+      return Replied("Reasoning budget follows the agent's configuration again (" +
+                     budget_text() + ").");
+    }
+    runtime_.SetReasoningEffort(std::nullopt);
+    return Replied("Reasoning effort follows the agent's configuration again (" +
+                   effort_text() + ").");
   }
 
-  runtime_.SetThinkingWord(args[0]);
-  return Replied("Thinking: " + current() + " for this session.");
+  const std::optional<model::ReasoningEffort> effort =
+      model::ParseReasoningEffort(args[0]);
+  if (!effort) return Failed("Unknown reasoning effort '" + args[0] + "'.");
+  runtime_.SetReasoningEffort(effort);
+  return Replied("Reasoning effort: " + effort_text() + " for this session.");
 }
 
 }  // namespace pu

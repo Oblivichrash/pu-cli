@@ -52,6 +52,6 @@ TEST_CASE("The CLI closes a reasoning block before its next output", "[cli][outp
   output(pu::ReasoningOutputEvent("why", true));
   output.Finish();
 
-  CHECK(err.text().find("thinking:") != std::string::npos);
+  CHECK(err.text().find("reasoning:") != std::string::npos);
   CHECK(err.text().back() == '\n');
 }

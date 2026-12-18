@@ -57,20 +57,23 @@ TEST_CASE("[workbuddy] a catalogue entry carries what the address says about it"
 
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].id == "glm-5.1");
-  REQUIRE(models[0].caps.supports_tools);
-  REQUIRE_FALSE(models[0].caps.supports_images);
-  REQUIRE(models[0].caps.supports_reasoning);
-  REQUIRE(models[0].caps.only_reasoning);
-  REQUIRE(models[0].caps.efforts == std::vector<std::string>{"off", "high", "max"});
-  REQUIRE(models[0].caps.supported_reasoning_levels == std::vector<std::string>{"high", "max"});
-  REQUIRE(models[0].caps.default_effort == "high");
-  REQUIRE(models[0].caps.can_disable_thinking);
+  REQUIRE(models[0].caps.supports_tools == true);
+  REQUIRE(models[0].caps.supports_images == false);
+  REQUIRE(models[0].caps.reasoning);
+  REQUIRE(models[0].caps.reasoning->requires_level);
+  REQUIRE(models[0].caps.reasoning->levels ==
+          std::vector<model::ReasoningEffort>{model::ReasoningEffort::kOff,
+                                              model::ReasoningEffort::kHigh,
+                                              model::ReasoningEffort::kMax});
+  REQUIRE(models[0].caps.reasoning->default_level == model::ReasoningEffort::kHigh);
+  REQUIRE(models[0].caps.reasoning->can_disable);
   REQUIRE(models[0].caps.modalities_input.empty());
   REQUIRE(models[0].caps.max_input_tokens == 200000);
 
   REQUIRE(models[1].id == "glm-5.3");
-  REQUIRE(models[1].caps.supports_images);
+  REQUIRE(models[1].caps.supports_images == true);
   REQUIRE(models[1].caps.modalities_input == std::vector<std::string>{"text", "image"});
-  REQUIRE(models[1].caps.efforts.empty());
+  REQUIRE(models[1].caps.reasoning);
+  REQUIRE(models[1].caps.reasoning->levels.empty());
   REQUIRE(models[1].caps.max_input_tokens == 1000000);
 }

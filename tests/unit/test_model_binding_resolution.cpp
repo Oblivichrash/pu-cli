@@ -53,7 +53,7 @@ class EndpointSourceFixture {
              {"address", "http://127.0.0.1:1"},
              {"model", "test-model"},
              {"temperature", temperature},
-             {"thinking", "none"},
+             {"reasoning_effort", "off"},
          }},
     };
     std::ofstream out(root_ / ".pu" / "agents.json", std::ios::trunc);
@@ -66,18 +66,18 @@ class EndpointSourceFixture {
 
 }  // namespace
 
-TEST_CASE("A model binding keeps a thinking level through a round trip", "[model-binding]") {
+TEST_CASE("A model binding keeps a reasoning effort through a round trip", "[model-binding]") {
   model::ModelBinding cfg;
   cfg.product = model::ProductId::kDeepSeek;
   cfg.protocol = model::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
-  cfg.route_values["thinking"] = "high";
+  cfg.reasoning.effort = model::ReasoningEffort::kHigh;
 
   const model::ModelBinding read =
       boost::json::value_to<model::ModelBinding>(boost::json::value_from(cfg));
 
-  REQUIRE(read.Thinking() == "high");
+  REQUIRE(read.reasoning.effort == model::ReasoningEffort::kHigh);
   REQUIRE(read.model == "test-model");
 }
 
@@ -88,7 +88,7 @@ TEST_CASE("A key the route does not name is refused when the model binding is re
       {"protocol", "messages"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
-      {"thinking", "high"},
+      {"reasoning_effort", "high"},
   };
 
   const auto refusal = [](const boost::json::value& endpoint) {
@@ -101,38 +101,35 @@ TEST_CASE("A key the route does not name is refused when the model binding is re
   };
 
   REQUIRE(refusal(raw).starts_with(
-      "'endpoint.thinking' does not belong to anthropic messages; it carries thinking_budget"));
+      "'reasoning_effort' does not belong to anthropic messages"));
 
   raw = {
       {"product", "deepseek"},
       {"protocol", "chat-completions"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
-      {"thinking_budget", 4096},
+      {"reasoning_budget", 4096},
   };
 
   REQUIRE(refusal(raw).starts_with(
-      "'endpoint.thinking_budget' does not belong to deepseek chat-completions; "
-      "it carries thinking"));
+      "'reasoning_budget' does not belong to deepseek chat-completions"));
 }
 
-TEST_CASE("A level is a word the file names, whatever the route", "[model-binding]") {
-  // Which words exist is the model's answer, read from its catalogue; the route
-  // has no list of its own to check against, so the file's word is kept as written.
+TEST_CASE("A reasoning effort uses the canonical vocabulary", "[model-binding]") {
+  // The file names a canonical effort. The product adapter maps it to the route's
+  // native vocabulary after the model's catalogue says which efforts it supports.
   boost::json::value raw = {
       {"product", "openai"},
       {"protocol", "chat-completions"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
-      {"thinking", "ultra"},
+      {"reasoning_effort", "ultra"},
   };
 
-  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).Thinking() == "ultra");
+  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).reasoning.effort == model::ReasoningEffort::kUltra);
 
-  // A word this build has never heard of is not a reason to forget the word: the
-  // product is the one that answers it, and the file keeps what its author wrote.
-  raw.as_object()["thinking"] = "made-up-word";
-  REQUIRE(boost::json::value_to<model::ModelBinding>(raw).Thinking() == "made-up-word");
+  raw.as_object()["reasoning_effort"] = "made-up-word";
+  REQUIRE_THROWS_AS(boost::json::value_to<model::ModelBinding>(raw), std::system_error);
 }
 
 TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
@@ -192,21 +189,21 @@ TEST_CASE("A type is named the same way in configuration and in an answer", "[mo
   REQUIRE(std::string(model::ProductName(model::ProductId::kAnthropic)) == "anthropic");
 }
 
-TEST_CASE("A session spec carries only the agent and the thinking override", "[model-binding]") {
+TEST_CASE("A session spec carries only the agent and the reasoning override", "[model-binding]") {
   SessionSpec chosen;
   chosen.agent_name = "chat";
 
   const boost::json::value written = chosen.Serialize();
   REQUIRE(written.as_object().count("agent_name") == 1);
-  REQUIRE(written.as_object().count("thinking_override") == 0);
+  REQUIRE(written.as_object().count("reasoning_effort_override") == 0);
 
-  chosen.overrides["thinking"] = boost::json::value("low");
+  chosen.overrides["reasoning_effort"] = boost::json::value("low");
 
   const auto restored = SessionSpec::Deserialize(chosen.Serialize());
   REQUIRE(restored.has_value());
   REQUIRE(restored->agent_name == "chat");
-  REQUIRE(restored->overrides.at("thinking") == "low");
-  REQUIRE(restored->ThinkingOverride() == "low");
+  REQUIRE(restored->overrides.at("reasoning_effort") == "low");
+  REQUIRE(restored->ReasoningEffortOverride() == model::ReasoningEffort::kLow);
 }
 
 TEST_CASE("Editing agents.json is enough to change the model binding", "[model-binding]") {

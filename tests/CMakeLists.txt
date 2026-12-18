@@ -18,6 +18,7 @@ add_executable(pu_tests
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
     unit/test_read_file.cpp
+    unit/test_reasoning.cpp
     unit/test_model_binding_resolution.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
