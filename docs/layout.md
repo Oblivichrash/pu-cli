@@ -31,11 +31,11 @@ src/
 └── main.cpp
 ```
 
-Each module owns a static-library target and lists its sources by hand. `products/` is the exception to one target per directory: each product has its own target, while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
+Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
-Each protocol owns a directory under `src/llm/protocols/` with its provider, specification and a local CMake source list. The protocol directories remain part of `pu_llm_base`: separate protocol libraries would make protocol code depend on the LLM base while the base still owns their shared provider machinery. The directories and CMake files still give each protocol one source boundary without a target cycle.
+Each protocol owns a directory under `src/llm/protocols/` with its provider and specification, and its sources are listed in `src/llm/CMakeLists.txt`. A protocol is not a target: the wire implementations share the base's provider machinery, and splitting them off would add targets without adding a boundary.
 
 `web/` is served from the directory resolved at runtime. Its scripts are grouped by responsibility, not by module system; `web/index.html` is the load order. [web/ui.md](web/ui.md) owns that split.
 
@@ -44,11 +44,10 @@ Each protocol owns a directory under `src/llm/protocols/` with its provider, spe
 | Module | Links | Owns |
 |---|---|---|
 | `pu_core` | nothing | base services and the lowest error categories |
-| `pu_llm_base` | `pu_core` | providers, protocols and model value objects |
-| `pu_product_*` | `pu_llm_base` | one product's descriptor and product facts |
-| `pu_product_registry` | all products, `pu_llm_base` | explicit product list and route readers |
-| `pu_llm` | `pu_llm_base`, `pu_product_registry` | public aggregate for LLM callers |
-| `pu_config` | `pu_llm` | agent table, setup and resolved bindings |
+| `pu_llm` | `pu_core` | providers, protocols and model value objects |
+| `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
+| `pu_product_registry` | all products, `pu_llm` | explicit product list and route readers |
+| `pu_config` | `pu_product_registry` | agent table, setup and resolved bindings |
 | `pu_session` | `pu_config` | conversation, usage and pager |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
 | `pu_tools` | `pu_session` | built-in tools and policy |

@@ -27,133 +27,18 @@ configure_file(
 )
 include_directories(${PU_GENERATED_INCLUDE_DIR})
 
-
-
-add_library(pu_core STATIC
-    src/core/beast_http_client.cpp
-    src/core/config_error.cpp
-    src/core/error.cpp
-    src/core/logging.cpp
-    src/core/platform.cpp
-    src/core/process.cpp
-    src/core/retry.cpp
-    src/core/sse_parser.cpp
-    src/core/upstream_failure.cpp
-    src/core/workspace_path.cpp
-)
-target_link_libraries(pu_core PUBLIC
-    spdlog::spdlog
-    Boost::json
-    Boost::headers
-    OpenSSL::SSL
-    OpenSSL::Crypto
-)
-if(WIN32)
-    target_link_libraries(pu_core PRIVATE crypt32)
-endif()
-
-add_library(pu_llm_base STATIC
-    src/llm/content.cpp
-    src/llm/error.cpp
-    src/llm/field_capture.cpp
-    src/llm/model_check.cpp
-    src/llm/catalogue_cache.cpp
-    src/llm/model_factory.cpp
-    src/llm/model_listing.cpp
-    src/llm/projection.cpp
-    src/llm/streaming_provider.cpp
-    src/llm/speech.cpp
-    src/llm/transcribe.cpp
-    src/llm/model/profile.cpp
-    src/llm/model/reasoning.cpp
-    src/llm/model/model_binding.cpp
-    # One file per wire: its reply shape, its probe body, its factories and its catalogue.
-)
-target_link_libraries(pu_llm_base PUBLIC pu_core)
-add_subdirectory(src/llm/protocols)
-
-# Every product is a descriptor in its own static library. The registry is explicit:
-# no static initializer chooses which products this build carries or in what order.
+# One CMakeLists per module, beside its sources. Each module's sources are listed
+# there by hand; the root only wires the modules together.
+add_subdirectory(src/core)
+add_subdirectory(src/llm)
 add_subdirectory(src/products)
-
-# The public llm target still owns the model-facing API, now backed by the registry.
-add_library(pu_llm STATIC src/llm/model/product.cpp)
-target_link_libraries(pu_llm PUBLIC pu_llm_base pu_product_registry)
-
-add_library(pu_config STATIC
-    src/config/agent_reader.cpp
-    src/config/agent_setup.cpp
-    src/config/agents.cpp
-    src/config/agent_summary.cpp
-)
-target_link_libraries(pu_config PUBLIC pu_llm)
-
-add_library(pu_session STATIC
-    src/session/error.cpp
-    src/session/graph.cpp
-    src/session/paging/paging.cpp
-    src/session/request.cpp
-    src/session/session.cpp
-    src/session/settings.cpp
-    src/session/usage.cpp
-)
-target_link_libraries(pu_session PUBLIC pu_config)
-
-add_library(pu_mcp STATIC
-    src/mcp/client.cpp
-    src/mcp/error.cpp
-    src/mcp/http_transport.cpp
-    src/mcp/stdio_transport.cpp
-)
-target_link_libraries(pu_mcp PUBLIC pu_config)
-
-add_library(pu_tools STATIC
-    src/tools/ask_dir_tool.cpp
-    src/tools/bash.cpp
-    src/tools/policy.cpp
-    src/tools/read_file.cpp
-    src/tools/toolbox.cpp
-    src/tools/write_file.cpp
-)
-target_link_libraries(pu_tools PUBLIC pu_session)
-
-add_library(pu_runtime STATIC
-    src/runtime/answer.cpp
-    src/runtime/command_router.cpp
-    src/runtime/executor.cpp
-    src/runtime/runtime.cpp
-)
-target_link_libraries(pu_runtime PUBLIC pu_tools pu_mcp)
-
-add_library(pu_serve STATIC
-    src/serve/error.cpp
-    src/serve/error_status.cpp
-    src/serve/output_frames.cpp
-    src/serve/serve_http_routes.cpp
-    src/serve/serve_server.cpp
-    src/serve/serve_runner.cpp
-    src/serve/serve_websocket.cpp
-)
-target_link_libraries(pu_serve PUBLIC pu_runtime)
-
-add_library(pu_cli STATIC
-    src/cli/ask.cpp
-    src/cli/cli_agents.cpp
-    src/cli/cli_check.cpp
-    src/cli/cli.cpp
-    src/cli/cli_dispatch.cpp
-    src/cli/cli_models.cpp
-    src/cli/cli_output.cpp
-    src/cli/cli_probe.cpp
-    src/cli/cli_setup.cpp
-    src/cli/models_command.cpp
-    src/cli/probe_command.cpp
-    src/cli/sse_command.cpp
-)
-target_link_libraries(pu_cli PUBLIC
-    pu_serve
-    Boost::program_options
-)
+add_subdirectory(src/config)
+add_subdirectory(src/session)
+add_subdirectory(src/mcp)
+add_subdirectory(src/tools)
+add_subdirectory(src/runtime)
+add_subdirectory(src/serve)
+add_subdirectory(src/cli)
 
 add_executable(pu
     src/main.cpp
