@@ -3,7 +3,7 @@
 
 
 #include "pu/llm/model_listing.hpp"
-#include "llm/openai_protocol.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
 
 #include <memory>
 #include <string>
@@ -24,7 +24,7 @@ constexpr ReplyShape kReply{
     .deepening = "usage",
 };
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAICompatibleModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 
@@ -37,10 +37,10 @@ std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {
   });
 }
 
-pu::OpenAIProtocol::Config OpenAIConfig(
+pu::ChatCompletionsProvider::Config OpenAIConfig(
     const model::ModelBinding& cfg, const std::shared_ptr<pu::http::HttpClient>& http) {
   const model::RouteSpec& route = cfg.Route();
-  pu::OpenAIProtocol::Config protocol;
+  pu::ChatCompletionsProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
@@ -58,7 +58,7 @@ pu::OpenAIProtocol::Config OpenAIConfig(
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
-  return std::make_unique<pu::OpenAIProtocol>(OpenAIConfig(cfg, http), std::move(http));
+  return std::make_unique<pu::ChatCompletionsProvider>(OpenAIConfig(cfg, http), std::move(http));
 }
 
 }  // namespace

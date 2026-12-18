@@ -58,7 +58,9 @@ std::vector<model::ModelEntry> ListModels(const model::ModelBinding& cfg, pu::ht
     }
     return cached->models;
   }
-  const std::unique_ptr<pu::llm::ModelLister> listing = cfg.Route().make_listing();
+  const model::RouteSpec& route = cfg.Route();
+  const std::unique_ptr<pu::llm::ModelLister> listing =
+      route.make_listing ? route.make_listing() : ShapeOf(route).make_listing();
   try {
     std::vector<model::ModelEntry> models =
         listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);

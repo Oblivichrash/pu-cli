@@ -19,7 +19,7 @@ src/
 ├── core/       # logging, platform, process, HTTP, SSE, retry, base errors
 ├── llm/        # providers, protocols, model binding and capabilities
 │   ├── model/
-│   └── protocols/
+│   └── protocols/    # one directory per wire protocol
 ├── products/    # one directory and static library per product, plus the registry
 ├── config/     # agents.json, setup, resolved model bindings
 ├── session/    # conversation graph, usage and paging
@@ -34,6 +34,8 @@ src/
 Each module owns a static-library target and lists its sources by hand. `products/` is the exception to one target per directory: each product has its own target, while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
+
+Each protocol owns a directory under `src/llm/protocols/` with its provider, specification and a local CMake source list. The protocol directories remain part of `pu_llm_base`: separate protocol libraries would make protocol code depend on the LLM base while the base still owns their shared provider machinery. The directories and CMake files still give each protocol one source boundary without a target cycle.
 
 `web/` is served from the directory resolved at runtime. Its scripts are grouped by responsibility, not by module system; `web/index.html` is the load order. [web/ui.md](web/ui.md) owns that split.
 
@@ -69,7 +71,7 @@ A **product** is an API offering, a **protocol** is a wire format, and a **route
 - `RouteSpec` holds the protocol, default address, catalogue, headers, attachment format, key requirement, route keys, usage shape, billing and optional product rewrites.
 - `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
 
-The protocol owns the path, provider, request body and stream parser. A route reads those from `ProtocolSpec` instead of copying them. Product facts stay under `src/products/<product>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
+The protocol owns the path, provider, request body and stream parser. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them. A product may override a protocol catalogue reader or headers, and its other facts stay under `src/products/<product>/`: catalogue projection, headers, effort vocabulary, request normalization, usage aliases and billing.
 
 A product's listed routes are the support matrix. `model::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route to its descriptor.
 

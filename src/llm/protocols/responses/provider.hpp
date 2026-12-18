@@ -18,8 +18,8 @@ namespace pu {
 class ResponsesProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string address = "https://api.openai.com/v1";
-    std::string endpoint_path = "/responses";
+    model::Protocol protocol = model::Protocol::kResponses;
+    std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;

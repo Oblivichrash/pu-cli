@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "llm/responses_provider.hpp"
+#include "llm/protocols/responses/provider.hpp"
 #include "pu/llm/model_listing.hpp"
 
 #include <memory>
@@ -26,7 +26,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAIModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OpenAICompatibleModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 

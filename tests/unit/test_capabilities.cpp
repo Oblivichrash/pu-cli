@@ -17,7 +17,7 @@ TEST_CASE("[capabilities] a listing naming only an id reports no capability",
     return pu::http::Response{200, std::string("{\"data\":[{\"id\":\"plain\"},{\"id\":\"other\"}]}")};
   };
 
-  const llm::OpenAIModelLister lister;
+  const llm::OpenAICompatibleModelLister lister;
   const std::vector<model::ModelEntry> models =
       lister.ListModels("https://x.example/v1", "", *mock);
 
@@ -36,7 +36,7 @@ TEST_CASE("[capabilities] an ollama name is the id and carries no capability",
     return pu::http::Response{200, std::string("{\"models\":[{\"name\":\"gpt-oss:20b\"}]}")};
   };
 
-  const llm::OllamaModelLister lister;
+  const llm::OllamaNativeModelLister lister;
   const std::vector<model::ModelEntry> models =
       lister.ListModels("http://localhost:11434", "", *mock);
 

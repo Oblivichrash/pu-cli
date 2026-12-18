@@ -99,7 +99,6 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
         .make_listing = &MakeListing,
         .listing_headers = &ListingHeaders,
         .transcription_path = {},
-        .attachments = ProtocolSpecFor(model::Protocol::kChatCompletions).attachments,
         .static_headers = kRequestHeaders,
         .per_turn_headers = &TurnHeaders,
         .billing = {model::BillingKind::kReported, "credit", "credits"},

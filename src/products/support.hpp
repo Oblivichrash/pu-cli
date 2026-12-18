@@ -26,10 +26,6 @@ inline constexpr std::span<const std::string_view> KeysFor(model::Protocol proto
                                                 : std::span<const std::string_view>(kLevelKey);
 }
 
-inline const llm::ProtocolSpec& ProtocolSpecFor(model::Protocol protocol) {
-  return llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)];
-}
-
 inline std::vector<std::string> NoListingHeaders() { return {}; }
 
 inline std::vector<std::string> Words(std::span<const std::string_view> source) {
@@ -47,14 +43,10 @@ inline model::RouteSpec ListedRoute(model::Protocol protocol, std::string_view d
                                     std::vector<std::string> (*effort_names)() = nullptr,
                                     model::KeyRequirement key_requirement =
                                         model::KeyRequirement::kRequired) {
-  const llm::ProtocolSpec& shape = ProtocolSpecFor(protocol);
   return model::RouteSpec{
       .protocol = protocol,
       .default_address = default_address,
-      .make_listing = shape.make_listing,
-      .listing_headers = shape.listing_headers,
       .transcription_path = {},
-      .attachments = shape.attachments,
       .key_requirement = key_requirement,
       .keys = keys,
       .effort_names = effort_names,

@@ -10,10 +10,7 @@ const std::array<model::RouteSpec, 1> kRoutes = {{
     {
         .protocol = model::Protocol::kChatCompletions,
         .default_address = "http://localhost:8080/v1",
-        .make_listing = ProtocolSpecFor(model::Protocol::kChatCompletions).make_listing,
-        .listing_headers = ProtocolSpecFor(model::Protocol::kChatCompletions).listing_headers,
         .transcription_path = "/audio/transcriptions",
-        .attachments = ProtocolSpecFor(model::Protocol::kChatCompletions).attachments,
         .key_requirement = model::KeyRequirement::kOptional,
         .keys = kLevelKey,
         .effort_names = CloudEfforts,

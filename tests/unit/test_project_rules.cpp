@@ -238,7 +238,9 @@ TEST_CASE("every implementation source is named by a CMake target", "[rules][cma
   for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
     if (!entry.is_regular_file() || entry.path().extension() != ".cpp") continue;
     const std::string filename = entry.path().filename().string();
-    if (cmake_text.find(filename) == std::string::npos) {
+    const fs::path local_cmake = entry.path().parent_path() / "CMakeLists.txt";
+    const std::string listed = fs::exists(local_cmake) ? ReadFile(local_cmake) : cmake_text;
+    if (listed.find(filename) == std::string::npos) {
       missing.push_back(entry.path().lexically_relative(kSourceDir).generic_string());
     }
   }
@@ -249,6 +251,30 @@ TEST_CASE("every implementation source is named by a CMake target", "[rules][cma
     return joined;
   }());
   CHECK(missing.empty());
+}
+
+
+TEST_CASE("product facts do not leak into shared protocol code", "[rules][products]") {
+  const std::regex kProductBranch{R"(ProductId::k[A-Z]\w+)"};
+  const std::regex kProductAddress{
+      R"(https?://(api\.openai|api\.anthropic|api\.deepseek|integrate\.api\.nvidia|www\.workbuddy|localhost:11434|localhost:8080))"};
+  std::vector<std::string> offenders;
+  for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
+    const fs::path relative = entry.path().lexically_relative(kSourceDir);
+    if (relative.generic_string().starts_with("src/products/")) continue;
+    if (!entry.is_regular_file() || entry.path().extension() != ".cpp") continue;
+    const std::string text = ReadFile(entry.path());
+    if (std::regex_search(text, kProductBranch) || std::regex_search(text, kProductAddress)) {
+      offenders.push_back(relative.generic_string());
+    }
+  }
+
+  INFO("shared code carrying product facts: " << [&] {
+    std::string joined;
+    for (const std::string& name : offenders) joined += name + "; ";
+    return joined;
+  }());
+  CHECK(offenders.empty());
 }
 
 TEST_CASE("every relative link in a document resolves from the document that carries it",

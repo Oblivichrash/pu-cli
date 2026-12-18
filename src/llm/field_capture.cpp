@@ -5,7 +5,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "llm/openai_protocol.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
@@ -24,7 +24,10 @@ model::Protocol ProtocolOf(const model::ModelBinding& endpoint) { return endpoin
 std::vector<std::string> ProbeHeaders(const model::ModelBinding& endpoint,
                                      const std::vector<std::string>& extra = {}) {
   std::vector<std::string> headers = extra;
-  if (headers.empty()) headers = endpoint.Route().listing_headers();
+  if (headers.empty()) {
+    const model::RouteSpec& route = endpoint.Route();
+    headers = route.listing_headers ? route.listing_headers() : ShapeOf(route).listing_headers();
+  }
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
       })) {

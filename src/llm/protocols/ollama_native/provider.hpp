@@ -14,11 +14,11 @@
 
 namespace pu {
 
-class OllamaProvider : public StreamingProvider {
+class OllamaNativeProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string address = "http://localhost:11434";
-    std::string endpoint_path = "/api/chat";
+    model::Protocol protocol = model::Protocol::kOllamaNative;
+    std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -30,8 +30,8 @@ class OllamaProvider : public StreamingProvider {
     std::vector<std::string> stop;
   };
 
-  explicit OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
-  ~OllamaProvider() override = default;
+  explicit OllamaNativeProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
+  ~OllamaNativeProvider() override = default;
 
  protected:
   std::string LogTag() const override { return "Ollama"; }

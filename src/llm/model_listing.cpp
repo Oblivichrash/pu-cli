@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/model_listing.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
-#include "llm/anthropic_provider.hpp"
+#include "llm/protocols/messages/provider.hpp"
 #include "llm/listing_support.hpp"
 #include "pu/model/model_binding.hpp"
 
@@ -21,7 +22,7 @@ const model::CatalogShape& OllamaShape() {
   return shape;
 }
 
-const model::CatalogShape& OpenAIShape() {
+const model::CatalogShape& CompatibleCatalogShape() {
   static const model::CatalogShape shape = {
       .path = "/models",
       .container = "data",
@@ -34,44 +35,46 @@ const model::CatalogShape& OpenAIShape() {
 
 }  // namespace
 
-std::optional<model::ListingTarget> OllamaModelLister::Target(const std::string& address) const {
+std::optional<model::ListingTarget> OllamaNativeModelLister::Target(const std::string& address) const {
   return model::ListingTarget{address + OllamaShape().path, OllamaShape()};
 }
 
-std::optional<model::ListingTarget> OpenAIModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{address + OpenAIShape().path, OpenAIShape()};
+std::optional<model::ListingTarget> OpenAICompatibleModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
 }
 
-std::optional<model::ListingTarget> AnthropicModelLister::Target(const std::string& address) const {
-  return model::ListingTarget{address + OpenAIShape().path, OpenAIShape()};
+std::optional<model::ListingTarget> MessagesModelLister::Target(const std::string& address) const {
+  return model::ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
 }
 
-std::vector<model::ModelEntry> OllamaModelLister::ListModels(const std::string& address,
+std::vector<model::ModelEntry> OllamaNativeModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
   const std::string url = address + OllamaShape().path;
   return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), url);
 }
 
-std::vector<model::ModelEntry> OpenAIModelLister::ListModels(const std::string& address,
+std::vector<model::ModelEntry> OpenAICompatibleModelLister::ListModels(const std::string& address,
                                                       const std::string& api_key,
                                                       http::HttpClient& http) const {
-  const std::string url = address + OpenAIShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), OpenAIShape(), url);
+  const std::string url = address + CompatibleCatalogShape().path;
+  return ReadFlat(FetchListing(url, api_key, {}, http), CompatibleCatalogShape(), url);
 }
 
-std::vector<model::ModelEntry> AnthropicModelLister::ListModels(const std::string& address,
+std::vector<model::ModelEntry> MessagesModelLister::ListModels(const std::string& address,
                                                          const std::string& api_key,
                                                          http::HttpClient& http) const {
-  const std::string url = address + OpenAIShape().path;
+  const std::string url = address + CompatibleCatalogShape().path;
   std::vector<std::string> headers;
   if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
-  headers.push_back(std::string("anthropic-version: ") + AnthropicProvider::kApiVersion);
-  return ReadFlat(FetchListing(url, api_key, headers, http, false), OpenAIShape(), url);
+  headers.push_back(std::string("anthropic-version: ") + MessagesProvider::kApiVersion);
+  return ReadFlat(FetchListing(url, api_key, headers, http, false), CompatibleCatalogShape(), url);
 }
 
 std::optional<model::ListingTarget> ListingTargetForProduct(const model::ModelBinding& endpoint) {
-  const std::unique_ptr<ModelLister> lister = endpoint.Route().make_listing();
+  const model::RouteSpec& route = endpoint.Route();
+  const std::unique_ptr<ModelLister> lister =
+      route.make_listing ? route.make_listing() : ShapeOf(route).make_listing();
   if (!lister) return std::nullopt;
   return lister->Target(endpoint.address);
 }

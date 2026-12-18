@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "llm/responses_provider.hpp"
+#include "llm/protocols/responses/provider.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -79,7 +80,7 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
 std::string_view ResponsesProvider::StatusHint(unsigned status) const {

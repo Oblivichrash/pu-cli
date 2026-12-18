@@ -29,11 +29,11 @@ struct ResponseShape {
 
 namespace pu {
 
-class OpenAIProtocol : public StreamingProvider {
+class ChatCompletionsProvider : public StreamingProvider {
  public:
   struct Config {
-    std::string address = "https://api.openai.com/v1";
-    std::string endpoint_path = "/chat/completions";
+    model::Protocol protocol = model::Protocol::kChatCompletions;
+    std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -54,7 +54,7 @@ class OpenAIProtocol : public StreamingProvider {
     llm::errc (*business_kind)(std::string_view code) = nullptr;
   };
 
-  explicit OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
+  explicit ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http);
 
  protected:
   std::string LogTag() const override { return "OpenAI"; }

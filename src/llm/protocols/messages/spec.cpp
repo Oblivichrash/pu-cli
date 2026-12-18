@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "llm/anthropic_provider.hpp"
+#include "llm/protocols/messages/provider.hpp"
 
 #include <memory>
 #include <string>
@@ -17,16 +17,16 @@ constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
-  AnthropicProvider::Config protocol;
+  MessagesProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
   protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
-  return std::make_unique<AnthropicProvider>(std::move(protocol), std::move(http));
+  return std::make_unique<MessagesProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<AnthropicModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<MessagesModelLister>(); }
 
 std::vector<std::string> ListingHeaders() {
-  return {std::string("anthropic-version: ") + AnthropicProvider::kApiVersion};
+  return {std::string("anthropic-version: ") + MessagesProvider::kApiVersion};
 }
 
 std::string ProbeBody(const model::ModelBinding& cfg, std::string_view prompt) {

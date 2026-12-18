@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "llm/ollama_provider.hpp"
+#include "llm/protocols/ollama_native/provider.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/projection.hpp"
 #include "pu/core/platform.hpp"
@@ -30,11 +31,11 @@ constexpr llm::ProviderCapabilities kCapabilities{
 
 }  // namespace
 
-OllamaProvider::OllamaProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+OllamaNativeProvider::OllamaNativeProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
+std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const {
   const std::span<const ChatMessage> history = request.history;
   const std::span<const ToolDefinition> tools = request.tools;
 
@@ -73,7 +74,7 @@ std::string OllamaProvider::BuildRequest(const ChatRequest& request) const {
   return boost::json::serialize(req);
 }
 
-void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
+void OllamaNativeProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   if (json::HasKey(j, "error")) {
     const std::string detail = json::ErrorMessage(j);
     if (!detail.empty()) throw std::system_error{llm::errc::provider_refused, "provider error: " + detail};
@@ -143,7 +144,7 @@ void OllamaProvider::HandleJsonToken(const boost::json::value& j, const ChatRequ
   }
 }
 
-void OllamaProvider::ParseData(std::string_view event, std::string_view data,
+void OllamaNativeProvider::ParseData(std::string_view event, std::string_view data,
                                const ChatRequest& request) {
   (void)event;
   if (text::Trim(data).empty()) return;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "llm/ollama_provider.hpp"
+#include "llm/protocols/ollama_native/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/model/model_binding.hpp"
 #include "tests/mocks/provider_harness.hpp"
@@ -12,11 +12,11 @@ using namespace pu::tests;
 
 namespace {
 
-using Harness = ProviderHarness<OllamaProvider, OllamaProvider::Config>;
+using Harness = ProviderHarness<OllamaNativeProvider, OllamaNativeProvider::Config>;
 
-OllamaProvider::Config LocalConfig(const char* model = "llama3.2:1b",
+OllamaNativeProvider::Config LocalConfig(const char* model = "llama3.2:1b",
                                    const char* address = "http://localhost:11434") {
-  OllamaProvider::Config config;
+  OllamaNativeProvider::Config config;
   config.model = model;
   config.address = address;
   return config;
@@ -24,7 +24,7 @@ OllamaProvider::Config LocalConfig(const char* model = "llama3.2:1b",
 
 }  // namespace
 
-TEST_CASE("OllamaProvider request building", "[ollama]") {
+TEST_CASE("OllamaNativeProvider request building", "[ollama]") {
   auto config = LocalConfig();
   config.temperature = 0.5f;
 
@@ -51,7 +51,7 @@ TEST_CASE("A model binding leaves the token cap unset until it is asked for", "[
   REQUIRE_FALSE(written.contains("max_tokens"));
 }
 
-TEST_CASE("OllamaProvider sends a thinking level as top-level think", "[ollama]") {
+TEST_CASE("OllamaNativeProvider sends a thinking level as top-level think", "[ollama]") {
   const auto body_for = [](const std::string& level) {
     auto config = LocalConfig();
     config.thinking = level;
@@ -71,7 +71,7 @@ TEST_CASE("OllamaProvider sends a thinking level as top-level think", "[ollama]"
   REQUIRE_FALSE(undecided.as_object().contains("think"));
 }
 
-TEST_CASE("OllamaProvider full streaming callback", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider full streaming callback", "[ollama][streaming]") {
   Harness harness(LocalConfig());
 
   std::vector<std::string> chunks = {R"({"message":{"content":"Hello"}})",
@@ -101,7 +101,7 @@ TEST_CASE("OllamaProvider full streaming callback", "[ollama][streaming]") {
   REQUIRE_FALSE(result.usage.has_value());
 }
 
-TEST_CASE("OllamaProvider joins consecutive thinking deltas into one block", "[ollama][reasoning]") {
+TEST_CASE("OllamaNativeProvider joins consecutive thinking deltas into one block", "[ollama][reasoning]") {
   Harness harness(LocalConfig());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -123,7 +123,7 @@ TEST_CASE("OllamaProvider joins consecutive thinking deltas into one block", "[o
   REQUIRE(result.Content() == "done");
 }
 
-TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage]") {
+TEST_CASE("OllamaNativeProvider reports the token counts it was sent", "[ollama][usage]") {
   Harness harness(LocalConfig());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -144,7 +144,7 @@ TEST_CASE("OllamaProvider reports the token counts it was sent", "[ollama][usage
   REQUIRE(result.usage->completion_tokens == 9);
 }
 
-TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
+TEST_CASE("OllamaNativeProvider reads a captured thinking stream", "[ollama]") {
   Harness harness(LocalConfig("gpt-oss:120b", "https://ollama.com"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -165,7 +165,7 @@ TEST_CASE("OllamaProvider reads a captured thinking stream", "[ollama]") {
   REQUIRE(result.usage->cached_tokens == 48);
 }
 
-TEST_CASE("OllamaProvider ignores a blank line in the stream", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider ignores a blank line in the stream", "[ollama][streaming]") {
   Harness harness(LocalConfig());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -184,7 +184,7 @@ TEST_CASE("OllamaProvider ignores a blank line in the stream", "[ollama][streami
   REQUIRE(result.Content() == "hi");
 }
 
-TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
+TEST_CASE("OllamaNativeProvider tool calling stream", "[ollama][tools]") {
   Harness harness(LocalConfig());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -215,7 +215,7 @@ TEST_CASE("OllamaProvider tool calling stream", "[ollama][tools]") {
   REQUIRE(result.ToolCalls()[0].name == "execute_bash");
 }
 
-TEST_CASE("OllamaProvider passes tool_call_id for tool messages", "[ollama][tools]") {
+TEST_CASE("OllamaNativeProvider passes tool_call_id for tool messages", "[ollama][tools]") {
   Harness harness(LocalConfig());
 
   ChatMessage tool_msg;
@@ -233,7 +233,7 @@ TEST_CASE("OllamaProvider passes tool_call_id for tool messages", "[ollama][tool
   REQUIRE(body.at("messages").at(0).at("tool_call_id") == "call_42");
 }
 
-TEST_CASE("OllamaProvider keeps tool call names and arguments", "[ollama][tools]") {
+TEST_CASE("OllamaNativeProvider keeps tool call names and arguments", "[ollama][tools]") {
   Harness harness(LocalConfig());
 
   ChatMessage assistant;
@@ -259,7 +259,7 @@ TEST_CASE("OllamaProvider keeps tool call names and arguments", "[ollama][tools]
   REQUIRE(sent.at("function").at("arguments").at("path") == ".");
 }
 
-TEST_CASE("OllamaProvider decodes arguments sent as a JSON string", "[ollama][tools]") {
+TEST_CASE("OllamaNativeProvider decodes arguments sent as a JSON string", "[ollama][tools]") {
   Harness harness(LocalConfig());
 
   ChatMessage assistant;
@@ -284,7 +284,7 @@ TEST_CASE("OllamaProvider decodes arguments sent as a JSON string", "[ollama][to
   REQUIRE(sent.at("function").at("arguments").at("path") == ".");
 }
 
-TEST_CASE("OllamaProvider reports why the reply stopped", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider reports why the reply stopped", "[ollama][streaming]") {
   Harness harness(LocalConfig());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -301,7 +301,7 @@ TEST_CASE("OllamaProvider reports why the reply stopped", "[ollama][streaming]")
   REQUIRE(result.finish_reason == "length");
 }
 
-TEST_CASE("OllamaProvider keeps the reasoning a thinking model reports", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider keeps the reasoning a thinking model reports", "[ollama][streaming]") {
   Harness harness(LocalConfig("deepseek-r1:7b"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -343,7 +343,7 @@ TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a ne
   REQUIRE(reasoning[0]->text == "weighingdone");
 }
 
-TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][error]") {
+TEST_CASE("OllamaNativeProvider raises an error sent inside the stream", "[ollama][error]") {
   Harness harness(LocalConfig("missing-model"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -361,7 +361,7 @@ TEST_CASE("OllamaProvider raises an error sent inside the stream", "[ollama][err
   }
 }
 
-TEST_CASE("OllamaProvider reports the model that answered", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider reports the model that answered", "[ollama][streaming]") {
   Harness harness(LocalConfig("llama3.2"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
@@ -380,7 +380,7 @@ TEST_CASE("OllamaProvider reports the model that answered", "[ollama][streaming]
   REQUIRE(result.model == "llama3.2:1b");
 }
 
-TEST_CASE("OllamaProvider hands reasoning to the caller as it arrives", "[ollama][streaming]") {
+TEST_CASE("OllamaNativeProvider hands reasoning to the caller as it arrives", "[ollama][streaming]") {
   Harness harness(LocalConfig("deepseek-r1:7b"));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,

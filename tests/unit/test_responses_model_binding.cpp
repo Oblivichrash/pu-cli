@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "llm/responses_provider.hpp"
+#include "llm/protocols/responses/provider.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -27,6 +27,8 @@ ResponsesProvider::Config RemoteConfig() {
   ResponsesProvider::Config config;
   config.model = "gpt-5";
   config.api_key = "test-key";
+  config.protocol = model::Protocol::kResponses;
+  config.address = "https://api.openai.com/v1";
   return config;
 }
 

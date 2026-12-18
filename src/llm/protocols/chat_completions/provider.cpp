@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "llm/openai_protocol.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 #include "pu/core/text.hpp"
 
@@ -72,10 +73,10 @@ namespace llm {
 
 }  // namespace llm
 
-OpenAIProtocol::OpenAIProtocol(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style), config_(config) {}
+ChatCompletionsProvider::ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style), config_(config) {}
 
-void OpenAIProtocol::ResetTurnState() {
+void ChatCompletionsProvider::ResetTurnState() {
   pending_tools_.clear();
   pending_tool_indexes_.clear();
   pending_tool_ids_.clear();
@@ -85,9 +86,9 @@ void OpenAIProtocol::ResetTurnState() {
   reported_extra_choice_ = false;
 }
 
-void OpenAIProtocol::StreamSentinel() { saw_done_ = true; }
+void ChatCompletionsProvider::StreamSentinel() { saw_done_ = true; }
 
-int OpenAIProtocol::NextToolSortKey() const {
+int ChatCompletionsProvider::NextToolSortKey() const {
   for (int key = 0;; ++key) {
     if (std::none_of(pending_tools_.begin(), pending_tools_.end(),
                      [&](const ToolCallAccumulator& tool) { return tool.sort_key == key; })) {
@@ -96,7 +97,7 @@ int OpenAIProtocol::NextToolSortKey() const {
   }
 }
 
-std::size_t OpenAIProtocol::ToolSlot(const boost::json::value& call) {
+std::size_t ChatCompletionsProvider::ToolSlot(const boost::json::value& call) {
   if (json::HasKey(call, "index") && call.at("index").is_number()) {
     const int index = json::ValueOrDefault<int>(call, "index", 0);
     if (const auto found = pending_tool_indexes_.find(index);
@@ -126,7 +127,7 @@ std::size_t OpenAIProtocol::ToolSlot(const boost::json::value& call) {
   return slot;
 }
 
-std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
+std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) const {
   const std::span<const ChatMessage> history = request.history;
   const std::span<const ToolDefinition> tools = request.tools;
 
@@ -171,7 +172,7 @@ std::string OpenAIProtocol::BuildRequest(const ChatRequest& request) const {
   return boost::json::serialize(req);
 }
 
-void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
+void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   if (saw_done_) return;
   const std::string business_code =
       llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
@@ -341,7 +342,7 @@ void OpenAIProtocol::HandleJsonToken(const boost::json::value& j, const ChatRequ
   if (is_final) FlushPendingToolCalls();
 }
 
-void OpenAIProtocol::FlushPendingToolCalls() {
+void ChatCompletionsProvider::FlushPendingToolCalls() {
   std::stable_sort(pending_tools_.begin(), pending_tools_.end(),
                    [](const ToolCallAccumulator& left, const ToolCallAccumulator& right) {
                      return left.sort_key < right.sort_key;
@@ -371,7 +372,7 @@ void OpenAIProtocol::FlushPendingToolCalls() {
   pending_tool_ids_.clear();
 }
 
-void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
+void ChatCompletionsProvider::ParseData(std::string_view event, std::string_view data,
                                const ChatRequest& request) {
   (void)event;
   if (data.empty()) return;
@@ -384,7 +385,7 @@ void OpenAIProtocol::ParseData(std::string_view event, std::string_view data,
   HandleJsonToken(*j, request);
 }
 
-void OpenAIProtocol::FinishStream(const ChatRequest& request) {
+void ChatCompletionsProvider::FinishStream(const ChatRequest& request) {
   FlushPendingToolCalls();
 
   if (!refusal_.empty()) {

@@ -44,7 +44,7 @@ std::string FormatModelList(const std::vector<model::ModelEntry>& models,
 
 std::string CapabilityLine(const model::Capabilities& caps);
 
-class OllamaModelLister final : public ModelLister {
+class OllamaNativeModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
@@ -52,7 +52,7 @@ class OllamaModelLister final : public ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-class OpenAIModelLister final : public ModelLister {
+class OpenAICompatibleModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;
@@ -60,7 +60,7 @@ class OpenAIModelLister final : public ModelLister {
   std::optional<model::ListingTarget> Target(const std::string& address) const override;
 };
 
-class AnthropicModelLister final : public ModelLister {
+class MessagesModelLister final : public ModelLister {
  public:
   std::vector<model::ModelEntry> ListModels(const std::string& address, const std::string& api_key,
                                           http::HttpClient& http) const override;

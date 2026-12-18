@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "llm/openai_protocol.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
 #include "pu/llm/error.hpp"
@@ -17,13 +17,15 @@ using namespace pu::tests;
 
 namespace {
 
-using Harness = ProviderHarness<OpenAIProtocol, OpenAIProtocol::Config>;
+using Harness = ProviderHarness<ChatCompletionsProvider, ChatCompletionsProvider::Config>;
 
-OpenAIProtocol::Config ConfigWithTopP() {
-  OpenAIProtocol::Config config;
+ChatCompletionsProvider::Config ConfigWithTopP() {
+  ChatCompletionsProvider::Config config;
   config.model = "moonshotai/kimi-k3.1-pro";
   config.address = "https://integrate.api.nvidia.com/v1";
   config.api_key = "test-key";
+  config.protocol = model::Protocol::kChatCompletions;
+  config.address = "https://api.openai.com/v1";
   config.top_p = 0.92f;
   return config;
 }

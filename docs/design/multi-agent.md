@@ -14,6 +14,12 @@ Isolation exists to let work be split, not as an aim, and the boundary is chosen
 
 Different work lives in different workspaces, and the workspaces interact the way the build already does: a parent agent asks a child workspace and gets only its answer. The ask is one request and one answer; the child's own `Runtime`, session and tools produce it, and the child's session keeps the turn. A parent holds no running conversation with a child today. The child's session persisting across asks is what a continuing conversation would be built on, and building it waits until a real need names what the handle is.
 
+## Future peer interaction
+
+Two agents that need an ongoing exchange will use an asynchronous message transport rather than recursive calls. A message names its conversation, turn, sender and recipient; the payload is protocol-neutral JSON, while each agent keeps its own model binding, tools and policy. Agent-to-agent traffic never carries provider-specific request fields.
+
+Cancellation crosses the transport, every message has a stable id, and a conversation has an explicit order. A peer that needs a tool approval obtains it in its own workspace; the other agent does not answer on its behalf. This design does not change the current one-request delegation contract.
+
 ## Access is two-sided and explicit
 
 Reaching a workspace as a sub-agent needs both sides to say yes. The parent's `delegates` list names the workspace it delegates to; the child's `agents.json` declares that it accepts delegation at all, and a workspace that has not said yes is refused rather than answered. The refusal is the child's own word: it decided who may call it.

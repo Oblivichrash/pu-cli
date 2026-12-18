@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/protocol_spec.hpp"
 
-#include "llm/ollama_provider.hpp"
+#include "llm/protocols/ollama_native/provider.hpp"
 
 #include <memory>
 #include <string>
@@ -17,13 +17,13 @@ constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const model::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http) {
-  OllamaProvider::Config protocol;
+  OllamaNativeProvider::Config protocol;
   FillProtocolConfig(protocol, cfg);
   protocol.seed = cfg.seed;
-  return std::make_unique<OllamaProvider>(std::move(protocol), std::move(http));
+  return std::make_unique<OllamaNativeProvider>(std::move(protocol), std::move(http));
 }
 
-std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OllamaModelLister>(); }
+std::unique_ptr<pu::llm::ModelLister> MakeListing() { return std::make_unique<OllamaNativeModelLister>(); }
 
 std::vector<std::string> NoListingHeaders() { return {}; }
 

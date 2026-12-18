@@ -15,13 +15,13 @@
 
 namespace pu {
 
-class AnthropicProvider : public StreamingProvider {
+class MessagesProvider : public StreamingProvider {
  public:
   static constexpr const char* kApiVersion = "2023-06-01";
 
   struct Config {
-    std::string address = "https://api.anthropic.com/v1";
-    std::string endpoint_path = "/messages";
+    model::Protocol protocol = model::Protocol::kMessages;
+    std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
@@ -33,8 +33,8 @@ class AnthropicProvider : public StreamingProvider {
     std::optional<int> thinking_budget;
   };
 
-  explicit AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
-  ~AnthropicProvider() override = default;
+  explicit MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
+  ~MessagesProvider() override = default;
 
  protected:
   std::string LogTag() const override { return "Anthropic"; }

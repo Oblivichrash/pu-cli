@@ -65,6 +65,10 @@ const ProtocolSpec& ResponsesSpec();
 
 std::span<const ProtocolSpec> ProtocolSpecs();
 
+inline const ProtocolSpec& ProtocolSpecFor(model::Protocol protocol) {
+  return ProtocolSpecs()[static_cast<std::size_t>(protocol)];
+}
+
 // The shape a route speaks: the path it is reached at, the provider it is
 // answered by, the probe body it takes and the attachments it carries are the
 // protocol's, and a route that copied them could disagree with it.
@@ -86,8 +90,8 @@ inline llm::RequestStyle RequestStyleFor(const model::ModelBinding& cfg) {
 
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const model::ModelBinding& cfg) {
+  protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
-  protocol.endpoint_path = ShapeOf(cfg.Route()).endpoint_path;
   protocol.request_style = RequestStyleFor(cfg);
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;

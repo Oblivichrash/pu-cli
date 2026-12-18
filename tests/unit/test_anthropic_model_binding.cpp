@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "llm/anthropic_provider.hpp"
+#include "llm/protocols/messages/provider.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -19,12 +19,14 @@ using namespace pu::tests;
 
 namespace {
 
-using Harness = ProviderHarness<AnthropicProvider, AnthropicProvider::Config>;
+using Harness = ProviderHarness<MessagesProvider, MessagesProvider::Config>;
 
-AnthropicProvider::Config RemoteConfig() {
-  AnthropicProvider::Config config;
+MessagesProvider::Config RemoteConfig() {
+  MessagesProvider::Config config;
   config.model = "claude-sonnet-4-20250514";
   config.api_key = "test-key";
+  config.protocol = model::Protocol::kMessages;
+  config.address = "https://api.anthropic.com/v1";
   config.max_tokens = 1024;
   return config;
 }
@@ -60,7 +62,7 @@ bool HasHeader(const std::vector<std::string>& headers, const std::string& wante
 
 }  // namespace
 
-TEST_CASE("AnthropicProvider sends its key under x-api-key, not as a bearer", "[anthropic]") {
+TEST_CASE("MessagesProvider sends its key under x-api-key, not as a bearer", "[anthropic]") {
   Harness harness(RemoteConfig());
   harness.Send();
 
@@ -74,8 +76,8 @@ TEST_CASE("AnthropicProvider sends its key under x-api-key, not as a bearer", "[
   REQUIRE(harness.Mock().last_url == "https://api.anthropic.com/v1/messages");
 }
 
-TEST_CASE("AnthropicProvider always sends max_tokens", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
+TEST_CASE("MessagesProvider always sends max_tokens", "[anthropic]") {
+  MessagesProvider::Config config = RemoteConfig();
   config.max_tokens = 512;
 
   Harness harness(std::move(config));
@@ -86,7 +88,7 @@ TEST_CASE("AnthropicProvider always sends max_tokens", "[anthropic]") {
   REQUIRE(body.at("max_tokens") == 512);
 }
 
-TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
+TEST_CASE("MessagesProvider projects content as a block list", "[anthropic]") {
   Harness harness(RemoteConfig());
   const auto body = harness.BodyOf("Hello");
 
@@ -100,7 +102,7 @@ TEST_CASE("AnthropicProvider projects content as a block list", "[anthropic]") {
   REQUIRE(blocks.front().at("text") == "Hello");
 }
 
-TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message", "[anthropic]") {
+TEST_CASE("MessagesProvider sends the system prompt as a field, not a message", "[anthropic]") {
   Harness harness(RemoteConfig());
   ChatMessage rules;
   rules.id = 1;
@@ -120,7 +122,7 @@ TEST_CASE("AnthropicProvider sends the system prompt as a field, not a message",
   REQUIRE(messages.front().at("role") == "user");
 }
 
-TEST_CASE("AnthropicProvider turns a tool message into a tool_result block on a user turn",
+TEST_CASE("MessagesProvider turns a tool message into a tool_result block on a user turn",
           "[anthropic]") {
   Harness harness(RemoteConfig());
   ChatMessage read;
@@ -146,7 +148,7 @@ TEST_CASE("AnthropicProvider turns a tool message into a tool_result block on a 
   REQUIRE(block.at("content") == "int main() {}");
 }
 
-TEST_CASE("AnthropicProvider reads a text reply from its block events", "[anthropic][fixture]") {
+TEST_CASE("MessagesProvider reads a text reply from its block events", "[anthropic][fixture]") {
   Harness harness(RemoteConfig());
   PlayFixture(harness.Mock(), "anthropic-text.sse");
 
@@ -161,7 +163,7 @@ TEST_CASE("AnthropicProvider reads a text reply from its block events", "[anthro
   REQUIRE(result.usage->total_tokens == 0);
 }
 
-TEST_CASE("AnthropicProvider accumulates a tool call from input_json_delta", "[anthropic][fixture]") {
+TEST_CASE("MessagesProvider accumulates a tool call from input_json_delta", "[anthropic][fixture]") {
   Harness harness(RemoteConfig());
   PlayFixture(harness.Mock(), "anthropic-tool-use.sse");
 
@@ -175,7 +177,7 @@ TEST_CASE("AnthropicProvider accumulates a tool call from input_json_delta", "[a
   REQUIRE(result.ToolCalls().front().arguments.at("path") == "main.cpp");
 }
 
-TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthropic][fixture]") {
+TEST_CASE("MessagesProvider keeps a thinking block and its signature", "[anthropic][fixture]") {
   Harness harness(RemoteConfig());
   PlayFixture(harness.Mock(), "anthropic-tool-use.sse");
 
@@ -187,7 +189,7 @@ TEST_CASE("AnthropicProvider keeps a thinking block and its signature", "[anthro
   REQUIRE(reasoning.front()->signature == "EqQBCgIYAhIM");
 }
 
-TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with its signature",
+TEST_CASE("MessagesProvider stores each thinking block as an ordered peer with its signature",
           "[anthropic][replay]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
@@ -218,7 +220,7 @@ TEST_CASE("AnthropicProvider stores each thinking block as an ordered peer with 
   CHECK(result.output_blocks[2].signature == "sig-2");
 }
 
-TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]") {
+TEST_CASE("MessagesProvider reports each thinking block boundary", "[anthropic]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
       R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
@@ -251,7 +253,7 @@ TEST_CASE("AnthropicProvider reports each thinking block boundary", "[anthropic]
   CHECK(reasoning[1]->text == "Second.");
 }
 
-TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[anthropic]") {
+TEST_CASE("MessagesProvider keeps each signature on its own thinking block", "[anthropic]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
       R"({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}})",
@@ -273,7 +275,7 @@ TEST_CASE("AnthropicProvider keeps each signature on its own thinking block", "[
   CHECK(reasoning[1]->signature == "sig-2");
 }
 
-TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anthropic]") {
+TEST_CASE("MessagesProvider raises a reply that carries an error event", "[anthropic]") {
   Harness harness(RemoteConfig());
   const std::string chunk =
       "event: error\n"
@@ -288,8 +290,8 @@ TEST_CASE("AnthropicProvider raises a reply that carries an error event", "[anth
   REQUIRE_THROWS_AS(harness.Send(), std::system_error);
 }
 
-TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
+TEST_CASE("MessagesProvider drops temperature when thinking is on", "[anthropic]") {
+  MessagesProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
   config.thinking_budget = 4096;
 
@@ -301,11 +303,11 @@ TEST_CASE("AnthropicProvider drops temperature when thinking is on", "[anthropic
   REQUIRE(body.at("thinking").at("budget_tokens") == 4096);
 }
 
-TEST_CASE("AnthropicProvider sends the budget it is given, unchanged", "[anthropic]") {
+TEST_CASE("MessagesProvider sends the budget it is given, unchanged", "[anthropic]") {
   // The api takes an amount, not a rung, so nothing here decides what a level is
   // worth: 3000 is three thousand tokens of thinking, whatever a level would say.
   const auto budget_for = [](int budget) {
-    AnthropicProvider::Config config = RemoteConfig();
+    MessagesProvider::Config config = RemoteConfig();
     config.thinking_budget = budget;
     Harness harness(std::move(config));
     return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
@@ -316,8 +318,8 @@ TEST_CASE("AnthropicProvider sends the budget it is given, unchanged", "[anthrop
   CHECK(budget_for(64000) == 64000);
 }
 
-TEST_CASE("AnthropicProvider sends temperature when thinking is not on", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
+TEST_CASE("MessagesProvider sends temperature when thinking is not on", "[anthropic]") {
+  MessagesProvider::Config config = RemoteConfig();
   config.temperature = 0.9f;
 
   Harness harness(std::move(config));
@@ -327,8 +329,8 @@ TEST_CASE("AnthropicProvider sends temperature when thinking is not on", "[anthr
   REQUIRE_FALSE(body.as_object().contains("thinking"));
 }
 
-TEST_CASE("AnthropicProvider names stop sequences in its own spelling", "[anthropic]") {
-  AnthropicProvider::Config config = RemoteConfig();
+TEST_CASE("MessagesProvider names stop sequences in its own spelling", "[anthropic]") {
+  MessagesProvider::Config config = RemoteConfig();
   config.stop = {"END", "STOP"};
 
   Harness harness(std::move(config));
@@ -341,7 +343,7 @@ TEST_CASE("AnthropicProvider names stop sequences in its own spelling", "[anthro
   REQUIRE_FALSE(body.as_object().contains("stop"));
 }
 
-TEST_CASE("AnthropicProvider sends tools with input_schema and no type wrapper", "[anthropic]") {
+TEST_CASE("MessagesProvider sends tools with input_schema and no type wrapper", "[anthropic]") {
   Harness harness(RemoteConfig());
   ChatMessage read;
   read.id = 1;

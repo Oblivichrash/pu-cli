@@ -4,9 +4,9 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 
 ## Ownership
 
-- A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding.
+- A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding. Shared provider implementations are named after the protocol (`chat-completions`, `messages`, `ollama-native`, `responses`), not after the product that first introduced it.
 - A **product** owns its identity and the routes it speaks.
-- A **route** owns one product's facts on one protocol: default address, catalogue, headers, key requirement, request rewrite, usage aliases and billing.
+- A **route** owns one product's facts on one protocol: default address, catalogue override, headers, key requirement, request rewrite, usage aliases and billing. It does not copy the protocol's path, attachment shape or default catalogue reader.
 - A **model catalogue** owns capabilities: tools, images, reasoning, effort words and context window.
 
 `model::UsageShape` names usage fields that differ on the same protocol; `model::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.

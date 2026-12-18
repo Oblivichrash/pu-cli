@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include <system_error>
-#include "llm/anthropic_provider.hpp"
+#include "llm/protocols/messages/provider.hpp"
+#include "pu/llm/protocol_spec.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -110,11 +111,11 @@ boost::json::value ThinkingField(const std::optional<int>& budget) {
 
 }  // namespace
 
-AnthropicProvider::AnthropicProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, config.endpoint_path, config.api_key, std::move(http), config.request_style),
+MessagesProvider::MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::vector<std::string> AnthropicProvider::Headers() const {
+std::vector<std::string> MessagesProvider::Headers() const {
   std::vector<std::string> headers = {"Content-Type: application/json"};
   if (!config_.api_key.empty()) headers.push_back("x-api-key: " + config_.api_key);
   headers.push_back(std::string("anthropic-version: ") + kApiVersion);
@@ -123,7 +124,7 @@ std::vector<std::string> AnthropicProvider::Headers() const {
   return headers;
 }
 
-std::string AnthropicProvider::BuildRequest(const ChatRequest& request) const {
+std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   const std::span<const ChatMessage> history = request.history;
   const std::span<const ToolDefinition> tools = request.tools;
 
@@ -167,14 +168,14 @@ std::string AnthropicProvider::BuildRequest(const ChatRequest& request) const {
   return boost::json::serialize(req);
 }
 
-void AnthropicProvider::ResetTurnState() {
+void MessagesProvider::ResetTurnState() {
   open_ = OpenBlock::kNone;
   open_tool_ = OpenToolUse{};
   pending_signature_.clear();
   thinking_started_ = false;
 }
 
-void AnthropicProvider::ParseData(std::string_view event, std::string_view data,
+void MessagesProvider::ParseData(std::string_view event, std::string_view data,
                                   const ChatRequest& request) {
   if (data.empty()) return;
   const std::optional<boost::json::value> j = json::TryParse(data);
@@ -186,7 +187,7 @@ void AnthropicProvider::ParseData(std::string_view event, std::string_view data,
   HandleEvent(event, *j, request);
 }
 
-void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::value& j,
+void MessagesProvider::HandleEvent(std::string_view event, const boost::json::value& j,
                                     const ChatRequest& request) {
   if (event == "error" || (json::HasKey(j, "type") &&
                            json::ValueOrDefault<std::string>(j, "type", "") == "error")) {
@@ -222,7 +223,7 @@ void AnthropicProvider::HandleEvent(std::string_view event, const boost::json::v
   }
 }
 
-void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
+void MessagesProvider::HandleContentBlockStart(const boost::json::value& j,
                                                 const ChatRequest& request) {
   CloseOpenBlock();
 
@@ -260,7 +261,7 @@ void AnthropicProvider::HandleContentBlockStart(const boost::json::value& j,
   }
 }
 
-void AnthropicProvider::HandleContentBlockDelta(const boost::json::value& j,
+void MessagesProvider::HandleContentBlockDelta(const boost::json::value& j,
                                                 const ChatRequest& request) {
   if (!json::HasKey(j, "delta") || !j.at("delta").is_object()) return;
   const boost::json::value& delta = j.at("delta");
@@ -283,7 +284,7 @@ void AnthropicProvider::HandleContentBlockDelta(const boost::json::value& j,
   }
 }
 
-void AnthropicProvider::HandleMessageDelta(const boost::json::value& j) {
+void MessagesProvider::HandleMessageDelta(const boost::json::value& j) {
   if (json::HasKey(j, "delta") && j.at("delta").is_object()) {
     const boost::json::value& delta = j.at("delta");
     acc_.finish_reason =
@@ -315,7 +316,7 @@ void AnthropicProvider::HandleMessageDelta(const boost::json::value& j) {
   }
 }
 
-void AnthropicProvider::CloseOpenBlock() {
+void MessagesProvider::CloseOpenBlock() {
   if (open_ == OpenBlock::kToolUse) {
     ToolCall call;
     call.id = open_tool_.id;
@@ -345,7 +346,7 @@ void AnthropicProvider::CloseOpenBlock() {
   open_ = OpenBlock::kNone;
 }
 
-void AnthropicProvider::FinishStream(const ChatRequest& request) {
+void MessagesProvider::FinishStream(const ChatRequest& request) {
   (void)request;
   CloseOpenBlock();
 }

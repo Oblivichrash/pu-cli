@@ -53,7 +53,6 @@ if(WIN32)
 endif()
 
 add_library(pu_llm_base STATIC
-    src/llm/anthropic_provider.cpp
     src/llm/content.cpp
     src/llm/error.cpp
     src/llm/field_capture.cpp
@@ -61,23 +60,16 @@ add_library(pu_llm_base STATIC
     src/llm/catalogue_cache.cpp
     src/llm/model_factory.cpp
     src/llm/model_listing.cpp
-    src/llm/ollama_provider.cpp
-    src/llm/openai_protocol.cpp
     src/llm/projection.cpp
-    src/llm/responses_provider.cpp
     src/llm/streaming_provider.cpp
     src/llm/speech.cpp
     src/llm/transcribe.cpp
     src/llm/model/constraints.cpp
     src/llm/model/model_binding.cpp
     # One file per wire: its reply shape, its probe body, its factories and its catalogue.
-    src/llm/protocols/chat_completions.cpp
-    src/llm/protocols/messages.cpp
-    src/llm/protocols/ollama_native.cpp
-    src/llm/protocols/protocol_spec.cpp
-    src/llm/protocols/responses.cpp
 )
 target_link_libraries(pu_llm_base PUBLIC pu_core)
+add_subdirectory(src/llm/protocols)
 
 # Every product is a descriptor in its own static library. The registry is explicit:
 # no static initializer chooses which products this build carries or in what order.

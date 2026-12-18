@@ -86,9 +86,9 @@ using RequestNormalizer = void (*)(boost::json::value&);
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
-  // The catalogue is the product's, so a route may answer with another one.
-  std::unique_ptr<llm::ModelLister> (*make_listing)();
-  std::vector<std::string> (*listing_headers)();
+  // A product may override the protocol's catalogue reader and headers.
+  std::unique_ptr<llm::ModelLister> (*make_listing)() = nullptr;
+  std::vector<std::string> (*listing_headers)() = nullptr;
   std::string_view transcription_path;
   AttachmentFormat attachments = AttachmentFormat::kNone;
   std::span<const std::string_view> static_headers{};

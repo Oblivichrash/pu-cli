@@ -87,8 +87,8 @@ bool CarriesProtocol(ProductId id, Protocol protocol) {
   return false;
 }
 
-AttachmentFormat RouteAttachments(ProductId id, Protocol protocol) {
-  return RouteSpecFor(id, protocol).attachments;
+AttachmentFormat RouteAttachments(ProductId, Protocol protocol) {
+  return llm::ProtocolSpecFor(protocol).attachments;
 }
 
 std::string ProductsTakingFiles() {
@@ -96,7 +96,7 @@ std::string ProductsTakingFiles() {
   for (const Product& product : Products()) {
     bool takes_files = false;
     for (const RouteSpec& route : product.routes) {
-      if (route.attachments == AttachmentFormat::kMessagesBlocks) takes_files = true;
+      if (llm::ProtocolSpecFor(route.protocol).attachments == AttachmentFormat::kMessagesBlocks) takes_files = true;
     }
     if (!takes_files) continue;
     if (!names.empty()) names += " or ";
