@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pu/core/cancel.hpp"
+#include <boost/asio.hpp>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -75,6 +76,16 @@ class Runtime {
       const std::string& input, CancelToken cancel_token = nullptr,
       OutputCallback output_callback = nullptr, CancelToken command_stop_token = nullptr,
       std::vector<Attachment> attachments = {}, bool commands = true);
+
+  // Coroutine entry point: suspends at provider and tool I/O points without
+  // blocking the current thread. The caller provides io_context.
+  boost::asio::awaitable<ExecutionResult> ProcessInputAsync(
+      const std::string& input, boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr,
+      OutputCallback output_callback = nullptr,
+      CancelToken command_stop_token = nullptr,
+      std::vector<Attachment> attachments = {},
+      bool commands = true);
 
   bool StopRequested() const;
 

@@ -448,6 +448,92 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
   }
 }
 
+boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
+    const std::string& input, boost::asio::io_context& ioc,
+    CancelToken cancel_token,
+    OutputCallback output_callback,
+    CancelToken command_stop_token,
+    std::vector<Attachment> attachments,
+    bool commands) {
+  ExecutionResult result;
+  try {
+    BeginRequest();
+
+    for (Tool* tool : toolbox_.Tools()) {
+      auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
+      if (asking != nullptr) asking->SetCancelToken(cancel_token);
+    }
+
+    auto session = DefaultSession();
+
+    if (commands && !input.empty() && input[0] == '/') {
+      const CommandReply reply = command_router_->Route(input, *session);
+      result.content = reply.text;
+      result.was_command = true;
+      result.was_streamed = false;
+      result.has_error = !reply.ok;
+      if (!reply.ok) result.error_message = reply.text;
+      SaveCurrentSession();
+      co_return result;
+    }
+
+    std::vector<ContentBlock> carried;
+    carried.reserve(attachments.size());
+    for (Attachment& attachment : attachments) {
+      const auto stored = pager_.Attach(std::move(attachment.bytes), attachment.media_type,
+                                        attachment.name);
+      if (stored == nullptr) {
+        result.has_error = true;
+        result.error_message =
+            "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
+            std::to_string(pager_.budget().max_payload_bytes) +
+            "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
+            "something smaller";
+        co_return result;
+      }
+      ContentBlock block;
+      block.kind = attachment.kind;
+      block.media_type = attachment.media_type;
+      block.name = attachment.name;
+      block.source = stored->id();
+      carried.push_back(std::move(block));
+    }
+
+    const products::ModelBinding endpoint = CurrentModelBinding();
+    const products::ModelProfile profile = CurrentProfile();
+    const std::string conversation_id = session->ConversationIdFor(endpoint);
+    auto provider = session->CreateProvider(endpoint, http_client_, conversation_id, profile);
+    Continuation* continuation = nullptr;
+    if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
+            .capabilities.server_state) {
+      continuation = &session->ContinuationState();
+    }
+    if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
+      streaming->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
+        const auto buffer = pager_.FindPayload(block.source);
+        return buffer ? buffer->payload() : std::string{};
+      });
+    }
+    executor_->SetModelProfile(profile);
+    Executor::Turn turn = Executor::Turn::For(*provider, toolbox_);
+    turn.output_callback = output_callback;
+    turn.cancel_token = cancel_token;
+    turn.command_stop_token = command_stop_token;
+    turn.continuation = continuation;
+    turn.endpoint_fingerprint = ContinuationFingerprint(endpoint);
+    auto exec_result = co_await executor_->ExecuteAsync(input, session->Messages(),
+                                                        std::move(turn), std::move(carried), ioc);
+    result = std::move(exec_result);
+    RecordTurnUsage(*session, result, endpoint);
+    SaveCurrentSession();
+    co_return result;
+  } catch (const std::exception& e) {
+    result.has_error = true;
+    result.error_message = e.what();
+    co_return result;
+  }
+}
+
 DelegationResult Runtime::Delegate(const Delegation& request) {
   DelegationResult result;
 
