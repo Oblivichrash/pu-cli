@@ -223,8 +223,9 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
              type != "response.queued" && type != "ping") {
     // An event this build does not model rides the turn's record, so a product's new event
     // kind is data rather than a silence.
-    NoteUnread("event", boost::json::value(type));
-    NoteUnread("frame", j);
+    // Record unknown keys individually (like chat-completions) instead of the whole frame.
+    static const std::array<std::string_view, 4> kKnownEventKeys = {"type", "response", "sequence_number", "event_id"};
+    NoteUnreadKeys(j, "event", kKnownEventKeys);
   }
 }
 
@@ -239,8 +240,9 @@ void ResponsesProvider::HandleOutputItemAdded(const boost::json::value& j) {
     open_call_.call_id = json::ValueOrDefault<std::string>(item, "call_id", open_call_.id);
     open_call_.name = json::ValueOrDefault<std::string>(item, "name", "");
   } else {
-    NoteUnread("item.type", boost::json::value(json::ValueOrDefault<std::string>(item, "type", "")));
-    NoteUnread("item", item);
+    // Record unknown item keys individually instead of the whole item.
+    static const std::array<std::string_view, 6> kKnownItemKeys = {"id", "call_id", "type", "name", "arguments", "status"};
+    NoteUnreadKeys(item, "item", kKnownItemKeys);
     open_ = OpenItem::kOther;
   }
 }
