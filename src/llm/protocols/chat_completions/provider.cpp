@@ -10,7 +10,6 @@
 #include "pu/core/platform.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/upstream_failure.hpp"
 #include "pu/core/status_error.hpp"
 
 #include <boost/json.hpp>
@@ -174,17 +173,8 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
 
 void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   if (saw_done_) return;
-  const std::string business_code =
-      llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
-  const llm::errc kind = config_.route && !business_code.empty()
-                             ? config_.route->ClassifyError(business_code)
-                             : llm::errc{};
-  if (kind != llm::errc{}) {
-    throw http::StatusError{llm::make_error_code(kind), 200,
-                            "upstream code " + business_code + ": " + json::UserFacingError(j),
-                            "", boost::json::serialize(j), "", business_code};
-  }
   if (json::HasKey(j, "error")) {
+    
     throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
 

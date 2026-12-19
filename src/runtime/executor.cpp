@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
 #include "pu/core/error.hpp"
+#include "pu/core/http_error.hpp"
+#include "pu/llm/error.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/logging.hpp"
@@ -56,14 +58,6 @@ std::string TooLargeMessage(const std::string& said, int window) {
          "the work to another agent with ask_dir.";
   if (!said.empty()) oss << " The provider said: " << said;
   return oss.str();
-}
-
-bool RefusedForSize(std::string_view what) {
-  const auto has = [what](std::string_view needle) {
-    return what.find(needle) != std::string_view::npos;
-  };
-  return (has("context size") || has("context_length") || has("context length") ||
-          has("maximum context") || has("prompt is too long") || has("too many tokens"));
 }
 
 }  // namespace
@@ -199,7 +193,7 @@ void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_r
 }
 
 // First value wins per path: a field two rounds both carried is recorded once.
-void MergeUnread(boost::json::value& into, const boost::json::value& more) {
+[[maybe_unused]] void MergeUnread(boost::json::value& into, const boost::json::value& more) {
   if (!more.is_object()) return;
   if (!into.is_object()) into = boost::json::object{};
   boost::json::object& target = into.as_object();
@@ -342,8 +336,10 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     }
     result.has_error = true;
     result.error_code = e.code();
-    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), EffectiveContextWindow())
-                                                    : "Request failed: " + std::string(e.what());
+    const bool too_large =
+        e.code() == http::errc::payload_too_large || e.code() == llm::errc::request_too_large;
+    result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
+                                      : "Request failed: " + std::string(e.what());
     close_reasoning();
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
@@ -663,15 +659,17 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     }
     result.has_error = true;
     result.error_code = e.code();
-    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), EffectiveContextWindow())
-                                                    : "Request failed: " + std::string(e.what());
+    const bool too_large =
+        e.code() == http::errc::payload_too_large || e.code() == llm::errc::request_too_large;
+    result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
+                                      : "Request failed: " + std::string(e.what());
     close_reasoning();
     co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }
 
 boost::asio::awaitable<void> Executor::RunToolCallsAsync(
-    Conversation& conversation, const Turn& turn,
+    const Turn& turn,
     const std::vector<ToolCall>& calls, ExecutionResult& result,
     boost::asio::io_context& /*ioc*/) {
   ToolContext tool_ctx = BuildToolContext(turn);
@@ -817,7 +815,7 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
     calls = chat_result.ToolCalls();
 
     AppendAssistantTurn(conversation, std::move(chat_result));
-    co_await RunToolCallsAsync(conversation, turn, calls, result, ioc);
+    co_await RunToolCallsAsync(turn, calls, result, ioc);
   }
 
   if (result.content.empty() && result.blocked_tool_calls > 0 &&

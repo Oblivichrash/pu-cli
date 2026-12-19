@@ -3,8 +3,8 @@
 
 #include "pu/core/error.hpp"
 #include "pu/core/status_error.hpp"
-#include "pu/llm/error.hpp"
 #include "pu/core/upstream_failure.hpp"
+#include "pu/llm/error.hpp"
 #include <system_error>
 
 #include <algorithm>
@@ -65,9 +65,12 @@ std::optional<std::chrono::milliseconds> BusinessRetryAfter(const std::system_er
   if (!named.empty()) {
     if (auto asked = AskedDelay(named); asked.has_value()) return asked;
   }
-  if (const auto body_wait = pu::llm::ParseUpstreamFailure(pu::http::BodyOf(e)).retry_after;
-      body_wait.has_value()) {
-    return *body_wait;
+  // Fallback: parse retry_after from body (for providers that put it there).
+  const std::string& body = pu::http::BodyOf(e);
+  if (!body.empty()) {
+    if (const auto parsed = pu::llm::ParseUpstreamFailure(body); parsed.retry_after.has_value()) {
+      return *parsed.retry_after;
+    }
   }
   return std::chrono::milliseconds{500};
 }

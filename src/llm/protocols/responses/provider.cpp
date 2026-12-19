@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
 #include "llm/protocols/responses/provider.hpp"
@@ -185,20 +184,6 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
             ? json::ValueOrDefault<boost::json::value>(j.at("response"), "error", j)
             : j;
     const std::string detail = json::ErrorMessage(source);
-
-    // Extract business code and classify error if route adapter is available
-    llm::errc kind = llm::errc{};
-    if (config_.route) {
-      const std::string business_code = llm::ParseUpstreamFailure(boost::json::serialize(j)).code;
-      if (!business_code.empty()) {
-        kind = config_.route->ClassifyError(business_code);
-      }
-    }
-
-    if (kind != llm::errc{}) {
-      throw std::system_error{llm::make_error_code(kind), "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
-    }
-
     throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
