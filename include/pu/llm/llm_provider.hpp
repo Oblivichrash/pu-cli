@@ -18,7 +18,9 @@ class LLMProvider {
   // implementation runs the synchronous Chat on the current coroutine
   // executor; subclasses may override with true async I/O.
   virtual boost::asio::awaitable<ChatResult> ChatAsync(
-      const ChatRequest& request, CancelToken cancel_token = nullptr) {
+      const ChatRequest& request, boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr) {
+    (void)ioc;
     (void)cancel_token;
     co_return Chat(request);
   }
