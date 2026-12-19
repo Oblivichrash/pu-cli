@@ -6,6 +6,7 @@
 #include <system_error>
 
 #include "pu/core/cancel.hpp"
+#include <boost/asio.hpp>
 #include <condition_variable>
 #include <filesystem>
 #include <functional>
@@ -162,6 +163,29 @@ class Executor {
 
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
+
+  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
+                          std::vector<ContentBlock> attachments = {});
+
+  // Coroutine entry point for concurrent turn execution. The caller provides
+  // io_context; the coroutine suspends at provider and tool I/O points without
+  // blocking the current thread.
+  boost::asio::awaitable<ExecutionResult> ExecuteAsync(
+      const std::string& input, Conversation& conversation, Turn turn,
+      std::vector<ContentBlock> attachments = {},
+      boost::asio::io_context& ioc = boost::asio::use_service<boost::asio::io_context>(
+          boost::asio::io_context::executor()));
+
+  // Coroutine variant of CallProvider.
+  boost::asio::awaitable<ProviderCall> CallProviderAsync(
+      Conversation& conversation, const Turn& turn, ExecutionResult& result,
+      boost::asio::io_context& ioc);
+
+  // Coroutine variant: runs tool calls, then merges results back on the coroutine thread.
+  boost::asio::awaitable<void> RunToolCallsAsync(
+      Conversation& conversation, const Turn& turn,
+      const std::vector<ToolCall>& calls, ExecutionResult& result,
+      boost::asio::io_context& ioc);
 
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
