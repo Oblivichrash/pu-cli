@@ -355,6 +355,9 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
       }
       say({{"type", "usage"}, {"payload", std::move(usage)}});
     }
+    // Close any open text/reasoning block before finishing
+    end_open();
+
     if (result.has_error) {
       const std::string& text =
           !result.error_message.empty() ? result.error_message : result.content;

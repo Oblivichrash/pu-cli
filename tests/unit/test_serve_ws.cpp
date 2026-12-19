@@ -539,7 +539,9 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   REQUIRE(usage->at("payload").at("total_tokens").as_int64() == 4319);
 
   REQUIRE(FrameType(frames.back()) == "done");
-  REQUIRE(FrameType(*(usage + 1)) == "done");
+  // After usage comes block_end (closing the text block), then done
+  REQUIRE(FrameType(*(usage + 1)) == "block_end");
+  REQUIRE(FrameType(*(usage + 2)) == "done");
 
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }
