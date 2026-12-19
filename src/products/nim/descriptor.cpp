@@ -9,8 +9,15 @@ namespace {
 const std::array<products::RouteSpec, 2> kRoutes = {{
     ListedRoute(products::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
                 &MakeNimRoute, products::ReasoningControl::kEffort),
-    ListedRoute(products::Protocol::kResponses, "https://integrate.api.nvidia.com/v1",
-                &MakeNimRoute, products::ReasoningControl::kEffort),
+    {
+        .protocol = products::Protocol::kResponses,
+        .default_address = "https://integrate.api.nvidia.com/v1",
+        .make_adapter = &MakeNimRoute,
+        .transcription_path = {},
+        .billing = {products::BillingKind::kReported, "cost", "usd"},
+        .key_requirement = products::KeyRequirement::kRequired,
+        .reasoning_control = products::ReasoningControl::kEffort,
+    },
 }};
 
 const std::array<products::Product, 1> kProduct = {{
