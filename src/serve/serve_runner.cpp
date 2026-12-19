@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-
 #include "pu/core/cancel.hpp"
 #include "pu/core/json.hpp"
 #include "serve/serve_internal.hpp"
@@ -21,8 +20,9 @@
 
 namespace pu::serve::detail {
 
-SessionRunner::SessionRunner(Runtime& runtime) : runtime_(runtime) {
-  worker_ = std::thread([this] { WorkerMain(); });
+SessionRunner::SessionRunner(Runtime& runtime)
+    : runtime_(runtime), work_guard_(ioc_.get_executor()) {
+  ioc_thread_ = std::thread([this] { ioc_.run(); });
 }
 
 SessionRunner::~SessionRunner() { Stop(); }
@@ -79,36 +79,14 @@ boost::json::object* FindBlock(boost::json::array& blocks, std::string_view id) 
         boost::json::value_to<std::string>(*block_id) == id) {
       return &block;
     }
-    if (auto it = block.find("children"); it != block.end() && it->value().is_array()) {
-      if (boost::json::object* found = FindBlock(it->value().as_array(), id)) return found;
-    }
   }
   return nullptr;
 }
 
-boost::json::object& AddBlock(boost::json::object& state, boost::json::object block) {
+void AddBlock(boost::json::object& state, boost::json::object block) {
   boost::json::value& blocks = state["blocks"];
   if (!blocks.is_array()) blocks = boost::json::array();
-  blocks.as_array().push_back(boost::json::value(std::move(block)));
-  return blocks.as_array().back().as_object();
-}
-
-void FinishBlocks(boost::json::value& blocks, bool failed) {
-  if (!blocks.is_array()) return;
-  for (boost::json::value& entry : blocks.as_array()) {
-    if (!entry.is_object()) continue;
-    boost::json::object& block = entry.as_object();
-    block["streaming"] = false;
-    if (const boost::json::value* status = block.if_contains("status");
-        status == nullptr || !status->is_string() ||
-        boost::json::value_to<std::string>(*status) == "running") {
-      block["status"] = failed ? "failed" : "done";
-    }
-    const std::string kind = json::ValueOrDefault<std::string>(block, "kind", "");
-    if (auto it = block.find("children"); it != block.end()) {
-      FinishBlocks(it->value(), failed);
-    }
-  }
+  blocks.as_array().push_back(std::move(block));
 }
 
 void ApplyToState(boost::json::object& state, const std::string& type,
@@ -198,17 +176,25 @@ void ApplyToState(boost::json::object& state, const std::string& type,
       if (const boost::json::value* found = body.if_contains(key)) (*block)[key] = *found;
     }
     (*block)["status"] = "done";
-    (*block)["collapsed"] = true;
     return;
   }
 
-  if (type == "done" || type == "error") {
-    boost::json::value& blocks = state["blocks"];
-    FinishBlocks(blocks, type == "error");
+  if (type == "error") {
+    state["error"] = body;
+    return;
   }
-  if (payload != nullptr) state[type] = *payload;
-  if (type == "done") state["finished"] = true;
+
+  if (type == "notice") {
+    state["notice"] = body;
+    return;
+  }
+
+  if (type == "approval_ask") {
+    state["approval_ask"] = body;
+    return;
+  }
 }
+
 }  // namespace
 
 void SessionRunner::AppendFrame(boost::json::value frame) {
@@ -230,40 +216,174 @@ void SessionRunner::AppendFrame(boost::json::value frame) {
   if (current && !current->Closed()) current->SendTextAsync(text);
 }
 
-void SessionRunner::FinishTurn() {
+void SessionRunner::FinishTurn(const std::string& turn_id) {
   std::lock_guard<std::mutex> lock(frame_mutex_);
-  if (turns_.empty()) return;
-  turns_.back()->finished = true;
-  turns_.back()->state["finished"] = true;
+  for (auto& record : turns_) {
+    if (record->id == turn_id) {
+      record->finished = true;
+      record->state["finished"] = true;
+      break;
+    }
+  }
 }
 
 void SessionRunner::Submit(std::string text, std::vector<Attachment> attachments,
                            std::shared_ptr<WebSocketConnection> conn) {
+  std::string turn_id = session::NewMessageId();
+
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    Job job;
-    job.text = std::move(text);
-    job.attachments = std::move(attachments);
-    job.conn = std::move(conn);
-    job.turn_id = session::NewMessageId();
-    jobs_.push_back(std::move(job));
+    std::lock_guard<std::mutex> lock(turns_mutex_);
+    auto record = std::make_shared<TurnRecord>();
+    record->id = turn_id;
+    record->state = boost::json::object{{"blocks", boost::json::array()}, {"finished", false}};
+    turns_.push_back(std::move(record));
+    while (turns_.size() > kTurnsKept) turns_.pop_front();
   }
-  cv_.notify_one();
+
+  boost::asio::co_spawn(
+      ioc_,
+      [this, text = std::move(text), attachments = std::move(attachments),
+       conn = std::move(conn), turn_id = std::move(turn_id)]() mutable
+      -> boost::asio::awaitable<void> {
+        co_await RunTurn(std::move(text), std::move(attachments), std::move(conn),
+                         std::move(turn_id));
+      },
+      boost::asio::detached);
+}
+
+boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
+                                                    std::vector<Attachment> attachments,
+                                                    std::shared_ptr<WebSocketConnection> conn,
+                                                    std::string turn_id) {
+  try {
+    const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
+
+    std::string open_block_id;
+    OutputEvent::Kind open_kind = OutputEvent::Kind::kText;
+    const auto end_open = [&] {
+      if (open_block_id.empty()) return;
+      say({{"type", "block_end"}, {"payload", {{"id", open_block_id}}}});
+      open_block_id.clear();
+    };
+    const auto start_open = [&](OutputEvent::Kind kind, std::string id = {}) {
+      end_open();
+      open_block_id = id.empty() ? session::NewMessageId() : std::move(id);
+      open_kind = kind;
+      OutputBlock marker;
+      marker.id = open_block_id;
+      marker.kind = kind == OutputEvent::Kind::kReasoning ? OutputBlock::Kind::kReasoning
+                                                          : OutputBlock::Kind::kText;
+      say(outputBlockStartFrame(marker));
+    };
+    const auto emit_delta = [&](OutputEvent::Kind kind, std::string_view text) {
+      if (text.empty()) return;
+      if (open_block_id.empty() || open_kind != kind) start_open(kind);
+      say({{"type", "block_delta"},
+           {"payload", {{"id", open_block_id}, {"text", std::string(text)}}}});
+    };
+    const auto emit_event = [&](const OutputEvent& event) {
+      switch (event.kind) {
+        case OutputEvent::Kind::kText:
+          if (event.starts_block) start_open(OutputEvent::Kind::kText, event.id);
+          emit_delta(OutputEvent::Kind::kText, event.text);
+          break;
+        case OutputEvent::Kind::kReasoning:
+          if (event.starts_block) start_open(OutputEvent::Kind::kReasoning, event.id);
+          emit_delta(OutputEvent::Kind::kReasoning, event.text);
+          break;
+        case OutputEvent::Kind::kToolStart:
+          end_open();
+          say(outputEventToolStartFrame(event));
+          break;
+        case OutputEvent::Kind::kToolEnd:
+          say(outputEventToolEndFrame(event));
+          break;
+      }
+    };
+
+    CancelToken cancel;
+    {
+      std::lock_guard<std::mutex> lock(turn_mutex_);
+      cancel_token_ = std::make_shared<std::atomic<bool>>(false);
+      cancel_requested_.store(false, std::memory_order_release);
+      cancel = cancel_token_;
+    }
+
+    runtime_.EnableApprovalGate();
+    runtime_.SetOnApprovalAsk([&](const std::string& command) {
+      say({{"type", "approval_ask"}, {"payload", {{"command", command}}}});
+    });
+
+    ExecutionResult result = co_await runtime_.ProcessInputAsync(
+        text, ioc_, cancel, emit_event, cancel, std::move(attachments));
+
+    {
+      std::lock_guard<std::mutex> lock(turn_mutex_);
+      cancel_token_.reset();
+    }
+
+    if (cancel && cancel->load(std::memory_order_acquire)) {
+      const bool page_is_here = conn && conn->AttachedToPage();
+      if (!page_is_here) {
+        FinishTurn(turn_id);
+        co_return;
+      }
+    }
+
+    if (!result.notice.empty()) {
+      say({{"type", "notice"}, {"payload", {{"text", result.notice}}}});
+    }
+    if (result.usage || result.timing.total_ms > 0) {
+      boost::json::object usage;
+      session::SessionUsageTotal total;
+      if (const auto session = runtime_.DefaultSession()) {
+        const std::vector<const session::MessageNode*> chain = session->Messages().Chain();
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+          if (!std::holds_alternative<session::AssistantPayload>((*it)->payload)) continue;
+          usage["timestamp"] = (*it)->timestamp;
+          if (const auto recorded = session->Usage().For((*it)->id)) {
+            usage = session::UsageLedger::ToJson(*recorded).as_object();
+            usage["timestamp"] = (*it)->timestamp;
+          }
+          break;
+        }
+        total = session->Usage().Total();
+      }
+      usage["total"] = session::UsageLedger::ToJson(total);
+      if (!result.timing.round_ms.empty() || !result.timing.tools.empty()) {
+        usage["timing"] = TurnTimingToJson(result.timing);
+      }
+      say({{"type", "usage"}, {"payload", std::move(usage)}});
+    }
+    if (result.has_error) {
+      const std::string& text =
+          !result.error_message.empty() ? result.error_message : result.content;
+      const unsigned status =
+          result.error_code ? status_for(result.error_code) : 500;
+      say({{"type", "error"}, {"payload", {{"text", text}, {"status", status}}}});
+    } else if (result.model.empty()) {
+      say({{"type", "done"}});
+    } else {
+      say({{"type", "done"}, {"payload", {{"model", result.model}}}});
+    }
+
+    FinishTurn(turn_id);
+  } catch (const std::exception& e) {
+    spdlog::error("turn failed: {}", e.what());
+    ReportFailedTurn(turn_id, e.what());
+  }
+}
+
+void SessionRunner::ReportFailedTurn(const std::string& turn_id, const std::string& reason) {
+  AppendFrame({{"type", "error"}, {"payload", {{"text", reason}}}});
+  AppendFrame({{"type", "done"}, {"payload", boost::json::object{}}});
+  FinishTurn(turn_id);
 }
 
 void SessionRunner::Stop() {
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (stopping_) return;
-    stopping_ = true;
-    jobs_.clear();
-  }
-  {
-    std::lock_guard<std::mutex> lock(turn_mutex_);
-    if (cancel_token_) cancel_token_->store(true);
-  }
-  cv_.notify_all();
-  if (worker_.joinable()) worker_.join();
+  work_guard_.reset();
+  ioc_.stop();
+  if (ioc_thread_.joinable()) ioc_thread_.join();
 }
 
 SessionRunner::Tokens SessionRunner::CurrentTokens() const {
@@ -278,190 +398,6 @@ void SessionRunner::RequestCancel(bool by_page) {
   if (!cancel_token_) return;
   if (by_page) cancel_requested_.store(true, std::memory_order_release);
   cancel_token_->store(true);
-}
-
-void SessionRunner::WorkerMain() {
-  for (;;) {
-    Job job;
-    {
-      std::unique_lock<std::mutex> lock(mutex_);
-      cv_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
-      if (stopping_ && jobs_.empty()) return;
-      job = std::move(jobs_.front());
-      jobs_.pop_front();
-    }
-    try {
-      RunJob(job);
-    } catch (const std::exception& e) {
-      spdlog::error("turn failed: {}", e.what());
-      ReportFailedTurn(job, e.what());
-    }
-  }
-}
-
-void SessionRunner::ReportFailedTurn(const Job& /*job*/, const std::string& reason) {
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    running_ = false;
-  }
-  try {
-    AppendFrame({{"type", "error"}, {"payload", {{"text", reason}}}});
-    AppendFrame({{"type", "done"}, {"payload", boost::json::object{}}});
-    FinishTurn();
-  } catch (const std::exception& e) {
-    spdlog::error("could not report a failed turn: {}", e.what());
-  }
-}
-
-void SessionRunner::RunJob(Job& job) {
-  {
-    std::lock_guard<std::mutex> lock(turns_mutex_);
-    auto record = std::make_shared<TurnRecord>();
-    record->id = job.turn_id;
-    turns_.push_back(std::move(record));
-    while (turns_.size() > kTurnsKept) turns_.pop_front();
-  }
-
-  if (!job.conn) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    running_ = false;
-    return;
-  }
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    running_ = true;
-  }
-
-  const auto say = [&](boost::json::value frame) { AppendFrame(std::move(frame)); };
-  // Canonical output events drive live frames in the same order they drive the
-  // stored OutputBlocks. Boundaries and peer order come from the provider, not
-  // from a second state machine in the server.
-  std::string open_block_id;
-  OutputEvent::Kind open_kind = OutputEvent::Kind::kText;
-  const auto end_open = [&] {
-    if (open_block_id.empty()) return;
-    say({{"type", "block_end"}, {"payload", {{"id", open_block_id}}}});
-    open_block_id.clear();
-  };
-  const auto start_open = [&](OutputEvent::Kind kind, std::string id = {}) {
-    end_open();
-    open_block_id = id.empty() ? session::NewMessageId() : std::move(id);
-    open_kind = kind;
-    OutputBlock marker;
-    marker.id = open_block_id;
-    marker.kind = kind == OutputEvent::Kind::kReasoning ? OutputBlock::Kind::kReasoning
-                                                        : OutputBlock::Kind::kText;
-    say(outputBlockStartFrame(marker));
-  };
-  const auto emit_delta = [&](OutputEvent::Kind kind, std::string_view text) {
-    if (text.empty()) return;
-    if (open_block_id.empty() || open_kind != kind) start_open(kind);
-    say({{"type", "block_delta"},
-         {"payload", {{"id", open_block_id}, {"text", std::string(text)}}}});
-  };
-  const auto emit_event = [&](const OutputEvent& event) {
-    switch (event.kind) {
-      case OutputEvent::Kind::kText:
-        if (event.starts_block) start_open(OutputEvent::Kind::kText, event.id);
-        emit_delta(OutputEvent::Kind::kText, event.text);
-        break;
-      case OutputEvent::Kind::kReasoning:
-        if (event.starts_block) start_open(OutputEvent::Kind::kReasoning, event.id);
-        emit_delta(OutputEvent::Kind::kReasoning, event.text);
-        break;
-      case OutputEvent::Kind::kToolStart:
-        end_open();
-        say(outputEventToolStartFrame(event));
-        break;
-      case OutputEvent::Kind::kToolEnd:
-        say(outputEventToolEndFrame(event));
-        break;
-    }
-  };
-
-  {
-    std::lock_guard<std::mutex> lock(turn_mutex_);
-    cancel_token_ = std::make_shared<std::atomic<bool>>(false);
-    cancel_requested_.store(false, std::memory_order_release);
-  }
-
-  runtime_.EnableApprovalGate();
-  runtime_.SetOnApprovalAsk([&](const std::string& command) {
-    say({{"type", "approval_ask"}, {"payload", {{"command", command}}}});
-  });
-
-  CancelToken cancel;
-  {
-    std::lock_guard<std::mutex> lock(turn_mutex_);
-    cancel = cancel_token_;
-  }
-
-  ExecutionResult result = runtime_.ProcessInput(
-      job.text, cancel, emit_event, cancel, std::move(job.attachments));
-
-  end_open();
-
-  const bool page_asked = cancel_requested_.exchange(false, std::memory_order_acq_rel);
-  {
-    std::lock_guard<std::mutex> lock(turn_mutex_);
-    cancel_token_.reset();
-  }
-
-  if (cancel && cancel->load(std::memory_order_acquire)) {
-    const bool page_is_here = job.conn && job.conn->AttachedToPage();
-    if (!page_asked || !page_is_here) {
-      {
-        std::lock_guard<std::mutex> lock(mutex_);
-        running_ = false;
-      }
-      FinishTurn();
-      return;
-    }
-  }
-
-  if (!result.notice.empty()) {
-    say({{"type", "notice"}, {"payload", {{"text", result.notice}}}});
-  }
-  if (result.usage || result.timing.total_ms > 0) {
-    boost::json::object usage;
-    session::SessionUsageTotal total;
-    if (const auto session = runtime_.DefaultSession()) {
-      const std::vector<const session::MessageNode*> chain = session->Messages().Chain();
-      for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-        if (!std::holds_alternative<session::AssistantPayload>((*it)->payload)) continue;
-        usage["timestamp"] = (*it)->timestamp;
-        if (const auto recorded = session->Usage().For((*it)->id)) {
-          usage = session::UsageLedger::ToJson(*recorded).as_object();
-          usage["timestamp"] = (*it)->timestamp;
-        }
-        break;
-      }
-      total = session->Usage().Total();
-    }
-    usage["total"] = session::UsageLedger::ToJson(total);
-    if (!result.timing.round_ms.empty() || !result.timing.tools.empty()) {
-      usage["timing"] = TurnTimingToJson(result.timing);
-    }
-    say({{"type", "usage"}, {"payload", std::move(usage)}});
-  }
-  if (result.has_error) {
-    const std::string& text = !result.error_message.empty() ? result.error_message : result.content;
-    // The status the failure would answer with at a route, so a reader can tell an
-    // upstream refusal from this build's own fault without parsing the words.
-    const unsigned status =
-        result.error_code ? status_for(result.error_code) : 500;
-    say({{"type", "error"}, {"payload", {{"text", text}, {"status", status}}}});
-  } else if (result.model.empty()) {
-    say({{"type", "done"}});
-  } else {
-    say({{"type", "done"}, {"payload", {{"model", result.model}}}});
-  }
-
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    running_ = false;
-  }
-  FinishTurn();
 }
 
 std::deque<boost::json::object> SessionRunner::SnapshotsForNextPage() const {

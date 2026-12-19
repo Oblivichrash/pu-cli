@@ -652,7 +652,7 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     co_await beast::http::async_write(ssl_stream, req, boost::asio::use_awaitable);
 
     beast::flat_buffer buffer;
-    beast::http::response_parser<beast::http::buffer_body> parser;
+    beast::http::response_parser<beast::http::string_body> parser;
     parser.body_limit(64 * 1024 * 1024);
 
     co_await beast::http::async_read_header(ssl_stream, buffer, parser, boost::asio::use_awaitable);
@@ -663,11 +663,8 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
       }
     }
 
-    // Incremental response body read
-    std::array<char, 8192> piece{};
+    // Incremental response body read - string_body automatically accumulates
     while (!parser.is_done()) {
-      parser.get().body().data = piece.data();
-      parser.get().body().size = piece.size();
       std::size_t n = co_await beast::http::async_read_some(
           ssl_stream, buffer, parser, boost::asio::use_awaitable);
       if (n == 0) break;
@@ -677,11 +674,11 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
 
     if (status >= 400) {
-      ThrowStatus(status, url, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size),
+      ThrowStatus(status, url, parser.get().body(),
                   HeaderOf(parser.get(), beast::http::field::retry_after));
     }
 
-    co_return Response{status, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size)};
+    co_return Response{status, parser.get().body()};
   } else {
     beast::tcp_stream stream(ioc);
     co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
@@ -700,7 +697,7 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     co_await beast::http::async_write(stream, req, boost::asio::use_awaitable);
 
     beast::flat_buffer buffer;
-    beast::http::response_parser<beast::http::buffer_body> parser;
+    beast::http::response_parser<beast::http::string_body> parser;
     parser.body_limit(64 * 1024 * 1024);
 
     co_await beast::http::async_read_header(stream, buffer, parser, boost::asio::use_awaitable);
@@ -711,11 +708,8 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
       }
     }
 
-    // Incremental response body read
-    std::array<char, 8192> piece{};
+    // Incremental response body read - string_body automatically accumulates
     while (!parser.is_done()) {
-      parser.get().body().data = piece.data();
-      parser.get().body().size = piece.size();
       std::size_t n = co_await beast::http::async_read_some(
           stream, buffer, parser, boost::asio::use_awaitable);
       if (n == 0) break;
@@ -725,11 +719,11 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     stream.socket().shutdown(tcp::socket::shutdown_both, ec);
 
     if (status >= 400) {
-      ThrowStatus(status, url, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size),
+      ThrowStatus(status, url, parser.get().body(),
                   HeaderOf(parser.get(), beast::http::field::retry_after));
     }
 
-    co_return Response{status, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size)};
+    co_return Response{status, parser.get().body()};
   }
 }
 

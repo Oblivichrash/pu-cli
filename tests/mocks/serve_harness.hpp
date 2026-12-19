@@ -291,13 +291,36 @@ class FakeEndpoint : public FakeHttpServer {
   static http::response<http::string_body> Answer(const http::request<http::string_body>& req) {
     http::response<http::string_body> res;
     if (req.target() == "/api/chat" && req.method() == http::verb::post) {
-      res.result(http::status::ok);
-      res.set(http::field::content_type, "application/json");
-      res.body() = R"({"message":{"content":"OK"}}
-{"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(}
-)";
+      bool stream = false;
+      try {
+        auto j = boost::json::parse(req.body());
+        if (auto it = j.as_object().find("stream"); it != j.as_object().end() && it->value().is_bool()) {
+          stream = it->value().as_bool();
+        }
+      } catch (...) {
+      }
+
+      if (stream) {
+        res.result(http::status::ok);
+        res.set(http::field::content_type, "text/event-stream");
+        res.set(http::field::cache_control, "no-cache");
+        res.set(http::field::connection, "keep-alive");
+        std::string body = std::string("data: ") + R"({"message":{"content":"OK"}})" + "\n\n";
+        body += std::string("data: ") + R"({"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
+                R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
+                R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(})" + "\n\n";
+        res.body() = std::move(body);
+      } else {
+        res.result(http::status::ok);
+        res.set(http::field::content_type, "application/json");
+        res.body() = "{\"message\":{\"content\":\"OK\"}}"
+                     ",\"done\":true,\"prompt_eval_count\":"
+                     + std::to_string(prompt_tokens_.load(std::memory_order_relaxed))
+                     + ",\"eval_count\":"
+                     + std::to_string(completion_tokens_.load(std::memory_order_relaxed))
+                     + ",\"total_tokens\":"
+                     + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + "}";
+      }
     } else if (req.target() == "/api/tags" && req.method() == http::verb::get) {
       res.result(http::status::ok);
       res.set(http::field::content_type, "application/json");

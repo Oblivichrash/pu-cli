@@ -527,9 +527,18 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     RecordTurnUsage(*session, result, endpoint);
     SaveCurrentSession();
     co_return result;
+  } catch (const boost::system::system_error& e) {
+    result.has_error = true;
+    result.error_code = e.code();
+    result.error_message = e.what();
+    co_return result;
   } catch (const std::exception& e) {
     result.has_error = true;
     result.error_message = e.what();
+    co_return result;
+  } catch (...) {
+    result.has_error = true;
+    result.error_message = "unknown exception";
     co_return result;
   }
 }

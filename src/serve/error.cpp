@@ -62,6 +62,9 @@ unsigned status_for(const std::error_code& code) noexcept {
     return 502;
   }
   if (code == config::errc::invalid_config || code == core::errc::invalid_url) return 500;
+  if (code == std::errc::connection_refused) return 502;
+  // Also check for connection refused by value (ECONNREFUSED = 111 on Linux)
+  if (code.value() == 111) return 502;
   // A foreign code crosses with its own category: a generic one is this build's fault, and
   // anything else -- a refused connect, a reset -- the wire answered for.
   return code.category() == std::generic_category() ? 500 : 502;
