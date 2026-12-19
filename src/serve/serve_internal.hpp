@@ -21,6 +21,7 @@
 #include <thread>
 
 
+
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::serve::detail {
@@ -32,8 +33,6 @@ namespace net = boost::asio;
 using tcp = net::ip::tcp;
 
 using Attachment = Runtime::Attachment;
-
-class SessionRunner;
 
 std::string PeerAddress(tcp::socket& socket, beast::error_code& ec);
 bool IsLoopback(const std::string& address);
@@ -75,6 +74,8 @@ std::filesystem::path ExecutableDir();
 
 const std::string& GetWebDir();
 
+class SessionRunner;
+
 class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnection> {
  public:
   WebSocketConnection(tcp::socket socket, net::strand<net::io_context::executor_type> strand,
@@ -82,12 +83,15 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   ~WebSocketConnection() = default;
 
   void Start(http::request<http::string_body> req);
-  void Send(boost::json::value frame);
-  void SendText(std::shared_ptr<const std::string> text);
+
+  // Fire-and-forget async send: spawns a coroutine on the strand to write the frame.
+  void SendAsync(boost::json::value frame);
+  void SendTextAsync(std::shared_ptr<const std::string> text);
 
   void Close();
 
   tcp::socket& mutable_socket() { return ws_.next_layer(); }
+  net::strand<net::io_context::executor_type>& Strand() { return strand_; }
 
   const std::string& ClientId() const { return client_id_; }
 
@@ -97,12 +101,9 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   bool Closed() const { return closed_.load(std::memory_order_acquire); }
 
  private:
+  void HandleMessage(const boost::json::value& jv);
   void DoRead();
   void OnRead(beast::error_code ec, std::size_t bytes);
-  void HandleMessage(const boost::json::value& jv);
-  void DoWrite();
-  void OnWrite(beast::error_code ec, std::size_t bytes);
-  void SendPendingThenClose();
   void Finish();
 
   void StartRelay(http::request<http::string_body> req);
@@ -127,12 +128,9 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   Runtime& runtime_;
   SessionRunner& runner_;
   beast::flat_buffer read_buffer_;
-  std::deque<std::shared_ptr<const std::string>> write_queue_;
   std::string client_id_;
-  bool writing_ = false;
   std::atomic<bool> closed_{false};
   std::atomic<bool> attached_{false};
-  bool close_after_write_ = false;
 
   std::optional<websocket::stream<tcp::socket>> upstream_;
   beast::flat_buffer relay_page_buf_;
@@ -178,6 +176,11 @@ class SessionRunner {
     boost::json::object state;
   };
   std::shared_ptr<TurnRecord> RecordOf(const std::string& turn_id) const;
+
+  struct Tokens {
+    CancelToken cancel;
+  };
+  Tokens CurrentTokens() const;
   std::mutex& FrameMutex() const { return frame_mutex_; }
 
  private:
@@ -198,12 +201,6 @@ class SessionRunner {
   static constexpr std::size_t kTurnsKept = 8;
   void AppendFrame(boost::json::value frame);
   void FinishTurn();
-
-  struct Tokens {
-    CancelToken cancel;
-
-  };
-  Tokens CurrentTokens() const;
 
   Runtime& runtime_;
   std::mutex mutex_;

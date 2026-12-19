@@ -121,10 +121,10 @@ void WebSocketConnection::Start(http::request<http::string_body> req) {
                        return;
                      }
                      if (!self->runner_.Attach(self)) {
-                       self->Send({{"type", "busy"},
+                       self->SendAsync({{"type", "busy"},
                                    {"payload",
                                     {{"text", "This session is already open in another page."}}}});
-                       self->SendPendingThenClose();
+                       self->Close();
                        return;
                      }
                      self->AttachToPage();
@@ -137,26 +137,22 @@ void WebSocketConnection::Close() {
   net::post(strand_, [self] { self->Finish(); });
 }
 
-void WebSocketConnection::SendPendingThenClose() {
-  auto self = shared_from_this();
-  net::post(strand_, [self] {
-    if (!self->writing_ && !self->write_queue_.empty()) self->DoWrite();
-    self->close_after_write_ = true;
-    if (!self->writing_) self->Finish();
-  });
-}
-
-void WebSocketConnection::Send(boost::json::value frame) {
-  SendText(std::make_shared<const std::string>(boost::json::serialize(frame)));
-}
-
-void WebSocketConnection::SendText(std::shared_ptr<const std::string> text) {
+void WebSocketConnection::SendTextAsync(std::shared_ptr<const std::string> text) {
   auto self = shared_from_this();
   net::post(strand_, [self, text] {
     if (self->closed_) return;
-    self->write_queue_.push_back(text);
-    if (!self->writing_) self->DoWrite();
+    try {
+      self->ws_.text(true);
+      self->ws_.write(net::buffer(*text));
+    } catch (const std::exception& e) {
+      spdlog::warn("WebSocket write error: {}", e.what());
+      self->Finish();
+    }
   });
+}
+
+void WebSocketConnection::SendAsync(boost::json::value frame) {
+  SendTextAsync(std::make_shared<const std::string>(boost::json::serialize(frame)));
 }
 
 void WebSocketConnection::DoRead() {
@@ -182,7 +178,7 @@ void WebSocketConnection::OnRead(beast::error_code ec, std::size_t) {
   try {
     jv = boost::json::parse(text);
   } catch (const boost::system::system_error& e) {
-    Send({{"type", "error"}, {"payload", {{"text", std::string("Invalid JSON: ") + e.what()}}}});
+    SendAsync({{"type", "error"}, {"payload", {{"text", std::string("Invalid JSON: ") + e.what()}}}});
     DoRead();
     return;
   }
@@ -235,37 +231,10 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
   }
 }
 
-void WebSocketConnection::DoWrite() {
-  if (closed_ || write_queue_.empty()) {
-    writing_ = false;
-    return;
-  }
-  writing_ = true;
-  auto self = shared_from_this();
-  ws_.text(true);
-  ws_.async_write(net::buffer(*write_queue_.front()),
-                  net::bind_executor(strand_, [self](beast::error_code ec, std::size_t bytes) {
-                    self->OnWrite(ec, bytes);
-                  }));
-}
 
-void WebSocketConnection::OnWrite(beast::error_code ec, std::size_t) {
-  writing_ = false;
-  if (ec) {
-    Finish();
-    return;
-  }
-  write_queue_.pop_front();
-  if (write_queue_.empty() && close_after_write_) {
-    Finish();
-    return;
-  }
-  DoWrite();
-}
 
 void WebSocketConnection::Finish() {
   if (closed_.exchange(true, std::memory_order_acq_rel)) return;
-  write_queue_.clear();
   runtime_.AbandonApproval();
   DetachFromPage();
   runner_.Detach(shared_from_this());

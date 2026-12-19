@@ -43,7 +43,7 @@ bool SessionRunner::Attach(const std::shared_ptr<WebSocketConnection>& conn) {
     pending = SnapshotsForNextPage();
   }
   if (replaced) replaced->Close();
-  for (const auto& snapshot : pending) conn->Send(snapshot);
+  for (const auto& snapshot : pending) conn->SendAsync(snapshot);
   return true;
 }
 
@@ -227,7 +227,7 @@ void SessionRunner::AppendFrame(boost::json::value frame) {
     std::lock_guard<std::mutex> lock(attach_mutex_);
     current = attached_.lock();
   }
-  if (current && !current->Closed()) current->SendText(text);
+  if (current && !current->Closed()) current->SendTextAsync(text);
 }
 
 void SessionRunner::FinishTurn() {
