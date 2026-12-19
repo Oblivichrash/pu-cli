@@ -33,6 +33,20 @@ class BeastHttpClient : public HttpClient {
 
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 
+  // Coroutine interface: the caller provides io_context, suspends at co_await points.
+  boost::asio::awaitable<Response> GetAsync(
+      const std::string& url,
+      const std::vector<std::string>& headers,
+      boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr) override;
+
+  boost::asio::awaitable<unsigned> StreamRequestAsync(
+      HttpMethod method, const std::string& url, const std::string& body,
+      const std::vector<std::string>& headers,
+      boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr,
+      ResponseHeaderCallback header_cb = nullptr) override;
+
   void SetInterruptChecker(std::function<bool()> checker);
   void AddTrustedCertificate(const std::string& pem);
 

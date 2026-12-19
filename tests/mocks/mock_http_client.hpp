@@ -5,6 +5,7 @@
 #include "pu/core/cancel.hpp"
 #include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"
+#include <boost/asio.hpp>
 #include <system_error>
 #include <functional>
 #include <memory>
@@ -42,6 +43,32 @@ class MockHttpClient : public pu::http::HttpClient {
     last_get_url = url;
     if (simulate_get) return simulate_get(url, headers);
     throw std::system_error{pu::core::errc::invalid_request, "no Get response configured"};
+  }
+
+  boost::asio::awaitable<pu::http::Response> GetAsync(
+      const std::string& url, const std::vector<std::string>& headers,
+      boost::asio::io_context& ioc, pu::CancelToken cancel_token = nullptr) override {
+    (void)ioc;
+    (void)cancel_token;
+    last_url = url;
+    last_headers = headers;
+    last_get_url = url;
+    if (simulate_get) co_return simulate_get(url, headers);
+    co_return pu::http::Response{200, {}};
+  }
+
+  boost::asio::awaitable<unsigned> StreamRequestAsync(
+      pu::http::HttpMethod method, const std::string& url, const std::string& body,
+      const std::vector<std::string>& headers, boost::asio::io_context& ioc,
+      pu::CancelToken cancel_token = nullptr,
+      pu::http::ResponseHeaderCallback = nullptr) override {
+    (void)ioc;
+    (void)cancel_token;
+    last_method = method;
+    last_url = url;
+    last_body = body;
+    last_headers = headers;
+    co_return simulated_status;
   }
 
   pu::http::HttpMethod last_method = pu::http::HttpMethod::kPost;

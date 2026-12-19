@@ -528,4 +528,208 @@ unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& ur
   }
 }
 
+
+
+
+boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
+    const std::string& url,
+    const std::vector<std::string>& headers,
+    boost::asio::io_context& ioc,
+    CancelToken cancel_token) {
+  (void)cancel_token;
+  const auto parts = http::Url::Parse(url);
+  if (parts.is_http() && !parts.is_loopback()) {
+    co_return Response{0, {}};
+  }
+
+  tcp::resolver resolver(ioc);
+  auto endpoints = co_await resolver.async_resolve(
+      std::string(parts.address()), std::string(parts.port()), boost::asio::use_awaitable);
+
+  const bool use_ssl = parts.is_https();
+
+  if (use_ssl) {
+    beast::tcp_stream stream(ioc);
+    co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
+
+    beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
+    ConfigureSslStream(ssl_stream, parts.address());
+    co_await ssl_stream.async_handshake(
+        net::ssl::stream_base::client, boost::asio::use_awaitable);
+
+    beast::http::request<beast::http::string_body> req(
+        beast::http::verb::get, std::string(parts.target()), 11);
+    req.set(beast::http::field::host, std::string(parts.address()));
+    for (const auto& h : headers) {
+      auto colon = h.find(':');
+      if (colon != std::string::npos) {
+        req.set(h.substr(0, colon), h.substr(colon + 1));
+      }
+    }
+
+    co_await beast::http::async_write(ssl_stream, req, boost::asio::use_awaitable);
+
+    beast::flat_buffer buffer;
+    beast::http::response<beast::http::string_body> res;
+    co_await beast::http::async_read(ssl_stream, buffer, res, boost::asio::use_awaitable);
+
+    const unsigned status = res.result_int();
+    if (status >= 400) {
+      ThrowStatus(status, url, res.body(),
+                  HeaderOf(res, beast::http::field::retry_after));
+    }
+
+    co_return Response{status, std::move(res.body())};
+  } else {
+    beast::tcp_stream stream(ioc);
+    co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
+
+    beast::http::request<beast::http::string_body> req(
+        beast::http::verb::get, std::string(parts.target()), 11);
+    req.set(beast::http::field::host, std::string(parts.address()));
+    for (const auto& h : headers) {
+      auto colon = h.find(':');
+      if (colon != std::string::npos) {
+        req.set(h.substr(0, colon), h.substr(colon + 1));
+      }
+    }
+
+    co_await beast::http::async_write(stream, req, boost::asio::use_awaitable);
+
+    beast::flat_buffer buffer;
+    beast::http::response<beast::http::string_body> res;
+    co_await beast::http::async_read(stream, buffer, res, boost::asio::use_awaitable);
+
+    const unsigned status = res.result_int();
+    if (status >= 400) {
+      ThrowStatus(status, url, res.body(),
+                  HeaderOf(res, beast::http::field::retry_after));
+    }
+
+    co_return Response{status, std::move(res.body())};
+  }
+}
+
+boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
+    HttpMethod method, const std::string& url, const std::string& body,
+    const std::vector<std::string>& headers, boost::asio::io_context& ioc,
+    CancelToken cancel_token, ResponseHeaderCallback header_cb) {
+  (void)cancel_token;
+  const beast::http::verb verb =
+      method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
+
+  const auto parts = http::Url::Parse(url);
+  if (parts.is_http() && !parts.is_loopback()) {
+    co_return 0;
+  }
+  const bool use_ssl = parts.is_https();
+
+  tcp::resolver resolver(ioc);
+  auto endpoints = co_await resolver.async_resolve(
+      std::string(parts.address()), std::string(parts.port()), boost::asio::use_awaitable);
+
+  if (use_ssl) {
+    beast::tcp_stream stream(ioc);
+    co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
+
+    beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
+    ConfigureSslStream(ssl_stream, parts.address());
+    co_await ssl_stream.async_handshake(
+        net::ssl::stream_base::client, boost::asio::use_awaitable);
+
+    beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
+    req.set(beast::http::field::host, std::string(parts.address()));
+    for (const auto& h : headers) {
+      auto colon = h.find(':');
+      if (colon != std::string::npos) {
+        req.set(h.substr(0, colon), h.substr(colon + 1));
+      }
+    }
+    req.body() = body;
+    req.prepare_payload();
+
+    co_await beast::http::async_write(ssl_stream, req, boost::asio::use_awaitable);
+
+    beast::flat_buffer buffer;
+    beast::http::response_parser<beast::http::buffer_body> parser;
+    parser.body_limit(64 * 1024 * 1024);
+
+    co_await beast::http::async_read_header(ssl_stream, buffer, parser, boost::asio::use_awaitable);
+    unsigned status = parser.get().result_int();
+    if (header_cb) {
+      for (const auto& field : parser.get()) {
+        header_cb(std::string(field.name_string()), std::string(field.value()));
+      }
+    }
+
+    // Incremental response body read
+    std::array<char, 8192> piece{};
+    while (!parser.is_done()) {
+      parser.get().body().data = piece.data();
+      parser.get().body().size = piece.size();
+      std::size_t n = co_await beast::http::async_read_some(
+          ssl_stream, buffer, parser, boost::asio::use_awaitable);
+      if (n == 0) break;
+    }
+
+    beast::error_code ec;
+    beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
+
+    if (status >= 400) {
+      ThrowStatus(status, url, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size),
+                  HeaderOf(parser.get(), beast::http::field::retry_after));
+    }
+
+    co_return status;
+  } else {
+    beast::tcp_stream stream(ioc);
+    co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
+
+    beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
+    req.set(beast::http::field::host, std::string(parts.address()));
+    for (const auto& h : headers) {
+      auto colon = h.find(':');
+      if (colon != std::string::npos) {
+        req.set(h.substr(0, colon), h.substr(colon + 1));
+      }
+    }
+    req.body() = body;
+    req.prepare_payload();
+
+    co_await beast::http::async_write(stream, req, boost::asio::use_awaitable);
+
+    beast::flat_buffer buffer;
+    beast::http::response_parser<beast::http::buffer_body> parser;
+    parser.body_limit(64 * 1024 * 1024);
+
+    co_await beast::http::async_read_header(stream, buffer, parser, boost::asio::use_awaitable);
+    unsigned status = parser.get().result_int();
+    if (header_cb) {
+      for (const auto& field : parser.get()) {
+        header_cb(std::string(field.name_string()), std::string(field.value()));
+      }
+    }
+
+    // Incremental response body read
+    std::array<char, 8192> piece{};
+    while (!parser.is_done()) {
+      parser.get().body().data = piece.data();
+      parser.get().body().size = piece.size();
+      std::size_t n = co_await beast::http::async_read_some(
+          stream, buffer, parser, boost::asio::use_awaitable);
+      if (n == 0) break;
+    }
+
+    beast::error_code ec;
+    stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+
+    if (status >= 400) {
+      ThrowStatus(status, url, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size),
+                  HeaderOf(parser.get(), beast::http::field::retry_after));
+    }
+
+    co_return status;
+  }
+}
+
 }  // namespace pu::http

@@ -2,13 +2,13 @@
 #pragma once
 
 #include "pu/core/cancel.hpp"
+
+#include <boost/asio.hpp>
 #include <chrono>
 #include <functional>
 #include <utility>
 #include <string>
 #include <vector>
-
-
 
 namespace pu::http {
 
@@ -38,6 +38,7 @@ class HttpClient {
  public:
   virtual ~HttpClient() = default;
 
+  // Synchronous blocking interface: each call drives its own io_context, suited for CLI and other synchronous callers.
   virtual unsigned StreamRequest(HttpMethod method, const std::string& url,
                                  const std::string& body,
                                  const std::vector<std::string>& headers,
@@ -54,6 +55,21 @@ class HttpClient {
   }
 
   virtual Response Get(const std::string& url, const std::vector<std::string>& headers) = 0;
+
+  // Coroutine interface: the caller provides io_context, suspends at co_await points without blocking the current thread.
+  // Suited for serve layer one coroutine per connection, and runtime layer concurrent provider calls.
+  virtual boost::asio::awaitable<Response> GetAsync(
+      const std::string& url,
+      const std::vector<std::string>& headers,
+      boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr) = 0;
+
+  virtual boost::asio::awaitable<unsigned> StreamRequestAsync(
+      HttpMethod method, const std::string& url, const std::string& body,
+      const std::vector<std::string>& headers,
+      boost::asio::io_context& ioc,
+      CancelToken cancel_token = nullptr,
+      ResponseHeaderCallback header_cb = nullptr) = 0;
 };
 
 }  // namespace pu::http

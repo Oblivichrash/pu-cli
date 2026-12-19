@@ -38,7 +38,7 @@ A listed route states what the product currently declares and is the support mat
 | Stream | NDJSON, ends at `done:true` | SSE, normally ends at `[DONE]` | SSE with named events, ends at `message_stop` |
 | Temperature | `options.temperature` | `temperature` | `temperature`; omitted while reasoning is enabled |
 | Token cap | not sent | `max_tokens` when configured | always sent because the API requires it |
-| Reasoning | `think:false` for canonical `off`, otherwise the native word | `reasoning_effort` | `thinking:{type:"enabled",budget_tokens}` |
+| Reasoning | `think:false` for canonical `off`, otherwise the native word | `reasoning_effort` | `thinking:{type:\"enabled\",budget_tokens}` |
 | Tool result | `role`, `tool_name`, `tool_call_id` | `role`, `tool_call_id` | `tool_result` block with `tool_use_id` |
 | Tool arguments | JSON object | JSON string | JSON object under `input` |
 | Reasoning reply | `message.thinking` | `delta.reasoning_content` | `thinking_delta`, with its signature kept beside it |
@@ -48,6 +48,39 @@ A listed route states what the product currently declares and is the support mat
 `responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [responses-remote-state.md](design/responses-remote-state.md).
 
 The canonical reasoning contract and the native vocabulary observations are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
+
+## chat-completions protocol field support
+
+This build treats `chat-completions` as a fixed subset, not a superset of the OpenAI Chat Completions API. Only the fields below are sent or read; every other OpenAI field is ignored and never forwarded to the endpoint.
+
+| Category | Field | Supported | Notes |
+|---|---|---|---|
+| Request | `model` | yes | |
+| Request | `stream` | yes | always `true` |
+| Request | `stream_options.include_usage` | yes | always `true` |
+| Request | `temperature` | yes | |
+| Request | `max_tokens` | yes | only when configured |
+| Request | `top_p` | yes | only when configured |
+| Request | `seed` | yes | only when configured |
+| Request | `stop` | yes | only when configured |
+| Request | `response_format` (`json_schema`) | yes | only when a response schema is set |
+| Request | `reasoning_effort` | yes | canonical `NativeReasoning::kEffort` only |
+| Request | `messages` | yes | |
+| Request | `tools` / `function` | yes | JSON-string arguments |
+| Request | `logit_bias` | no | never sent |
+| Request | `presence_penalty` | no | never sent |
+| Request | `frequency_penalty` | no | never sent |
+| Request | `n` | no | single completion only |
+| Request | `service_tier` | no | never sent |
+| Request | `tool_choice` | no | `auto` implied when tools are present |
+| Request | `audio` | no | audio input/output not supported |
+| Response | `choices[].delta.content` | yes | |
+| Response | `choices[].delta.reasoning_content` | yes | |
+| Response | `choices[].delta.refusal` | yes | |
+| Response | `choices[].delta.tool_calls` | yes | |
+| Response | `choices[].finish_reason` | yes | `stop`, `length`, `content_filter`, `tool_calls`, `function_call` |
+| Response | `usage` | yes | `prompt_tokens`, `completion_tokens`, `total_tokens` |
+| Response | `id`, `object`, `created`, `system_fingerprint` | no | ignored |
 
 ## Attachments
 
@@ -78,18 +111,3 @@ Billing is a product fact. `RouteSpec::billing` names the field inside the usage
 A route adapter may rewrite the request after the protocol has encoded it. WorkBuddy's rewrite lives in `src/products/workbuddy/payload.cpp` and:
 
 - merges adjacent assistant tool calls,
-- moves non-tool messages behind their tool results,
-- drops orphaned calls and results,
-- applies the upstream token floor for the model ids that require it.
-
-Reasoning is resolved before this stage, so the rewrite does not interpret reasoning words. Business-code classification lives beside it in `src/products/workbuddy/`.
-
-## Retries and deadlines
-
-`core::WithRetry` decides whether a failure is worth repeating. `408`, `429`, `500`, `502`, `503` and `504` are retried; other `4xx` responses are not. The wait doubles from 500 ms to an 8 s ceiling, and a valid `Retry-After` replaces it. A timed-out request gets one fresh attempt, not the full retry count. Retries stop once text, reasoning or a tool call has reached the reader.
-
-## Adding a product or protocol
-
-A product is a directory under `src/products/<product>/`, one static library, and one explicit entry in `src/products/registry.cpp`. Its route adapter owns the product's catalogue, headers, reasoning vocabulary, request rewrite, error classification, usage aliases and billing.
-
-A protocol is one directory under `src/llm/protocols/`, one `ProtocolSpec` row and a provider when its stream needs a different parser. The protocol owns the path, body, stream framing, tool shape and attachment encoding; the route reads them rather than copying them.
