@@ -7,7 +7,7 @@
 #include "pu/core/text.hpp"
 #include "core/url.hpp"
 #include "pu/core/upstream_failure.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/http_error.hpp"
 #include "pu/core/error.hpp"
 #include <system_error>
 
@@ -382,10 +382,7 @@ std::string SummarizeErrorBody(const std::string& body) {
 // they exist only at this door and a reader that needs one should not parse the words back.
 [[noreturn]] inline void ThrowStatus(unsigned status, const std::string& url,
                                      const std::string& body, const std::string& retry_after) {
-  const std::error_code kind =
-      status == 408 || status == 429 ? std::error_code(::pu::llm::errc::rate_limited)
-      : status >= 500                ? std::error_code(::pu::llm::errc::provider_unavailable)
-                                     : std::error_code(::pu::llm::errc::provider_refused);
+  const std::error_code kind = std::error_code(static_cast<http::errc>(status));
   if (!body.empty()) spdlog::debug("HTTP {} error body: {}", status, body);
   throw StatusError(kind, status, SummarizeErrorBody(body), url, body, retry_after,
                     llm::ParseUpstreamFailure(body).code);

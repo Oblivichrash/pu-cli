@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/core/http_error.hpp"
 #include "pu/session/error.hpp"
 #include "serve/error.hpp"
 
@@ -55,7 +56,7 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
     // The wire's own facts travel as fields, not as words to parse back out.
     REQUIRE(pu::http::StatusOf(e) == 400);
-    REQUIRE(std::string(e.what()).find("the provider refused the request") != std::string::npos);
+    REQUIRE(std::string(e.what()).find("HTTP error 400") != std::string::npos);
   }
 
   REQUIRE(received.empty());
@@ -79,7 +80,7 @@ TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]")
     FAIL("expected std::system_error");
   } catch (const std::system_error& e) {
     REQUIRE(pu::http::StatusOf(e) == 429);
-    REQUIRE(e.code() == pu::llm::errc::rate_limited);
+    REQUIRE(e.code() == pu::http::errc::too_many_requests);
     REQUIRE(pu::http::RetryAfterOf(e) == "30");
   }
 }
