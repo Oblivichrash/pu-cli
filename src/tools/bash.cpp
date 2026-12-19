@@ -13,7 +13,7 @@
 
 namespace pu::tools {
 
-BashTool::BashTool(std::string sandbox_root, paging::Pager& pager)
+BashTool::BashTool(std::string sandbox_root, Pager& pager)
     : sandbox_root_(std::move(sandbox_root)), pager_(pager) {}
 
 std::string BashTool::Name() const { return "execute_bash"; }
@@ -70,7 +70,7 @@ boost::json::value BashTool::ParametersSchema() const {
 }
 
 std::size_t BashTool::PageLines(const boost::json::value& args) const {
-  const paging::Budget budget = pager_.budget();
+  const config::Budget budget = pager_.budget();
   std::size_t lines =
       json::OptionalOrDefault<std::size_t>(args, "limit").value_or(budget.page_lines);
   if (lines == 0) lines = budget.page_lines;
@@ -84,16 +84,16 @@ std::string BashTool::SourceKey(const std::string& command) const {
   return key;
 }
 
-std::string BashTool::PageResult(const paging::Buffer& buffer, const paging::Anchor& anchor,
+std::string BashTool::PageResult(const Buffer& buffer, const Anchor& anchor,
                                  std::size_t lines) const {
-  const paging::Page page = paging::Read(buffer, anchor, lines, pager_.budget().page_bytes);
+  const Page page = Read(buffer, anchor, lines, pager_.budget().page_bytes);
   const core::Verdict& verdict = buffer.verdict();
-  boost::json::object extra = paging::Envelope(buffer, page);
+  boost::json::object extra = Envelope(buffer, page);
   return MakeToolResultJson(verdict.ok, page.text, verdict.error, verdict.exit_code, false,
                             Refusal::kNone, &extra);
 }
 
-std::string BashTool::ReadAt(const paging::Cursor& cursor, std::size_t lines) {
+std::string BashTool::ReadAt(const Cursor& cursor, std::size_t lines) {
   auto buffer = pager_.Find(cursor.buffer);
   if (!buffer) {
     return MakeRefusal("that output is no longer stored. Run the command again to read it.");
@@ -103,14 +103,14 @@ std::string BashTool::ReadAt(const paging::Cursor& cursor, std::size_t lines) {
                        "stored output, which has " + std::to_string(buffer->lines()) +
                        " lines.");
   }
-  return PageResult(*buffer, paging::Anchor::At(cursor), lines);
+  return PageResult(*buffer, Anchor::At(cursor), lines);
 }
 
-std::string BashTool::RunAndPage(const std::string& command, const paging::Anchor& anchor,
+std::string BashTool::RunAndPage(const std::string& command, const Anchor& anchor,
                                  std::size_t lines, const pu::ToolContext& ctx,
                                  const std::string& approval_note) {
   const pu::CancelToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancelToken{};
-  const paging::Budget budget = pager_.budget();
+  const config::Budget budget = pager_.budget();
 
   auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes,
                        anchor.from_end() ? core::Keep::kEnd : core::Keep::kHead);
@@ -126,15 +126,15 @@ std::string BashTool::RunAndPage(const std::string& command, const paging::Ancho
 
 std::string BashTool::SearchStoredRun(std::string_view needle, std::size_t context,
                                       std::size_t max_lines) const {
-  const std::shared_ptr<const paging::Buffer> buffer = pager_.Newest();
+  const std::shared_ptr<const Buffer> buffer = pager_.Newest();
   if (!buffer) {
     return MakeRefusal("there is no stored output to search. Run a command first.");
   }
 
-  const paging::Matches matches = paging::Search(*buffer, needle, context, max_lines);
+  const Matches matches = Search(*buffer, needle, context, max_lines);
   const core::Verdict& verdict = buffer->verdict();
 
-  boost::json::object extra = paging::Envelope(*buffer, paging::Page{});
+  boost::json::object extra = Envelope(*buffer, Page{});
   extra["matches"] = boost::json::object{
       {"found", matches.count},
       {"shown", matches.shown},
@@ -163,7 +163,7 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
   }
 
   const std::string at = json::ValueOrDefault<std::string>(args, "at", "tail");
-  const auto anchor = paging::Anchor::Parse(at);
+  const auto anchor = Anchor::Parse(at);
   if (!anchor) {
     return MakeRefusal("at must be 'head', 'tail', or a line number of the last command's "
                   "output, not '" +

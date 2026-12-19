@@ -17,13 +17,12 @@ Where a file belongs and which direction its dependencies may point. [configurat
 ```text
 src/
 ├── core/       # logging, platform, process, HTTP, SSE, retry, base errors
-├── paging/     # budgets, cursors and pagers for tool output and history
 ├── llm/        # providers and wire protocols
 │   └── protocols/    # one directory per wire protocol
 ├── products/   # the product vocabulary, one library per product, and the registry
-├── config/     # agents.json, setup, resolved model bindings
-├── session/    # conversation graph and usage
-├── tools/      # tools the model invokes
+├── config/     # agents.json, setup, resolved bindings and the pager budget
+├── session/    # conversation graph, usage and receipt provenance
+├── tools/      # tools the model invokes, and the pager their results are read through
 ├── mcp/        # MCP transports and client
 ├── runtime/    # runtime, executor and command router
 ├── serve/      # HTTP/WebSocket server
@@ -31,7 +30,7 @@ src/
 └── main.cpp
 ```
 
-Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. The product vocabulary's implementation compiles into the registry target beside it, so `src/products/` is one self-contained module. One vocabulary directory compiles into a neighboring unit's target: `src/paging/` into `pu_core`, because paging is a leaf utility every module reads. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
+Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. The product vocabulary's implementation compiles into the registry target beside it, so `src/products/` is one self-contained module. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
 `include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
@@ -43,14 +42,14 @@ Each protocol owns a directory under `src/llm/protocols/` with its provider and 
 
 | Module | Links | Owns |
 |---|---|---|
-| `pu_core` | nothing | base services, paging and the lowest error categories |
+| `pu_core` | nothing | base services and the lowest error categories |
 | `pu_llm` | `pu_core` | providers and protocols |
 | `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
 | `pu_product_registry` | all products, `pu_llm` | the product vocabulary, the explicit product list and route readers |
-| `pu_config` | `pu_product_registry` | agent table, setup and resolved bindings |
-| `pu_session` | `pu_config` | conversation and usage |
+| `pu_config` | `pu_product_registry` | agent table, setup, resolved bindings and the pager budget |
+| `pu_session` | `pu_config` | conversation, usage and receipt provenance |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
-| `pu_tools` | `pu_session` | built-in tools and policy |
+| `pu_tools` | `pu_session` | built-in tools, policy and the pager their results are read through |
 | `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
 | `pu_serve` | `pu_runtime` | Web API and page serving |
 | `pu_cli` | `pu_serve` | human-facing commands and output |

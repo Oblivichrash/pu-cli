@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/paging/paging.hpp"
+#include "pu/config/budget.hpp"
+#include "pu/session/origin.hpp"
+#include "pu/tools/paging.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -9,7 +11,9 @@
 #include <vector>
 
 using namespace pu;
-using namespace pu::paging;
+using namespace pu::config;
+using namespace pu::session;
+using namespace pu::tools;
 
 namespace {
 

@@ -5,7 +5,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 
 #include <boost/json.hpp>
 
@@ -67,7 +67,7 @@ void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
 }  // namespace
 
 AskDirTool::AskDirTool(std::filesystem::path root, std::vector<std::string> allowed,
-                       paging::Pager* pager, CancelToken cancel_token)
+                       Pager* pager, CancelToken cancel_token)
     : root_(std::move(root)),
       allowed_(std::move(allowed)),
       pager_(pager),

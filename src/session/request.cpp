@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include "pu/paging/paging.hpp"
+#include "pu/session/origin.hpp"
 
 namespace pu::session {
 
@@ -13,7 +13,7 @@ namespace {
 
 std::unordered_map<const MessageNode*, std::string> SupersededPages(
     const std::vector<const MessageNode*>& chain) {
-  std::unordered_map<const MessageNode*, paging::Origin> origins;
+  std::unordered_map<const MessageNode*, Origin> origins;
   for (const MessageNode* node : chain) {
     const auto* receipt = std::get_if<ToolPayload>(&node->payload);
     if (receipt == nullptr || !receipt->origin) continue;
@@ -29,7 +29,7 @@ std::unordered_map<const MessageNode*, std::string> SupersededPages(
   for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
     const auto origin = origins.find(*it);
     if (origin == origins.end()) continue;
-    const paging::Origin& page = origin->second;
+    const Origin& page = origin->second;
     const auto seen = newer_behind.find(page.source);
     if (seen != newer_behind.end() && seen->second.rank > page.rank) {
       superseded_by.emplace(*it, seen->second.buffer);
@@ -63,7 +63,7 @@ void TombstoneOldReceipts(std::vector<ChatMessage>& messages) {
   const std::size_t tombstone_before = superseded_at.size() - kKeepNewestCursors;
   for (std::size_t k = 0; k < tombstone_before; ++k) {
     ChatMessage& msg = messages[superseded_at[k]];
-    const std::string smaller = paging::TombstonedReceipt(msg.Text());
+    const std::string smaller = TombstonedReceipt(msg.Text());
     if (smaller.size() >= msg.Text().size()) continue;
     msg.SetText(smaller);
   }
@@ -117,7 +117,7 @@ std::vector<ChatMessage> BuildRequestPath(const session::MessageGraph& graph,
     ChatMessage msg = RenderMessage(*node, position++);
     const auto replaced = superseded_by.find(node);
     if (replaced != superseded_by.end()) {
-      msg.SetText(paging::SupersededReceipt(msg.Text(), replaced->second));
+      msg.SetText(SupersededReceipt(msg.Text(), replaced->second));
     }
     messages.push_back(std::move(msg));
   }

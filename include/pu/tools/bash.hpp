@@ -6,14 +6,14 @@
 
 #include <boost/json.hpp>
 
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/tools/tool.hpp"
 
 namespace pu::tools {
 
 class BashTool : public pu::Tool {
  public:
-  BashTool(std::string sandbox_root, paging::Pager& pager);
+  BashTool(std::string sandbox_root, Pager& pager);
 
   std::string Name() const override;
   std::string Description() const override;
@@ -25,19 +25,19 @@ class BashTool : public pu::Tool {
 
   std::string SourceKey(const std::string& command) const;
 
-  std::string PageResult(const paging::Buffer& buffer, const paging::Anchor& anchor,
+  std::string PageResult(const Buffer& buffer, const Anchor& anchor,
                          std::size_t lines) const;
 
-  std::string RunAndPage(const std::string& command, const paging::Anchor& anchor,
+  std::string RunAndPage(const std::string& command, const Anchor& anchor,
                          std::size_t lines, const pu::ToolContext& ctx,
                          const std::string& approval_note);
-  std::string ReadAt(const paging::Cursor& cursor, std::size_t lines);
+  std::string ReadAt(const Cursor& cursor, std::size_t lines);
 
   std::string SearchStoredRun(std::string_view needle, std::size_t context,
                               std::size_t max_lines) const;
 
   std::string sandbox_root_;
-  paging::Pager& pager_;
+  Pager& pager_;
 };
 
 }  // namespace pu::tools

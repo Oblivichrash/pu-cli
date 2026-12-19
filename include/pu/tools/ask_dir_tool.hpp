@@ -9,7 +9,7 @@
 #include <boost/json.hpp>
 
 
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/tools/tool.hpp"
 
 namespace pu::tools {
@@ -19,7 +19,7 @@ namespace pu::tools {
 class AskDirTool : public pu::Tool {
  public:
   AskDirTool(std::filesystem::path root, std::vector<std::string> allowed,
-             paging::Pager* pager = nullptr, CancelToken cancel_token = nullptr);
+             Pager* pager = nullptr, CancelToken cancel_token = nullptr);
 
   std::string Name() const override;
   std::string Description() const override;
@@ -34,7 +34,7 @@ class AskDirTool : public pu::Tool {
 
   std::filesystem::path root_;
   std::vector<std::string> allowed_;
-  paging::Pager* pager_ = nullptr;
+  Pager* pager_ = nullptr;
   CancelToken cancel_token_;
 };
 

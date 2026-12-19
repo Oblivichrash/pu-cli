@@ -16,7 +16,7 @@
 #include "pu/llm/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/core/uuid.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/session/origin.hpp"
 #include "pu/session/request.hpp"
 
 #include <boost/json.hpp>
@@ -42,7 +42,7 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     receipt.tool_call_id = msg.tool_call_id;
     receipt.tool_name = msg.tool_name;
     receipt.content = msg.content;
-    receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+    receipt.origin = session::OriginOf(JoinedText(receipt.content));
     return receipt;
   }
 

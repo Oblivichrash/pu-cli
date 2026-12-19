@@ -10,7 +10,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/config/mcp_server.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/config/budget.hpp"
 #include "pu/config/security_policy.hpp"
 
 namespace pu::config {
@@ -20,7 +20,7 @@ struct AgentEntry {
   std::string description;
   products::ModelBinding model_binding;
   SecurityPolicy security;
-  paging::Budget paging;
+  Budget paging;
   std::vector<McpServerConfig> mcp_servers;
   std::vector<std::string> delegates;
   std::string delegation = "closed";

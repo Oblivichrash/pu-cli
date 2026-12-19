@@ -11,22 +11,10 @@
 
 #include <boost/json.hpp>
 
+#include "pu/config/budget.hpp"
 #include "pu/core/process.hpp"
 
-namespace pu::paging {
-
-struct Budget {
-  std::size_t page_lines = 80;
-  std::size_t max_lines = 400;
-  std::size_t page_bytes = 16384;
-  std::size_t capture_bytes = 262144;
-  std::size_t retain_bytes = 4u << 20;
-  std::size_t retain_buffers = 8;
-  std::size_t retain_payload_bytes = 20u << 20;
-  std::size_t max_image_bytes = 5u << 20;
-  std::size_t max_audio_bytes = 32u << 20;
-  std::size_t max_payload_bytes = 5u << 20;
-};
+namespace pu::tools {
 
 struct Cursor {
   std::string buffer;
@@ -120,31 +108,19 @@ struct Matches {
 Matches Search(const Buffer& buffer, std::string_view needle, std::size_t context,
                std::size_t max_lines);
 
+// The receipt a paged tool result carries: what was kept, how to read more, and
+// the provenance the session records for it.
 boost::json::object Envelope(const Buffer& buffer, const Page& page);
 
-std::string SupersededReceipt(std::string_view receipt, std::string_view superseded_by);
-
-std::string TombstonedReceipt(std::string_view receipt);
-
+// The stable id of a source key, so two runs of one command share a source.
 std::string SourceIdFor(std::string_view key);
-
-struct Origin {
-  std::string source;
-  std::string buffer;
-  std::size_t rank = 0;
-};
-
-std::optional<Origin> OriginOf(std::string_view receipt);
-
-boost::json::value OriginToJson(const Origin& origin);
-std::optional<Origin> OriginFromJson(const boost::json::value& value);
 
 class Pager {
  public:
-  explicit Pager(Budget budget = {});
+  explicit Pager(config::Budget budget = {});
 
-  Budget budget() const;
-  void SetBudget(Budget budget);
+  config::Budget budget() const;
+  void SetBudget(config::Budget budget);
 
   void ContinueRankingFrom(std::size_t last_rank);
 
@@ -169,10 +145,10 @@ class Pager {
   std::size_t retained_bytes_ = 0;
   std::vector<std::shared_ptr<const Buffer>> payloads_;  // oldest first
   std::size_t retained_payload_bytes_ = 0;
-  Budget budget_;
+  config::Budget budget_;
   std::string generation_;
   std::size_t next_ordinal_ = 1;
   std::size_t next_rank_ = 1;
 };
 
-}  // namespace pu::paging
+}  // namespace pu::tools

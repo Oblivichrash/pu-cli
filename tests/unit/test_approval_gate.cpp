@@ -6,15 +6,15 @@
 #include <string>
 
 #include "pu/config/security_policy.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/tools/bash.hpp"
 
 using namespace pu;
 
 namespace {
 
-paging::Pager& Store() {
-  static paging::Pager pager;
+tools::Pager& Store() {
+  static tools::Pager pager;
   return pager;
 }
 

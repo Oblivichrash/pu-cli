@@ -3,7 +3,7 @@
 
 #include "pu/session/session.hpp"
 #include "pu/tools/bash.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,8 +16,8 @@ using namespace pu;
 
 namespace {
 
-paging::Pager& Store() {
-  static paging::Pager pager;
+tools::Pager& Store() {
+  static tools::Pager pager;
   return pager;
 }
 

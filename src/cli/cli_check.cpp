@@ -21,7 +21,7 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/tools/ask_dir_tool.hpp"
 #include "pu/tools/bash.hpp"
 #include "pu/tools/read_file.hpp"
@@ -65,7 +65,7 @@ std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& w
 // The estimate a reader acts on: the definitions' serialized size at roughly four characters
 // per token. The mcp servers connect at run time, so their tools are not counted.
 std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path& workspace) {
-  paging::Pager pager;
+  tools::Pager pager;
   Toolbox box;
   const std::string sandbox =
       ResolveWorkspacePath(workspace, entry.security.sandbox_root).string();

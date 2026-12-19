@@ -809,7 +809,7 @@ TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]"
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const paging::Budget& budget = cfg.paging;
+  const config::Budget& budget = cfg.paging;
 
   REQUIRE(budget.page_lines == 40);
   REQUIRE(budget.max_lines == 90);
@@ -828,7 +828,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const paging::Budget& budget = cfg.paging;
+  const config::Budget& budget = cfg.paging;
 
   REQUIRE(budget.page_lines == 1);
   REQUIRE(budget.max_lines == 1);  // raised to page_lines, which was itself raised to 1
@@ -842,7 +842,7 @@ TEST_CASE("An agent with no paging block keeps the default budget", "[agent_conf
   tmp.write(R"({ "name": "chat", "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen" } })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const paging::Budget defaults;
+  const config::Budget defaults;
 
   REQUIRE(cfg.paging.page_lines == defaults.page_lines);
   REQUIRE(cfg.paging.max_lines == defaults.max_lines);

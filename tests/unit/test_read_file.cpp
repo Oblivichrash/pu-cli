@@ -9,7 +9,7 @@
 
 #include "pu/tools/read_file.hpp"
 #include "pu/config/security_policy.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 namespace {
@@ -62,7 +62,7 @@ boost::json::object EnvelopeOf(const std::string& reply) {
 }  // namespace
 
 TEST_CASE("read_file carries paging guidance in its description", "[read_file]") {
-  pu::paging::Pager pager;
+  pu::tools::Pager pager;
   pu::tools::ReadFileTool tool(pager);
   REQUIRE(Says(tool.Description(), "at='tail'"));
   REQUIRE(Says(tool.Description(), "page.later"));
@@ -76,7 +76,7 @@ TEST_CASE("A picture is stored and the receipt names it", "[read_file]") {
   workspace.Write("shot.png", png);
 
   pu::config::SecurityPolicy policy;
-  pu::paging::Pager pager;
+  pu::tools::Pager pager;
   pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
@@ -101,7 +101,7 @@ TEST_CASE("A text file comes back as a page and can be paged again", "[read_file
   workspace.Write("notes.txt", text);
 
   pu::config::SecurityPolicy policy;
-  pu::paging::Pager pager;
+  pu::tools::Pager pager;
   pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
@@ -128,7 +128,7 @@ TEST_CASE("A path outside the sandbox is refused", "[read_file]") {
   }
 
   pu::config::SecurityPolicy policy;
-  pu::paging::Pager pager;
+  pu::tools::Pager pager;
   pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 
@@ -146,7 +146,7 @@ TEST_CASE("A missing file, an empty file and no path are each refused", "[read_f
   workspace.Write("empty.txt", "");
 
   pu::config::SecurityPolicy policy;
-  pu::paging::Pager pager;
+  pu::tools::Pager pager;
   pu::tools::ReadFileTool tool(pager);
   pu::ToolContext ctx = ContextFor(workspace.root(), policy);
 

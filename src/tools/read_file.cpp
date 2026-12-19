@@ -142,9 +142,9 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   const auto stored = pager_.Store(std::move(captured), std::move(verdict));
 
   const std::size_t lines = std::min(pager_.budget().page_lines, pager_.budget().max_lines);
-  const paging::Page page = paging::Read(*stored, paging::Anchor::Head(), lines,
+  const Page page = Read(*stored, Anchor::Head(), lines,
                                          pager_.budget().page_bytes);
-  boost::json::object extra = paging::Envelope(*stored, page);
+  boost::json::object extra = Envelope(*stored, page);
   return MakeToolResultJson(true, page.text, "", 0, false, Refusal::kNone, &extra);
 }
 

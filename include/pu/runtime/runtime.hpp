@@ -21,7 +21,7 @@
 #include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/products/profile.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/session/session.hpp"
 #include "pu/tools/toolbox.hpp"
 
@@ -160,11 +160,11 @@ class Runtime {
   std::shared_ptr<pu::http::HttpClient> http_client_;
   Toolbox toolbox_;
   std::unique_ptr<Executor> executor_;
-  paging::Pager pager_;
+  tools::Pager pager_;
   std::filesystem::path workspace_root_;
 
  public:
-  paging::Pager& Pager() { return pager_; }
+  tools::Pager& Pager() { return pager_; }
 
  private:
   bool delegated_ = false;

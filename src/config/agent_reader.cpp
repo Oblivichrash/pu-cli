@@ -73,10 +73,10 @@ SecurityPolicy ReadSecurityPolicy(const json::value& value, const std::string& p
   return policy;
 }
 
-paging::Budget ReadPaging(const json::value& value, const std::string& path) {
+Budget ReadPaging(const json::value& value, const std::string& path) {
   if (!value.is_object()) Invalid(path, "expected an object");
   RequireKnownKeys(value.as_object(), kPagingKeys, path);
-  paging::Budget budget;
+  Budget budget;
   budget.page_lines = json::ValueOrDefault<std::size_t>(value, "page_lines", budget.page_lines);
   budget.max_lines = json::ValueOrDefault<std::size_t>(value, "max_lines", budget.max_lines);
   budget.page_bytes = json::ValueOrDefault<std::size_t>(value, "page_bytes", budget.page_bytes);

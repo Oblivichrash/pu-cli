@@ -9,7 +9,7 @@
 #include <string>
 
 #include "pu/runtime/executor.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/tools/paging.hpp"
 #include "pu/tools/bash.hpp"
 
 namespace {
@@ -18,8 +18,8 @@ using pu::ToolContext;
 namespace config = pu::config;
 namespace tools = pu::tools;
 
-pu::paging::Pager& Store() {
-  static pu::paging::Pager pager;
+pu::tools::Pager& Store() {
+  static pu::tools::Pager pager;
   return pager;
 }
 

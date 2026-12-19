@@ -9,8 +9,6 @@ add_library(pu_core STATIC
     sse_parser.cpp
     upstream_failure.cpp
     workspace_path.cpp
-    # Paging is a leaf utility every module reads; it owns nothing above core.
-    ../paging/paging.cpp
 )
 target_link_libraries(pu_core PUBLIC
     spdlog::spdlog

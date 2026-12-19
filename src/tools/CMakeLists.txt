@@ -3,6 +3,7 @@ add_library(pu_tools STATIC
     bash.cpp
     policy.cpp
     read_file.cpp
+    paging.cpp
     toolbox.cpp
     write_file.cpp
 )
