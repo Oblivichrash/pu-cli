@@ -3,6 +3,7 @@
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "pu/llm/streaming_provider.hpp"
+#include "pu/core/status_error.hpp"
 
 
 #include "pu/core/json.hpp"
@@ -225,10 +226,25 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   unread_ = {};
   unread_bytes_ = 0;
   unread_truncated_ = false;
+
+  // Lambda to extract HTTP retry context from a caught system_error.
+  // This replaces the generic BodyOf/RetryAfterOf/BusinessCodeOf helpers
+  // with a single dynamic_cast at the call site.
+  auto http_context = [this](const std::system_error& e) -> core::HttpRetryContext {
+    const auto* carried = dynamic_cast<const http::StatusError*>(&e);
+    if (!carried) return {};
+    return {
+      .retry_after = carried->retry_after(),
+      .body = carried->body(),
+      .business_code = carried->business_code(),
+    };
+  };
+
   try {
-    core::WithRetry(
-        retry_, nullptr, [this, &request] { Attempt(request); },
-        [this] { return !delivered_this_turn_; });
+    core::WithRetry(retry_, nullptr,
+                    [this, &request] { Attempt(request); },
+                    [this] { return !delivered_this_turn_; },
+                    http_context);
   } catch (const std::system_error& e) {
     if (!request.previous_response_id || delivered_this_turn_) throw;
     spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
@@ -236,9 +252,11 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
     ChatRequest whole = request;
     whole.previous_response_id.reset();
     core::WithRetry(retry_, nullptr, [this, &whole] { Attempt(whole); },
-                    [this] { return !delivered_this_turn_; });
+                    [this] { return !delivered_this_turn_; },
+                    http_context);
     acc_.response_id.reset();
   }
+
   ChatResult result = std::move(acc_).IntoResult();
   result.notice = notice_;
   result.unread = TakeUnread();

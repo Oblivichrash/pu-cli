@@ -45,31 +45,4 @@ class StatusError final : public std::system_error {
   std::string business_code_;
 };
 
-// The status a failure carried, or 0 when it came from somewhere no status exists -- a
-// socket that would not open, a parse that would not go. A reader that wants the number
-// asks here instead of parsing the words it sits in.
-inline unsigned StatusOf(const std::system_error& e) noexcept {
-  const auto* carried = dynamic_cast<const StatusError*>(&e);
-  return carried ? carried->status() : 0;
-}
-
-// The Retry-After the peer named, or an empty string when it named none.
-inline const std::string& RetryAfterOf(const std::system_error& e) noexcept {
-  static const std::string kNone;
-  const auto* carried = dynamic_cast<const StatusError*>(&e);
-  return carried ? carried->retry_after() : kNone;
-}
-
-inline const std::string& BusinessCodeOf(const std::system_error& e) noexcept {
-  static const std::string kNone;
-  const auto* carried = dynamic_cast<const StatusError*>(&e);
-  return carried ? carried->business_code() : kNone;
-}
-
-inline const std::string& BodyOf(const std::system_error& e) noexcept {
-  static const std::string kNone;
-  const auto* carried = dynamic_cast<const StatusError*>(&e);
-  return carried ? carried->body() : kNone;
-}
-
 }  // namespace pu::http
