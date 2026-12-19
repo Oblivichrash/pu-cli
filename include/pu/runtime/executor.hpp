@@ -87,12 +87,7 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
-  // The identity the failure had when it was caught, for the boundary that decides what it
-  // meant -- not a second copy of the words. Read it by comparison or by truth: no failure
-  // enumerator is zero, so a code that carries one is true.
   std::error_code error_code;
-  // What the provider sent this turn that no parser read, merged over every round. It rides
-  // the turn's usage record, so a product's new field is data rather than a silence.
   boost::json::value unread;
   TurnTiming timing;
   int blocked_tool_calls = 0;
@@ -104,8 +99,11 @@ struct ExecutionResult {
 
 class Executor {
  public:
-
   Executor();
+  ~Executor() = default;
+
+  Executor(const Executor&) = delete;
+  Executor& operator=(const Executor&) = delete;
 
   void SetSecurityPolicy(const config::SecurityPolicy& policy);
   const config::SecurityPolicy* SecurityPolicy() const {
@@ -119,8 +117,6 @@ class Executor {
 
   void SetStopCheck(std::function<bool()> check) { stop_check_ = std::move(check); }
 
-  // What the catalogue said about the model this turn runs on. Unstated fields do not
-  // constrain the turn; a stated field is enforced before a request leaves.
   void SetModelProfile(products::ModelProfile profile) {
     model_profile_ = std::move(profile);
   }
@@ -164,17 +160,13 @@ class Executor {
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
 
-  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
-                          std::vector<ContentBlock> attachments = {});
-
   // Coroutine entry point for concurrent turn execution. The caller provides
   // io_context; the coroutine suspends at provider and tool I/O points without
   // blocking the current thread.
   boost::asio::awaitable<ExecutionResult> ExecuteAsync(
       const std::string& input, Conversation& conversation, Turn turn,
-      std::vector<ContentBlock> attachments = {},
-      boost::asio::io_context& ioc = boost::asio::use_service<boost::asio::io_context>(
-          boost::asio::io_context::executor()));
+      std::vector<ContentBlock> attachments,
+      boost::asio::io_context& ioc);
 
   // Coroutine variant of CallProvider.
   boost::asio::awaitable<ProviderCall> CallProviderAsync(

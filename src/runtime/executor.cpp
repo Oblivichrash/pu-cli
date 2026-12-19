@@ -544,4 +544,316 @@ ExecutionResult Executor::RunToolLoop(Conversation& conversation, const Turn& tu
   return result;
 }
 
+
+boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
+    Conversation& conversation, const Turn& turn, ExecutionResult& result,
+    boost::asio::io_context& ioc) {
+  session::RequestInputs inputs;
+  inputs.system_prompt = system_prompt_;
+
+  std::vector<ChatMessage> history = session::BuildRequestPath(conversation.Graph(), inputs);
+  std::vector<ToolDefinition> tools = turn.toolbox->ToolDefinitions();
+
+  ChatRequest request;
+  request.history = history;
+  request.tools = tools;
+  request.cancel_token = turn.cancel_token;
+
+  bool reasoning_open = false;
+  const auto close_reasoning = [&] {
+    if (reasoning_open) {
+      std::cerr << "\n";
+      reasoning_open = false;
+    }
+  };
+
+  const auto on_output = [&](const OutputEvent& event) {
+    switch (event.kind) {
+      case OutputEvent::Kind::kText: {
+        if (partial_blocks_.empty() || event.starts_block ||
+            partial_blocks_.back().kind != OutputBlock::Kind::kText) {
+          partial_blocks_.push_back(OutputBlock{event.id, OutputBlock::Kind::kText,
+                                                event.text, {}, {}, {}});
+        } else {
+          partial_blocks_.back().text.append(event.text);
+        }
+        if (turn.output_callback) {
+          turn.output_callback(event);
+        } else {
+          close_reasoning();
+          std::cout << event.text << std::flush;
+        }
+        break;
+      }
+      case OutputEvent::Kind::kReasoning: {
+        if (event.text.empty()) return;
+        if (partial_blocks_.empty() || event.starts_block ||
+            partial_blocks_.back().kind != OutputBlock::Kind::kReasoning) {
+          partial_blocks_.push_back(OutputBlock{event.id, OutputBlock::Kind::kReasoning,
+                                                event.text, event.signature, {}, {}});
+        } else {
+          partial_blocks_.back().text.append(event.text);
+          if (!event.signature.empty()) partial_blocks_.back().signature = event.signature;
+        }
+        if (turn.output_callback) {
+          turn.output_callback(event);
+        } else {
+          if (!reasoning_open) {
+            std::cerr << "\nreasoning:\n";
+            reasoning_open = true;
+          }
+          std::cerr << event.text << std::flush;
+        }
+        break;
+      }
+      case OutputEvent::Kind::kToolStart:
+      case OutputEvent::Kind::kToolEnd:
+        if (turn.output_callback) turn.output_callback(event);
+        break;
+    }
+  };
+
+  request.on_output = on_output;
+
+  try {
+    ChatResult chat_result = co_await turn.provider->ChatAsync(request, ioc, turn.cancel_token);
+    if (turn.continuation != nullptr) {
+      turn.continuation->fingerprint = turn.endpoint_fingerprint;
+      turn.continuation->response_id = chat_result.response_id.value_or("");
+    }
+    if (chat_result.usage) {
+      if (!result.usage) result.usage = TokenUsage{};
+      result.usage->prompt_tokens += chat_result.usage->prompt_tokens;
+      result.usage->completion_tokens += chat_result.usage->completion_tokens;
+      result.usage->total_tokens += chat_result.usage->total_tokens;
+      result.usage->cached_tokens += chat_result.usage->cached_tokens;
+      if (chat_result.usage->cost) {
+        if (!result.usage->cost) {
+          result.usage->cost = chat_result.usage->cost;
+        } else if (result.usage->cost->unit == chat_result.usage->cost->unit) {
+          result.usage->cost->amount += chat_result.usage->cost->amount;
+        } else {
+          spdlog::warn("a turn priced in two units; keeping the first ('{}')",
+                       result.usage->cost->unit);
+        }
+      } else if (result.usage->cost) {
+        result.usage->cost.reset();
+      }
+      spdlog::debug("tokens this round: prompt={}, completion={}, total={}, cached={}, cost={}",
+                    chat_result.usage->prompt_tokens, chat_result.usage->completion_tokens,
+                    chat_result.usage->total_tokens, chat_result.usage->cached_tokens,
+                    chat_result.usage->cost ? std::to_string(chat_result.usage->cost->amount) +
+                                                  " " + chat_result.usage->cost->unit
+                                            : std::string("reported none"));
+    }
+    close_reasoning();
+    MergeUnread(result.unread, chat_result.unread);
+    co_return ProviderCall{.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
+  } catch (const std::system_error& e) {
+    if (turn.continuation != nullptr) turn.continuation->response_id.clear();
+    const bool cancelled = turn.cancel_token &&
+                           turn.cancel_token->load(std::memory_order_acquire);
+    if (cancelled || e.code() == core::errc::cancelled) {
+      close_reasoning();
+      spdlog::debug("Request stopped by the caller: {}", e.what());
+      co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kStopped};
+    }
+    if (platform::ShutdownRequested()) {
+      close_reasoning();
+      spdlog::debug("Request abandoned as the process shut down: {}", e.what());
+      co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kAbandoned};
+    }
+    result.has_error = true;
+    result.error_code = e.code();
+    result.error_message = RefusedForSize(e.what()) ? TooLargeMessage(e.what(), EffectiveContextWindow())
+                                                    : "Request failed: " + std::string(e.what());
+    close_reasoning();
+    co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kFailed};
+  }
+}
+
+boost::asio::awaitable<void> Executor::RunToolCallsAsync(
+    Conversation& conversation, const Turn& turn,
+    const std::vector<ToolCall>& calls, ExecutionResult& result,
+    boost::asio::io_context& /*ioc*/) {
+  ToolContext tool_ctx = BuildToolContext(turn);
+  std::vector<ChatMessage> receipts;
+  receipts.reserve(calls.size());
+
+  for (const ToolCall& call : calls) {
+    if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
+      spdlog::debug("Turn cancelled before tool '{}' ran", call.name);
+      break;
+    }
+    if (stop_check_ && stop_check_()) {
+      spdlog::debug("Turn stopped before tool '{}' ran", call.name);
+      break;
+    }
+
+    ++result.tool_call_count;
+
+    if (turn.output_callback) {
+      turn.output_callback(ToolStartOutputEvent(call));
+    }
+
+    std::string tool_result;
+    SetLogToolName(call.name);
+    const auto tool_start = std::chrono::steady_clock::now();
+    try {
+      tool_result = turn.toolbox->ExecuteTool(call.name, call.arguments, tool_ctx);
+    } catch (const std::exception& e) {
+      tool_result = tools::MakeToolResultJson(false, "",
+                                              std::string("Tool execution error: ") + e.what(), -1);
+    }
+    const std::int64_t tool_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                              tool_start)
+            .count();
+    result.timing.tools.push_back({call.id, call.name, tool_ms});
+    SetLogDurationMs(tool_ms);
+    spdlog::info("Tool '{}' completed in {} ms", call.name, tool_ms);
+
+    ChatMessage receipt_msg;
+    receipt_msg.role = kToolRole;
+    receipts.push_back(std::move(receipt_msg));
+    receipts.back().content.push_back(ContentBlock{BlockKind::kText, tool_result, "", {}, {}, {}});
+    receipts.back().tool_call_id = call.id;
+
+    if (turn.output_callback) {
+      turn.output_callback(ToolEndOutputEvent(call.id, call.name, {}, tool_result, "", {}, {}, 0));
+    }
+  }
+
+  co_return;
+}
+
+boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
+    const std::string& input, Conversation& conversation, Turn turn,
+    std::vector<ContentBlock> attachments, boost::asio::io_context& ioc) {
+  if (!turn.provider || !turn.toolbox) {
+    ExecutionResult invalid{};
+    invalid.has_error = true;
+    invalid.error_code = core::errc::invalid_request;
+    invalid.error_message = "Executor::ExecuteAsync requires a provider and toolbox";
+    co_return invalid;
+  }
+
+  ExecutionResult invalid{};
+  invalid.has_error = true;
+  invalid.error_code = core::errc::invalid_request;
+  invalid.error_message = "Executor::ExecuteAsync requires a provider and toolbox";
+
+  if (model_profile_.images.has_value() && !*model_profile_.images) {
+    for (const ContentBlock& block : attachments) {
+      if (block.kind != BlockKind::kImage) continue;
+      invalid.has_error = true;
+      invalid.error_code = core::errc::invalid_request;
+      invalid.error_message =
+          "this model is marked as not accepting pictures in the product's catalogue, so the "
+          "picture was not sent. Remove it, or pick a model whose catalogue offers images";
+      co_return invalid;
+    }
+  }
+
+  ChatMessage user_turn;
+  user_turn.role = kUserRole;
+  user_turn.SetText(input);
+  for (ContentBlock& block : attachments) user_turn.content.push_back(std::move(block));
+  conversation.Append(user_turn);
+
+  spent_by_tools_ = ToolContext::Spending{};
+
+  const auto turn_start = std::chrono::steady_clock::now();
+  ExecutionResult result;
+
+  while (true) {
+    ProviderCall call = co_await CallProviderAsync(conversation, turn, result, ioc);
+
+    if (call.outcome == ProviderOutcome::kStopped ||
+        call.outcome == ProviderOutcome::kAbandoned ||
+        call.outcome == ProviderOutcome::kFailed) {
+      result.has_error = call.outcome == ProviderOutcome::kFailed;
+      result.error_message = "provider call failed";
+      break;
+    }
+
+    ChatResult& chat_result = call.reply;
+
+    std::vector<ToolCall> calls = chat_result.ToolCalls();
+    std::string text = chat_result.Content();
+
+    if (calls.empty()) {
+      std::string response = text;
+      const std::string reasoning_text =
+          llm::ProjectReasoningText(ReasoningOutputBlocks(chat_result.output_blocks));
+      if (response.empty() && !reasoning_text.empty()) {
+        response = reasoning_text;
+        spdlog::debug("Using reasoning as final response (reasoning mode)");
+      }
+      result.content = std::move(response);
+      const std::string notice = chat_result.notice;
+      const std::string finish_reason = chat_result.finish_reason;
+      const std::string model = chat_result.model;
+      AppendAssistantTurn(conversation, std::move(chat_result));
+      result.notice = notice;
+      if (result.notice.empty()) result.notice = StopNotice(finish_reason);
+      if (result.notice.empty() && result.usage) {
+        result.notice = WindowNotice(result.usage->prompt_tokens, EffectiveContextWindow());
+      }
+      if (!model.empty()) {
+        result.model = model;
+        spdlog::debug("Answered by {}", model);
+      }
+      break;
+    }
+
+    const auto make_tool_id = [this] {
+      return "call_" +
+             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+             std::to_string(++next_tool_call_id_);
+    };
+    for (OutputBlock& block : chat_result.output_blocks) {
+      if (block.kind != OutputBlock::Kind::kTool || !block.tool.id.empty()) continue;
+      block.tool.id = make_tool_id();
+    }
+    calls = chat_result.ToolCalls();
+
+    AppendAssistantTurn(conversation, std::move(chat_result));
+    co_await RunToolCallsAsync(conversation, turn, calls, result, ioc);
+  }
+
+  if (result.content.empty() && result.blocked_tool_calls > 0 &&
+      result.blocked_tool_calls == result.tool_call_count) {
+    result.only_blocked_calls = true;
+    result.only_unaskable_calls = result.unaskable_tool_calls == result.blocked_tool_calls;
+    if (!result.has_error) {
+      result.has_error = true;
+      result.error_message =
+          result.only_unaskable_calls
+              ? "Every tool call this turn made needed approval, and nothing here can ask: "
+                "give the agent a command that needs none, or take it off approval_patterns."
+              : "Every tool call this turn made was refused by the sandbox; nothing ran.";
+    }
+    co_return result;
+  }
+
+  if (!result.has_error && result.content.empty() && result.tool_call_count == 0) {
+    result.has_error = true;
+    result.error_message =
+        "Model returned an empty response without any tool calls. "
+        "Please check the model binding service or try again.";
+    co_return result;
+  }
+
+  if (result.content.empty() && result.tool_call_count > 0) {
+    spdlog::info("Tool execution completed without a final text response - considered successful.");
+  }
+
+  result.timing.total_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                            turn_start)
+          .count();
+  AddToolSpending(result);
+  co_return result;
+}
 }  // namespace pu

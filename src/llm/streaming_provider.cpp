@@ -316,4 +316,54 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   }
 }
 
+
+boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
+    const ChatRequest& request, boost::asio::io_context& ioc,
+    CancelToken cancel_token) {
+  delivered_this_turn_ = false;
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
+
+  acc_ = Accumulators{};
+  delivered_this_attempt_ = false;
+  saw_data_event_ = false;
+  ResetTurnState();
+  text_start_pending_ = false;
+  text_start_pending_id_.clear();
+
+  const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
+  spdlog::debug("{} request: {} bytes", LogTag(), body.size());
+
+  std::vector<std::string> headers = Headers();
+
+  core::SseParser parser([&](const core::SseEvent& event) {
+    if (event.data.empty()) return;
+    if (event.data == "[DONE]") {
+      StreamSentinel();
+      return;
+    }
+    if (!ParseableJson(event.data)) return;
+    saw_data_event_ = true;
+    ParseData(event.event, event.data, request);
+  });
+  parser.SetBareLinesAreEvents(FramesBareLines());
+
+  http::Response response = co_await http_->StreamRequestAsync(
+      http::HttpMethod::kPost, address_ + endpoint_path_, body, headers,
+      ioc, cancel_token);
+
+  parser.Feed(response.body);
+  parser.Finish();
+  FinishStream(request);
+  if (!saw_data_event_) {
+    throw std::system_error{llm::errc::bad_response,
+                            "upstream stream contained no valid data events"};
+  }
+
+  ChatResult result = std::move(acc_).IntoResult();
+  result.notice = notice_;
+  result.unread = TakeUnread();
+  co_return result;
+}
 }  // namespace pu

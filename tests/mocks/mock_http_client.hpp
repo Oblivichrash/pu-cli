@@ -57,7 +57,7 @@ class MockHttpClient : public pu::http::HttpClient {
     co_return pu::http::Response{200, {}};
   }
 
-  boost::asio::awaitable<unsigned> StreamRequestAsync(
+  boost::asio::awaitable<pu::http::Response> StreamRequestAsync(
       pu::http::HttpMethod method, const std::string& url, const std::string& body,
       const std::vector<std::string>& headers, boost::asio::io_context& ioc,
       pu::CancelToken cancel_token = nullptr,
@@ -68,7 +68,7 @@ class MockHttpClient : public pu::http::HttpClient {
     last_url = url;
     last_body = body;
     last_headers = headers;
-    co_return simulated_status;
+    co_return pu::http::Response{simulated_status, {}};
   }
 
   pu::http::HttpMethod last_method = pu::http::HttpMethod::kPost;

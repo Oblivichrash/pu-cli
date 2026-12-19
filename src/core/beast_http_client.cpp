@@ -610,7 +610,8 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
   }
 }
 
-boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
+
+boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
     const std::vector<std::string>& headers, boost::asio::io_context& ioc,
     CancelToken cancel_token, ResponseHeaderCallback header_cb) {
@@ -620,7 +621,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
 
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
-    co_return 0;
+    co_return Response{0, {}};
   }
   const bool use_ssl = parts.is_https();
 
@@ -680,7 +681,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
                   HeaderOf(parser.get(), beast::http::field::retry_after));
     }
 
-    co_return status;
+    co_return Response{status, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size)};
   } else {
     beast::tcp_stream stream(ioc);
     co_await beast::get_lowest_layer(stream).async_connect(endpoints, boost::asio::use_awaitable);
@@ -728,7 +729,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
                   HeaderOf(parser.get(), beast::http::field::retry_after));
     }
 
-    co_return status;
+    co_return Response{status, std::string(static_cast<const char*>(parser.get().body().data), parser.get().body().size)};
   }
 }
 
