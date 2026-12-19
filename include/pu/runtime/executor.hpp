@@ -175,6 +175,7 @@ class Executor {
 
   // Coroutine variant: runs tool calls, then merges results back on the coroutine thread.
   boost::asio::awaitable<void> RunToolCallsAsync(
+      Conversation& conversation,
       const Turn& turn,
       const std::vector<ToolCall>& calls, ExecutionResult& result,
       boost::asio::io_context& ioc);

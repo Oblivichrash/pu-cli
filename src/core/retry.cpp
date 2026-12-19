@@ -51,24 +51,10 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
   return std::chrono::milliseconds{seconds * 1000};
 }
 
-// Extract HTTP context from a system_error using dynamic_cast.
-// Used by the base WithRetry for backward compatibility.
-HttpRetryContext ExtractHttpContext(const std::system_error& e) {
-  const auto* carried = dynamic_cast<const http::StatusError*>(&e);
-  if (!carried) return {};
-  return {
-    .retry_after = carried->retry_after(),
-    .body = carried->body(),
-    .business_code = carried->business_code(),
-  };
-}
-
 // Compute retry delay from HTTP context provided by caller.
-// Returns delay if this is an upstream_busy error with retry info, else nullopt.
+// Returns delay if the error has retry info (Retry-After header or body), else nullopt.
 std::optional<std::chrono::milliseconds> BusinessRetryAfter(
     const std::system_error& e, const HttpRetryContext& ctx) {
-  if (e.code() != pu::llm::make_error_code(pu::llm::errc::upstream_busy)) return std::nullopt;
-
   // 1. Retry-After header (highest priority)
   if (!ctx.retry_after.empty()) {
     if (auto asked = AskedDelay(ctx.retry_after); asked.has_value()) return asked;
@@ -81,8 +67,8 @@ std::optional<std::chrono::milliseconds> BusinessRetryAfter(
     }
   }
 
-  // 3. Default backoff
-  return std::chrono::milliseconds{500};
+  // 3. No retry info available
+  return std::nullopt;
 }
 
 bool WorthRepeating(const std::error_code& code) noexcept {
@@ -96,6 +82,7 @@ bool WorthRepeating(const std::error_code& code) noexcept {
 
 }  // namespace
 
+// Base WithRetry: NO HTTP-aware retry. Uses WorthRepeating + exponential backoff only.
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry) {
@@ -105,15 +92,6 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       attempt();
       return;
     } catch (const std::system_error& e) {
-      const HttpRetryContext ctx = ExtractHttpContext(e);
-      if (auto business_delay = BusinessRetryAfter(e, ctx); business_delay.has_value()) {
-        if (i + 1 < attempts && (!may_retry || may_retry())) {
-          if (on_retry) on_retry(i, e.what(), *business_delay);
-          std::this_thread::sleep_for(*business_delay);
-          continue;
-        }
-        throw;
-      }
       if (!WorthRepeating(e.code()) || (may_retry && !may_retry())) throw;
       const bool timed_out =
           e.code() == errc::timed_out || e.code() == std::errc::timed_out;
@@ -121,7 +99,7 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
           timed_out ? std::min(attempts, std::max(1, policy.max_timeout_attempts)) : attempts;
       if (i + 1 >= allowed_attempts) throw;
       const std::chrono::milliseconds delay =
-          AskedDelay(pu::http::RetryAfterOf(e)).value_or(DelayBeforeNextAttempt(policy, i));
+          DelayBeforeNextAttempt(policy, i);
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);
     }
@@ -130,6 +108,7 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
 
 // Overload with context extractor for HTTP-aware retry decisions.
 // context_fn receives the caught system_error and returns HTTP context.
+// ONLY this overload does HTTP-aware retry (retry_after header/body parsing).
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry,
@@ -156,7 +135,7 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
           timed_out ? std::min(attempts, std::max(1, policy.max_timeout_attempts)) : attempts;
       if (i + 1 >= allowed_attempts) throw;
       const std::chrono::milliseconds delay =
-          AskedDelay(pu::http::RetryAfterOf(e)).value_or(DelayBeforeNextAttempt(policy, i));
+          DelayBeforeNextAttempt(policy, i);
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);
     }

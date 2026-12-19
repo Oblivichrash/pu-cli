@@ -55,7 +55,9 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
     // The wire's own facts travel as fields, not as words to parse back out.
-    REQUIRE(pu::http::StatusOf(e) == 400);
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    REQUIRE(carried != nullptr);
+    REQUIRE(carried->status() == 400);
     REQUIRE(std::string(e.what()).find("HTTP error 400") != std::string::npos);
   }
 
@@ -79,9 +81,11 @@ TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]")
     Post(client, server.Port(), received);
     FAIL("expected std::system_error");
   } catch (const std::system_error& e) {
-    REQUIRE(pu::http::StatusOf(e) == 429);
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    REQUIRE(carried != nullptr);
+    REQUIRE(carried->status() == 429);
     REQUIRE(e.code() == pu::http::errc::too_many_requests);
-    REQUIRE(pu::http::RetryAfterOf(e) == "30");
+    REQUIRE(carried->retry_after() == "30");
   }
 }
 

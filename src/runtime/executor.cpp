@@ -402,7 +402,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
     ChatMessage tool_msg;
     tool_msg.role = "tool";
-    tool_msg.SetText(std::move(tool_result));
+    tool_msg.SetText(std::move(parsed.valid ? parsed.output : tool_result));
     tool_msg.tool_name = call.name;
     tool_msg.tool_call_id = call.id;
     receipts.push_back(std::move(tool_msg));
@@ -669,6 +669,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
 }
 
 boost::asio::awaitable<void> Executor::RunToolCallsAsync(
+    Conversation& conversation,
     const Turn& turn,
     const std::vector<ToolCall>& calls, ExecutionResult& result,
     boost::asio::io_context& /*ioc*/) {
@@ -709,16 +710,31 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
     SetLogDurationMs(tool_ms);
     spdlog::info("Tool '{}' completed in {} ms", call.name, tool_ms);
 
+    const auto parsed = tools::ParseToolResult(tool_result);
+    if (parsed.valid && parsed.blocked) {
+      ++result.blocked_tool_calls;
+      if (parsed.refusal == tools::Refusal::kNobodyToAsk) ++result.unaskable_tool_calls;
+    }
+
+    const std::string tool_output = parsed.valid ? parsed.output : tool_result;
+    const boost::json::value page = parsed.valid ? parsed.page : boost::json::value{};
+
     ChatMessage receipt_msg;
     receipt_msg.role = kToolRole;
+    receipt_msg.SetText(tool_output);
+    receipt_msg.tool_name = call.name;
+    receipt_msg.tool_call_id = call.id;
     receipts.push_back(std::move(receipt_msg));
-    receipts.back().content.push_back(ContentBlock{BlockKind::kText, tool_result, "", {}, {}, {}});
-    receipts.back().tool_call_id = call.id;
 
     if (turn.output_callback) {
-      turn.output_callback(ToolEndOutputEvent(call.id, call.name, {}, tool_result, "", {}, {}, 0));
+      turn.output_callback(ToolEndOutputEvent(call.id, call.name, call.arguments,
+                                              tool_output,
+                                              parsed.valid ? parsed.error : std::string{},
+                                              page, parsed.agent, tool_ms));
     }
   }
+
+  for (ChatMessage& receipt : receipts) conversation.Append(std::move(receipt));
 
   co_return;
 }
@@ -815,7 +831,7 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
     calls = chat_result.ToolCalls();
 
     AppendAssistantTurn(conversation, std::move(chat_result));
-    co_await RunToolCallsAsync(turn, calls, result, ioc);
+    co_await RunToolCallsAsync(conversation, turn, calls, result, ioc);
   }
 
   if (result.content.empty() && result.blocked_tool_calls > 0 &&

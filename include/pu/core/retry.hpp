@@ -3,7 +3,6 @@
 
 #include <chrono>
 #include <functional>
-#include <optional>
 #include <string>
 
 namespace pu::core {
@@ -32,8 +31,8 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<bool()>& may_retry = {});
 
 // Overload with context extractor for HTTP-aware retry decisions.
-// context_fn receives the caught system_error and returns optional context.
-// Uses std::function to avoid template issues with local lambda types.
+// context_fn receives the caught system_error and returns HTTP context.
+// Base WithRetry does NOT do HTTP-aware retry; only this overload does.
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry,

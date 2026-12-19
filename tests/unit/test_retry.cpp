@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "pu/core/retry.hpp"
+#include "pu/core/status_error.hpp"
 
 #include "pu/core/status_error.hpp"
 
@@ -187,6 +188,17 @@ TEST_CASE("A Retry-After the peer named replaces the backoff", "[retry]") {
   std::optional<std::chrono::milliseconds> noticed;
   int attempts = 0;
 
+  // Use the overload with context_fn to enable HTTP-aware retry.
+  auto http_context = [](const std::system_error& e) -> pu::core::HttpRetryContext {
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    if (!carried) return {};
+    return {
+      .retry_after = carried->retry_after(),
+      .body = carried->body(),
+      .business_code = carried->business_code(),
+    };
+  };
+
   WithRetry(
       policy,
       [&](int, const std::string&, std::chrono::milliseconds delay) { noticed = delay; },
@@ -195,7 +207,8 @@ TEST_CASE("A Retry-After the peer named replaces the backoff", "[retry]") {
         if (attempts == 1) {
           throw pu::http::StatusError{pu::llm::errc::rate_limited, 429, "slow down", "", "", "0"};
         }
-      });
+      },
+      {}, http_context);
 
   REQUIRE(attempts == 2);
   // The peer said to go again at once, so the doubling did not happen.
@@ -208,6 +221,17 @@ TEST_CASE("A header that names no wait leaves the backoff standing", "[retry]") 
   std::optional<std::chrono::milliseconds> noticed;
   int attempts = 0;
 
+  // Use the overload with context_fn to enable HTTP-aware retry.
+  auto http_context = [](const std::system_error& e) -> pu::core::HttpRetryContext {
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    if (!carried) return {};
+    return {
+      .retry_after = carried->retry_after(),
+      .body = carried->body(),
+      .business_code = carried->business_code(),
+    };
+  };
+
   WithRetry(
       policy,
       [&](int, const std::string&, std::chrono::milliseconds delay) { noticed = delay; },
@@ -217,7 +241,8 @@ TEST_CASE("A header that names no wait leaves the backoff standing", "[retry]") 
           throw pu::http::StatusError{pu::llm::errc::provider_unavailable, 503, "gone", "", "",
                                       "come back later"};
         }
-      });
+      },
+      {}, http_context);
 
   REQUIRE(attempts == 2);
   REQUIRE(noticed.has_value());

@@ -311,9 +311,11 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
     const std::string key = RefusedSamplingKey(e.what(), body);
     if (key.empty()) {
-      if (const std::string_view hint = StatusHint(http::StatusOf(e)); !hint.empty()) {
+          if (const auto* carried = dynamic_cast<const http::StatusError*>(&e); carried) {
+      if (const std::string_view hint = StatusHint(carried->status()); !hint.empty()) {
         throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
       }
+    }
       throw;
     }
 

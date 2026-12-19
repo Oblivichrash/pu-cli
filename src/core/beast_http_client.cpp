@@ -224,7 +224,7 @@ class BodyStream {
  public:
   BodyStream(net::io_context& ioc, Stream& stream, beast::flat_buffer& buffer,
              HttpBudgets budgets, WriteCallback& write_cb, std::string& error_body,
-             CancellationToken cancel_token, ResponseHeaderCallback& header_cb)
+             [[maybe_unused]] CancellationToken cancel_token, ResponseHeaderCallback& header_cb)
       : ioc_(ioc),
         stream_(stream),
         budgets_(budgets),
@@ -531,7 +531,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     const std::string& url,
     const std::vector<std::string>& headers,
     boost::asio::io_context& ioc,
-    CancellationToken cancel_token) {
+    [[maybe_unused]] CancellationToken cancel_token) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
     co_return Response{0, {}};
@@ -609,7 +609,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
 boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
     const std::vector<std::string>& headers, boost::asio::io_context& ioc,
-    CancellationToken cancel_token, ResponseHeaderCallback header_cb) {
+    [[maybe_unused]] CancellationToken cancel_token, ResponseHeaderCallback header_cb) {
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
 

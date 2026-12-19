@@ -211,9 +211,9 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
       {"read_more",
        dropped == 0 ? boost::json::value{}
                     : json::ObjectValue(boost::json::object{
-                          {"how", "call execute_bash again with at=<line number>, or "
-                                  "with query=<text> to find the lines containing it"},
-                          {"covered", boost::json::object{{"first", 0}, {"last", kept}}},
+                          {"how", "read the next page with at=<line number>, or search with "
+                                  "query=<text> to find the lines containing it"},
+                          {"covered", boost::json::object{{"first", page.first}, {"last", page.last}}},
                       })},
       {"buffer",
        boost::json::object{

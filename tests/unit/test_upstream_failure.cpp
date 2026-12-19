@@ -8,6 +8,7 @@
 #include "pu/core/upstream_failure.hpp"
 #include "pu/core/retry.hpp"
 #include "pu/core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
 
 using namespace std::chrono_literals;
@@ -34,6 +35,17 @@ TEST_CASE("an upstream-busy failure asks for another attempt", "[upstream][retry
   int attempts = 0;
   std::optional<std::chrono::milliseconds> delay;
 
+  // Use the overload with context_fn to enable HTTP-aware retry.
+  auto http_context = [](const std::system_error& e) -> pu::core::HttpRetryContext {
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    if (!carried) return {};
+    return {
+      .retry_after = carried->retry_after(),
+      .body = carried->body(),
+      .business_code = carried->business_code(),
+    };
+  };
+
   pu::core::WithRetry(
       policy, [&](int, const std::string&, std::chrono::milliseconds seen) { delay = seen; },
       [&] {
@@ -42,7 +54,8 @@ TEST_CASE("an upstream-busy failure asks for another attempt", "[upstream][retry
           throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::upstream_busy), 200,
                                       "busy", "", R"({"code":6002,"retry_after":3})", "", "6002"};
         }
-      });
+      },
+      {}, http_context);
 
   CHECK(attempts == 2);
   REQUIRE(delay.has_value());
