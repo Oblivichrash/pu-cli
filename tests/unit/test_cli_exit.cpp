@@ -55,7 +55,7 @@ TEST_CASE("A request this build refuses before it sends exits 1", "[cli][exit]")
 TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
           "[cli][exit]") {
   const bool was_set = pu::platform::ShutdownRequested();
-  pu::platform::ShutdownToken()->store(false, std::memory_order_release);
+  pu::platform::ShutdownToken().Reset();
 
   pu::ExecutionResult result;
   result.has_error = true;
@@ -74,7 +74,7 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
   result.error_code = pu::llm::make_error_code(pu::llm::errc::not_supported);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
 
-  pu::platform::ShutdownToken()->store(was_set, std::memory_order_release);
+  if (was_set) pu::platform::ShutdownToken().Request(); else pu::platform::ShutdownToken().Reset();
 }
 
 TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in chat",
@@ -83,22 +83,22 @@ TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in ch
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::Runtime& runtime = harness.RuntimeRef();
   const pu::ExecutionResult as_chat =
-      runtime.ProcessInput("/help", nullptr, nullptr, nullptr, {}, /*commands=*/true);
+      runtime.ProcessInput("/help", pu::CancellationToken::None(), nullptr, pu::CancellationToken::None(), {}, true);
   REQUIRE(as_chat.was_command);
   REQUIRE_FALSE(as_chat.has_error);
 
-  const pu::ExecutionResult as_ask = runtime.ProcessInput("/definitely-not-a-command", nullptr, nullptr,
-                                                          nullptr, {}, false);
+  const pu::ExecutionResult as_ask = runtime.ProcessInput("/definitely-not-a-command", pu::CancellationToken::None(), nullptr,
+                                                          pu::CancellationToken::None(), {}, false);
   REQUIRE_FALSE(as_ask.was_command);
 }
 
 TEST_CASE("A person stopping the process exits 4", "[cli][exit]") {
   pu::tests::ServeHarness harness;
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::platform::ShutdownToken()->store(true, std::memory_order_release);
+  pu::platform::ShutdownToken().Request();
   pu::Runtime one_shot;
   const int status = pu::cli::RunAsk("hello", one_shot);
-  pu::platform::ShutdownToken()->store(false, std::memory_order_release);
+  pu::platform::ShutdownToken().Reset();
 
   REQUIRE(status == 4);
 }

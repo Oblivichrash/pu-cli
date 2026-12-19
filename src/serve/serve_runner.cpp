@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/core/json.hpp"
 #include "serve/serve_internal.hpp"
 #include "serve/error.hpp"
@@ -301,12 +301,12 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
       }
     };
 
-    CancelToken cancel;
+    CancellationToken cancel;
     {
       std::lock_guard<std::mutex> lock(turn_mutex_);
-      cancel_token_ = std::make_shared<std::atomic<bool>>(false);
+      cancel_token_.Reset();
       cancel_requested_.store(false, std::memory_order_release);
-      cancel = cancel_token_;
+      cancel = cancel_token_.Token();
     }
 
     runtime_.EnableApprovalGate();
@@ -319,10 +319,10 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
 
     {
       std::lock_guard<std::mutex> lock(turn_mutex_);
-      cancel_token_.reset();
+      cancel_token_.Reset();
     }
 
-    if (cancel && cancel->load(std::memory_order_acquire)) {
+    if (cancel.IsCancelled()) {
       const bool page_is_here = conn && conn->AttachedToPage();
       if (!page_is_here) {
         FinishTurn(turn_id);
@@ -391,7 +391,7 @@ void SessionRunner::Stop() {
 
 SessionRunner::Tokens SessionRunner::CurrentTokens() const {
   std::lock_guard<std::mutex> lock(turn_mutex_);
-  return Tokens{cancel_token_};
+  return Tokens{cancel_token_.Token()};
 }
 
 void SessionRunner::CancelTurn() { RequestCancel(true); }
@@ -400,7 +400,7 @@ void SessionRunner::RequestCancel(bool by_page) {
   std::lock_guard<std::mutex> lock(turn_mutex_);
   if (!cancel_token_) return;
   if (by_page) cancel_requested_.store(true, std::memory_order_release);
-  cancel_token_->store(true);
+  cancel_token_.Request();
 }
 
 std::deque<boost::json::object> SessionRunner::SnapshotsForNextPage() const {

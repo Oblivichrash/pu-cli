@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/core/process.hpp"
 
 #include <spdlog/spdlog.h>
@@ -119,7 +119,7 @@ void Settle(Verdict& verdict, bool stopped, int exit_code) {
 
 #ifndef _WIN32
 
-Ran Run(std::string_view command, const CancelToken& stop_token, std::string_view working_dir,
+Ran Run(std::string_view command, const CancellationToken& stop_token, std::string_view working_dir,
         std::size_t max_bytes, Keep keep) {
   Ran ran;
   ran.verdict.command = std::string(command);
@@ -180,13 +180,13 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
       const ssize_t n = read(pipe_fds[0], buffer, sizeof buffer);
       if (n <= 0) break;
       capture.Append(buffer, static_cast<std::size_t>(n));
-      if (stops && stop_token->load(std::memory_order_acquire)) break;
-    } else if (stops && stop_token->load(std::memory_order_acquire)) {
+      if (stops && stop_token.IsCancelled()) break;
+    } else if (stops && stop_token.IsCancelled()) {
       break;
     }
   }
 
-  const bool stopped = stops && stop_token->load(std::memory_order_acquire);
+  const bool stopped = stops && stop_token.IsCancelled();
   if (stopped) kill(-pid, SIGKILL);  // the group, so grandchildren go too
 
   fclose(pipe_stream);
@@ -211,7 +211,7 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
 
 #else  // _WIN32
 
-Ran Run(std::string_view command, const CancelToken& stop_token, std::string_view working_dir,
+Ran Run(std::string_view command, const CancellationToken& stop_token, std::string_view working_dir,
         std::size_t max_bytes, Keep keep) {
   Ran ran;
   ran.verdict.command = std::string(command);
@@ -239,7 +239,7 @@ Ran Run(std::string_view command, const CancelToken& stop_token, std::string_vie
   bool stopped = false;
   while (fgets(buffer.data(), static_cast<int>(buffer.size()), pipe_stream) != nullptr) {
     capture.Append(buffer.data(), std::strlen(buffer.data()));
-    if (stop_token && stop_token->load(std::memory_order_acquire)) {
+    if (stop_token && stop_token.IsCancelled()) {
       stopped = true;
       break;
     }

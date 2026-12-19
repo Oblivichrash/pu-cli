@@ -125,7 +125,7 @@ void HttpTransport::WorkerLoop() {
                          DispatchChunk(data, size);
                          return size;
                        },
-                       nullptr,
+                      CancellationToken::None(),
                        [this](const std::string& name, const std::string& value) {
                          if (HeaderNamed(name, "mcp-session-id") && !value.empty())
                            session_id_ = value;

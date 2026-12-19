@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
 
@@ -365,9 +365,9 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
 
 }  // namespace
 
-ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
+ExecutionResult Runtime::ProcessInput(const std::string& input, CancellationToken cancel_token,
                                       OutputCallback output_callback,
-                                      CancelToken command_stop_token,
+                                      CancellationToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
   ExecutionResult result;
   try {
@@ -375,7 +375,7 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 
     for (Tool* tool : toolbox_.Tools()) {
       auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
-      if (asking != nullptr) asking->SetCancelToken(cancel_token);
+      if (asking != nullptr) asking->SetCancellationToken(cancel_token);
     }
 
     auto session = DefaultSession();
@@ -450,9 +450,9 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
 
 boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     const std::string& input, boost::asio::io_context& ioc,
-    CancelToken cancel_token,
+    CancellationToken cancel_token,
     OutputCallback output_callback,
-    CancelToken command_stop_token,
+    CancellationToken command_stop_token,
     std::vector<Attachment> attachments,
     bool commands) {
   ExecutionResult result;
@@ -461,7 +461,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
 
     for (Tool* tool : toolbox_.Tools()) {
       auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
-      if (asking != nullptr) asking->SetCancelToken(cancel_token);
+      if (asking != nullptr) asking->SetCancellationToken(cancel_token);
     }
 
     auto session = DefaultSession();
@@ -621,7 +621,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
     }
     child.Shutdown();
 
-    result.stopped = request.cancel_token && request.cancel_token->load(std::memory_order_acquire);
+    result.stopped = request.cancel_token.IsCancelled();
     if (result.stopped) {
       result.error = "'" + target.string() +
                      "' was still answering when the turn was stopped, so its answer was "
@@ -665,7 +665,7 @@ void Runtime::SetDefaultAgent(const std::string& agent_name) {
 }
 
 bool Runtime::StopRequested() const {
-  if (turn_cancel_ && turn_cancel_->load(std::memory_order_acquire)) return true;
+  if (turn_cancel_ && turn_cancel_.IsCancelled()) return true;
   if (turn_deadline_ != std::chrono::steady_clock::time_point{} &&
       std::chrono::steady_clock::now() >= turn_deadline_) {
     return true;

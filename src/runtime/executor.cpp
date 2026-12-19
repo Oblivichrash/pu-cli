@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/core/error.hpp"
 #include "pu/runtime/executor.hpp"
 
@@ -329,8 +329,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     return {.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
-    const bool cancelled = turn.cancel_token &&
-                           turn.cancel_token->load(std::memory_order_acquire);
+    const bool cancelled = turn.cancel_token && turn.cancel_token.IsCancelled();
     if (cancelled || e.code() == core::errc::cancelled) {
       close_reasoning();
       spdlog::debug("Request stopped by the caller: {}", e.what());
@@ -357,7 +356,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
   receipts.reserve(calls.size());
 
   for (const ToolCall& call : calls) {
-    if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
+    if (turn.cancel_token && turn.cancel_token.IsCancelled()) {
       spdlog::debug("Turn cancelled before tool '{}' ran", call.name);
       break;
     }
@@ -415,7 +414,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
   for (ChatMessage& receipt : receipts) conversation.Append(std::move(receipt));
 
-  if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
+  if (turn.cancel_token && turn.cancel_token.IsCancelled()) {
     conversation.SealInterruptedToolCalls();
   }
 }
@@ -651,8 +650,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     co_return ProviderCall{.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
-    const bool cancelled = turn.cancel_token &&
-                           turn.cancel_token->load(std::memory_order_acquire);
+    const bool cancelled = turn.cancel_token && turn.cancel_token.IsCancelled();
     if (cancelled || e.code() == core::errc::cancelled) {
       close_reasoning();
       spdlog::debug("Request stopped by the caller: {}", e.what());
@@ -681,7 +679,7 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
   receipts.reserve(calls.size());
 
   for (const ToolCall& call : calls) {
-    if (turn.cancel_token && turn.cancel_token->load(std::memory_order_acquire)) {
+    if (turn.cancel_token && turn.cancel_token.IsCancelled()) {
       spdlog::debug("Turn cancelled before tool '{}' ran", call.name);
       break;
     }

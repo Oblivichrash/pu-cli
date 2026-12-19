@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "pu/core/platform.hpp"
@@ -171,7 +171,7 @@ class AbortingLLM : public LLMProvider {
   ChatResult Chat(const ChatRequest& request) override {
     if (request.on_output) request.on_output(TextOutputEvent("half an answer", true));
     if (request.on_output) request.on_output(ReasoningOutputEvent(reasoning_, true));
-    if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) {
+    if (request.cancel_token && request.cancel_token.IsCancelled()) {
       throw std::system_error(core::make_error_code(core::errc::cancelled));
     }
     return {};
@@ -465,7 +465,7 @@ TEST_CASE("The executor sends no prompt of its own", "[executor][request]") {
 
 TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
   const bool was_set = platform::ShutdownRequested();
-  platform::ShutdownToken()->store(false, std::memory_order_release);
+  platform::ShutdownToken().Reset();
 
   Toolbox toolbox;
   Executor executor;
@@ -485,11 +485,11 @@ TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
   REQUIRE(history[0].role == "user");
   REQUIRE(history[0].Text() == "hello");
 
-  platform::ShutdownToken()->store(was_set, std::memory_order_release);
+  if (was_set) platform::ShutdownToken().Request(); else platform::ShutdownToken().Reset();
 }
 
 TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor][tool_loop]") {
-  platform::ShutdownToken()->store(false, std::memory_order_release);
+  platform::ShutdownToken().Reset();
 
   Toolbox toolbox;
   Executor executor;
@@ -498,11 +498,14 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
   executor.SetSecurityPolicy(policy);
 
   FailingLLM provider;
-  const CancelToken withdrawn = std::make_shared<std::atomic<bool>>(true);
+  CancellationSource withdrawn_src;
+  withdrawn_src.Reset();
+  withdrawn_src.Request();
+  const CancellationToken withdrawn = withdrawn_src.Token();
 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
-      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = withdrawn});
+      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content.empty());
@@ -514,7 +517,7 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
           "[executor][stream]") {
   const bool was_set = platform::ShutdownRequested();
-  platform::ShutdownToken()->store(false, std::memory_order_release);
+  platform::ShutdownToken().Reset();
 
   Toolbox toolbox;
   Executor executor;
@@ -536,7 +539,7 @@ TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
   REQUIRE(thinking.str().find("\nreasoning:\n") != std::string::npos);
   REQUIRE(thinking.str().find("the user wants one word") != std::string::npos);
 
-  platform::ShutdownToken()->store(was_set, std::memory_order_release);
+  if (was_set) platform::ShutdownToken().Request(); else platform::ShutdownToken().Reset();
 }
 
 TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {
@@ -547,11 +550,14 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
   executor.SetSecurityPolicy(policy);
 
   AbortingLLM provider("half a thought");
-  const CancelToken withdrawn = std::make_shared<std::atomic<bool>>(true);
+  CancellationSource withdrawn_src;
+  withdrawn_src.Reset();
+  withdrawn_src.Request();
+  const CancellationToken withdrawn = withdrawn_src.Token();
 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
-      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = withdrawn});
+      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "half an answer");
@@ -568,7 +574,7 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
 }
 
 TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor][tool_loop]") {
-  platform::ShutdownToken()->store(false, std::memory_order_release);
+  platform::ShutdownToken().Reset();
 
   Toolbox toolbox;
   Executor executor;
@@ -579,9 +585,9 @@ TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor
   FailingLLM provider;
 
   Conversation ws;
-  platform::ShutdownToken()->store(true, std::memory_order_release);
+  platform::ShutdownToken().Request();
   struct Reset {
-    ~Reset() { platform::ShutdownToken()->store(false, std::memory_order_release); }
+    ~Reset() { platform::ShutdownToken().Reset(); }
   } reset;
   (void)reset;
 
@@ -712,9 +718,9 @@ TEST_CASE("A tool round keeps one user message and one reply",
 
   TwoCallLLM provider;
   Conversation ws;
-  const CancelToken live = std::make_shared<std::atomic<bool>>(false);
+  const CancellationToken live = CancellationToken::None();
   const ExecutionResult result =
-      executor.Execute("go", ws, {.provider = &provider, .toolbox = &toolbox, .cancel_token = live});
+      executor.Execute("go", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = live});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");

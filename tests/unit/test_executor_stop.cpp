@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 
 
 using namespace pu;
@@ -133,14 +133,14 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
       request.on_output(ReasoningOutputEvent("first thought", true));
       request.on_output(ReasoningOutputEvent(" second thought", true));
       request.on_output(TextOutputEvent("partial answer", true));
-      cancel_->store(true, std::memory_order_release);
+      cancel_src_.Request();
       throw std::system_error{core::errc::cancelled};
     }
 
-    explicit StreamingLLM(CancelToken cancel) : cancel_(std::move(cancel)) {}
+    explicit StreamingLLM(CancellationSource cancel) : cancel_src_(std::move(cancel)) {}
 
    private:
-    CancelToken cancel_;
+    CancellationSource cancel_src_;
   };
 
   Toolbox toolbox;
@@ -148,8 +148,8 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
-  auto cancel = std::make_shared<std::atomic<bool>>(false);
-  StreamingLLM model(cancel);
+  auto cancel = CancellationSource{};
+  StreamingLLM model(std::move(cancel));
   std::string streamed;
 
   Conversation ws;

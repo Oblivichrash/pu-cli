@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include <boost/asio.hpp>
@@ -20,7 +20,7 @@ class MockHttpClient : public pu::http::HttpClient {
   unsigned StreamRequest(pu::http::HttpMethod method, const std::string& url,
                          const std::string& body, const std::vector<std::string>& headers,
                          pu::http::WriteCallback write_cb,
-                         pu::CancelToken cancel_token = nullptr,
+                         pu::CancellationToken cancel_token = CancellationToken::None(),
                          pu::http::ResponseHeaderCallback = nullptr) override {
     last_method = method;
     last_url = url;
@@ -47,7 +47,7 @@ class MockHttpClient : public pu::http::HttpClient {
 
   boost::asio::awaitable<pu::http::Response> GetAsync(
       const std::string& url, const std::vector<std::string>& headers,
-      boost::asio::io_context& ioc, pu::CancelToken cancel_token = nullptr) override {
+      boost::asio::io_context& ioc, pu::CancellationToken cancel_token = CancellationToken::None()) override {
     (void)ioc;
     (void)cancel_token;
     last_url = url;
@@ -60,7 +60,7 @@ class MockHttpClient : public pu::http::HttpClient {
   boost::asio::awaitable<pu::http::Response> StreamRequestAsync(
       pu::http::HttpMethod method, const std::string& url, const std::string& body,
       const std::vector<std::string>& headers, boost::asio::io_context& ioc,
-      pu::CancelToken cancel_token = nullptr,
+      pu::CancellationToken cancel_token = CancellationToken::None(),
       pu::http::ResponseHeaderCallback = nullptr) override {
     (void)ioc;
     (void)cancel_token;
@@ -75,7 +75,7 @@ class MockHttpClient : public pu::http::HttpClient {
   std::string last_url;
   std::string last_body;
   std::vector<std::string> last_headers;
-  pu::CancelToken last_cancel_token;
+  pu::CancellationToken last_cancel_token;
   std::string last_get_url;
   unsigned simulated_status = 200;
   std::function<pu::http::Response(const std::string&, const std::vector<std::string>&)>

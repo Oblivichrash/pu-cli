@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/tools/bash.hpp"
 
 #include "pu/core/json.hpp"
@@ -109,7 +109,7 @@ std::string BashTool::ReadAt(const Cursor& cursor, std::size_t lines) {
 std::string BashTool::RunAndPage(const std::string& command, const Anchor& anchor,
                                  std::size_t lines, const pu::ToolContext& ctx,
                                  const std::string& approval_note) {
-  const pu::CancelToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancelToken{};
+  const pu::CancellationToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancellationToken::None();
   const config::Budget budget = pager_.budget();
 
   auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes,

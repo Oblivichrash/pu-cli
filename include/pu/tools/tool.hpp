@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -24,7 +24,7 @@ struct DelegationRequest {
   std::string agent;
   std::filesystem::path dir;
   std::string prompt;
-  CancelToken cancel_token;
+  CancellationToken cancel_token;
   std::chrono::milliseconds timeout{0};
 };
 
@@ -51,7 +51,7 @@ struct ToolContext {
   Delegate delegate;
 
   struct Control {
-    CancelToken stop_token;
+    CancellationToken stop_token;
   };
   const Control* control = nullptr;
 

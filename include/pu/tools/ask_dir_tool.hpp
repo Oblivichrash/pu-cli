@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -19,14 +19,14 @@ namespace pu::tools {
 class AskDirTool : public pu::Tool {
  public:
   AskDirTool(std::filesystem::path root, std::vector<std::string> allowed,
-             Pager* pager = nullptr, CancelToken cancel_token = nullptr);
+             Pager* pager = nullptr, CancellationToken cancel_token = CancellationToken::None());
 
   std::string Name() const override;
   std::string Description() const override;
   boost::json::value ParametersSchema() const override;
   std::string Execute(const boost::json::value& args, pu::ToolContext& ctx) override;
 
-  void SetCancelToken(CancelToken token) { cancel_token_ = std::move(token); }
+  void SetCancellationToken(CancellationToken token) { cancel_token_ = std::move(token); }
 
  private:
   std::string Answer(const std::string& target, const std::string& prompt,
@@ -35,7 +35,7 @@ class AskDirTool : public pu::Tool {
   std::filesystem::path root_;
   std::vector<std::string> allowed_;
   Pager* pager_ = nullptr;
-  CancelToken cancel_token_;
+  CancellationToken cancel_token_;
 };
 
 }  // namespace pu::tools

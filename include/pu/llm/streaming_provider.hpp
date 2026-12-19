@@ -29,7 +29,7 @@ class StreamingProvider : public LLMProvider {
 
   boost::asio::awaitable<ChatResult> ChatAsync(
       const ChatRequest& request, boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr) override;
+      CancellationToken cancel_token = CancellationToken::None()) override;
 
  protected:
   StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,

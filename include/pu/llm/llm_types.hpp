@@ -2,7 +2,7 @@
 #pragma once
 
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -337,7 +337,7 @@ struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
   OutputCallback on_output;
-  CancelToken cancel_token;
+  CancellationToken cancel_token;
   std::optional<std::string> previous_response_id;
 
   ChatRequest() = default;

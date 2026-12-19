@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 
 #include <boost/asio.hpp>
 #include <chrono>
@@ -45,33 +45,31 @@ class HttpClient {
                                  const std::string& body,
                                  const std::vector<std::string>& headers,
                                  WriteCallback write_cb,
-                                 CancelToken cancel_token = nullptr,
+                                 CancellationToken cancel_token = CancellationToken::None(),
                                  ResponseHeaderCallback header_cb = nullptr) = 0;
 
   unsigned PostStream(const std::string& url, const std::string& body,
                       const std::vector<std::string>& headers, WriteCallback write_cb,
-                      CancelToken cancel_token = nullptr,
+                      CancellationToken cancel_token = CancellationToken::None(),
                       ResponseHeaderCallback header_cb = nullptr) {
     return StreamRequest(HttpMethod::kPost, url, body, headers, std::move(write_cb),
-                         cancel_token, std::move(header_cb));
+                         std::move(cancel_token), std::move(header_cb));
   }
 
   virtual Response Get(const std::string& url, const std::vector<std::string>& headers) = 0;
 
-  // Coroutine interface: the caller provides io_context, suspends at co_await
-  // points without blocking the current thread. Suited for serve layer one
-  // coroutine per connection, and runtime layer concurrent provider calls.
+  // Coroutine interface with CancellationToken
   virtual boost::asio::awaitable<Response> GetAsync(
       const std::string& url,
       const std::vector<std::string>& headers,
       boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr) = 0;
+      CancellationToken cancel_token = CancellationToken::None()) = 0;
 
   virtual boost::asio::awaitable<Response> StreamRequestAsync(
       HttpMethod method, const std::string& url, const std::string& body,
       const std::vector<std::string>& headers,
       boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr,
+      CancellationToken cancel_token = CancellationToken::None(),
       ResponseHeaderCallback header_cb = nullptr) = 0;
 };
 

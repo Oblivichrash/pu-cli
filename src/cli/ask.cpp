@@ -77,8 +77,8 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
       [&] {
         detail::CliOutput output;
         ExecutionResult result =
-            runtime.ProcessInput(prompt, platform::ShutdownToken(), output,
-                                 platform::ShutdownToken(), std::move(carried), false);
+            runtime.ProcessInput(prompt, platform::ShutdownToken().Token(), output,
+                                 platform::ShutdownToken().Token(), std::move(carried), false);
         output.Finish();
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);
@@ -131,8 +131,8 @@ int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
       try {
         detail::CliOutput output;
         ExecutionResult result =
-            runtime.ProcessInput(input, platform::ShutdownToken(), output,
-                                 platform::ShutdownToken(), std::move(first));
+            runtime.ProcessInput(input, platform::ShutdownToken().Token(), output,
+                                 platform::ShutdownToken().Token(), std::move(first));
         output.Finish();
         first.clear();
         ::pu::runtime::PrintAnswer(result, std::cout);

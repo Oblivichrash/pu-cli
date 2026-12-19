@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"
@@ -67,7 +67,7 @@ void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
 }  // namespace
 
 AskDirTool::AskDirTool(std::filesystem::path root, std::vector<std::string> allowed,
-                       Pager* pager, CancelToken cancel_token)
+                       Pager* pager, CancellationToken cancel_token)
     : root_(std::move(root)),
       allowed_(std::move(allowed)),
       pager_(pager),

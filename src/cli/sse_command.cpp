@@ -115,7 +115,7 @@ int RunSse(const SseOptions& options, http::HttpClient& http) {
           }
           return size;
         },
-        platform::ShutdownToken());
+        platform::ShutdownToken().Token());
   } catch (const std::exception& e) {
     if (platform::ShutdownRequested()) {
       if (options.format != SseFormat::kRaw) {

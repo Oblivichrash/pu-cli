@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <system_error>
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <boost/asio.hpp>
 #include <condition_variable>
 #include <filesystem>
@@ -144,8 +144,8 @@ class Executor {
     LLMProvider* provider = nullptr;
     Toolbox* toolbox = nullptr;
     OutputCallback output_callback = nullptr;
-    CancelToken cancel_token = nullptr;
-    CancelToken command_stop_token = nullptr;
+    CancellationToken cancel_token = CancellationToken::None();
+    CancellationToken command_stop_token = CancellationToken::None();
     Continuation* continuation = nullptr;
     std::string endpoint_fingerprint = "";
 

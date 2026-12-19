@@ -49,7 +49,7 @@ std::string Speak(const products::ModelBinding& cfg, pu::http::HttpClient& http,
                         wav.append(data, total);
                         return total;
                       },
-                      nullptr);
+                      CancellationToken::None());
 
   if (status < 200 || status >= 300) {
     const std::string reason =

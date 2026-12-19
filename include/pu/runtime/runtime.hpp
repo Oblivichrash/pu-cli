@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <boost/asio.hpp>
 #include <cassert>
 #include <chrono>
@@ -40,7 +40,7 @@ class Runtime {
     std::filesystem::path workspace_root;
     std::string config_path;
     std::string default_agent;
-    CancelToken cancel_token = nullptr;
+    CancellationToken cancel_token = CancellationToken::None();
     std::chrono::steady_clock::time_point deadline{};
     bool ephemeral = false;
     bool delegated = false;
@@ -73,17 +73,17 @@ class Runtime {
   };
 
   ExecutionResult ProcessInput(
-      const std::string& input, CancelToken cancel_token = nullptr,
-      OutputCallback output_callback = nullptr, CancelToken command_stop_token = nullptr,
+      const std::string& input, CancellationToken cancel_token = CancellationToken::None(),
+      OutputCallback output_callback = nullptr, CancellationToken command_stop_token = CancellationToken::None(),
       std::vector<Attachment> attachments = {}, bool commands = true);
 
   // Coroutine entry point: suspends at provider and tool I/O points without
   // blocking the current thread. The caller provides io_context.
   boost::asio::awaitable<ExecutionResult> ProcessInputAsync(
       const std::string& input, boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr,
+      CancellationToken cancel_token = CancellationToken::None(),
       OutputCallback output_callback = nullptr,
-      CancelToken command_stop_token = nullptr,
+      CancellationToken command_stop_token = CancellationToken::None(),
       std::vector<Attachment> attachments = {},
       bool commands = true);
 
@@ -180,7 +180,7 @@ class Runtime {
  private:
   bool delegated_ = false;
   bool ephemeral_ = false;
-  CancelToken turn_cancel_;
+  CancellationToken turn_cancel_;
   std::chrono::steady_clock::time_point turn_deadline_{};  // zero: no deadline
   std::shared_ptr<Session> current_session_;
   mutable std::mutex overrides_mutex_;

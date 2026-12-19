@@ -80,7 +80,7 @@ FieldCapture CaptureFields(const products::ModelBinding& endpoint, pu::http::Htt
                         raw.append(ptr, total);
                         return total;
                       },
-                      nullptr);
+                      CancellationToken::None());
   report.bytes = raw.size();
 
   if (raw_path && !raw_path->empty()) {

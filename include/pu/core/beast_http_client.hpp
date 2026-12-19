@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include "pu/core/http_client.hpp"
 
 #include <boost/asio.hpp>
@@ -42,24 +42,23 @@ class BeastHttpClient final : public HttpClient {
 
   unsigned StreamRequest(HttpMethod method, const std::string& url, const std::string& body,
                          const std::vector<std::string>& headers, WriteCallback write_cb,
-                         CancelToken cancel_token = nullptr,
+                         CancellationToken cancel_token = CancellationToken::None(),
                          ResponseHeaderCallback header_cb = nullptr) override;
 
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 
-  // Coroutine interface: the caller provides io_context, suspends at co_await
-  // points.
+  // Coroutine interface with CancellationToken
   boost::asio::awaitable<Response> GetAsync(
       const std::string& url,
       const std::vector<std::string>& headers,
       boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr) override;
+      CancellationToken cancel_token = CancellationToken::None()) override;
 
   boost::asio::awaitable<Response> StreamRequestAsync(
       HttpMethod method, const std::string& url, const std::string& body,
       const std::vector<std::string>& headers,
       boost::asio::io_context& ioc,
-      CancelToken cancel_token = nullptr,
+      CancellationToken cancel_token = CancellationToken::None(),
       ResponseHeaderCallback header_cb = nullptr) override;
 
   void SetInterruptChecker(std::function<bool()> checker);
@@ -92,8 +91,8 @@ class BeastHttpClient final : public HttpClient {
     std::variant<
         std::monostate,
         boost::beast::tcp_stream,
-        boost::beast::ssl_stream<boost::beast::tcp_stream>
-    > stream;
+        boost::beast::ssl_stream<boost::beast::tcp_stream>>
+        stream;
     std::chrono::steady_clock::time_point last_used;
     bool in_use = false;
   };
@@ -119,10 +118,11 @@ class BeastHttpClient final : public HttpClient {
     std::size_t max_per_host_;
 
     mutable std::mutex mutex_;
-    std::unordered_map<PoolKey, std::vector<std::shared_ptr<PooledConnection>>, PoolKeyHash> pools_;
+    std::unordered_map<PoolKey, std::vector<std::shared_ptr<PooledConnection>>, PoolKeyHash>
+        pools_;
   };
 
-  void CheckCancel(CancelToken token) const;
+  void CheckCancel(CancellationToken token) const;
 
   net::ssl::context ssl_ctx_;
   HttpBudgets budgets_;

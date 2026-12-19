@@ -101,7 +101,7 @@ std::string Transcribe(const products::ModelBinding& cfg, pu::http::HttpClient& 
                         answer.append(data, total);
                         return total;
                       },
-                      nullptr);
+                      CancellationToken::None());
 
   if (status == 501) {
     throw std::system_error{errc::not_supported,

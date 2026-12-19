@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/beast_http_client.hpp"
-#include "pu/core/cancel.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
@@ -110,9 +109,9 @@ void BeastHttpClient::AddTrustedCertificate(const std::string& pem) {
   if (added != 1) throw std::system_error{core::errc::tls_failed, "cannot trust the TLS certificate"};
 }
 
-void BeastHttpClient::CheckCancel(CancelToken token) const {
-  if (token && token->load(std::memory_order_acquire)) {
-    throw std::system_error{core::errc::cancelled, "the request was cancelled"};
+void BeastHttpClient::CheckCancel(CancellationToken token) const {
+  if (token.IsCancelled()) {
+    throw std::system_error{core::errc::cancelled, "request cancelled"};
   }
   if (interrupt_checker_ && interrupt_checker_()) {
     throw std::system_error{core::errc::interrupted, "a signal interrupted the request"};
@@ -225,7 +224,7 @@ class BodyStream {
  public:
   BodyStream(net::io_context& ioc, Stream& stream, beast::flat_buffer& buffer,
              HttpBudgets budgets, WriteCallback& write_cb, std::string& error_body,
-             CancelToken cancel_token, ResponseHeaderCallback& header_cb)
+             CancellationToken cancel_token, ResponseHeaderCallback& header_cb)
       : ioc_(ioc),
         stream_(stream),
         budgets_(budgets),
@@ -325,7 +324,7 @@ class BodyStream {
   ResponseHeaderCallback& header_cb_;
   std::string& error_body_;
   std::string retry_after_;
-  CancelToken cancel_token_;
+  CancellationToken cancel_token_;
   beast::http::response_parser<beast::http::buffer_body> parser_;
   char piece_[16 * 1024];
   std::string collected_;
@@ -438,7 +437,7 @@ http::Response BeastHttpClient::Get(const std::string& url,
 unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& url,
                                      const std::string& body,
                                      const std::vector<std::string>& headers,
-                                     WriteCallback write_cb, CancelToken cancel_token,
+                                     WriteCallback write_cb, CancellationToken cancel_token,
                                      ResponseHeaderCallback header_cb) {
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
@@ -535,8 +534,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     const std::string& url,
     const std::vector<std::string>& headers,
     boost::asio::io_context& ioc,
-    CancelToken cancel_token) {
-  (void)cancel_token;
+    CancellationToken cancel_token) {
   const auto parts = http::Url::Parse(url);
   if (parts.is_http() && !parts.is_loopback()) {
     co_return Response{0, {}};
@@ -614,8 +612,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
 boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
     const std::vector<std::string>& headers, boost::asio::io_context& ioc,
-    CancelToken cancel_token, ResponseHeaderCallback header_cb) {
-  (void)cancel_token;
+    CancellationToken cancel_token, ResponseHeaderCallback header_cb) {
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
 

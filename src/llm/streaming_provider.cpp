@@ -274,7 +274,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
   auto write_cb = [&](char* ptr, size_t total) -> size_t {
     wrote = true;
     parser.Feed(ptr, total);
-    if (request.cancel_token && request.cancel_token->load(std::memory_order_acquire)) return 0;
+    if (request.cancel_token && request.cancel_token.IsCancelled()) return 0;
     return total;
   };
 
@@ -319,7 +319,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 
 boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
     const ChatRequest& request, boost::asio::io_context& ioc,
-    CancelToken cancel_token) {
+    CancellationToken cancel_token) {
   delivered_this_turn_ = false;
   unread_ = {};
   unread_bytes_ = 0;

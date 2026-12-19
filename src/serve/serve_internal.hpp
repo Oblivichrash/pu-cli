@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <boost/beast/websocket.hpp>
@@ -174,7 +174,7 @@ class SessionRunner {
   std::shared_ptr<TurnRecord> RecordOf(const std::string& turn_id) const;
 
   struct Tokens {
-    CancelToken cancel;
+    CancellationToken cancel;
   };
   Tokens CurrentTokens() const;
   std::mutex& FrameMutex() const { return frame_mutex_; }
@@ -202,7 +202,7 @@ class SessionRunner {
   std::weak_ptr<WebSocketConnection> attached_;
 
   mutable std::mutex turn_mutex_;
-  CancelToken cancel_token_;
+  CancellationSource cancel_token_;
   std::atomic<bool> cancel_requested_{false};
 };
 

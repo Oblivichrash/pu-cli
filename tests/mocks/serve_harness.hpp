@@ -620,12 +620,12 @@ class ServeHarness {
   void Stop() {
     if (stopped_) return;
     stopped_ = true;
-    platform::ShutdownToken()->store(true, std::memory_order_release);
+    platform::ShutdownToken().Request();
     if (server_thread_.joinable()) {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
       server_thread_.join();
     }
-    platform::ShutdownToken()->store(false, std::memory_order_release);
+    platform::ShutdownToken().Reset();
     if (runtime_) runtime_->Shutdown();
   }
 
