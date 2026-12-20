@@ -14,17 +14,12 @@ const std::array<products::RouteSpec, 2> kRoutes = {{
                 &MakeOllamaCloudRoute, products::ReasoningControl::kEffort),
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kOllama,
-        .name = "ollama",
-        .api_key_env = "OLLAMA_API_KEY",
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> OllamaRows() { return kProduct; }
+std::span<const products::Product> OllamaRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kOllama, "ollama", "OLLAMA_API_KEY", kRoutes);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

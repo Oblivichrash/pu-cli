@@ -17,17 +17,12 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
     },
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kLlamaCpp,
-        .name = "llamacpp",
-        .api_key_env = "LLAMA_API_KEY",
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> LlamaCppRows() { return kProduct; }
+std::span<const products::Product> LlamaCppRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kLlamaCpp, "llamacpp", "LLAMA_API_KEY", kRoutes);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

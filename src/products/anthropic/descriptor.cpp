@@ -11,17 +11,12 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
                 &MakeAnthropicRoute, products::ReasoningControl::kBudget),
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kAnthropic,
-        .name = "anthropic",
-        .api_key_env = "ANTHROPIC_API_KEY",
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> AnthropicRows() { return kProduct; }
+std::span<const products::Product> AnthropicRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kAnthropic, "anthropic", "ANTHROPIC_API_KEY", kRoutes);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

@@ -81,7 +81,9 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
     return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
   }
 
-  std::vector<std::string> ListingHeaders() const override { return ::pu::products::ListingHeaders(); }
+  std::vector<std::string> ListingHeaders() const override {
+    return ::pu::products::ListingHeaders();
+  }
 
   llm::RequestStyle MakeRequestStyle(std::string_view conversation_id) const override {
     llm::RequestStyle style;
@@ -93,6 +95,7 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
 
   std::vector<products::ReasoningEffort> FallbackEfforts() const override {
     std::vector<products::ReasoningEffort> efforts;
+    efforts.reserve(WorkBuddyEffortDialect().labels.size());
     for (const auto& [effort, word] : WorkBuddyEffortDialect().labels) {
       (void)word;
       efforts.push_back(effort);
@@ -131,18 +134,13 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
     },
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kWorkBuddy,
-        .name = "workbuddy",
-        .api_key_env = "TENCENT_API_KEY",
-        .prefixes_agent_name = true,
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> WorkBuddyRows() { return kProduct; }
+std::span<const products::Product> WorkBuddyRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kWorkBuddy, "workbuddy", "TENCENT_API_KEY", kRoutes,
+      /*prefixes_agent_name=*/true);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

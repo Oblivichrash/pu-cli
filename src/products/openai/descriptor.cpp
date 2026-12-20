@@ -13,17 +13,12 @@ const std::array<products::RouteSpec, 2> kRoutes = {{
                 &MakeOpenAiRoute, products::ReasoningControl::kEffort),
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kOpenAI,
-        .name = "openai",
-        .api_key_env = "OPENAI_API_KEY",
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> OpenAIRows() { return kProduct; }
+std::span<const products::Product> OpenAIRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kOpenAI, "openai", "OPENAI_API_KEY", kRoutes);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

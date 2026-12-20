@@ -20,17 +20,12 @@ const std::array<products::RouteSpec, 2> kRoutes = {{
     },
 }};
 
-const std::array<products::Product, 1> kProduct = {{
-    products::Product{
-        .id = products::ProductId::kNim,
-        .name = "nim",
-        .api_key_env = "NVIDIA_API_KEY",
-        .routes = kRoutes,
-    },
-}};
-
 }  // namespace
 
-std::span<const products::Product> NimRows() { return kProduct; }
+std::span<const products::Product> NimRows() {
+  static const products::Product product = MakeProduct(
+      products::ProductId::kNim, "nim", "NVIDIA_API_KEY", kRoutes);
+  return {&product, 1};
+}
 
 }  // namespace pu::products

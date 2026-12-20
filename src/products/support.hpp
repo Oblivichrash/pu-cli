@@ -128,6 +128,21 @@ inline products::RouteSpec ListedRoute(products::Protocol protocol,
   };
 }
 
+inline products::Product MakeProduct(
+    products::ProductId id,
+    std::string_view name,
+    std::string_view api_key_env,
+    std::span<const products::RouteSpec> routes,
+    bool prefixes_agent_name = false) {
+  return products::Product{
+      .id = id,
+      .name = name,
+      .api_key_env = api_key_env,
+      .prefixes_agent_name = prefixes_agent_name,
+      .routes = routes,
+  };
+}
+
 std::span<const products::Product> RegisteredRows();
 std::span<const products::Product> OllamaRows();
 std::span<const products::Product> OpenAIRows();
