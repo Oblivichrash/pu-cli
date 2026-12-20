@@ -23,7 +23,7 @@ namespace {
 products::ModelBinding LlamaCppEndpoint() {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kLlamaCpp;
-  cfg.address = "http://localhost:8080/v1";
+  cfg.address = "http://127.0.0.1:9931/v1";
   cfg.model = "voxtral";
   return cfg;
 }
@@ -76,7 +76,7 @@ TEST_CASE("Transcribe posts the audio as a multipart upload", "[transcribe]") {
       llm::Transcribe(LlamaCppEndpoint(), *mock, std::string("RIFF....WAVEfmt "), "audio/wav");
 
   CHECK(transcript == "hello there");
-  CHECK(seen->last_url == "http://localhost:8080/v1/audio/transcriptions");
+  CHECK(seen->last_url == "http://127.0.0.1:9931/v1/audio/transcriptions");
   CHECK(seen->last_method == pu::http::HttpMethod::kPost);
 
   bool multipart_named = false;

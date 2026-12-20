@@ -22,7 +22,7 @@ A product route is implemented by a `RouteAdapter`. The adapter reads the produc
 | `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and reasoning vocabulary |
 | `nim` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
 | `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
-| `llamacpp` | `chat-completions` | `http://localhost:8080/v1` | local keyless server and `/audio/transcriptions` |
+| `llamacpp` | `chat-completions` | `http://127.0.0.1:9931/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key`, `anthropic-version` and a reasoning token budget |
 
 Every product names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.

@@ -9,7 +9,7 @@ namespace {
 const std::array<products::RouteSpec, 1> kRoutes = {{
     {
         .protocol = products::Protocol::kChatCompletions,
-        .default_address = "http://localhost:8080/v1",
+        .default_address = "http://127.0.0.1:9931/v1",
         .make_adapter = &MakeLlamaCppRoute,
         .transcription_path = "/audio/transcriptions",
         .key_requirement = products::KeyRequirement::kOptional,

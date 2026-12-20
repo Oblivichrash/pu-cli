@@ -257,7 +257,7 @@ TEST_CASE("every implementation source is named by a CMake target", "[rules][cma
 TEST_CASE("product facts do not leak into shared protocol code", "[rules][products]") {
   const std::regex kProductBranch{R"(ProductId::k[A-Z]\w+)"};
   const std::regex kProductAddress{
-      R"(https?://(api\.openai|api\.anthropic|api\.deepseek|integrate\.api\.nvidia|www\.workbuddy|localhost:11434|localhost:8080))"};
+      R"(https?://(api\.openai|api\.anthropic|api\.deepseek|integrate\.api\.nvidia|www\.workbuddy|localhost:11434|127.0.0.1:9931))"};
   std::vector<std::string> offenders;
   for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
     const fs::path relative = entry.path().lexically_relative(kSourceDir);
