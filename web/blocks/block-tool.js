@@ -81,8 +81,11 @@ class ToolBlock extends HTMLElement {
     const page = pageSummary(block.page);
     this.pageEl.textContent = page;
     this.pageEl.hidden = !page;
-    syncCollapsible(this, block);
+    if (block.collapsed === undefined) {
+      block.collapsed = block.status === "done";
+    }
     this.#fillBody(block);
+    syncCollapsible(this, block);
   }
 
   toggle() {
