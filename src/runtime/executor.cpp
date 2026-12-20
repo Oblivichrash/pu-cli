@@ -341,6 +341,7 @@ ProviderCall Executor::CallProvider(Conversation& conversation, const Turn& turn
     result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
                                       : "Request failed: " + std::string(e.what());
     close_reasoning();
+    spdlog::error("Provider call failed: {} (code: {} {})", e.what(), e.code().value(), e.code().message());
     return {.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }
@@ -664,6 +665,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
                                       : "Request failed: " + std::string(e.what());
     close_reasoning();
+    spdlog::error("Provider call failed: {} (code: {} {})", e.what(), e.code().value(), e.code().message());
     co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kFailed};
   }
 }
@@ -785,7 +787,6 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
         call.outcome == ProviderOutcome::kAbandoned ||
         call.outcome == ProviderOutcome::kFailed) {
       result.has_error = call.outcome == ProviderOutcome::kFailed;
-      result.error_message = "provider call failed";
       break;
     }
 
