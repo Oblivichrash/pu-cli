@@ -82,7 +82,7 @@ TEST_CASE("MessagesProvider always sends max_tokens", "[anthropic]") {
   config.max_tokens = 512;
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   REQUIRE(body.at("model") == "claude-sonnet-4-20250514");
   REQUIRE(body.at("stream") == true);
@@ -91,7 +91,7 @@ TEST_CASE("MessagesProvider always sends max_tokens", "[anthropic]") {
 
 TEST_CASE("MessagesProvider projects content as a block list", "[anthropic]") {
   Harness harness(RemoteConfig());
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   const auto& messages = body.at("messages").as_array();
   REQUIRE(messages.size() == 1);
@@ -298,7 +298,7 @@ TEST_CASE("MessagesProvider drops temperature when thinking is on", "[anthropic]
   config.reasoning.budget_tokens = 4096;
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   REQUIRE_FALSE(body.as_object().contains("temperature"));
   REQUIRE(body.at("thinking").at("type") == "enabled");
@@ -313,7 +313,7 @@ TEST_CASE("MessagesProvider sends the budget it is given, unchanged", "[anthropi
     config.reasoning.kind = products::NativeReasoning::Kind::kBudget;
     config.reasoning.budget_tokens = budget;
     Harness harness(std::move(config));
-    return harness.BodyOf("Hello").at("thinking").at("budget_tokens").as_int64();
+    return harness.ProbeBody("Hello").at("thinking").at("budget_tokens").as_int64();
   };
 
   CHECK(budget_for(1) == 1);
@@ -326,7 +326,7 @@ TEST_CASE("MessagesProvider sends temperature when thinking is not on", "[anthro
   config.temperature = 0.9f;
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   REQUIRE(body.at("temperature") == 0.9f);
   REQUIRE_FALSE(body.as_object().contains("thinking"));
@@ -337,7 +337,7 @@ TEST_CASE("MessagesProvider names stop sequences in its own spelling", "[anthrop
   config.stop = {"END", "STOP"};
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   const auto& stops = body.at("stop_sequences").as_array();
   REQUIRE(stops.size() == 2);

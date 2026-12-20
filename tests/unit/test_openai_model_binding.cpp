@@ -63,7 +63,7 @@ TEST_CASE("ChatCompletionsProvider request building", "[openai]") {
   config.temperature = 0.7f;
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   REQUIRE(body.at("model") == "gpt-4o-mini");
   REQUIRE(body.at("stream") == true);
@@ -82,7 +82,7 @@ TEST_CASE("ChatCompletionsProvider sends the token cap only when one is configur
     auto config = RemoteConfig();
     config.max_tokens = cap;
     Harness harness(std::move(config));
-    return harness.BodyOf("Hello");
+    return harness.ProbeBody("Hello");
   };
 
   REQUIRE_FALSE(body_for(std::nullopt).as_object().contains("max_tokens"));

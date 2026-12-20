@@ -37,7 +37,7 @@ TEST_CASE("OllamaNativeProvider request building", "[ollama]") {
   config.temperature = 0.5f;
 
   Harness harness(std::move(config));
-  const auto body = harness.BodyOf("Hello");
+  const auto body = harness.ProbeBody("Hello");
 
   REQUIRE(body.at("model") == "llama3.2:1b");
   REQUIRE(body.at("stream") == true);
@@ -64,7 +64,7 @@ TEST_CASE("OllamaNativeProvider sends a thinking level as top-level think", "[ol
     auto config = LocalConfig();
     SetNativeEffort(config, level);
     Harness harness(std::move(config));
-    return harness.BodyOf("Hello");
+    return harness.ProbeBody("Hello");
   };
 
   REQUIRE(body_for("none").at("think") == false);

@@ -62,7 +62,7 @@ class ProviderHarness {
     return provider_->Chat(ChatRequest(history, {}));
   }
 
-  boost::json::value BodyOf(std::string user_message = "Hi") {
+  boost::json::value ProbeBody(std::string user_message = "Hi") {
     Send(std::move(user_message));
     return Body();
   }
