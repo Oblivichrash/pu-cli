@@ -60,6 +60,8 @@ Hosted products use the same shape with a key in the environment; see [docs/conf
 | [docs/design/model-capabilities.md](docs/design/model-capabilities.md) | Owners of model capabilities, route keys and catalogue metadata |
 | [docs/design/nvidia-nim-upstream.md](docs/design/nvidia-nim-upstream.md) | The hosted NVIDIA route and the candidate NIM deployment service boundaries |
 | [docs/design/nvidia-nim-fieldnotes.md](docs/design/nvidia-nim-fieldnotes.md) | Probed NVIDIA and NIM endpoint observations expected to drift |
+| [docs/design/responses-remote-state.md](docs/design/responses-remote-state.md) | The Responses API remote-state contract and its replay rule |
+| [docs/design/workbuddy-upstream.md](docs/design/workbuddy-upstream.md) | WorkBuddy upstream contract and migration target |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, where a fact lives |
 
 ## License

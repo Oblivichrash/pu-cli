@@ -5,7 +5,6 @@
 #include "pu/core/status_error.hpp"
 #include "pu/core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
-#include <system_error>
 
 #include <algorithm>
 #include <optional>
@@ -13,16 +12,6 @@
 #include <thread>
 
 namespace pu::core {
-
-std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt) {
-  const int doublings = std::max(0, attempt);
-  const long long cap = static_cast<long long>(policy.max_delay.count());
-  long long delay = static_cast<long long>(policy.initial_delay.count());
-  for (int i = 0; i < doublings && delay < cap; ++i) {
-    delay *= 2;
-  }
-  return std::chrono::milliseconds{std::min(delay, cap)};
-}
 
 namespace {
 
@@ -51,38 +40,33 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
   return std::chrono::milliseconds{seconds * 1000};
 }
 
-// Compute retry delay from HTTP context provided by caller.
-// Returns delay if the error has retry info (Retry-After header or body), else nullopt.
-std::optional<std::chrono::milliseconds> BusinessRetryAfter(
-    const std::system_error& e, const HttpRetryContext& ctx) {
-  // 1. Retry-After header (highest priority)
-  if (!ctx.retry_after.empty()) {
-    if (auto asked = AskedDelay(ctx.retry_after); asked.has_value()) return asked;
-  }
+}  // namespace
 
-  // 2. retry_after in response body (fallback for providers that put it there)
-  if (!ctx.body.empty()) {
-    if (const auto parsed = pu::llm::ParseUpstreamFailure(ctx.body); parsed.retry_after.has_value()) {
-      return *parsed.retry_after;
-    }
-  }
-
-  // 3. No retry info available
-  return std::nullopt;
+std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt) {
+  const int doublings = std::max(0, attempt);
+  const long long cap = static_cast<long long>(policy.max_delay.count());
+  long long delay = static_cast<long long>(policy.initial_delay.count());
+  for (int i = 0; i < doublings && delay < cap; ++i) delay *= 2;
+  return std::chrono::milliseconds{std::min(delay, cap)};
 }
 
-bool WorthRepeating(const std::error_code& code) noexcept {
+bool IsRetryable(const std::error_code& code) noexcept {
   return code == errc::timed_out || code == std::errc::timed_out ||
          code == std::errc::connection_refused || code == std::errc::connection_reset ||
          code == std::errc::connection_aborted || code == std::errc::host_unreachable ||
          code == std::errc::network_unreachable || code == std::errc::broken_pipe ||
-         code == std::errc::not_connected ||
-         code == llm::errc::provider_unavailable || code == llm::errc::rate_limited;
+         code == std::errc::not_connected || code == llm::errc::provider_unavailable ||
+         code == llm::errc::rate_limited;
 }
 
-}  // namespace
+std::optional<std::chrono::milliseconds> RetryDelayFromContext(
+    const std::system_error& error, const HttpRetryContext& context) {
+  if (auto asked = AskedDelay(context.retry_after)) return asked;
+  if (!context.body.empty()) return pu::llm::ParseUpstreamFailure(context.body).retry_after;
+  static_cast<void>(error);
+  return std::nullopt;
+}
 
-// Base WithRetry: NO HTTP-aware retry. Uses WorthRepeating + exponential backoff only.
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry) {
@@ -92,23 +76,18 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       attempt();
       return;
     } catch (const std::system_error& e) {
-      if (!WorthRepeating(e.code()) || (may_retry && !may_retry())) throw;
-      const bool timed_out =
-          e.code() == errc::timed_out || e.code() == std::errc::timed_out;
-      const int allowed_attempts =
-          timed_out ? std::min(attempts, std::max(1, policy.max_timeout_attempts)) : attempts;
-      if (i + 1 >= allowed_attempts) throw;
-      const std::chrono::milliseconds delay =
-          DelayBeforeNextAttempt(policy, i);
+      if (!IsRetryable(e.code()) || (may_retry && !may_retry())) throw;
+      const int allowed = (e.code() == errc::timed_out || e.code() == std::errc::timed_out)
+                              ? std::min(attempts, std::max(1, policy.max_timeout_attempts))
+                              : attempts;
+      if (i + 1 >= allowed) throw;
+      const auto delay = DelayBeforeNextAttempt(policy, i);
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);
     }
   }
 }
 
-// Overload with context extractor for HTTP-aware retry decisions.
-// context_fn receives the caught system_error and returns HTTP context.
-// ONLY this overload does HTTP-aware retry (retry_after header/body parsing).
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry,
@@ -119,23 +98,19 @@ void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
       attempt();
       return;
     } catch (const std::system_error& e) {
-      const HttpRetryContext ctx = context_fn(e);
-      if (auto business_delay = BusinessRetryAfter(e, ctx); business_delay.has_value()) {
-        if (i + 1 < attempts && (!may_retry || may_retry())) {
-          if (on_retry) on_retry(i, e.what(), *business_delay);
-          std::this_thread::sleep_for(*business_delay);
-          continue;
-        }
-        throw;
+      const HttpRetryContext context = context_fn(e);
+      if (auto delay = RetryDelayFromContext(e, context); delay.has_value()) {
+        if (i + 1 >= attempts || (may_retry && !may_retry())) throw;
+        if (on_retry) on_retry(i, e.what(), *delay);
+        std::this_thread::sleep_for(*delay);
+        continue;
       }
-      if (!WorthRepeating(e.code()) || (may_retry && !may_retry())) throw;
-      const bool timed_out =
-          e.code() == errc::timed_out || e.code() == std::errc::timed_out;
-      const int allowed_attempts =
-          timed_out ? std::min(attempts, std::max(1, policy.max_timeout_attempts)) : attempts;
-      if (i + 1 >= allowed_attempts) throw;
-      const std::chrono::milliseconds delay =
-          DelayBeforeNextAttempt(policy, i);
+      if (!IsRetryable(e.code()) || (may_retry && !may_retry())) throw;
+      const int allowed = (e.code() == errc::timed_out || e.code() == std::errc::timed_out)
+                              ? std::min(attempts, std::max(1, policy.max_timeout_attempts))
+                              : attempts;
+      if (i + 1 >= allowed) throw;
+      const auto delay = DelayBeforeNextAttempt(policy, i);
       if (on_retry) on_retry(i + 1, e.what(), delay);
       std::this_thread::sleep_for(delay);
     }

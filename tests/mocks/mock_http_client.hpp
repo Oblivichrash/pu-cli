@@ -22,17 +22,8 @@ class MockHttpClient : public pu::http::HttpClient {
                          pu::http::WriteCallback write_cb,
                          pu::CancellationToken cancel_token = CancellationToken::None(),
                          pu::http::ResponseHeaderCallback = nullptr) override {
-    last_method = method;
-    last_url = url;
-    last_body = body;
-    last_headers = headers;
-    last_cancel_token = cancel_token;
-    if (simulate_response) {
-      simulate_response(url, body, headers, write_cb);
-    } else {
-      static std::string empty_data_event = "data: {}\n\n";
-      write_cb(empty_data_event.data(), empty_data_event.size());
-    }
+    Record(method, url, body, headers, cancel_token);
+    Respond(url, body, headers, write_cb);
     return simulated_status;
   }
 
@@ -63,12 +54,16 @@ class MockHttpClient : public pu::http::HttpClient {
       pu::CancellationToken cancel_token = CancellationToken::None(),
       pu::http::ResponseHeaderCallback = nullptr) override {
     (void)ioc;
-    (void)cancel_token;
-    last_method = method;
-    last_url = url;
-    last_body = body;
-    last_headers = headers;
-    co_return pu::http::Response{simulated_status, {}};
+    Record(method, url, body, headers, cancel_token);
+    std::string streamed;
+    Respond(url, body, headers, [&](char* ptr, std::size_t size) {
+      streamed.append(ptr, size);
+      return size;
+    });
+    if (simulated_status >= 400) {
+      throw std::system_error{pu::core::errc::invalid_request, "mock HTTP status " + std::to_string(simulated_status)};
+    }
+    co_return pu::http::Response{simulated_status, std::move(streamed)};
   }
 
   pu::http::HttpMethod last_method = pu::http::HttpMethod::kPost;
@@ -83,6 +78,31 @@ class MockHttpClient : public pu::http::HttpClient {
   std::function<void(const std::string&, const std::string&, const std::vector<std::string>&,
                      pu::http::WriteCallback)>
       simulate_response;
+  bool throw_from_async = false;
+
+ private:
+  void Record(pu::http::HttpMethod method, const std::string& url, const std::string& body,
+              const std::vector<std::string>& headers, pu::CancellationToken cancel_token) {
+    last_method = method;
+    last_url = url;
+    last_body = body;
+    last_headers = headers;
+    last_cancel_token = cancel_token;
+  }
+
+  void Respond(const std::string& url, const std::string& body,
+               const std::vector<std::string>& headers, pu::http::WriteCallback write_cb) {
+    try {
+      if (simulate_response) {
+        simulate_response(url, body, headers, write_cb);
+        return;
+      }
+    } catch (...) {
+      if (!throw_from_async) throw;
+    }
+    static std::string empty_data_event = "data: {}\n\n";
+    write_cb(empty_data_event.data(), empty_data_event.size());
+  }
 };
 
 inline std::pair<std::shared_ptr<MockHttpClient>, MockHttpClient*> MakeMockHttpClient() {

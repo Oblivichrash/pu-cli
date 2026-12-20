@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-
 #pragma once
 
 #include <boost/asio.hpp>
@@ -14,9 +13,6 @@ class LLMProvider {
 
   virtual ChatResult Chat(const ChatRequest& request) = 0;
 
-  // Coroutine entry point for concurrent provider calls. The default
-  // implementation runs the synchronous Chat on the current coroutine
-  // executor; subclasses may override with true async I/O.
   virtual boost::asio::awaitable<ChatResult> ChatAsync(
       const ChatRequest& request, boost::asio::io_context& ioc,
       CancellationToken cancel_token = CancellationToken::None()) {

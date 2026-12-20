@@ -3,7 +3,9 @@
 
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <string>
+#include <system_error>
 
 namespace pu::core {
 
@@ -19,20 +21,21 @@ std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int 
 using RetryNotice = std::function<void(int attempt, const std::string& why,
                                        std::chrono::milliseconds delay)>;
 
-// HTTP context available for retry decisions. Populated by caller via context_fn.
 struct HttpRetryContext {
-  std::string retry_after;     // Retry-After header value
-  std::string body;            // Response body
-  std::string business_code;   // Provider business error code
+  std::string retry_after;
+  std::string body;
+  std::string business_code;
 };
+
+bool IsRetryable(const std::error_code& code) noexcept;
+
+std::optional<std::chrono::milliseconds> RetryDelayFromContext(
+    const std::system_error& error, const HttpRetryContext& context);
 
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry = {});
 
-// Overload with context extractor for HTTP-aware retry decisions.
-// context_fn receives the caught system_error and returns HTTP context.
-// Base WithRetry does NOT do HTTP-aware retry; only this overload does.
 void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
                const std::function<void()>& attempt,
                const std::function<bool()>& may_retry,
