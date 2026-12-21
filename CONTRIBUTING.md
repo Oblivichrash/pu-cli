@@ -6,6 +6,13 @@ These rules apply to new work: every commit, pull request, and file added from h
 
 The project is pre-1.0 and does not keep old configuration, file or API names for compatibility. A contract change replaces the old form and updates its code, tests and documentation together.
 
+A change also removes what it leaves behind: a symbol, a file, a configuration key or a term that nothing uses anymore goes with it, and a test that pins a removed behavior is deleted rather than rewritten to accept the new one.
+
+## Design
+- Prefer a coherent refactor over a compatibility layer: a new shape replaces the old one instead of wrapping it.
+- Remove dead symbols, stale terminology and orphan tests with the change that makes them dead.
+- A security boundary that is off by default is not a boundary. [docs/security.md](docs/security.md) owns the trust boundary and what may be enabled by default.
+
 ## Pull Requests
 - Title: the same Conventional Commits form as a commit subject.
 - Fill in every section of the [template](.github/pull_request_template.md).
