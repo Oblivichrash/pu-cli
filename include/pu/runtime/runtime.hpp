@@ -72,6 +72,7 @@ class Runtime {
     std::string bytes;
   };
 
+  // Blocking adapter over ProcessInputAsync for callers without an io_context.
   ExecutionResult ProcessInput(
       const std::string& input, CancellationToken cancel_token = CancellationToken::None(),
       OutputCallback output_callback = nullptr, CancellationToken command_stop_token = CancellationToken::None(),

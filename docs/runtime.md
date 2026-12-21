@@ -19,7 +19,7 @@ main()
 Key responsibilities:
 
 - `Initialize(config_path)` — loads `agents.json` (from `./.pu/` or `~/.pu/`), creates `AgentManager`, `Executor`, `CommandRouter`, builds the default toolbox, then restores the single session from `<workspace>/.pu/session.json` if present.
-- `ProcessInput(input, ...)` — routes either to `CommandRouter` (commands) or to `Executor` (messages), then saves the session.
+- `ProcessInput(input, ...)` — a blocking adapter over `ProcessInputAsync`, which runs the same command/message path and saves the session on the caller's `io_context`.
 - `Shutdown()` — saves the single session to `<workspace>/.pu/session.json`.
 - `SwitchAgent(agent)` — updates the active agent and rebuilds the toolbox.
 
