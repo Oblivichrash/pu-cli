@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "pu/core/retry.hpp"
+#include "tests/mocks/provider_harness.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/core/status_error.hpp"
 
 #include "pu/core/status_error.hpp"
@@ -21,6 +23,7 @@
 
 using namespace pu;
 using namespace pu::core;
+using namespace pu::tests;
 using namespace std::chrono_literals;
 
 namespace {
@@ -39,6 +42,17 @@ RetryPolicy BackedPolicy(int attempts = 3) {
   policy.initial_delay = 500ms;
   policy.max_delay = 8000ms;
   return policy;
+}
+
+using Harness = ProviderHarness<ChatCompletionsProvider, ChatCompletionsProvider::Config>;
+
+Harness ChatHarness() {
+  ChatCompletionsProvider::Config config;
+  config.model = "gpt-4o-mini";
+  config.address = "https://api.openai.com/v1";
+  config.api_key = "test-key";
+  config.protocol = products::Protocol::kChatCompletions;
+  return Harness(std::move(config));
 }
 
 }  // namespace
@@ -247,4 +261,28 @@ TEST_CASE("A header that names no wait leaves the backoff standing", "[retry]") 
   REQUIRE(attempts == 2);
   REQUIRE(noticed.has_value());
   REQUIRE(*noticed == 500ms);
+}
+
+TEST_CASE("an async retry policy repeats a transient failure before any stream output", "[retry]") {
+  int calls = 0;
+  RetryPolicy policy = ImmediatePolicy(3);
+
+  Harness harness = ChatHarness();
+  harness.Underlying().SetRetryPolicy(policy);
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&,
+                                         pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) {
+      throw std::system_error{llm::errc::provider_unavailable, "early failure"};
+    }
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"answer"}}]})"
+                              "\n\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  const ChatResult result = harness.SendAsync();
+
+  REQUIRE(calls == 2);
+  REQUIRE(result.Content() == "answer");
 }

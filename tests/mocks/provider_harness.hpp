@@ -5,9 +5,11 @@
 #include "tests/mocks/mock_http_client.hpp"
 #include "pu/llm/llm_types.hpp"
 
+#include <boost/asio.hpp>
 #include <boost/json.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <exception>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -60,6 +62,36 @@ class ProviderHarness {
     message.SetText(std::move(user_message));
     std::vector<ChatMessage> history = {message};
     return provider_->Chat(ChatRequest(history, {}));
+  }
+
+  ChatResult SendAsync(const ChatRequest& request,
+                       CancellationToken cancel_token = CancellationToken::None()) {
+    boost::asio::io_context ioc;
+    ChatResult result;
+    std::exception_ptr failure;
+    boost::asio::co_spawn(
+        ioc,
+        [&]() -> boost::asio::awaitable<void> {
+          try {
+            result = co_await provider_->ChatAsync(request, ioc, cancel_token);
+          } catch (...) {
+            failure = std::current_exception();
+          }
+        },
+        boost::asio::detached);
+    ioc.run();
+    if (failure) std::rethrow_exception(failure);
+    return result;
+  }
+
+  ChatResult SendAsync(std::string user_message = "Hi") {
+    ChatMessage message;
+    message.id = 1;
+    message.timestamp = "now";
+    message.role = "user";
+    message.SetText(std::move(user_message));
+    std::vector<ChatMessage> history = {message};
+    return SendAsync(ChatRequest(history, {}));
   }
 
   boost::json::value ProbeBody(std::string user_message = "Hi") {

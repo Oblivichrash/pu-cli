@@ -5,6 +5,8 @@
 #include "pu/session/message.hpp"
 
 #include "pu/llm/error.hpp"
+#include "llm/protocols/responses/provider.hpp"
+#include "tests/mocks/provider_harness.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +16,7 @@
 #include <vector>
 
 using namespace pu;
+using namespace pu::tests;
 
 namespace {
 
@@ -137,4 +140,49 @@ TEST_CASE("A null slot never sets a handle", "[executor][continuation]") {
   executor.Execute("go", conversation, {.provider = &provider, .toolbox = &toolbox});
 
   REQUIRE(provider.seen[0] == std::nullopt);
+}
+
+TEST_CASE("an async refused continuation is asked again whole", "[executor][continuation]") {
+  using Harness = ProviderHarness<ResponsesProvider, ResponsesProvider::Config>;
+
+  ResponsesProvider::Config config;
+  config.model = "gpt-5";
+  config.address = "https://api.openai.com/v1";
+  config.api_key = "test-key";
+  config.protocol = products::Protocol::kResponses;
+  Harness harness(config);
+
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                pu::http::WriteCallback cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          throw std::system_error{pu::llm::errc::provider_refused,
+                                  "HTTP error 501: Validation: "
+                                  "`previous_response_id` is not supported."};
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+
+  const ChatResult result = harness.SendAsync(request);
+
+  REQUIRE(bodies.size() == 2);
+  REQUIRE(bodies[0].find("previous_response_id") != std::string::npos);
+  REQUIRE(bodies[1].find("previous_response_id") == std::string::npos);
+  REQUIRE(bodies[1].find("Hello") != std::string::npos);
+  REQUIRE_FALSE(result.response_id.has_value());
 }

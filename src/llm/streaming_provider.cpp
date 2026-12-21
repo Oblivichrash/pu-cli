@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "pu/llm/streaming_provider.hpp"
@@ -14,7 +15,11 @@
 
 #include <spdlog/spdlog.h>
 
+#include <boost/asio/steady_timer.hpp>
+#include <boost/asio/use_awaitable.hpp>
+
 #include <algorithm>
+#include <exception>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -337,14 +342,8 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
 }
 
 
-boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
-    const ChatRequest& request, boost::asio::io_context& ioc,
-    CancellationToken cancel_token) {
-  delivered_this_turn_ = false;
-  unread_ = {};
-  unread_bytes_ = 0;
-  unread_truncated_ = false;
-
+boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
+    const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token) {
   acc_ = Accumulators{};
   delivered_this_attempt_ = false;
   saw_data_event_ = false;
@@ -352,7 +351,7 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
   text_start_pending_ = false;
   text_start_pending_id_.clear();
 
-  const std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
+  std::string body = WithoutKeys(BuildRequest(request), refused_keys_);
   spdlog::debug("{} request: {} bytes", LogTag(), body.size());
 
   std::vector<std::string> headers = Headers();
@@ -369,9 +368,41 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
   });
   parser.SetBareLinesAreEvents(FramesBareLines());
 
-  http::Response response = co_await http_->StreamRequestAsync(
-      http::HttpMethod::kPost, address_ + endpoint_path_, body, headers,
-      ioc, cancel_token);
+  http::Response response;
+  bool refused_key = false;
+  try {
+    response = co_await http_->StreamRequestAsync(http::HttpMethod::kPost,
+                                                  address_ + endpoint_path_, body, headers,
+                                                  ioc, cancel_token);
+  } catch (const std::system_error& e) {
+    if (delivered_this_attempt_ || saw_data_event_) throw;
+    if (request.previous_response_id) throw;
+
+    const std::string key = RefusedSamplingKey(e.what(), body);
+    if (key.empty()) {
+      if (const auto* carried = dynamic_cast<const http::StatusError*>(&e); carried) {
+        if (const std::string_view hint = StatusHint(carried->status()); !hint.empty()) {
+          throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
+        }
+      }
+      throw;
+    }
+
+    refused_keys_.push_back(key);
+    notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
+    spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
+    acc_ = Accumulators{};
+    ResetTurnState();
+    text_start_pending_ = false;
+    text_start_pending_id_.clear();
+    refused_key = true;
+  }
+  if (refused_key) {
+    body = WithoutKeys(body, refused_keys_);
+    response = co_await http_->StreamRequestAsync(http::HttpMethod::kPost,
+                                                  address_ + endpoint_path_, body, headers,
+                                                  ioc, cancel_token);
+  }
 
   parser.Feed(response.body);
   parser.Finish();
@@ -380,10 +411,88 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
     throw std::system_error{llm::errc::bad_response,
                             "upstream stream contained no valid data events"};
   }
+}
+
+boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
+    const ChatRequest& request, boost::asio::io_context& ioc,
+    CancellationToken cancel_token) {
+  delivered_this_turn_ = false;
+  unread_ = {};
+  unread_bytes_ = 0;
+  unread_truncated_ = false;
+
+  // A coroutine cannot co_await from a catch block, so the failure is inspected after
+  // the handler has been left.
+  std::exception_ptr failure;
+  try {
+    co_await RunWithRetryAsync(request, ioc, cancel_token);
+  } catch (...) {
+    failure = std::current_exception();
+  }
+
+  if (failure) {
+    bool replay = false;
+    try {
+      std::rethrow_exception(failure);
+    } catch (const std::system_error& e) {
+      if (!request.previous_response_id || delivered_this_turn_) throw;
+      spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
+                    e.what());
+      replay = true;
+    }
+    if (replay) {
+      ChatRequest whole = request;
+      whole.previous_response_id.reset();
+      co_await RunWithRetryAsync(whole, ioc, cancel_token);
+      acc_.response_id.reset();
+    }
+  }
 
   ChatResult result = std::move(acc_).IntoResult();
   result.notice = notice_;
   result.unread = TakeUnread();
   co_return result;
 }
+
+boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
+    const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token) {
+  auto http_context = [this](const std::system_error& e) -> core::HttpRetryContext {
+    const auto* carried = dynamic_cast<const http::StatusError*>(&e);
+    if (!carried) return {};
+    return {
+      .retry_after = carried->retry_after(),
+      .body = carried->body(),
+      .business_code = carried->business_code(),
+    };
+  };
+
+  const int attempts = std::max(1, retry_.max_attempts);
+  for (int i = 0;; ++i) {
+    std::optional<std::chrono::milliseconds> delay;
+    try {
+      co_await AttemptAsync(request, ioc, cancel_token);
+      co_return;
+    } catch (const std::system_error& e) {
+      const core::HttpRetryContext context = http_context(e);
+      if (auto asked = core::RetryDelayFromContext(e, context); asked.has_value()) {
+        if (i + 1 >= attempts || delivered_this_turn_) throw;
+        delay = asked;
+      } else {
+        if (!core::IsRetryable(e.code()) || delivered_this_turn_) throw;
+        const int allowed = (e.code() == core::errc::timed_out ||
+                             e.code() == std::errc::timed_out)
+                                ? std::min(attempts, std::max(1, retry_.max_timeout_attempts))
+                                : attempts;
+        if (i + 1 >= allowed) throw;
+        delay = core::DelayBeforeNextAttempt(retry_, i);
+      }
+    }
+    if (delay.has_value() && delay->count() > 0) {
+      boost::asio::steady_timer timer(ioc);
+      timer.expires_after(*delay);
+      co_await timer.async_wait(boost::asio::use_awaitable);
+    }
+  }
+}
+
 }  // namespace pu

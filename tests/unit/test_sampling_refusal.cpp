@@ -101,3 +101,24 @@ TEST_CASE("a refusal that names two sampling keys is not guessed at", "[sampling
   REQUIRE_THROWS_AS(harness.Send(), std::system_error);
   REQUIRE(calls == 1);
 }
+
+TEST_CASE("an async model that refuses a sampling key is answered without it", "[sampling]") {
+  Harness harness(ConfigWithTopP());
+
+  int calls = 0;
+    harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+    ++calls;
+    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
+    std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
+                              "\n";
+    cb(chunk.data(), chunk.size());
+  };
+
+  const ChatResult result = harness.SendAsync();
+
+  REQUIRE(calls == 2);
+  REQUIRE(result.Content() == "hi");
+  REQUIRE(result.notice.find("top_p") != std::string::npos);
+  REQUIRE_FALSE(harness.Body().as_object().contains("top_p"));
+}

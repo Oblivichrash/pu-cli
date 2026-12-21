@@ -111,6 +111,10 @@ class StreamingProvider : public LLMProvider {
 
  private:
   void Attempt(const ChatRequest& request);
+  boost::asio::awaitable<void> AttemptAsync(
+      const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token);
+  boost::asio::awaitable<void> RunWithRetryAsync(
+      const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token);
 
   std::string address_;
   std::string endpoint_path_;
