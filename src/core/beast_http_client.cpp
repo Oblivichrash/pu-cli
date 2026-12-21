@@ -85,8 +85,8 @@ void ConfigureSslStream(SslStream& stream, std::string_view address) {
   stream.set_verify_callback(net::ssl::host_name_verification(name));
 }
 
-BeastHttpClient::BeastHttpClient(HttpBudgets budgets, PoolConfig pool_config)
-    : ssl_ctx_(net::ssl::context::tlsv12_client), budgets_(budgets), pool_config_(pool_config), pool_(pool_config.idle_timeout, pool_config.max_lifetime, pool_config.max_per_host) {
+BeastHttpClient::BeastHttpClient(HttpBudgets budgets)
+    : ssl_ctx_(net::ssl::context::tlsv12_client), budgets_(budgets) {
   ssl_ctx_.set_default_verify_paths();
 #ifdef _WIN32
   AddWindowsRootStore(ssl_ctx_);

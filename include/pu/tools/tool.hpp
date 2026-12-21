@@ -20,7 +20,7 @@
 
 namespace pu {
 
-struct DelegationRequest {
+struct Delegation {
   std::string agent;
   std::filesystem::path dir;
   std::string prompt;
@@ -28,7 +28,7 @@ struct DelegationRequest {
   std::chrono::milliseconds timeout{0};
 };
 
-struct DelegationReply {
+struct DelegationResult {
   std::string answer;
   std::string error;
   std::string agent;  // who answered: the child workspace's own agent name
@@ -40,9 +40,6 @@ struct DelegationReply {
   int turns = 0;
   bool stopped = false;
 };
-
-using Delegation = DelegationRequest;
-using DelegationResult = DelegationReply;
 
 struct ToolContext {
   using Delegate = std::function<DelegationResult(const Delegation&)>;

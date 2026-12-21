@@ -148,7 +148,7 @@ void Runtime::Initialize(const std::string& config_path) {
   command_router_ = std::make_unique<CommandRouter>(*this);
 
   executor_ = std::make_unique<Executor>();
-  executor_->SetDelegate([this](const DelegationRequest& request) {
+  executor_->SetDelegate([this](const Delegation& request) {
     return Delegate(request);
   });
   executor_->SetStopCheck([this] { return StopRequested(); });

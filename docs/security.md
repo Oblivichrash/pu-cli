@@ -8,7 +8,7 @@ A security boundary that is off by default is not a boundary. The controls below
 
 `pu serve` has no authentication on `/api/*` and `/ws`, and no origin check. A process that reaches the port can drive a turn, and a turn runs the agent's tools. The default bind is `127.0.0.1` for that reason: the boundary is the network interface, not a credential. `PU_SERVE_BIND` and `--bind` move it, and moving it to a routable address hands the tools to whatever can reach the port. A non-loopback bind is refused unless `PU_SERVE_ALLOW_EXPOSE=1` is set; that is the explicit acknowledgement that an authenticating proxy or VPN is in front of it.
 
-Two audiences narrow what is reachable over that listener, and every route names the one it answers in the route table — a row without an audience does not compile:
+Every route names the audience it answers in the route table — a row without an audience does not compile:
 
 | Audience | Routes | Narrowed by |
 | :------ | :----- | :---------- |

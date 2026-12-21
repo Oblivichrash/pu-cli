@@ -403,7 +403,7 @@ void Executor::RunToolCalls(Conversation& conversation, const Turn& turn,
 
     ChatMessage tool_msg;
     tool_msg.role = "tool";
-    tool_msg.SetText(std::move(parsed.valid ? parsed.output : tool_result));
+    tool_msg.SetText(parsed.valid ? parsed.output : tool_result);
     tool_msg.tool_name = call.name;
     tool_msg.tool_call_id = call.id;
     receipts.push_back(std::move(tool_msg));
