@@ -78,7 +78,6 @@ class MockHttpClient : public pu::http::HttpClient {
   std::function<void(const std::string&, const std::string&, const std::vector<std::string>&,
                      pu::http::WriteCallback)>
       simulate_response;
-  bool throw_from_async = false;
 
  private:
   void Record(pu::http::HttpMethod method, const std::string& url, const std::string& body,
@@ -98,7 +97,7 @@ class MockHttpClient : public pu::http::HttpClient {
         return;
       }
     } catch (...) {
-      if (!throw_from_async) throw;
+      throw;
     }
     static std::string empty_data_event = "data: {}\n\n";
     write_cb(empty_data_event.data(), empty_data_event.size());
