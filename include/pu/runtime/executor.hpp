@@ -157,12 +157,15 @@ class Executor {
     }
   };
 
+  // Provider failures and caller stops become ExecutionResult. Other exceptions
+  // propagate to the caller; see docs/errors.md.
   boost::asio::awaitable<ExecutionResult> ExecuteAsync(
       const std::string& input, Conversation& conversation, Turn turn,
       std::vector<ContentBlock> attachments,
       boost::asio::io_context& ioc);
 
   // A blocking adapter over the same coroutine turn loop, for CLI callers.
+  // Exceptions propagate unchanged from ExecuteAsync.
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
 

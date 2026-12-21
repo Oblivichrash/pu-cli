@@ -12,13 +12,13 @@
 #include "pu/tools/toolbox.hpp"
 
 #include <boost/asio/co_spawn.hpp>
-#include <boost/asio/detached.hpp>
+#include <boost/asio/use_future.hpp>
 #include <boost/json.hpp>
 #include "pu/core/json.hpp"
 #include <spdlog/spdlog.h>
 
 #include <chrono>
-#include <exception>
+#include <future>
 #include <iostream>
 #include <sstream>
 
@@ -113,22 +113,15 @@ void Executor::AbandonApproval() {
 ExecutionResult Executor::Execute(const std::string& input, Conversation& conversation,
                                   Turn turn, std::vector<ContentBlock> attachments) {
   boost::asio::io_context ioc;
-  ExecutionResult result;
-  std::exception_ptr failure;
-  boost::asio::co_spawn(
+  auto done = boost::asio::co_spawn(
       ioc,
-      [&]() -> boost::asio::awaitable<void> {
-        try {
-          result = co_await ExecuteAsync(input, conversation, std::move(turn),
-                                         std::move(attachments), ioc);
-        } catch (...) {
-          failure = std::current_exception();
-        }
+      [&]() -> boost::asio::awaitable<ExecutionResult> {
+        co_return co_await ExecuteAsync(input, conversation, std::move(turn),
+                                        std::move(attachments), ioc);
       },
-      boost::asio::detached);
+      boost::asio::use_future);
   ioc.run();
-  if (failure) std::rethrow_exception(failure);
-  return result;
+  return done.get();
 }
 
 void Executor::AddToolSpending(ExecutionResult& result) const {

@@ -97,6 +97,8 @@ A failure that cannot be converted is raised, not answered with a plausible-look
 
 The process boundary catches `std::system_error` and reads `e.code()`; a second catch for `std::exception` is the answer to a failure this build does not name — a defect, not a condition — and it prints and exits rather than guessing which status the failure deserved.
 
+`Executor::ExecuteAsync` follows that split: a provider failure or a caller stop becomes an `ExecutionResult`, while an exception from a caller callback, a malformed internal state, or another defect is allowed to reach the caller. It is deliberately not `noexcept`. `Executor::Execute` is only a blocking adapter over that coroutine; it uses a future to carry the result or the exception back to the synchronous caller and does not convert one into the other.
+
 ## An absent file is not a failure
 
 An absent `agents.json` is an ordinary state, not a failure: `config::FindConfigPath` returns an empty string and `FindServeOptions` returns `std::nullopt`. Only `Runtime::Initialize`, which cannot continue, turns the empty path into the `Error` naming where the file goes. A function reports that it cannot answer rather than picking one caller's condition to raise.

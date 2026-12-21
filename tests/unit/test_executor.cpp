@@ -24,6 +24,7 @@ using Catch::Approx;
 #include <iostream>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -257,6 +258,14 @@ class TwoCallLLM : public LLMProvider {
 };
 
 }  // namespace
+
+class ThrowingCallbackLLM : public LLMProvider {
+ public:
+  ChatResult Chat(const ChatRequest& request) override {
+    if (request.on_output) request.on_output(TextOutputEvent("boom", true));
+    return {};
+  }
+};
 
 ExecutionResult RunAsyncExecute(Executor& executor, const std::string& input,
                                 Conversation& conversation, Executor::Turn turn,
@@ -888,4 +897,28 @@ TEST_CASE("A sync adapter drives the async turn loop", "[executor][async]") {
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "sync answer");
+}
+
+TEST_CASE("An unexpected callback exception reaches the caller instead of becoming a failed turn",
+          "[executor][async]") {
+  Toolbox toolbox;
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+  OutputCallback throwing = [](const OutputEvent&) { throw std::runtime_error("callback failed"); };
+
+  Conversation sync_ws;
+  ThrowingCallbackLLM sync_provider;
+  REQUIRE_THROWS_AS(
+      executor.Execute("ask", sync_ws,
+                       {.provider = &sync_provider, .toolbox = &toolbox, .output_callback = throwing}),
+      std::runtime_error);
+
+  Conversation async_ws;
+  ThrowingCallbackLLM async_provider;
+  REQUIRE_THROWS_AS(
+      RunAsyncExecute(executor, "ask", async_ws,
+                      {.provider = &async_provider, .toolbox = &toolbox, .output_callback = throwing}),
+      std::runtime_error);
 }
