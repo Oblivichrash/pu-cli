@@ -40,9 +40,9 @@ class MockHttpClient : public pu::http::HttpClient {
 
   boost::asio::awaitable<unsigned> StreamRequestAsync(
       pu::http::HttpMethod method, const std::string& url, const std::string& body,
-      const std::vector<std::string>& headers, pu::http::WriteCallback write_cb,
+      const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb,
       boost::asio::io_context& ioc, pu::CancellationToken cancel_token = CancellationToken::None(),
-      pu::http::ResponseHeaderCallback = nullptr) override {
+      std::function<void(const std::string&, const std::string&)> = nullptr) override {
     (void)ioc;
     Record(method, url, body, headers, cancel_token);
     Respond(url, body, headers, write_cb);
@@ -59,7 +59,7 @@ class MockHttpClient : public pu::http::HttpClient {
   std::function<pu::http::Response(const std::string&, const std::vector<std::string>&)>
       simulate_get;
   std::function<void(const std::string&, const std::string&, const std::vector<std::string>&,
-                     pu::http::WriteCallback)>
+                     std::function<size_t(char*, size_t)>)>
       simulate_response;
 
  private:
@@ -73,7 +73,7 @@ class MockHttpClient : public pu::http::HttpClient {
   }
 
   void Respond(const std::string& url, const std::string& body,
-               const std::vector<std::string>& headers, pu::http::WriteCallback write_cb) {
+               const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb) {
     try {
       if (simulate_response) {
         simulate_response(url, body, headers, write_cb);

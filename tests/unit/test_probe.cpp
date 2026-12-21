@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
 
@@ -35,7 +36,7 @@ const char* kOllamaStream =
 TEST_CASE("[probe] an openai stream names its fields at each level", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string raw = kOpenAIStream;
     std::string copy = raw; cb(copy.data(), copy.size());
   };
@@ -56,7 +57,7 @@ TEST_CASE("[probe] an openai stream names its fields at each level", "[probe]") 
 TEST_CASE("[probe] an ollama stream reads its own shape", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string raw = kOllamaStream;
     std::string copy = raw; cb(copy.data(), copy.size());
   };
@@ -73,7 +74,7 @@ TEST_CASE("[probe] an ollama stream reads its own shape", "[probe]") {
 TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string raw = "<html>product error</html>\n";
     std::string copy = raw; cb(copy.data(), copy.size());
   };
@@ -96,7 +97,7 @@ TEST_CASE("[probe] a stream no frame of which parses says so", "[probe]") {
 TEST_CASE("[probe] an empty answer says the product sent nothing", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback) {};
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {};
 
   const llm::FieldCapture report =
       llm::CaptureFields(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock,
@@ -110,7 +111,7 @@ TEST_CASE("[probe] an empty answer says the product sent nothing", "[probe]") {
 TEST_CASE("[probe] the raw stream lands where --out names", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string raw = kOpenAIStream;
     std::string copy = raw; cb(copy.data(), copy.size());
   };
@@ -178,7 +179,7 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
 TEST_CASE("[probe] both report types answer success by whether the answer parsed", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string frame =
         "data: {\"choices\":[{\"delta\":{\"text\":\"hi\"},\"stop_reason\":\"stop\"}]}\n\n"
         "data: [DONE]\n\n";
@@ -203,7 +204,7 @@ TEST_CASE("[probe] both report types answer success by whether the answer parsed
 TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", "[probe]") {
   auto [http, mock] = MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                               const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string raw = "<html>product error</html>\n";
     std::string copy = raw; cb(copy.data(), copy.size());
   };
@@ -226,7 +227,7 @@ TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {
                   products::Protocol protocol) {
     auto [http, mock] = MakeMockHttpClient();
     mock->simulate_response = [](const std::string&, const std::string&,
-                                 const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                 const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
       std::string frame = "data: [DONE]\n\n";
       cb(frame.data(), frame.size());
     };

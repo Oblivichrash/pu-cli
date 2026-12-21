@@ -2,6 +2,7 @@ add_library(pu_core STATIC
     beast_http_client.cpp
     config_error.cpp
     error.cpp
+    http_client.cpp
     http_error.cpp
     logging.cpp
     platform.cpp

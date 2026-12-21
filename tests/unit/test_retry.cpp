@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "pu/core/retry.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
@@ -271,7 +272,7 @@ TEST_CASE("an async retry policy repeats a transient failure before any stream o
   harness.Underlying().SetRetryPolicy(policy);
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
       throw std::system_error{llm::errc::provider_unavailable, "early failure"};

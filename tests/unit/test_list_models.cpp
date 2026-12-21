@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
@@ -62,7 +63,7 @@ int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
   int calls = 0;
   mock->simulate_response = [&calls, fail_at](const std::string&, const std::string&,
                                               const std::vector<std::string>&,
-                                              pu::http::WriteCallback write_cb) {
+                                              std::function<size_t(char*, size_t)> write_cb) {
     ++calls;
     if (fail_at != 0 && calls == fail_at) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
@@ -341,7 +342,7 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
   int posts = 0;
   mock->simulate_response = [&posts](const std::string&, const std::string&,
                                      const std::vector<std::string>&,
-                                     pu::http::WriteCallback write_cb) {
+                                     std::function<size_t(char*, size_t)> write_cb) {
     ++posts;
     if (posts == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";

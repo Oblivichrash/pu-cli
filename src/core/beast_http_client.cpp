@@ -11,8 +11,12 @@
 #include <system_error>
 
 
+#include <boost/asio.hpp>
 #include <boost/asio/redirect_error.hpp>
+#include <boost/asio/ssl.hpp>
 #include <boost/asio/ssl/host_name_verification.hpp>
+#include <boost/beast.hpp>
+#include <boost/beast/ssl.hpp>
 #include <boost/beast/version.hpp>
 #include <boost/json.hpp>
 
@@ -37,6 +41,10 @@
 #endif
 
 namespace pu::http {
+
+namespace beast = boost::beast;
+namespace net = boost::asio;
+using tcp = net::ip::tcp;
 
 #ifdef _WIN32
 namespace {
@@ -155,19 +163,17 @@ std::string BudgetText(std::chrono::milliseconds budget) {
   return ms % 1000 == 0 ? std::to_string(ms / 1000) + "s" : std::to_string(ms) + "ms";
 }
 
-// A wire failure crosses as the library raised it: the code is the beast/asio one, carried
-// in this build's exception type, and whoever classifies it reads the condition it answers
-// to. Beast's timeout answers default_error_condition() with its own condition rather than
-// a std::errc, so the budget -- a fact only this file holds -- is what makes the timeout
-// call, and an expired deadline is this client's own detection: it names core::errc::timed_out.
-[[noreturn]] inline void ThrowDeadline(const beast::error_code& ec, const char* what,
-                                       std::chrono::milliseconds budget) {
-  if (ec == beast::error::timeout) {
-    throw std::system_error{core::errc::timed_out,
-                            std::string("HTTP ") + what + " timed out after " + BudgetText(budget)};
-  }
-  throw std::system_error{std::error_code(ec),
-                          std::string("HTTP ") + what + " failed: " + ec.message()};
+// A deadline is this client's own fact: it set the budget and named the operation, so an
+// expired deadline is thrown here as core::errc::timed_out. Every other wire failure keeps
+// the code Beast/asio raised.
+std::system_error HttpFailure(const beast::error_code& ec, std::string_view operation,
+                              std::chrono::milliseconds budget) {
+  return ec == beast::error::timeout
+             ? std::system_error{
+                   core::errc::timed_out,
+                   std::string("HTTP ") + std::string(operation) + " timed out after " + BudgetText(budget)}
+             : std::system_error{std::error_code(ec),
+                                 std::string("HTTP ") + std::string(operation) + " failed: " + ec.message()};
 }
 
 
@@ -186,7 +192,7 @@ void ConnectWithDeadline(net::io_context& ioc, Stream& stream,
   stream.expires_after(budgets.connect);
   const beast::error_code ec =
       Drive(ioc, [&](auto handler) { stream.async_connect(endpoints, handler); });
-  if (ec) ThrowDeadline(ec, "connect", budgets.connect);
+  if (ec) throw HttpFailure(ec, "connect", budgets.connect);
 }
 
 template <typename SslStream>
@@ -195,7 +201,7 @@ void HandshakeWithDeadline(net::io_context& ioc, SslStream& stream, HttpBudgets 
   const beast::error_code ec = Drive(ioc, [&](auto handler) {
     stream.async_handshake(net::ssl::stream_base::client, handler);
   });
-  if (ec) ThrowDeadline(ec, "TLS handshake", budgets.connect);
+  if (ec) throw HttpFailure(ec, "TLS handshake", budgets.connect);
 }
 
 template <typename Stream, typename Request>
@@ -204,7 +210,7 @@ void WriteWithDeadline(net::io_context& ioc, Stream& stream, const Request& req,
   beast::get_lowest_layer(stream).expires_after(budget);
   const beast::error_code ec =
       Drive(ioc, [&](auto handler) { beast::http::async_write(stream, req, handler); });
-  if (ec) ThrowDeadline(ec, "request write", budget);
+  if (ec) throw HttpFailure(ec, "request write", budget);
 }
 
 template <typename Stream>
@@ -217,7 +223,7 @@ beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context
   const beast::error_code ec = Drive(ioc, [&](auto handler) {
     beast::http::async_read(stream, buffer, res, handler);
   });
-  if (ec) ThrowDeadline(ec, "response read", budgets.read_idle);
+  if (ec) throw HttpFailure(ec, "response read", budgets.read_idle);
   return res;
 }
 
@@ -340,7 +346,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     beast::error_code connect_ec;
     co_await beast::get_lowest_layer(stream).async_connect(
         endpoints, net::redirect_error(net::use_awaitable, connect_ec));
-    if (connect_ec) ThrowDeadline(connect_ec, "connect", budgets_.connect);
+    if (connect_ec) throw HttpFailure(connect_ec, "connect", budgets_.connect);
     CheckCancel(cancel_token);
 
     beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
@@ -349,7 +355,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     beast::error_code handshake_ec;
     co_await ssl_stream.async_handshake(
         net::ssl::stream_base::client, net::redirect_error(net::use_awaitable, handshake_ec));
-    if (handshake_ec) ThrowDeadline(handshake_ec, "TLS handshake", budgets_.connect);
+    if (handshake_ec) throw HttpFailure(handshake_ec, "TLS handshake", budgets_.connect);
     CheckCancel(cancel_token);
 
     beast::http::request<beast::http::string_body> req(
@@ -361,7 +367,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     beast::error_code write_ec;
     co_await beast::http::async_write(
         ssl_stream, req, net::redirect_error(net::use_awaitable, write_ec));
-    if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+    if (write_ec) throw HttpFailure(write_ec, "request write", budgets_.write_idle);
     CheckCancel(cancel_token);
 
     beast::flat_buffer buffer;
@@ -370,7 +376,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     beast::error_code read_ec;
     co_await beast::http::async_read(
         ssl_stream, buffer, res, net::redirect_error(net::use_awaitable, read_ec));
-    if (read_ec) ThrowDeadline(read_ec, "response read", budgets_.read_idle);
+    if (read_ec) throw HttpFailure(read_ec, "response read", budgets_.read_idle);
     CheckCancel(cancel_token);
 
     const unsigned status = res.result_int();
@@ -385,7 +391,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
   beast::error_code connect_ec;
   co_await beast::get_lowest_layer(stream).async_connect(
       endpoints, net::redirect_error(net::use_awaitable, connect_ec));
-  if (connect_ec) ThrowDeadline(connect_ec, "connect", budgets_.connect);
+  if (connect_ec) throw HttpFailure(connect_ec, "connect", budgets_.connect);
 
   beast::http::request<beast::http::string_body> req(
       beast::http::verb::get, std::string(parts.target()), 11);
@@ -396,7 +402,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
   beast::error_code write_ec;
   co_await beast::http::async_write(
       stream, req, net::redirect_error(net::use_awaitable, write_ec));
-  if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+  if (write_ec) throw HttpFailure(write_ec, "request write", budgets_.write_idle);
   CheckCancel(cancel_token);
 
   beast::flat_buffer buffer;
@@ -405,7 +411,7 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
   beast::error_code read_ec;
   co_await beast::http::async_read(
       stream, buffer, res, net::redirect_error(net::use_awaitable, read_ec));
-  if (read_ec) ThrowDeadline(read_ec, "response read", budgets_.read_idle);
+  if (read_ec) throw HttpFailure(read_ec, "response read", budgets_.read_idle);
   CheckCancel(cancel_token);
 
   const unsigned status = res.result_int();
@@ -418,9 +424,9 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
 
 boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
-    const std::vector<std::string>& headers, WriteCallback write_cb,
+    const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb,
     boost::asio::io_context& ioc, CancellationToken cancel_token,
-    ResponseHeaderCallback header_cb) {
+    std::function<void(const std::string&, const std::string&)> header_cb) {
   CheckCancel(cancel_token);
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
@@ -441,7 +447,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
   beast::error_code connect_ec;
   co_await beast::get_lowest_layer(stream).async_connect(
       endpoints, net::redirect_error(net::use_awaitable, connect_ec));
-  if (connect_ec) ThrowDeadline(connect_ec, "connect", budgets_.connect);
+  if (connect_ec) throw HttpFailure(connect_ec, "connect", budgets_.connect);
   CheckCancel(cancel_token);
 
   std::unique_ptr<beast::ssl_stream<beast::tcp_stream>> ssl_stream;
@@ -452,7 +458,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     beast::error_code handshake_ec;
     co_await ssl_stream->async_handshake(
         net::ssl::stream_base::client, net::redirect_error(net::use_awaitable, handshake_ec));
-    if (handshake_ec) ThrowDeadline(handshake_ec, "TLS handshake", budgets_.connect);
+    if (handshake_ec) throw HttpFailure(handshake_ec, "TLS handshake", budgets_.connect);
     CheckCancel(cancel_token);
   }
 
@@ -464,7 +470,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     beast::error_code write_ec;
     co_await beast::http::async_write(
         active_stream, req, net::redirect_error(net::use_awaitable, write_ec));
-    if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+    if (write_ec) throw HttpFailure(write_ec, "request write", budgets_.write_idle);
   };
 
   if (use_ssl) {
@@ -482,7 +488,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     beast::error_code header_ec;
     co_await beast::http::async_read_header(
         active_stream, buffer, parser, net::redirect_error(net::use_awaitable, header_ec));
-    if (header_ec) ThrowDeadline(header_ec, "response header", budgets_.header_idle);
+    if (header_ec) throw HttpFailure(header_ec, "response header", budgets_.header_idle);
   };
 
   if (use_ssl) {
@@ -516,7 +522,7 @@ boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
       co_await beast::http::async_read_some(
           active_stream, buffer, parser, net::redirect_error(net::use_awaitable, body_ec));
       if (body_ec == beast::http::error::need_buffer) body_ec = {};
-      if (body_ec) ThrowDeadline(body_ec, "response body", budgets_.stream_idle);
+      if (body_ec) throw HttpFailure(body_ec, "response body", budgets_.stream_idle);
     };
 
     if (use_ssl) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include "pu/runtime/executor.hpp"
 #include "tests/mocks/sync_llm.hpp"
 #include "pu/tools/toolbox.hpp"
@@ -156,7 +157,7 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
-                pu::http::WriteCallback cb) {
+                std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
           throw std::system_error{pu::llm::errc::provider_refused,

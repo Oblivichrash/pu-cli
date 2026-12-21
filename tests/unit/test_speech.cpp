@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/speech.hpp"
@@ -27,7 +28,7 @@ products::ModelBinding OmniEndpoint() {
 void AnswerWith(tests::MockHttpClient* mock, unsigned status, const std::string& reply) {
   mock->simulated_status = status;
   mock->simulate_response = [reply](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback write) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> write) {
     std::vector<char> buffer(reply.begin(), reply.end());
     write(buffer.data(), buffer.size());
   };

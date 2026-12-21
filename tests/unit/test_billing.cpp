@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
+#include <functional>
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/json.hpp>
@@ -40,7 +41,7 @@ TEST_CASE("A price is read only from the field the product names", "[openai][usa
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };
@@ -61,7 +62,7 @@ TEST_CASE("A product that reports no price leaves the cost absent", "[openai][us
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };
@@ -81,7 +82,7 @@ TEST_CASE("A price that is not a number is not read as one", "[openai][usage][bi
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };

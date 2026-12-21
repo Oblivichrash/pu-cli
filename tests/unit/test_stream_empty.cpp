@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -23,7 +24,7 @@ TEST_CASE("a stream with no valid data frames is refused", "[openai][stream]") {
 
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&,
-                                        pu::http::WriteCallback write) {
+                                        std::function<size_t(char*, size_t)> write) {
     static std::string noise = "data: not-json\n\n";
     write(noise.data(), noise.size());
   };
@@ -55,7 +56,7 @@ TEST_CASE("an async stream reports a data frame as it arrives", "[openai][stream
   std::vector<std::string> delivered;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback write) {
+                                         std::function<size_t(char*, size_t)> write) {
     std::string first = R"(data: {"choices":[{"delta":{"content":"first"}}]})" "\n\n";
     write(first.data(), first.size());
     REQUIRE(delivered == std::vector<std::string>{"first"});

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "llm/protocols/ollama_native/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/products/model_binding.hpp"
@@ -87,7 +88,7 @@ TEST_CASE("OllamaNativeProvider full streaming callback", "[ollama][streaming]")
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     for (const auto& chunk : chunks) {
       std::string data = chunk + "\n";
       cb(data.data(), data.size());
@@ -114,7 +115,7 @@ TEST_CASE("OllamaNativeProvider joins consecutive thinking deltas into one block
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     for (const char* chunk : {R"({"message":{"thinking":"Let me "}})" "\n",
                               R"({"message":{"thinking":"think."}})" "\n",
                               R"({"message":{"content":"done"},"done":true})" "\n"}) {
@@ -136,7 +137,7 @@ TEST_CASE("OllamaNativeProvider reports the token counts it was sent", "[ollama]
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"({"message":{"content":"hi"}})"
         "\n"
@@ -157,7 +158,7 @@ TEST_CASE("OllamaNativeProvider reads a captured thinking stream", "[ollama]") {
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     const std::string chunk = ReadFixture("ollama-thinking.ndjson");
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
@@ -178,7 +179,7 @@ TEST_CASE("OllamaNativeProvider ignores a blank line in the stream", "[ollama][s
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"({"message":{"content":"hi"}})"
                         "\n"
                         "\n"
@@ -197,7 +198,7 @@ TEST_CASE("OllamaNativeProvider tool calling stream", "[ollama][tools]") {
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string data =
         R"({"message":{"content":"Running ls","tool_calls":[{"function":{"name":"execute_bash","arguments":{"command":"ls"}}}]}})" +
         std::string("\n");
@@ -297,7 +298,7 @@ TEST_CASE("OllamaNativeProvider reports why the reply stopped", "[ollama][stream
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"({"message":{"content":"half"},"done":true,"done_reason":"length"})" + std::string("\n");
     cb(chunk.data(), chunk.size());
@@ -314,7 +315,7 @@ TEST_CASE("OllamaNativeProvider keeps the reasoning a thinking model reports", "
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"({"message":{"content":"","thinking":"weighing the options"},"done":true})" +
         std::string("\n");
@@ -334,7 +335,7 @@ TEST_CASE("Reasoning fragments coalesce into one block, a signed one starts a ne
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     for (const char* fragment : {R"({"message":{"thinking":"weigh"}})",
                                  R"({"message":{"thinking":"ing"}})"}) {
       std::string chunk = std::string(fragment) + "\n";
@@ -356,7 +357,7 @@ TEST_CASE("OllamaNativeProvider raises an error sent inside the stream", "[ollam
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"({"error":"model not found"})" + std::string("\n");
     cb(chunk.data(), chunk.size());
   };
@@ -374,7 +375,7 @@ TEST_CASE("OllamaNativeProvider reports the model that answered", "[ollama][stre
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         std::string(R"({"model":"llama3.2:1b","message":{"content":"hi"},"done":false})") + "\n" +
         std::string(
@@ -393,7 +394,7 @@ TEST_CASE("OllamaNativeProvider hands reasoning to the caller as it arrives", "[
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&,
-                                         pu::http::WriteCallback cb) {
+                                         std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"({"message":{"content":"","thinking":"weighing "}})"
                         "\n"
                         R"({"message":{"content":"","thinking":"the options"}})"

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
@@ -41,7 +42,7 @@ TEST_CASE("a model that refuses a sampling key is answered without it", "[sampli
 
   int calls = 0;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
@@ -62,7 +63,7 @@ TEST_CASE("the key a model refused stays out for the rest of the turn", "[sampli
 
   int calls = 0;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
@@ -81,7 +82,7 @@ TEST_CASE("a refusal that names no sampling key is still a refusal", "[sampling]
   Harness harness(ConfigWithTopP());
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&, pu::http::WriteCallback) {
+                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   };
 
@@ -93,7 +94,7 @@ TEST_CASE("a refusal that names two sampling keys is not guessed at", "[sampling
 
   int calls = 0;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&, pu::http::WriteCallback) {
+                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++calls;
     throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: temperature and top_p cannot both be set"};
   };
@@ -107,7 +108,7 @@ TEST_CASE("an async model that refuses a sampling key is answered without it", "
 
   int calls = 0;
     harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                         const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"

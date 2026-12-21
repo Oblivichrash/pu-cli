@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include <catch2/catch_test_macros.hpp>
 
 #include <stdexcept>
@@ -89,7 +90,7 @@ TEST_CASE("[workbuddy] the provider uses the cached model effort table", "[workb
   auto [http, mock] = tests::MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&,
-                               pu::http::WriteCallback write_cb) {
+                               std::function<size_t(char*, size_t)> write_cb) {
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };

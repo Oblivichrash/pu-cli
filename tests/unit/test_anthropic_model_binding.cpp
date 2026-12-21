@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "llm/protocols/messages/provider.hpp"
 
 
@@ -35,7 +36,7 @@ MessagesProvider::Config RemoteConfig() {
 void PlayFixture(MockHttpClient& mock, const std::string& name) {
   const std::string chunk = ReadFixture(name);
   mock.simulate_response = [chunk](const std::string&, const std::string&,
-                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                   const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 }
@@ -49,7 +50,7 @@ void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
     chunk += "data: " + event + "\n\n";
   }
   mock.simulate_response = [chunk](const std::string&, const std::string&,
-                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                   const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 }
@@ -284,7 +285,7 @@ TEST_CASE("MessagesProvider raises a reply that carries an error event", "[anthr
       "\"message\":\"Overloaded\"}}\n\n";
   harness.Mock().simulate_response = [chunk](const std::string&, const std::string&,
                                              const std::vector<std::string>&,
-                                             pu::http::WriteCallback cb) {
+                                             std::function<size_t(char*, size_t)> cb) {
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 
@@ -410,7 +411,7 @@ TEST_CASE("An Anthropic binding without a budget sends no reasoning control", "[
   auto [http, mock] = tests::MakeMockHttpClient();
   mock->simulate_response = [](const std::string&, const std::string&,
                                const std::vector<std::string>&,
-                               pu::http::WriteCallback write_cb) {
+                               std::function<size_t(char*, size_t)> write_cb) {
     const std::string chunk =
         "event: message_stop\n"
         "data: {\"type\":\"message_stop\"}\n\n";

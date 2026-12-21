@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "llm/protocols/responses/provider.hpp"
 
 
@@ -36,7 +37,7 @@ void Play(MockHttpClient& mock, const std::vector<std::string>& events) {
   std::string chunk;
   for (const std::string& event : events) chunk += "data: " + event + "\n\n";
   mock.simulate_response = [chunk](const std::string&, const std::string&,
-                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                   const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
 }
@@ -276,7 +277,7 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
-                pu::http::WriteCallback cb) {
+                std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
           throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
@@ -308,7 +309,7 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
 TEST_CASE("A 404 on the responses route says what it usually means", "[responses]") {
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
-                                        const std::vector<std::string>&, pu::http::WriteCallback) {
+                                        const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
   };
 
@@ -331,7 +332,7 @@ TEST_CASE("A product that refuses continuations stops being offered one", "[resp
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
-                pu::http::WriteCallback cb) {
+                std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
           throw std::system_error{

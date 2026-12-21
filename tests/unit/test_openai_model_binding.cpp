@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "tests/mocks/provider_harness.hpp"
@@ -128,7 +129,7 @@ TEST_CASE("ChatCompletionsProvider full streaming callback", "[openai][streaming
                                      R"(data: [DONE])"};
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     for (const auto& chunk : chunks) {
       std::string data = chunk + "\n";
       cb(data.data(), data.size());
@@ -155,7 +156,7 @@ TEST_CASE("ChatCompletionsProvider asks for token usage and reports it", "[opena
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
                         "\n"
                         R"(data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":7}})"
@@ -187,7 +188,7 @@ TEST_CASE("ChatCompletionsProvider reads the counts it models from a real produc
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string chunk = ReadFixture("workbuddy-usage.sse");
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
@@ -217,7 +218,7 @@ TEST_CASE("ChatCompletionsProvider handles HTTP errors", "[openai][error]") {
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 401: Unauthorized"};
   };
 
@@ -236,7 +237,7 @@ TEST_CASE("ChatCompletionsProvider tool calling stream", "[openai][tools]") {
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk1 =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"exec","arguments":"ls"}}]}}]})" +
         std::string("\n");
@@ -361,7 +362,7 @@ TEST_CASE("ChatCompletionsProvider reports why the reply stopped", "[openai][str
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"half"},"finish_reason":null}]})"
                         "\n"
                         R"(data: {"choices":[{"delta":{},"finish_reason":"length"}]})"
@@ -388,7 +389,7 @@ TEST_CASE("ChatCompletionsProvider raises an error sent inside the stream", "[op
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"error":{"message":"rate limit reached","type":"rate_limit_error"}})"
         "\n";
@@ -415,7 +416,7 @@ TEST_CASE("ChatCompletionsProvider keeps a refusal as the reply", "[openai][stre
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk = R"(data: {"choices":[{"delta":{"refusal":"I cannot help with that"}}]})"
                         "\n"
                         "data: [DONE]\n";
@@ -439,7 +440,7 @@ TEST_CASE("ChatCompletionsProvider keeps a refusal that arrives beside content",
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"content":"Here is the answer"}}]})"
         "\n"
@@ -467,7 +468,7 @@ TEST_CASE("ChatCompletionsProvider keeps tool calls from a stream that ends with
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"exec","arguments":"{}"}}]}}]})" +
         std::string("\n");
@@ -492,7 +493,7 @@ TEST_CASE("ChatCompletionsProvider rejects a tool call the token cap cut short",
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\"path\": \"/tmp/a\","}}]},"finish_reason":"length"}]})" +
         std::string("\n");
@@ -516,7 +517,7 @@ TEST_CASE("ChatCompletionsProvider keeps a tool call whose arguments are not JSO
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"exec","arguments":"ls -la"}}]}}]})" +
         std::string("\n");
@@ -543,7 +544,7 @@ TEST_CASE("ChatCompletionsProvider keeps a tool call that arrives without an ind
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"id":"call_7","function":{"name":"exec","arguments":"{}"}}]}}]})"
         "\n"
@@ -570,7 +571,7 @@ TEST_CASE("ChatCompletionsProvider merges parallel tool calls by index", "[opena
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_b","function":{"name":"two","arguments":"{\"y\":"}},{"index":1,"id":"call_a","function":{"name":"one","arguments":"{\"x\":"}}]}}]})" +
         std::string("\n") +
@@ -600,7 +601,7 @@ TEST_CASE("ChatCompletionsProvider ignores frames after the stream sentinel", "[
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"content":"before"}}]})" + std::string("\n") +
         "data: [DONE]\n" +
@@ -624,7 +625,7 @@ TEST_CASE("ChatCompletionsProvider drops a truncated tool call when the stream h
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\"path\":"}}]}}]})" +
         std::string("\n");
@@ -648,7 +649,7 @@ TEST_CASE("ChatCompletionsProvider refuses a capacity-full business code without
   int responses = 0;
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++responses;
     throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::provider_refused), 200,
                                 "capacity full", "", R"({"code":6021,"message":"full"})", "",
@@ -672,7 +673,7 @@ TEST_CASE("ChatCompletionsProvider reads a frame that carries message instead of
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"message":{"content":"the whole answer"},"finish_reason":"stop"}]})" +
         std::string("\n");
@@ -698,7 +699,7 @@ TEST_CASE("ChatCompletionsProvider reports the model that answered", "[openai][s
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"model":"gpt-4o-mini-2024-07-18","choices":[{"delta":{"content":"hi"},"finish_reason":null}]})"
         "\n"
@@ -725,7 +726,7 @@ TEST_CASE("ChatCompletionsProvider hands reasoning to the caller as it arrives",
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"reasoning_content":"weighing "}}]})"
         "\n"
@@ -770,7 +771,7 @@ TEST_CASE("ChatCompletionsProvider still retries a failure before any stream out
 
   int calls = 0;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
       throw std::system_error{pu::llm::errc::provider_unavailable, "early failure"};
@@ -795,7 +796,7 @@ TEST_CASE("ChatCompletionsProvider does not replay a reply after stream output r
 
   int calls = 0;
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
       std::string chunk = R"(data: {"choices":[{"delta":{"content":"half"}}]})"
@@ -837,7 +838,7 @@ TEST_CASE("ChatCompletionsProvider assembles one payload split over several data
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         "data: {\"choices\":[{\"delta\":{\"content\":\n"
         "data: \"split answer\"}}]}\n"
@@ -863,7 +864,7 @@ TEST_CASE("ChatCompletionsProvider reads a data field with no space", "[openai][
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         "data:{\"choices\":[{\"delta\":{\"content\":\"bare\"}}]}\n"
         "data:[DONE]\n";
@@ -887,7 +888,7 @@ TEST_CASE("ChatCompletionsProvider ignores the fields that name an event", "[ope
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         ": keep-alive\n"
         "event: message\n"
@@ -917,7 +918,7 @@ TEST_CASE("ChatCompletionsProvider reads the counts a cached prompt is billed wi
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
         "\n"
@@ -950,7 +951,7 @@ TEST_CASE("ChatCompletionsProvider reads a cached prompt the product names at th
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":1,"prompt_cache_hit_tokens":96,"prompt_cache_miss_tokens":4}})"
         "\n"
@@ -982,7 +983,7 @@ TEST_CASE("A shape renames the fields the reply is read from", "[openai][usage]"
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"index":0,"delta":{"text":"hi","reasoning":"why"}}]})"
         "\n"
@@ -1032,7 +1033,7 @@ TEST_CASE("ChatCompletionsProvider leaves another protocol's usage fields unread
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"cache_read_input_tokens":7,"input_tokens_details":{"cached_tokens":8}}})"
         "\n"
@@ -1058,7 +1059,7 @@ TEST_CASE("The default shape reads a captured DeepSeek stream", "[openai][usage]
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string chunk = ReadFixture("deepseek-chat.sse");
     cb(const_cast<char*>(chunk.data()), chunk.size());
   };
@@ -1087,7 +1088,7 @@ TEST_CASE("ChatCompletionsProvider reads the reply from one completion only", "[
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
         R"(data: {"choices":[{"index":0,"delta":{"content":"asked"},"finish_reason":"stop"},{"index":1,"delta":{"content":"unasked"},"finish_reason":"stop"}]})"
         "\n"
@@ -1115,7 +1116,7 @@ TEST_CASE("[openai] a reply that never carries finish_reason is reported, not as
   Harness harness(std::move(config));
 
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
-                                   const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                   const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     const std::string frame =
         "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"stop_reason\":\"length\"}]}\n\n"
         "data: [DONE]\n\n";
@@ -1146,7 +1147,7 @@ TEST_CASE("Fields the model does not read ride the turn as data", "[openai][unre
       "data: [DONE]"};
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     for (const auto& chunk : chunks) {
       std::string data = chunk + "\n";
       cb(data.data(), data.size());
@@ -1173,7 +1174,7 @@ TEST_CASE("A finish reason the model does not know is recorded, not dropped", "[
       "data: [DONE]"};
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     for (const auto& chunk : chunks) {
       std::string data = chunk + "\n";
       cb(data.data(), data.size());

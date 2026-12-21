@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <functional>
 #include "pu/llm/error.hpp"
 #include <system_error>
 
@@ -23,7 +24,7 @@ namespace {
 void AnswerWithContent(MockHttpClient& mock, const std::string& content) {
   mock.simulate_response = [content](const std::string&, const std::string&,
                                      const std::vector<std::string>&,
-                                     pu::http::WriteCallback write_cb) {
+                                     std::function<size_t(char*, size_t)> write_cb) {
     const std::string frame =
         "data: {\"choices\":[{\"delta\":{\"content\":\"" + content + "\"}}]}\n\n" +
         std::string("data: [DONE]\n\n");
@@ -74,7 +75,7 @@ TEST_CASE("[model_check] a refusal is a result, not a throw, and the loop goes o
   int calls = 0;
   mock->simulate_response = [&calls](const std::string&, const std::string&,
                                      const std::vector<std::string>&,
-                                     pu::http::WriteCallback write_cb) {
+                                     std::function<size_t(char*, size_t)> write_cb) {
     ++calls;
     if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
@@ -108,7 +109,7 @@ TEST_CASE("[model_check] a model the catalogue needs a level for is not asked wi
   int calls = 0;
   mock->simulate_response = [&calls](const std::string&, const std::string&,
                                      const std::vector<std::string>&,
-                                     pu::http::WriteCallback write_cb) {
+                                     std::function<size_t(char*, size_t)> write_cb) {
     ++calls;
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());

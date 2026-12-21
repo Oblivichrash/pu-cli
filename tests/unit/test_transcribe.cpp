@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/transcribe.hpp"
@@ -30,7 +31,7 @@ products::ModelBinding LlamaCppEndpoint() {
 
 void AnswerWith(tests::MockHttpClient* mock, const std::string& reply) {
   mock->simulate_response = [reply](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback write) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> write) {
     std::vector<char> buffer(reply.begin(), reply.end());
     write(buffer.data(), buffer.size());
   };
