@@ -278,21 +278,41 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
   };
 
   bool refused_key = false;
+  auto handle_refusal = [&](const std::system_error& e) -> bool {
+    const std::string key = RefusedSamplingKey(e.what(), body);
+    if (key.empty()) return false;
+
+    refused_keys_.push_back(key);
+    notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
+    spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
+    acc_ = Accumulators{};
+    ResetTurnState();
+    text_start_pending_ = false;
+    text_start_pending_id_.clear();
+    refused_key = true;
+    return true;
+  };
+
   try {
     co_await send(body);
+  } catch (const http::StatusError& e) {
+    if (delivered_this_attempt_ || saw_data_event_) throw;
+
+    if (handle_refusal(e)) {
+      // refused key handled; resend without it below
+    } else {
+      if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
+        throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
+      }
+      throw;
+    }
+
   } catch (const std::system_error& e) {
     if (delivered_this_attempt_ || saw_data_event_) throw;
     if (request.previous_response_id) throw;
 
     const std::string key = RefusedSamplingKey(e.what(), body);
-    if (key.empty()) {
-      if (const auto* carried = dynamic_cast<const http::StatusError*>(&e); carried) {
-        if (const std::string_view hint = StatusHint(carried->status()); !hint.empty()) {
-          throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
-        }
-      }
-      throw;
-    }
+    if (key.empty()) throw;
 
     refused_keys_.push_back(key);
     notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
@@ -356,37 +376,41 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
 }
 
 boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
-    const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token) {
-  auto http_context = [this](const std::system_error& e) -> core::HttpRetryContext {
-    const auto* carried = dynamic_cast<const http::StatusError*>(&e);
-    if (!carried) return {};
-    return {
-      .retry_after = carried->retry_after(),
-      .body = carried->body(),
-      .business_code = carried->business_code(),
-    };
-  };
-
+    const ChatRequest& request, boost::asio::io_context& ioc,
+    CancellationToken cancel_token) {
   const int attempts = std::max(1, retry_.max_attempts);
   for (int i = 0;; ++i) {
     std::optional<std::chrono::milliseconds> delay;
+    auto should_retry = [&](const std::system_error& e,
+                            const core::HttpRetryContext& context) -> bool {
+      if (auto asked = core::RetryDelayFromContext(e, context); asked.has_value()) {
+        if (i + 1 >= attempts || delivered_this_turn_) return false;
+        delay = asked;
+        return true;
+      }
+      if (!core::IsRetryable(e.code()) || delivered_this_turn_) return false;
+      const int allowed = (e.code() == core::errc::timed_out ||
+                           e.code() == std::errc::timed_out)
+                              ? std::min(attempts, std::max(1, retry_.max_timeout_attempts))
+                              : attempts;
+      if (i + 1 >= allowed) return false;
+      delay = core::DelayBeforeNextAttempt(retry_, i);
+      return true;
+    };
+
     try {
       co_await AttemptAsync(request, ioc, cancel_token);
       co_return;
+    } catch (const http::StatusError& e) {
+      const core::HttpRetryContext context{
+        .retry_after = e.retry_after(),
+        .body = e.body(),
+        .business_code = e.business_code(),
+      };
+      if (!should_retry(e, context)) throw;
     } catch (const std::system_error& e) {
-      const core::HttpRetryContext context = http_context(e);
-      if (auto asked = core::RetryDelayFromContext(e, context); asked.has_value()) {
-        if (i + 1 >= attempts || delivered_this_turn_) throw;
-        delay = asked;
-      } else {
-        if (!core::IsRetryable(e.code()) || delivered_this_turn_) throw;
-        const int allowed = (e.code() == core::errc::timed_out ||
-                             e.code() == std::errc::timed_out)
-                                ? std::min(attempts, std::max(1, retry_.max_timeout_attempts))
-                                : attempts;
-        if (i + 1 >= allowed) throw;
-        delay = core::DelayBeforeNextAttempt(retry_, i);
-      }
+      const core::HttpRetryContext context{};
+      if (!should_retry(e, context)) throw;
     }
     if (delay.has_value() && delay->count() > 0) {
       boost::asio::steady_timer timer(ioc);
@@ -395,5 +419,4 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
     }
   }
 }
-
 }  // namespace pu
