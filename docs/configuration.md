@@ -51,6 +51,10 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `temperature` | `0.7` | |
+| `top_p` | unset | Optional nucleus-sampling value; an unset field sends no `top_p` |
+| `seed` | unset | Optional deterministic seed; an unset field sends no `seed` |
+| `stop` | unset | Optional list of stop strings; an unset field sends no `stop` sequence |
+| `response_schema` | unset | Optional response schema, sent as `response_format` on protocols that carry it |
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
 | `reasoning_effort` | `auto` | A canonical reasoning effort: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. `auto` sends no control and lets the product and model decide. The product route maps the canonical value to its native vocabulary; `max` and `ultra` are distinct and are never converted into one another. Set it per session with `/reasoning`, the configuration sheet, or `POST /api/settings` with `{"name":"reasoning_effort","value":"low"}`. Only an effort route accepts this key; another route refuses it rather than ignoring it. The contract is in [reasoning-effort.md](design/reasoning-effort.md) |
 | `reasoning_budget` | — | The Anthropic `messages` route's reasoning control: a positive number of tokens sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Naming it on another route, or naming `reasoning_effort` on this one, is refused when the model binding is read |
@@ -58,24 +62,9 @@ The file describes one agent. The fields below are that agent's, at the top leve
 
 The key is read from one fixed environment variable per product, named for who issues it — `NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
 
-### Asking a directory that is not an agent of yours
+### WorkBuddy
 
-`ask_dir` takes one `ask`: a name from the table's `delegates`, a **directory relative to this one**, or an **absolute path to a directory elsewhere**. The second and third forms reach a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes them useful for a sub-agent created mid-conversation or a workspace sitting beside this one.
-
-Three things are true of it, and the first is the one that surprises:
-
-- **The directory must already carry its own `.pu/agents.json`.** Nothing creates it: a directory without one is refused, not configured on the fly. The refusal names the file and the shape to write, so the recovery is one `write_file` followed by the same question again.
-- **A relative path is under here.** It is resolved against this workspace's sandbox root and must stay inside it. An absolute path names a directory this workspace does not own; there the target's own `.pu/agents.json` is the boundary, so the caller does not have to keep a delegate inside its own tree. The trade-off is deliberate: a path the caller's table does not name is a directory the model chose, and the only thing stopping it is the target's own `delegation: "open"`.
-- **The turn is one hop.** The delegated agent has no `ask_dir` of its own, so a question cannot travel further than the agent it was handed to. This is the current implementation rather than a depth limit to tune: the child's toolbox simply never registers the tool, so nothing would carry over to a second hop.
-- **A tool that needs approval fails inside a child.** A delegated `Runtime` has no approval gate, so any call its own `approval_patterns` cover comes back `kNobodyToAsk` even with a user at the page: the gate belongs to the parent's toolbox. A tool you expect to be approved is not available to a sub-agent, and there is no flag that changes that. See [limitations.md](limitations.md) for why the boundary is drawn there.
-
-Its sandbox is its own, taken from its own table, so what it may read is decided there and not here; a sub-agent whose table is wider than the parent's is a decision its `.pu/` made.
-
-The `.pu/agents.json` a sub-agent reads is written by the conversation that asks it, which is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is created by `write_file` and means nothing outside the turn that wrote it, so do not treat a child's file as evidence that a repository agreed to anything. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load.
-
-`workbuddy` is the direct upstream operated by Tencent, and this build carries one route for it: `chat-completions` at `/chat/completions` with the CodeBuddy header set. The base URL is a *base*, not the full chat URL: the product default is `https://www.workbuddy.cn/v2`, and the request goes to `https://www.workbuddy.cn/v2/chat/completions`. Its catalogue is the product's own `/v3/config`, read into the same `capabilities` the Web sheet uses; its supported models are the account's, so a request naming one the account may not use is answered by the product itself.
-
-The current domestic entrance is `https://www.workbuddy.cn`, with `https://copilot.tencent.com` as a trusted alternate. The upstream client also has a fallback entrance, but `pu` does not fail over between entrances. See [workbuddy-upstream.md](design/workbuddy-upstream.md) for the contract and remaining work.
+WorkBuddy is a direct upstream; its route, catalogue and entrance contract live in [workbuddy-upstream.md](design/workbuddy-upstream.md).
 
 ```json
 "model_binding": {
@@ -86,9 +75,17 @@ The current domestic entrance is `https://www.workbuddy.cn`, with `https://copil
 }
 ```
 
+### Asking a directory that is not an agent of yours
+
+`ask_dir` takes one `ask`: a name from the table's `delegates`, a **directory relative to this one**, or an **absolute path to a directory elsewhere**. The second and third forms reach a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes them useful for a sub-agent created mid-conversation or a workspace sitting beside this one.
+
+The directory must already carry its own `.pu/agents.json`; nothing creates it. A relative path stays under this workspace's sandbox root; an absolute path reaches outside this tree and is gated only by the target's own `delegation: "open"`. The turn is one hop: the child's toolbox never registers `ask_dir`. A tool that needs approval fails inside a child, because the delegated `Runtime` has no approval gate. Its sandbox is its own, taken from its own table.
+
+The child's `.pu/agents.json` may be written by the conversation that asks it. That is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load. See [runtime.md](runtime.md#delegation) for the mechanics and [limitations.md](limitations.md#delegation) for the consequences.
+
 `address`, `model`, agent-level `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
-**Dictation on a server of its own**
+### Dictation on a server of its own
 
 Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud product's row here states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
 
@@ -120,7 +117,7 @@ Speech output is the same shape mirrored, and the route is the OpenAI one rather
 
 The recording is posted, turned into text, and dropped: nothing is stored and no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left as written.
 
-**`security`**
+### `security`
 
 | Field | Description |
 |-------|-------------|
@@ -129,7 +126,7 @@ The recording is posted, turned into text, and dropped: nothing is stored and no
 | `max_command_length` | Reject a shell command longer than this many bytes. Defaults to `0`, which disables the check |
 | `approval_patterns` | Commands matching one of these wait for the user's approval before they run; the Web UI shows the command with Approve and Deny buttons and an optional note, which reaches the model beside the result. `pu serve` only: the CLI has no channel to ask on, so a matching command there is refused |
 
-**`paging`**
+### `paging`
 
 What a session keeps of a command's output, and how much of it one page shows. One block, one owner: the pager reads these, and the tool that writes to it obeys them. The shape a page takes is in [paging.md](paging.md).
 
@@ -165,88 +162,19 @@ Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` 
 
 ### Reading it back: `pu check`
 
-`agents.json` is not the values that run. Three steps stand between the two and none of them shows anywhere: `${ENV}` is expanded, a product supplies the address a model binding did not name, and a relative `sandbox_root` is resolved against the workspace. Each can be wrong while the file looks right — an unset variable becomes an empty key that the provider answers with 401, and a address that came from the wrong product fails as a refused connection.
-
-`pu check [--config PATH]` prints the resolved values without contacting a provider:
-
-```bash
-pu check                          # ./.pu/agents.json, then ~/.pu/agents.json
-pu check --config /tmp/other.json
-```
-
-```
-config  /home/me/.pu/agents.json
-
-workspace  /home/me/work
-agent      fast
-session  /home/me/work/.pu/session.json
-  names  fast
-
-fast
-  product      workbuddy
-  address         https://www.workbuddy.cn/v2   (default for this product)
-  model        deepseek-v4.1-flash
-  api_key      (from TENCENT_API_KEY: set, 59 characters)
-  reasoning   auto
-  context      250000
-  sandbox      /home/me/work
-  forbids      'X1', 'X2'
-```
-
-A session naming an agent the file does not name is reported as a warning. The file has one agent, so the next turn uses that one and the session is corrected rather than the file (see [runtime.md](runtime.md#single-session-auto-persistence)).
+`agents.json` is not the values that run: `${ENV}` is expanded, a product may supply the address a binding did not name, and a relative `sandbox_root` is resolved against the workspace. `pu check [--config PATH]` prints the resolved values without contacting a provider.
 
 The command exits `1` when the file cannot be loaded, including when a field this build does not read appears in it; the refusal names the field. The status table is in [errors.md](errors.md).
 
 ### Writing it the first time: `pu setup`
 
-A workspace with no `agents.json` has nothing a turn can be sent with, and the facts the file holds — product, protocol, address and model — are the reader's own account rather than anything this build can guess. `pu setup` asks for them and writes the file:
+`pu setup` asks for product, protocol, URL, model and key variable, then writes `./.pu/agents.json`. It uses the same shell-prompt shape everywhere: the default is shown in brackets and a blank line takes it. It never uses raw mode, so the reader's own keymap, history and screen reader keep working; `^C` or `^D` abandons the wizard and writes nothing.
 
-```
-No agents.json here yet. A few questions and this workspace is ready.
-
-Which product?
-  1) ollama  ollama-native, chat-completions
-  2) openai  chat-completions, responses
-  3) deepseek
-  4) nim  chat-completions, responses
-  5) workbuddy
-  6) llamacpp
-  7) anthropic
-
-Product [ollama]:
-Which protocol for ollama?
-  1) ollama-native
-  2) chat-completions
-
-Protocol [ollama-native]:
-URL [http://localhost:11434]:
-What this product offers:
-  1) qwen2.5:0.5b          tools max-in=32768
-  2) llama3.1:8b           tools max-in=131072
-
-Model (number or id): 1
-Wrote .pu/agents.json
-```
-
-The menu is the product table itself, in the order it is written, so a product added to `src/products/registry.cpp` is one the first run offers. The list names the products and nothing else: which variable holds a key is a question the next prompt answers, and printing it twice made the menu a paragraph where a list was wanted.
-
-The product prompt shows the first entry as its default, so `<enter>` takes it and a name or number typed instead replaces it.
-
-Every question follows the same shape, and it is the shape a shell prompt has: the default is shown in brackets after the question, a blank line takes it, and anything typed is the answer. `URL [http://localhost:11434]:` is also what a script sees, so the answers a script gives are the answers a reader gives. The terminal is never put in a mode of its own — no raw mode, no line editing here — so the reader's own keymap, history and screen reader all work as they do everywhere else on the machine. `^C` or `^D` abandons the wizard, which writes nothing.
-
-It asks in the order a reader can answer: the product, then the protocol, because those two choose the route, default address and key requirement; then the URL, where blank means the route's own. The catalogue is fetched with those answers and printed with the capability line `pu models --caps` prints. A model the catalogue says nothing about is marked `(nothing stated)` rather than left blank.
-
-The key question names the variable the route reads, and blank there means that variable: the catalogue is listed with it, and the written file names no key at all, so the secret stays in the environment where it already was. An unset variable is refused only where the route cannot answer without a key. Local `ollama-native` and `llamacpp` may run with or without a key, so their key is optional; hosted `ollama` `chat-completions` and the other hosted routes require one.
-
-A listing that fails is not the end of the run: the model can be typed, which is what a machine with no route to the product needs. A blank model is refused, because there is nothing to write. Prompts go to stderr and the file is written to `./.pu/agents.json` — the same single-agent form shown above — and an existing file is never replaced.
-
-**The first run asks these questions itself.** `pu ask`, `pu chat` or `pu serve` with no configuration and a terminal attached runs the same wizard before the command, so the command that needed a file runs against the one just written, once, with no second invocation. A run with no terminal — a script, a pipe, CI — is asked nothing and gets the usual "Configuration file not found"; a wizard cannot read a keyboard that is not there. `pu setup` is the explicit way to ask for the questions when a file already exists or when the answer must be written by hand.
+A listing failure is not fatal because the model can be typed. A blank model is refused. Prompts go to stderr and an existing file is never replaced. `pu ask`, `pu chat` and `pu serve` with no configuration and a terminal attached run the same wizard before the command; a run with no terminal gets the usual "Configuration file not found". The command surface is owned by [commands.md](commands.md); this section only states how the configuration file is produced.
 
 ## Model binding and protocol contract
 
-A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. A missing or empty `protocol` is refused.
-
-For the Web API, `GET /api/model-binding` always returns a concrete `protocol`. `POST /api/model-binding` requires `product`, `protocol` and `model`; the server never inherits or infers one, and a wizard only supplies the default the client then sends. `GET /api/catalogue?product=<name>&protocol=<name>` requires both names and echoes the protocol it answered; catalogue caches are keyed by product and protocol. `GET /api/products` carries `default_protocols` beside `products` and `routes`, so the UI reads a map instead of treating route order as a contract. Configuration writers always write a protocol, runtime continuation fingerprints name one, and Web drafts carry one even when the protocol field is hidden.
+A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. A missing or empty `protocol` is refused. Configuration writers always write a protocol, and runtime continuation fingerprints name one. The Web API contract is in [web/api.md](web/api.md#model-binding).
 
 ## Environment Variables
 

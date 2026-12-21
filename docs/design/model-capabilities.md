@@ -23,12 +23,7 @@ The exception is an upstream contract that itself keys a rule by model id. Such 
 
 ## Configuration keys
 
-`agents.json` accepts the common fields `temperature`, `top_p`, `seed`, `stop`, `max_tokens`, `response_schema` and `context_window`, plus the reasoning control the selected route supports:
-
-- `reasoning_effort` on an effort route,
-- `reasoning_budget` on a budget route.
-
-An unknown key is refused when the file is read. A reasoning key that belongs to another route is refused rather than ignored.
+`agents.json` keys are owned by [configuration.md](../configuration.md#agentsjson). This note only says which fields are capability facts: a model id selects a catalogue entry and does not normally select a request dialect. A sampling key a model fixes is a runtime measurement, not a configuration promise.
 
 ## Catalogue metadata
 

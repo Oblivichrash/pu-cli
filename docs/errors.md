@@ -50,9 +50,10 @@ throw std::system_error{config::errc::invalid_config, config_path + " is not JSO
 One failure carries fields beside its code. `pu::http::StatusError` is what the HTTP client throws when a peer answers with a status it will not pass on, and it holds what only the wire held at the moment of throwing: the status itself, the URL that was asked, the peer's own body, and the `Retry-After` it named. The code on it is the ordinary identity -- `rate_limited`, `provider_unavailable`, `provider_refused` -- so every boundary that catches `std::system_error` reads it as any other failure; a reader that wants a fact asks the field instead of parsing the words the fact sits in:
 
 ```cpp
-if (const unsigned status = http::StatusOf(e); status == 404) hint_the_model();
-const std::string& asked = http::RetryAfterOf(e);   // empty when the peer named none
-const std::string& code = http::BusinessCodeOf(e);   // empty when the body named none
+const auto* carried = dynamic_cast<const http::StatusError*>(&e);
+if (carried && carried->status() == 404) hint_the_model();
+const std::string& asked = carried ? carried->retry_after() : "";   // empty when none was named
+const std::string& code = carried ? carried->business_code() : "";  // empty when the body named none
 ```
 
 A product that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.
@@ -76,7 +77,7 @@ A code compares equal to its enumerator and to nothing else -- including a defau
 if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them
 ```
 
-There is no mapping to `std::errc` and no predicate layer between the code and the decision about it: the coarse decisions belong to the boundary that makes them. A failed turn is turned into a numeric status when the CLI prints it; a failure escaping command setup answers `1` at the process boundary. The HTTP status is a serve-boundary decision in `src/serve/error.cpp`; retry belongs to the provider call site, not to `core`. A new enumerator is added with the code that raises it and with the case at each boundary that can see it; the compiler points at the switches when the enumerators are read there.
+The coarse decisions belong to the boundary that makes them: a failed turn is turned into a numeric status when the CLI prints it; a failure escaping command setup answers `1` at the process boundary. The HTTP status is a serve-boundary decision in `src/serve/error.cpp`; retry belongs to the provider call site, not to `core`. A new enumerator is added with the code that raises it and with the case at each boundary that can see it; the compiler points at the switches when the enumerators are read there.
 
 ### Codes from other categories
 
@@ -106,4 +107,4 @@ The same holds for invariants: `Runtime::ActiveAgent` and `ConfiguredModelBindin
 
 ## What a provider failure becomes
 
-A transient provider failure is retried below the turn, not above it, and the statuses and delays are in [providers.md](providers.md#retries-and-deadlines). What matters here is that the retry does not change the exit status: a call that succeeds on the second try is a `0`, and only an exhausted retry reaches the `2` above. A mid-stream failure is the known exception — content has already been handed to `on_output`, so a retry there would repeat it.
+A transient provider failure is retried below the turn, not above it. The retry policy is in `core::RetryPolicy` and the request deadlines are in `beast_http_client.cpp`; the retry never changes the exit status: a call that succeeds on the second try is a `0`, and only an exhausted retry reaches the `2` above. A mid-stream failure is the known exception — content has already been handed to `on_output`, so a retry there would repeat it.

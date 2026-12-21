@@ -108,6 +108,8 @@ Billing is a product fact. `RouteSpec::billing` names the field inside the usage
 
 ## Product request rewrites
 
-A route adapter may rewrite the request after the protocol has encoded it. WorkBuddy's rewrite lives in `src/products/workbuddy/payload.cpp` and:
+A route adapter may rewrite the request after the protocol has encoded it. WorkBuddy merges adjacent assistant tool calls, moves non-tool messages behind their results, drops orphaned calls and results, and applies the upstream `gpt-` token floor in `src/products/workbuddy/payload.cpp`.
 
-- merges adjacent assistant tool calls,
+## Retries and deadlines
+
+A transient provider failure is retried below the turn: `core::WithRetry` uses `core::RetryPolicy` (up to three attempts, 500 ms initial delay, 8 s cap, and a two-attempt ceiling for timeouts). A `Retry-After` header or a parsed upstream `retry_after` overrides the backoff. The retry set is `core::timed_out`, common transport conditions, `llm::provider_unavailable` and `llm::rate_limited`. A call that succeeds on a later attempt is a successful turn; only an exhausted retry reaches the provider status. The per-operation HTTP deadlines are in `src/core/beast_http_client.cpp`; the body budget is idle time, not a total-turn timer.

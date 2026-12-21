@@ -15,7 +15,11 @@ A server serves the directory it was started in and stays there, so serving seve
 
 The page takes the workspace label from `/api/session`; it does not keep a separate server list or read a local registry file.
 
-> **Warning** — the server has no authentication and no origin checks, so > anyone who can reach the port can read the session history and run the active > agent's tools. Keep the default loopback bind unless the port is protected by > other means. [security.md](../security.md) is where the rest of the trust boundary is > stated.
+> **Warning** — the server has no authentication and no origin checks, so
+> anyone who can reach the port can read the session history and run the active
+> agent's tools. Keep the default loopback bind unless the port is protected by
+> other means. [security.md](../security.md) is where the rest of the trust boundary is
+> stated.
 
 Each message carries an **edit** link that steps back to before that turn; sending the text again replaces it. See `/rewind` in the [commands.md](../commands.md). The front-end is plain scripts with no build step, served from `web/` including its subdirectories — [ui.md](ui.md) owns the modules and the load-order rule that keeps them that way. Under the composer the page shows the context the last reply ran against, from the counts the provider returned, and how much of the model's window that is when the model binding states one. An endpoint that states none leaves the bar empty and the count alone, because a guess would read like a fact; `context_window` in `agents.json` supplies a figure the product does not.
 
@@ -68,6 +72,10 @@ A turn belongs to the client watching it. A `cancel` ends it with `done` and kee
 A session has one page. While a page is attached, a second connection is answered with `busy` and closed rather than taking over, since taking over would mean ending the reply the page already there is reading. The comparison is the `client` name from the upgrade: the same tab reconnecting takes the session back and the socket it left behind is closed, while a different tab is refused. A client that names nothing is a page of its own, so every connection from it is a second page.
 
 ## REST endpoints
+
+### Model binding
+
+`GET /api/model-binding` always returns a concrete `protocol`. `POST /api/model-binding` requires `product`, `protocol` and `model`; the server never inherits or infers one. `GET /api/catalogue?product=<name>&protocol=<name>` requires both names and echoes the protocol it answered; catalogue caches are keyed by product and protocol. `GET /api/products` carries `default_protocols` beside `products` and `routes`, so the UI reads a map instead of treating route order as a contract. Web drafts carry a protocol even when the protocol field is hidden.
 
 Every answer is one object carrying `success`, with the payload under the key the route names: `{"messages": [...], "success": true}` for a listing, and the handler's own members merged in for everything else. The key is part of the route rather than something each handler decides, so two listings cannot drift into two shapes.
 

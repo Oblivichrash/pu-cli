@@ -19,20 +19,7 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 
 `pu agents` answers with the configured agent: its `name`, its `description`, the `product` that answers it and the `model` it names. Without `--json` the same four facts are printed as lines; with it they are one object, `{"name", "description", "product", "model"}`, and a workspace with no agent answers `null`. The chat command `/agents` prints the same lines.
 
-`delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
-
-Several agents run side by side as several workspaces: each directory is one agent with its own `.pu/agents.json`, and each workspace that wants a page runs its own `pu serve --port N` -- one port per agent, one page per agent. The workspaces connect through delegation: the parent's `delegates` names the child directory, and the child's `delegation: "open"` says it accepts the call; both sides must agree, and [design/multi-agent.md](design/multi-agent.md) owns the model.
-
-A service workspace is just another directory here. Any OpenAI-compatible local service can be a child: its own `.pu/agents.json` names the route, opens `delegation`, and binds the service's base URL; the parent names that child in `delegates` to ask it with `pu delegate --agent NAME "..."`. Direct WorkBuddy access does not require such a service; see [workbuddy-upstream.md](design/workbuddy-upstream.md).
-
-A minimal child file is:
-
-```json
-{
-  "name": "reviewer",
-  "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:2b" }
-}
-```
+`delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; that directory must already carry its own `.pu/agents.json`, and its `delegation: "open"` must agree with the parent's `delegates`. The child gets one hop and no `ask_dir` of its own. See [runtime.md](runtime.md#delegation) for mechanics and [design/multi-agent.md](design/multi-agent.md) for the model.
 
 Images attached with `--image` are stored in the pager and sent on routes that carry pictures; the transcript keeps their ids. Files attached with `--file` are sent by the Anthropic messages route as document blocks; another route refuses the file instead of dropping it. See [paging.md](paging.md), [providers.md](providers.md) and [limitations.md](limitations.md).
 

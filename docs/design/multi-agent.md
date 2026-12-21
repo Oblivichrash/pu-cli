@@ -1,6 +1,6 @@
 # Multi-Agent Design
 
-Status: design only. This document records the direction before implementation; it changes no runtime behavior.
+Status: current model plus future direction. Delegation and one page per agent are implemented; peer interaction and OIDC remain design direction.
 
 ## The unit: one workspace, one agent
 
