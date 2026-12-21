@@ -42,32 +42,48 @@ std::error_code make_error_code(errc e) noexcept {
 }
 
 unsigned status_for(const std::error_code& code) noexcept {
-  if (code == errc::invalid_body || code == errc::no_such_turn ||
-      code == errc::no_active_session || code == session::errc::invalid_value ||
-      code == session::errc::state_conflict || code == core::errc::invalid_request) {
-    return 400;
+  // Dispatch by error category so each module owns the codes it defines.
+  // Serve-layer errors are client mistakes by default.
+  if (code.category() == serve::category()) return 400;
+
+  // Session errors are client mistakes by default.
+  if (code.category() == session::category()) return 400;
+
+  // Core errors are mostly client mistakes, with a few named exceptions.
+  if (code.category() == core::category()) {
+    switch (static_cast<core::errc>(code.value())) {
+      case core::errc::sandbox_refused: return 403;
+      case core::errc::timed_out: return 504;
+      case core::errc::tls_failed: return 502;
+      case core::errc::invalid_url: return 500;
+      default: return 400;
+    }
   }
-  if (code == core::errc::sandbox_refused) return 403;
-  if (code == llm::errc::not_supported) return 501;
-  if (code == core::errc::timed_out || code == std::errc::timed_out ||
-      code == mcp::errc::request_timeout) {
-    return 504;
-  }
-  if (code == llm::errc::provider_refused || code == llm::errc::provider_unavailable ||
-      code == llm::errc::rate_limited || code == llm::errc::upstream_busy ||
-      code == llm::errc::request_too_large || code == llm::errc::bad_response ||
-      code == llm::errc::incomplete_tool_call || code == core::errc::tls_failed ||
-      code == mcp::errc::not_connected || code == mcp::errc::malformed_reply ||
-      code == mcp::errc::server_refused) {
+
+  // LLM errors are upstream failures by default; not_supported is the exception.
+  if (code.category() == llm::category()) {
+    if (code == llm::errc::not_supported) return 501;
     return 502;
   }
-  if (code == config::errc::invalid_config || code == core::errc::invalid_url) return 500;
-  if (code == std::errc::connection_refused) return 502;
-  // Also check for connection refused by value (ECONNREFUSED = 111 on Linux)
-  if (code.value() == 111) return 502;
-  // A foreign code crosses with its own category: a generic one is this build's fault, and
-  // anything else -- a refused connect, a reset -- the wire answered for.
-  return code.category() == std::generic_category() ? 500 : 502;
+
+  // MCP errors are upstream failures by default; request_timeout is the exception.
+  if (code.category() == mcp::category()) {
+    if (code == mcp::errc::request_timeout) return 504;
+    return 502;
+  }
+
+  // Config errors are server faults.
+  if (code.category() == config::category()) return 500;
+
+  // Standard-library errors.
+  if (code.category() == std::generic_category()) {
+    if (code == std::errc::timed_out) return 504;
+    if (code == std::errc::connection_refused || code.value() == 111) return 502;
+    return 500;
+  }
+
+  // A foreign category: anything not recognised above is treated as the wire answering.
+  return 502;
 }
 
 }  // namespace pu::serve

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>pu-cli</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="lib/katex/katex.min.css">
-<script src="lib/marked.min.js"></script>
-<script src="lib/purify.min.js"></script>
-<script src="lib/katex/katex.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 </head>
 <body>
 <div id="shell">
@@ -79,126 +79,10 @@
 
   </div>
 
-
-  <div id="status-bar">
-    <span class="status-item">
-      <span id="conn-dot" class="conn-dot" title="Connection"></span>
-      <span id="conn-text">connecting</span>
-    </span>
-    <span class="status-item" id="status-product"
-          title="The product that answers">—</span>
-    <span class="status-sep" aria-hidden="true">/</span>
-    <span class="status-item" id="status-model"
-          title="The model that answers">—</span>
-    <span class="status-right">
-      <span class="status-item" id="status-tools" title="Tools this agent can reach">—</span>
-
-      <span class="status-item usage" id="status-usage" title="What this session has spent">
-        <span id="usage-text">—</span>
-        <span class="usage-bar" aria-hidden="true"><span id="usage-fill"></span></span>
-      </span>
-    </span>
-  </div>
-
-  <dialog id="config-dialog" aria-labelledby="config-title">
-    <form method="dialog" class="config-head">
-      <div id="config-title" class="config-title">Agent configuration</div>
-      <button type="submit" class="config-close" title="Close (Esc)" aria-label="Close">✕</button>
-    </form>
-
-    <div class="config-body">
-
-      <section class="config-section">
-        <div class="panel-title">Where the conversation goes</div>
-        <label class="field">
-          <span>Product</span>
-          <select id="product-select"></select>
-        </label>
-        <label class="field" id="protocol-field" hidden>
-          <span>Protocol</span>
-          <select id="protocol-select"></select>
-          <small id="protocol-note"></small>
-        </label>
-        <label class="field">
-          <span>Address</span>
-          <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the product's own">
-        </label>
-        <div id="gw-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Model</div>
-        <label class="field" id="md-name-field">
-          <span>Name</span>
-          <select id="md-name"></select>
-        </label>
-        <label class="field" id="md-typed-field" hidden>
-          <span>Type a name</span>
-          <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="a model this product serves">
-        </label>
-        <small id="md-loading" hidden>Reading this product's catalogue…</small>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">How it answers</div>
-        <label class="field">
-          <span>Temperature</span>
-          <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
-        </label>
-        <label class="field">
-          <span>Reasoning effort</span>
-          <select id="md-reasoning-effort">
-            <option value="auto">auto (the product decides)</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Reasoning budget</span>
-          <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Max tokens</span>
-          <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
-        </label>
-        <label class="field">
-          <span>Top P</span>
-          <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                 placeholder="the product's own">
-        </label>
-        <label class="field">
-          <span>Seed</span>
-          <input id="md-seed" type="number" step="1" placeholder="not pinned">
-        </label>
-        <label class="field">
-          <span>Context window</span>
-          <input id="md-context-window" type="number" min="1" step="1"
-                 placeholder="whatever the model holds">
-        </label>
-        <div id="md-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Session settings</div>
-
-        <div id="settings-rows"></div>
-        <button id="settings-reset" type="button" title="Drop this session's changes and go back to the agent's configuration">
-          Reset to the agent's configuration
-        </button>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Tools</div>
-        <ul id="panel-tools" class="tool-list"></ul>
-      </section>
-      <div class="product-actions">
-        <button id="config-save" type="button" class="product-button product-button-primary">Save</button>
-      </div>
-    </div>
-  </dialog>
-
 </div>
 
+<!-- Scripts load in dependency order: core before shell, input after core,
+     app.js last. Do not reorder without checking module dependencies. -->
 <script src="input/approval.js"></script>
 <script src="blocks/blocks.js"></script>
 <script src="blocks/block-store.js"></script>
