@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 
 #include "pu/core/platform.hpp"
 #include "pu/core/error.hpp"
@@ -33,7 +34,7 @@ using namespace pu;
 
 namespace {
 
-class MockLLM : public LLMProvider {
+class MockLLM : public pu::tests::SyncLLM {
  public:
   explicit MockLLM(std::vector<ToolCall> calls, std::string content = "",
                    bool fire_calls_once = false)
@@ -73,7 +74,7 @@ class MockLLM : public LLMProvider {
   double per_round_credit_ = 0.0;
 };
 
-class OfferingLLM : public LLMProvider {
+class OfferingLLM : public pu::tests::SyncLLM {
  public:
   OfferingLLM(std::string wanted, std::string content = "")
       : wanted_(std::move(wanted)), content_(std::move(content)) {}
@@ -111,14 +112,14 @@ class OfferingLLM : public LLMProvider {
   bool asked_ = false;
 };
 
-class FailingLLM : public LLMProvider {
+class FailingLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
     throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   }
 };
 
-class CapturingLLM : public LLMProvider {
+class CapturingLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& request) override {
     history_.assign(request.history.begin(), request.history.end());
@@ -134,7 +135,7 @@ class CapturingLLM : public LLMProvider {
   std::vector<ChatMessage> history_;
 };
 
-class StoppingLLM : public LLMProvider {
+class StoppingLLM : public pu::tests::SyncLLM {
  public:
   StoppingLLM(std::string content, std::string finish_reason, std::string model = "",
               std::string reasoning = "")
@@ -168,7 +169,7 @@ class StoppingLLM : public LLMProvider {
   std::string reasoning_;
 };
 
-class AbortingLLM : public LLMProvider {
+class AbortingLLM : public pu::tests::SyncLLM {
  public:
   explicit AbortingLLM(std::string reasoning) : reasoning_(std::move(reasoning)) {}
 
@@ -223,7 +224,7 @@ class NamedTool : public Tool {
   std::string name_;
 };
 
-class TwoCallLLM : public LLMProvider {
+class TwoCallLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& request) override {
     if (asked_) {
@@ -259,7 +260,7 @@ class TwoCallLLM : public LLMProvider {
 
 }  // namespace
 
-class ThrowingCallbackLLM : public LLMProvider {
+class ThrowingCallbackLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& request) override {
     if (request.on_output) request.on_output(TextOutputEvent("boom", true));

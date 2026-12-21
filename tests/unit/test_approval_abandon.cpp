@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/session.hpp"
 #include "pu/tools/bash.hpp"
@@ -21,7 +22,7 @@ tools::Pager& Store() {
   return pager;
 }
 
-class OneShotLLM : public LLMProvider {
+class OneShotLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ChatResult r;

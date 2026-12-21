@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 #include "pu/tools/toolbox.hpp"
 
 #include "pu/session/message.hpp"
@@ -20,7 +21,7 @@ using namespace pu::tests;
 
 namespace {
 
-class HandleLLM : public LLMProvider {
+class HandleLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& request) override {
     seen.push_back(request.previous_response_id);
@@ -67,7 +68,7 @@ TEST_CASE("A continuation handle rides on the request the fingerprint names",
 
 TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][continuation]") {
   Executor executor;
-  class ToolThenAnswer : public LLMProvider {
+  class ToolThenAnswer : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       seen.push_back(request.previous_response_id);
@@ -106,7 +107,7 @@ TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][conti
 
 TEST_CASE("A round that never answered leaves no handle behind", "[executor][continuation]") {
   Executor executor;
-  class FailingLLM : public LLMProvider {
+  class FailingLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       seen.push_back(request.previous_response_id);

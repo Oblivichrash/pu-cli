@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/message.hpp"
 #include "pu/tools/tool.hpp"
@@ -20,7 +21,7 @@ using namespace pu;
 
 namespace {
 
-class EndlessLLM : public LLMProvider {
+class EndlessLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ++rounds;
@@ -87,7 +88,7 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
 
 TEST_CASE("A stop read before a tool call keeps the rest of that round's calls from running",
           "[executor][stop]") {
-  class ThreeCallLLM : public LLMProvider {
+  class ThreeCallLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& /*request*/) override {
       ++rounds;
@@ -127,7 +128,7 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
 
 TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in order",
           "[executor][stop][replay]") {
-  class StreamingLLM : public LLMProvider {
+  class StreamingLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       request.on_output(ReasoningOutputEvent("first thought", true));
@@ -179,7 +180,7 @@ TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
   auto* counted = tracking.get();
   toolbox.RegisterTool(std::move(tracking));
 
-  class OneCallLLM : public LLMProvider {
+  class OneCallLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       ++rounds;
