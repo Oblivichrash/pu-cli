@@ -232,7 +232,7 @@ The child itself is given a signal and a bounded wait, then killed. A server is 
 
 ### HTTP streaming
 
-A provider's answer arrives as an SSE body the producer writes over the life of the request, and `BeastHttpClient::StreamResponse` reads it the way it is written: the header first, then the body in bounded pieces, each handed to the line parser as it lands. Reading the body to its end before parsing any of it collapses the stream into one delivery at the end, and every layer above is then streaming in name only — a page cannot show a reply growing, and a stop has nothing left to interrupt. The failure path is the exception: an error body is collected whole, because the message that says what went wrong is in it.
+A provider's answer arrives as an SSE body the producer writes over the life of the request. `BeastHttpClient::StreamRequestAsync` reads it the way it is written: the header first, then the body in bounded pieces, each handed to the line parser as it lands. `StreamRequest` is only a blocking adapter over that coroutine, so the synchronous and asynchronous turn paths see the same output timing. Reading the body to its end before parsing any of it would collapse the stream into one delivery at the end, and every layer above would then be streaming in name only — a page could not show a reply growing, and a stop would have nothing left to interrupt. The failure path is the exception: an error body is collected whole, because the message that says what went wrong is in it.
 
 ### WebSocket streaming
 

@@ -167,7 +167,7 @@ TEST_CASE("An async stream from an address that never answers names the body dea
   RunExpectCode(
       [&](net::io_context& ioc) -> net::awaitable<void> {
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
-                                           "{}", {}, ioc);
+                                           "{}", {}, [](char*, std::size_t) { return 0; }, ioc);
       },
       pu::core::errc::timed_out);
 }
@@ -180,7 +180,7 @@ TEST_CASE("An async write to a peer that never reads names the write deadline", 
   RunExpectCode(
       [&](net::io_context& ioc) -> net::awaitable<void> {
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
-                                           body, {}, ioc);
+                                           body, {}, [](char*, std::size_t) { return 0; }, ioc);
       },
       pu::core::errc::timed_out);
 }
@@ -205,7 +205,8 @@ TEST_CASE("An async stream started after cancellation reports cancellation", "[h
   RunExpectCode(
       [&](net::io_context& ioc) -> net::awaitable<void> {
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
-                                           "http://127.0.0.1:1/chat", "{}", {}, ioc,
+                                           "http://127.0.0.1:1/chat", "{}", {},
+                                           [](char*, std::size_t) { return 0; }, ioc,
                                            source.Token());
       },
       pu::core::errc::cancelled);
@@ -229,7 +230,8 @@ TEST_CASE("An interrupted async stream reports the signal", "[http][cancel][asyn
   RunExpectCode(
       [&](net::io_context& ioc) -> net::awaitable<void> {
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
-                                           "http://127.0.0.1:1/chat", "{}", {}, ioc);
+                                           "http://127.0.0.1:1/chat", "{}", {},
+                                           [](char*, std::size_t) { return 0; }, ioc);
       },
       pu::core::errc::interrupted);
 }

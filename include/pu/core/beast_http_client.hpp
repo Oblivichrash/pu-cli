@@ -28,11 +28,6 @@ class BeastHttpClient final : public HttpClient {
   BeastHttpClient(const BeastHttpClient&) = delete;
   BeastHttpClient& operator=(const BeastHttpClient&) = delete;
 
-  unsigned StreamRequest(HttpMethod method, const std::string& url, const std::string& body,
-                         const std::vector<std::string>& headers, WriteCallback write_cb,
-                         CancellationToken cancel_token = CancellationToken::None(),
-                         ResponseHeaderCallback header_cb = nullptr) override;
-
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 
   boost::asio::awaitable<Response> GetAsync(
@@ -41,9 +36,9 @@ class BeastHttpClient final : public HttpClient {
       boost::asio::io_context& ioc,
       CancellationToken cancel_token = CancellationToken::None()) override;
 
-  boost::asio::awaitable<Response> StreamRequestAsync(
+  boost::asio::awaitable<unsigned> StreamRequestAsync(
       HttpMethod method, const std::string& url, const std::string& body,
-      const std::vector<std::string>& headers,
+      const std::vector<std::string>& headers, WriteCallback write_cb,
       boost::asio::io_context& ioc,
       CancellationToken cancel_token = CancellationToken::None(),
       ResponseHeaderCallback header_cb = nullptr) override;

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/status_error.hpp"
 #include "pu/core/text.hpp"
@@ -222,122 +221,6 @@ beast::http::response<beast::http::string_body> ReadWithDeadline(net::io_context
   return res;
 }
 
-template <typename Stream>
-class BodyStream {
- public:
-  BodyStream(net::io_context& ioc, Stream& stream, beast::flat_buffer& buffer,
-             HttpBudgets budgets, WriteCallback& write_cb, std::string& error_body,
-             [[maybe_unused]] CancellationToken cancel_token, ResponseHeaderCallback& header_cb)
-      : ioc_(ioc),
-        stream_(stream),
-        budgets_(budgets),
-        buffer_(buffer),
-        write_cb_(write_cb),
-        header_cb_(header_cb),
-        error_body_(error_body),
-        cancel_token_(cancel_token) {
-    parser_.body_limit(64 * 1024 * 1024);
-  }
-
-  unsigned Read() {
-    ioc_.restart();
-    ReadHeader();
-    ioc_.run();
-    if (reported_) {
-      ThrowDeadline(reported_, header_failed_ ? "response header" : "response body",
-                   header_failed_ ? budgets_.header_idle : budgets_.stream_idle);
-    }
-    if (is_error_) error_body_ = std::move(collected_);
-    return status_;
-  }
-
- private:
-  void Arm(std::chrono::milliseconds budget) {
-    beast::get_lowest_layer(stream_).expires_after(budget);
-  }
-
-  void ReadHeader() {
-    Arm(budgets_.header_idle);
-    beast::http::async_read_header(
-        stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
-          if (ec) {
-            reported_ = ec;
-            header_failed_ = true;
-            return;
-          }
-          status_ = parser_.get().result_int();
-          is_error_ = status_ >= 400;
-          if (is_error_) retry_after_ = HeaderOf(parser_.get(), beast::http::field::retry_after);
-          if (header_cb_) {
-            for (const auto& field : parser_.get()) {
-              header_cb_(std::string(field.name_string()), std::string(field.value()));
-            }
-          }
-          ReadPiece();
-        });
-  }
-
-  void ReadPiece() {
-    if (parser_.is_done()) return;
-
-    parser_.get().body().data = piece_;
-    parser_.get().body().size = sizeof(piece_);
-    Arm(budgets_.stream_idle);
-    beast::http::async_read_some(
-        stream_, buffer_, parser_, [this](beast::error_code ec, std::size_t) {
-          if (ec == beast::http::error::need_buffer) ec = {};
-          if (ec) {
-            reported_ = ec;
-            return;
-          }
-          if (!OnPiece()) return;
-          ReadPiece();
-        });
-  }
-
-  bool OnPiece() {
-    const std::size_t produced = sizeof(piece_) - parser_.get().body().size;
-    if (produced == 0) return true;
-
-    if (is_error_) {
-      constexpr std::size_t kMaxErrorBody = 64 * 1024;
-      if (collected_.size() < kMaxErrorBody) {
-        collected_.append(piece_, std::min(produced, kMaxErrorBody - collected_.size()));
-      }
-      return true;
-    }
-
-    if (write_cb_(piece_, produced) == 0) {
-      refused_ = true;
-      return false;
-    }
-    return true;
-  }
-
- public:
-  bool Refused() const { return refused_; }
-  const std::string& RetryAfter() const { return retry_after_; }
-
- private:
-  net::io_context& ioc_;
-  Stream& stream_;
-  HttpBudgets budgets_;
-  beast::flat_buffer& buffer_;
-  WriteCallback& write_cb_;
-  ResponseHeaderCallback& header_cb_;
-  std::string& error_body_;
-  std::string retry_after_;
-  CancellationToken cancel_token_;
-  beast::http::response_parser<beast::http::buffer_body> parser_;
-  char piece_[16 * 1024];
-  std::string collected_;
-  beast::error_code reported_;
-  unsigned status_ = 0;
-  bool is_error_ = false;
-  bool refused_ = false;
-  bool header_failed_ = false;
-};
-
 }  // namespace
 
 namespace {
@@ -433,102 +316,6 @@ http::Response BeastHttpClient::Get(const std::string& url,
 
   return Response{status, std::move(res.body())};
 }
-
-unsigned BeastHttpClient::StreamRequest(HttpMethod method, const std::string& url,
-                                     const std::string& body,
-                                     const std::vector<std::string>& headers,
-                                     WriteCallback write_cb, CancellationToken cancel_token,
-                                     ResponseHeaderCallback header_cb) {
-  const beast::http::verb verb =
-      method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
-  auto start = std::chrono::steady_clock::now();
-
-  try {
-    CheckCancel(cancel_token);
-
-    const auto parts = http::Url::Parse(url);
-  if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{core::errc::invalid_request, "refusing a plaintext http request to " + std::string(parts.address())};
-  }
-    const bool use_ssl = parts.is_https();
-
-    net::io_context ioc;
-    tcp::resolver resolver(ioc);
-    beast::tcp_stream stream(ioc);
-
-    auto endpoints = resolver.resolve(std::string(parts.address()), std::string(parts.port()));
-    CheckCancel(cancel_token);
-    ConnectWithDeadline(ioc, stream, endpoints, budgets_);
-    CheckCancel(cancel_token);
-
-    unsigned status = 0;
-    std::string error_body;
-    std::string retry_after;
-
-    if (use_ssl) {
-      beast::ssl_stream<beast::tcp_stream> ssl_stream(std::move(stream), ssl_ctx_);
-      ConfigureSslStream(ssl_stream, parts.address());
-      HandshakeWithDeadline(ioc, ssl_stream, budgets_);
-      CheckCancel(cancel_token);
-
-      beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
-      ApplyHeaders(req, std::string(parts.address()), body, headers);
-      WriteWithDeadline(ioc, ssl_stream, req, budgets_.write_idle);
-      CheckCancel(cancel_token);
-
-      beast::flat_buffer buffer;
-      BodyStream<decltype(ssl_stream)> reader(ioc, ssl_stream, buffer, budgets_, write_cb,
-                                              error_body, cancel_token, header_cb);
-      status = reader.Read();
-      retry_after = reader.RetryAfter();
-      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
-
-      auto end = std::chrono::steady_clock::now();
-      auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-      SetLogDurationMs(duration_ms);
-      spdlog::trace("HTTP {} {} {}ms", url, status, duration_ms);
-      ClearLogDurationMs();
-
-      beast::error_code ec;
-      beast::get_lowest_layer(ssl_stream).socket().shutdown(tcp::socket::shutdown_both, ec);
-    } else {
-      beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
-      ApplyHeaders(req, std::string(parts.address()), body, headers);
-      WriteWithDeadline(ioc, stream, req, budgets_.write_idle);
-      CheckCancel(cancel_token);
-
-      beast::flat_buffer buffer;
-      BodyStream<beast::tcp_stream> reader(ioc, stream, buffer, budgets_, write_cb, error_body,
-                                           cancel_token, header_cb);
-      status = reader.Read();
-      retry_after = reader.RetryAfter();
-      if (reader.Refused()) throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
-
-      auto end = std::chrono::steady_clock::now();
-      auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-      SetLogDurationMs(duration_ms);
-      spdlog::trace("HTTP {} {} {}ms", url, status, duration_ms);
-      ClearLogDurationMs();
-
-      beast::error_code ec;
-      stream.socket().shutdown(tcp::socket::shutdown_both, ec);
-    }
-
-    if (status >= 400) ThrowStatus(status, url, error_body, retry_after);
-    return status;
-
-  } catch (const std::exception& e) {
-    auto end = std::chrono::steady_clock::now();
-    auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-    SetLogDurationMs(duration_ms);
-    spdlog::trace("HTTP {} error: {} {}ms", url, e.what(), duration_ms);
-    ClearLogDurationMs();
-    throw;
-  }
-}
-
-
-
 
 boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
     const std::string& url,
@@ -629,10 +416,11 @@ boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
 }
 
 
-boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
+boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
-    const std::vector<std::string>& headers, boost::asio::io_context& ioc,
-    CancellationToken cancel_token, ResponseHeaderCallback header_cb) {
+    const std::vector<std::string>& headers, WriteCallback write_cb,
+    boost::asio::io_context& ioc, CancellationToken cancel_token,
+    ResponseHeaderCallback header_cb) {
   CheckCancel(cancel_token);
   const beast::http::verb verb =
       method == HttpMethod::kGet ? beast::http::verb::get : beast::http::verb::post;
@@ -671,60 +459,84 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
   beast::http::request<beast::http::string_body> req(verb, std::string(parts.target()), 11);
   ApplyHeaders(req, std::string(parts.address()), body, headers);
 
+  const auto write = [&](auto& active_stream) -> boost::asio::awaitable<void> {
+    beast::get_lowest_layer(active_stream).expires_after(budgets_.write_idle);
+    beast::error_code write_ec;
+    co_await beast::http::async_write(
+        active_stream, req, net::redirect_error(net::use_awaitable, write_ec));
+    if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+  };
+
   if (use_ssl) {
-    beast::get_lowest_layer(*ssl_stream).expires_after(budgets_.write_idle);
-    beast::error_code write_ec;
-    co_await beast::http::async_write(
-        *ssl_stream, req, net::redirect_error(net::use_awaitable, write_ec));
-    if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+    co_await write(*ssl_stream);
   } else {
-    stream.expires_after(budgets_.write_idle);
-    beast::error_code write_ec;
-    co_await beast::http::async_write(
-        stream, req, net::redirect_error(net::use_awaitable, write_ec));
-    if (write_ec) ThrowDeadline(write_ec, "request write", budgets_.write_idle);
+    co_await write(stream);
   }
 
   beast::flat_buffer buffer;
-  beast::http::response_parser<beast::http::string_body> parser;
+  beast::http::response_parser<beast::http::buffer_body> parser;
   parser.body_limit(64 * 1024 * 1024);
 
+  const auto read_header = [&](auto& active_stream) -> boost::asio::awaitable<void> {
+    beast::get_lowest_layer(active_stream).expires_after(budgets_.header_idle);
+    beast::error_code header_ec;
+    co_await beast::http::async_read_header(
+        active_stream, buffer, parser, net::redirect_error(net::use_awaitable, header_ec));
+    if (header_ec) ThrowDeadline(header_ec, "response header", budgets_.header_idle);
+  };
+
   if (use_ssl) {
-    beast::get_lowest_layer(*ssl_stream).expires_after(budgets_.header_idle);
-    beast::error_code header_ec;
-    co_await beast::http::async_read_header(
-        *ssl_stream, buffer, parser, net::redirect_error(net::use_awaitable, header_ec));
-    if (header_ec) ThrowDeadline(header_ec, "response header", budgets_.header_idle);
+    co_await read_header(*ssl_stream);
   } else {
-    stream.expires_after(budgets_.header_idle);
-    beast::error_code header_ec;
-    co_await beast::http::async_read_header(
-        stream, buffer, parser, net::redirect_error(net::use_awaitable, header_ec));
-    if (header_ec) ThrowDeadline(header_ec, "response header", budgets_.header_idle);
+    co_await read_header(stream);
   }
 
   const unsigned status = parser.get().result_int();
+  const bool is_error = status >= 400;
   if (header_cb) {
     for (const auto& field : parser.get()) {
       header_cb(std::string(field.name_string()), std::string(field.value()));
     }
   }
 
+  std::string error_body;
+  char piece[16 * 1024];
+  constexpr std::size_t kMaxErrorBody = 64 * 1024;
+  const auto retry_after = HeaderOf(parser.get(), beast::http::field::retry_after);
+
   // A cancel that arrives while the body is in flight is left for the caller: the turn keeps
   // what already arrived rather than losing it here.
   while (!parser.is_done()) {
+    parser.get().body().data = piece;
+    parser.get().body().size = sizeof(piece);
+
+    const auto read_some = [&](auto& active_stream) -> boost::asio::awaitable<void> {
+      beast::get_lowest_layer(active_stream).expires_after(budgets_.stream_idle);
+      beast::error_code body_ec;
+      co_await beast::http::async_read_some(
+          active_stream, buffer, parser, net::redirect_error(net::use_awaitable, body_ec));
+      if (body_ec == beast::http::error::need_buffer) body_ec = {};
+      if (body_ec) ThrowDeadline(body_ec, "response body", budgets_.stream_idle);
+    };
+
     if (use_ssl) {
-      beast::get_lowest_layer(*ssl_stream).expires_after(budgets_.stream_idle);
-      beast::error_code body_ec;
-      co_await beast::http::async_read_some(
-          *ssl_stream, buffer, parser, net::redirect_error(net::use_awaitable, body_ec));
-      if (body_ec) ThrowDeadline(body_ec, "response body", budgets_.stream_idle);
+      co_await read_some(*ssl_stream);
     } else {
-      stream.expires_after(budgets_.stream_idle);
-      beast::error_code body_ec;
-      co_await beast::http::async_read_some(
-          stream, buffer, parser, net::redirect_error(net::use_awaitable, body_ec));
-      if (body_ec) ThrowDeadline(body_ec, "response body", budgets_.stream_idle);
+      co_await read_some(stream);
+    }
+
+    const std::size_t produced = sizeof(piece) - parser.get().body().size;
+    if (produced == 0) continue;
+
+    if (is_error) {
+      if (error_body.size() < kMaxErrorBody) {
+        error_body.append(piece, std::min(produced, kMaxErrorBody - error_body.size()));
+      }
+      continue;
+    }
+
+    if (write_cb(piece, produced) == 0) {
+      throw std::system_error{core::errc::cancelled, "the reader stopped the stream"};
     }
   }
 
@@ -736,11 +548,8 @@ boost::asio::awaitable<Response> BeastHttpClient::StreamRequestAsync(
     stream.socket().shutdown(tcp::socket::shutdown_both, ec);
   }
 
-  if (status >= 400) {
-    ThrowStatus(status, url, parser.get().body(),
-                HeaderOf(parser.get(), beast::http::field::retry_after));
-  }
-  co_return Response{status, parser.get().body()};
+  if (is_error) ThrowStatus(status, url, error_body, retry_after);
+  co_return status;
 }
 
 }  // namespace pu::http

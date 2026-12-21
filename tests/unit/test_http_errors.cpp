@@ -303,7 +303,35 @@ TEST_CASE("An async stream refuses a remote plaintext URL", "[http][errors][asyn
   RunExpectCode(
       [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
-                                           "http://example.com/v1/chat", "{}", {}, ioc);
+                                           "http://example.com/v1/chat", "{}", {},
+                                           [](char*, std::size_t) { return 0; }, ioc);
       },
       pu::core::errc::invalid_request);
+}
+
+TEST_CASE("An async stream hands body pieces to the consumer", "[http][errors][async]") {
+  pu::tests::FakeHttpServer server(200, "streamed content");
+  pu::http::BeastHttpClient client;
+  std::string received;
+  bool finished = false;
+
+  boost::asio::io_context ioc;
+  boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<void> {
+        co_await client.StreamRequestAsync(
+            pu::http::HttpMethod::kPost,
+            "http://127.0.0.1:" + std::to_string(server.Port()) + "/v1/chat", "{}", {},
+            [&](char* data, std::size_t size) {
+              received.append(data, size);
+              return size;
+            },
+            ioc);
+        finished = true;
+      },
+      boost::asio::detached);
+  ioc.run();
+
+  REQUIRE(finished);
+  REQUIRE(received == "streamed content");
 }

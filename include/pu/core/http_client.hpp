@@ -5,8 +5,11 @@
 #include "pu/core/cancellation.hpp"
 
 #include <boost/asio.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/use_future.hpp>
 #include <chrono>
 #include <functional>
+#include <future>
 #include <utility>
 #include <string>
 #include <vector>
@@ -39,14 +42,24 @@ class HttpClient {
  public:
   virtual ~HttpClient() = default;
 
-  // Synchronous blocking interface: each call drives its own io_context,
-  // suited for CLI and other synchronous callers.
-  virtual unsigned StreamRequest(HttpMethod method, const std::string& url,
-                                 const std::string& body,
-                                 const std::vector<std::string>& headers,
-                                 WriteCallback write_cb,
-                                 CancellationToken cancel_token = CancellationToken::None(),
-                                 ResponseHeaderCallback header_cb = nullptr) = 0;
+  // Blocking adapter over StreamRequestAsync for callers without an io_context.
+  unsigned StreamRequest(HttpMethod method, const std::string& url,
+                         const std::string& body,
+                         const std::vector<std::string>& headers,
+                         WriteCallback write_cb,
+                         CancellationToken cancel_token = CancellationToken::None(),
+                         ResponseHeaderCallback header_cb = nullptr) {
+    boost::asio::io_context ioc;
+    auto done = boost::asio::co_spawn(
+        ioc,
+        [&]() -> boost::asio::awaitable<unsigned> {
+          co_return co_await StreamRequestAsync(method, url, body, headers, write_cb, ioc,
+                                                cancel_token, header_cb);
+        },
+        boost::asio::use_future);
+    ioc.run();
+    return done.get();
+  }
 
   unsigned PostStream(const std::string& url, const std::string& body,
                       const std::vector<std::string>& headers, WriteCallback write_cb,
@@ -65,9 +78,11 @@ class HttpClient {
       boost::asio::io_context& ioc,
       CancellationToken cancel_token = CancellationToken::None()) = 0;
 
-  virtual boost::asio::awaitable<Response> StreamRequestAsync(
+  // Success bodies are handed to write_cb as they arrive; the returned status is
+  // the transport's answer. Failure bodies stay on the exception the client raises.
+  virtual boost::asio::awaitable<unsigned> StreamRequestAsync(
       HttpMethod method, const std::string& url, const std::string& body,
-      const std::vector<std::string>& headers,
+      const std::vector<std::string>& headers, WriteCallback write_cb,
       boost::asio::io_context& ioc,
       CancellationToken cancel_token = CancellationToken::None(),
       ResponseHeaderCallback header_cb = nullptr) = 0;

@@ -110,7 +110,6 @@ class StreamingProvider : public LLMProvider {
   bool unread_truncated_ = false;
 
  private:
-  void Attempt(const ChatRequest& request);
   boost::asio::awaitable<void> AttemptAsync(
       const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token);
   boost::asio::awaitable<void> RunWithRetryAsync(

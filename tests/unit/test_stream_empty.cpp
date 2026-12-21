@@ -42,3 +42,42 @@ TEST_CASE("a stream with no valid data frames is refused", "[openai][stream]") {
     REQUIRE(e.code() == llm::errc::bad_response);
   }
 }
+
+
+TEST_CASE("an async stream reports a data frame as it arrives", "[openai][stream][async]") {
+  auto config = ChatCompletionsProvider::Config{};
+  config.model = "gpt-4o-mini";
+  config.api_key = "test-key";
+  config.protocol = products::Protocol::kChatCompletions;
+  config.address = "https://api.openai.com/v1";
+  Harness harness(std::move(config));
+
+  std::vector<std::string> delivered;
+  harness.Mock().simulate_response = [&](const std::string&, const std::string&,
+                                         const std::vector<std::string>&,
+                                         pu::http::WriteCallback write) {
+    std::string first = R"(data: {"choices":[{"delta":{"content":"first"}}]})" "\n\n";
+    write(first.data(), first.size());
+    REQUIRE(delivered == std::vector<std::string>{"first"});
+
+    std::string second = R"(data: {"choices":[{"delta":{"content":"second"}}]})" "\n\n";
+    write(second.data(), second.size());
+  };
+
+  ChatMessage message;
+  message.id = 1;
+  message.timestamp = "now";
+  message.role = "user";
+  message.SetText("Hi");
+  std::vector<ChatMessage> history = {message};
+  ChatRequest request(history, {}, [&](const OutputEvent& event) {
+    if (event.kind == OutputEvent::Kind::kText && !event.text.empty()) {
+      delivered.push_back(event.text);
+    }
+  });
+
+  const ChatResult result = harness.SendAsync(request);
+
+  REQUIRE(result.Content() == "firstsecond");
+  REQUIRE(delivered == std::vector<std::string>{"first", "second"});
+}

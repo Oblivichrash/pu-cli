@@ -17,16 +17,6 @@ namespace pu::tests {
 
 class MockHttpClient : public pu::http::HttpClient {
  public:
-  unsigned StreamRequest(pu::http::HttpMethod method, const std::string& url,
-                         const std::string& body, const std::vector<std::string>& headers,
-                         pu::http::WriteCallback write_cb,
-                         pu::CancellationToken cancel_token = CancellationToken::None(),
-                         pu::http::ResponseHeaderCallback = nullptr) override {
-    Record(method, url, body, headers, cancel_token);
-    Respond(url, body, headers, write_cb);
-    return simulated_status;
-  }
-
   pu::http::Response Get(const std::string& url,
                          const std::vector<std::string>& headers) override {
     last_url = url;
@@ -48,22 +38,15 @@ class MockHttpClient : public pu::http::HttpClient {
     co_return pu::http::Response{200, {}};
   }
 
-  boost::asio::awaitable<pu::http::Response> StreamRequestAsync(
+  boost::asio::awaitable<unsigned> StreamRequestAsync(
       pu::http::HttpMethod method, const std::string& url, const std::string& body,
-      const std::vector<std::string>& headers, boost::asio::io_context& ioc,
-      pu::CancellationToken cancel_token = CancellationToken::None(),
+      const std::vector<std::string>& headers, pu::http::WriteCallback write_cb,
+      boost::asio::io_context& ioc, pu::CancellationToken cancel_token = CancellationToken::None(),
       pu::http::ResponseHeaderCallback = nullptr) override {
     (void)ioc;
     Record(method, url, body, headers, cancel_token);
-    std::string streamed;
-    Respond(url, body, headers, [&](char* ptr, std::size_t size) {
-      streamed.append(ptr, size);
-      return size;
-    });
-    if (simulated_status >= 400) {
-      throw std::system_error{pu::core::errc::invalid_request, "mock HTTP status " + std::to_string(simulated_status)};
-    }
-    co_return pu::http::Response{simulated_status, std::move(streamed)};
+    Respond(url, body, headers, write_cb);
+    co_return simulated_status;
   }
 
   pu::http::HttpMethod last_method = pu::http::HttpMethod::kPost;
