@@ -7,15 +7,15 @@
 
 #include <boost/asio.hpp>
 
-#include <atomic>
 #include <chrono>
-#include <memory>
+#include <exception>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 #include "pu/core/beast_http_client.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"
 
 namespace {
@@ -70,6 +70,42 @@ class SilentServer {
   bool send_headers_ = false;
 };
 
+pu::http::HttpBudgets ShortBudgets() {
+  return pu::http::HttpBudgets{.connect = std::chrono::milliseconds(50),
+                               .header_idle = std::chrono::milliseconds(50),
+                               .write_idle = std::chrono::milliseconds(50),
+                               .stream_idle = std::chrono::milliseconds(50),
+                               .read_idle = std::chrono::milliseconds(50)};
+}
+
+template <typename Operation>
+void RunExpectCode(Operation&& operation, const std::error_code& expected,
+                   std::chrono::milliseconds limit = std::chrono::seconds(1)) {
+  net::io_context ioc;
+  std::exception_ptr failure;
+  net::co_spawn(ioc,
+                [&]() -> net::awaitable<void> {
+                  try {
+                    co_await operation(ioc);
+                  } catch (...) {
+                    failure = std::current_exception();
+                  }
+                  co_return;
+                },
+                net::detached);
+  ioc.run_for(limit);
+  ioc.restart();
+  ioc.run_for(std::chrono::milliseconds(1));
+  ioc.stop();
+
+  REQUIRE(failure != nullptr);
+  try {
+    std::rethrow_exception(failure);
+  } catch (const std::system_error& e) {
+    CHECK(e.code() == expected);
+  }
+}
+
 }  // namespace
 
 TEST_CASE("A read from an address that never answers comes back instead of hanging", "[http][deadline]") {
@@ -89,12 +125,7 @@ TEST_CASE("A read from an address that never answers comes back instead of hangi
 
 TEST_CASE("A response that sends headers but no body names the body deadline", "[http][deadline]") {
   SilentServer server(true);
-  pu::http::BeastHttpClient client(
-      pu::http::HttpBudgets{.connect = std::chrono::milliseconds(50),
-                            .header_idle = std::chrono::milliseconds(50),
-                            .write_idle = std::chrono::milliseconds(50),
-                            .stream_idle = std::chrono::milliseconds(50),
-                            .read_idle = std::chrono::milliseconds(50)});
+  pu::http::BeastHttpClient client(ShortBudgets());
 
   try {
     client.PostStream(server.Url() + "/chat", "{}", {}, [](char*, std::size_t) { return 0; });
@@ -107,12 +138,7 @@ TEST_CASE("A response that sends headers but no body names the body deadline", "
 
 TEST_CASE("A peer that stops reading the request names the write deadline", "[http][deadline]") {
   SilentServer server;
-  pu::http::BeastHttpClient client(
-      pu::http::HttpBudgets{.connect = std::chrono::milliseconds(50),
-                            .header_idle = std::chrono::milliseconds(50),
-                            .write_idle = std::chrono::milliseconds(50),
-                            .stream_idle = std::chrono::milliseconds(50),
-                            .read_idle = std::chrono::milliseconds(50)});
+  pu::http::BeastHttpClient client(ShortBudgets());
   const std::string body(16 * 1024 * 1024, 'x');
 
   try {
@@ -121,4 +147,89 @@ TEST_CASE("A peer that stops reading the request names the write deadline", "[ht
   } catch (const std::system_error& e) {
     CHECK(std::string(e.what()).find("request write timed out after 50ms") != std::string::npos);
   }
+}
+
+TEST_CASE("An async read from an address that never answers names the body deadline", "[http][deadline][async]") {
+  SilentServer server;
+  pu::http::BeastHttpClient client(ShortBudgets());
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.GetAsync(server.Url() + "/models", {}, ioc);
+      },
+      pu::core::errc::timed_out);
+}
+
+TEST_CASE("An async stream from an address that never answers names the body deadline", "[http][deadline][async]") {
+  SilentServer server;
+  pu::http::BeastHttpClient client(ShortBudgets());
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
+                                           "{}", {}, ioc);
+      },
+      pu::core::errc::timed_out);
+}
+
+TEST_CASE("An async write to a peer that never reads names the write deadline", "[http][deadline][async]") {
+  SilentServer server;
+  pu::http::BeastHttpClient client(ShortBudgets());
+  const std::string body(16 * 1024 * 1024, 'x');
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
+                                           body, {}, ioc);
+      },
+      pu::core::errc::timed_out);
+}
+
+TEST_CASE("An async GET started after cancellation reports cancellation", "[http][cancel][async]") {
+  pu::http::BeastHttpClient client;
+  auto source = pu::MakeCancellationSource();
+  source.Request();
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.GetAsync("http://127.0.0.1:1/models", {}, ioc, source.Token());
+      },
+      pu::core::errc::cancelled);
+}
+
+TEST_CASE("An async stream started after cancellation reports cancellation", "[http][cancel][async]") {
+  pu::http::BeastHttpClient client;
+  auto source = pu::MakeCancellationSource();
+  source.Request();
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
+                                           "http://127.0.0.1:1/chat", "{}", {}, ioc,
+                                           source.Token());
+      },
+      pu::core::errc::cancelled);
+}
+
+TEST_CASE("An interrupted async GET reports the signal", "[http][cancel][async]") {
+  pu::http::BeastHttpClient client;
+  client.SetInterruptChecker([] { return true; });
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.GetAsync("http://127.0.0.1:1/models", {}, ioc);
+      },
+      pu::core::errc::interrupted);
+}
+
+TEST_CASE("An interrupted async stream reports the signal", "[http][cancel][async]") {
+  pu::http::BeastHttpClient client;
+  client.SetInterruptChecker([] { return true; });
+
+  RunExpectCode(
+      [&](net::io_context& ioc) -> net::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
+                                           "http://127.0.0.1:1/chat", "{}", {}, ioc);
+      },
+      pu::core::errc::interrupted);
 }

@@ -12,6 +12,7 @@
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
+#include <exception>
 #include <string>
 #include <system_error>
 #include <stdexcept>
@@ -258,4 +259,51 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   // A failure that is not a system_error carries no code and no category to read, so the
   // route answers 500 for it rather than guessing which half of the table it belongs to.
   REQUIRE(StatusFor(std::runtime_error("no code at all")) == 500);
+}
+
+
+template <typename Operation>
+void RunExpectCode(Operation&& operation, const std::error_code& expected) {
+  boost::asio::io_context ioc;
+  std::exception_ptr failure;
+  boost::asio::co_spawn(ioc,
+                        [&]() -> boost::asio::awaitable<void> {
+                          try {
+                            co_await operation(ioc);
+                          } catch (...) {
+                            failure = std::current_exception();
+                          }
+                          co_return;
+                        },
+                        boost::asio::detached);
+  ioc.run_for(std::chrono::seconds(1));
+  ioc.restart();
+  ioc.run_for(std::chrono::milliseconds(1));
+  ioc.stop();
+
+  REQUIRE(failure != nullptr);
+  try {
+    std::rethrow_exception(failure);
+  } catch (const std::system_error& e) {
+    CHECK(e.code() == expected);
+  }
+}
+
+TEST_CASE("An async GET refuses a remote plaintext URL", "[http][errors][async]") {
+  pu::http::BeastHttpClient client;
+  RunExpectCode(
+      [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
+        co_await client.GetAsync("http://example.com/v1/models", {}, ioc);
+      },
+      pu::core::errc::invalid_request);
+}
+
+TEST_CASE("An async stream refuses a remote plaintext URL", "[http][errors][async]") {
+  pu::http::BeastHttpClient client;
+  RunExpectCode(
+      [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
+                                           "http://example.com/v1/chat", "{}", {}, ioc);
+      },
+      pu::core::errc::invalid_request);
 }
