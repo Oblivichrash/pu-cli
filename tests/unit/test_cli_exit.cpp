@@ -77,6 +77,24 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
   if (was_set) pu::platform::ShutdownToken().Request(); else pu::platform::ShutdownToken().Reset();
 }
 
+TEST_CASE("A blocking turn keeps the async error classification", "[cli][exit]") {
+  pu::tests::ServeHarness harness;
+  pu::tests::WriteAgentsFile(harness.Home(), kClosedPort, "ollama", "", "", 0, "", {},
+                             "not an address at all");
+
+  pu::tests::ScopedWorkingDir in_workspace(harness.Home());
+  pu::Runtime runtime;
+  runtime.Initialize();
+
+  const pu::ExecutionResult direct = runtime.ProcessInput("hello", pu::CancellationToken::None(), nullptr,
+                                                          pu::CancellationToken::None(), {}, false);
+  REQUIRE(direct.has_error);
+  REQUIRE(direct.error_code == pu::core::errc::invalid_url);
+  REQUIRE(pu::cli::detail::StatusForAsk(direct) == 1);
+
+  runtime.Shutdown();
+}
+
 TEST_CASE("A prompt that begins with a slash is a prompt in ask, a command in chat",
           "[cli][exit]") {
   pu::tests::ServeHarness harness;
