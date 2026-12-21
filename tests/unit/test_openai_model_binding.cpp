@@ -264,8 +264,8 @@ TEST_CASE("ChatCompletionsProvider tool calling stream", "[openai][tools]") {
 }
 
 TEST_CASE("ChatCompletionsProvider turns thinking off with the level the api names", "[openai]") {
-  // DeepSeek reads a top-level none and stops reasoning; the extra_body marker
-  // this used to send was accepted and inert there, so thinking went on anyway.
+  // DeepSeek reads a top-level none and stops reasoning; the request carries no
+  // extra_body marker that would leave reasoning on.
   auto config = RemoteConfig("deepseek-reasoner", "https://api.deepseek.com/v1");
   config.api_key = "test-key";
   SetNativeEffort(config, "none");

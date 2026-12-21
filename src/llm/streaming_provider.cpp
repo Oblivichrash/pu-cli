@@ -232,9 +232,8 @@ ChatResult StreamingProvider::Chat(const ChatRequest& request) {
   unread_bytes_ = 0;
   unread_truncated_ = false;
 
-  // Lambda to extract HTTP retry context from a caught system_error.
-  // This replaces the generic BodyOf/RetryAfterOf/BusinessCodeOf helpers
-  // with a single dynamic_cast at the call site.
+  // The retry context is carried on the system_error; read it at the call site
+  // so the code and the upstream words survive the retry decision.
   auto http_context = [this](const std::system_error& e) -> core::HttpRetryContext {
     const auto* carried = dynamic_cast<const http::StatusError*>(&e);
     if (!carried) return {};
@@ -309,7 +308,7 @@ void StreamingProvider::Attempt(const ChatRequest& request) {
     send(body);
   } catch (const std::system_error& e) {
     // A continuation the provider will not take is the caller's to replay, and `throw` keeps the
-    // code the caller reads: rebuilding the failure from its own message used to drop it.
+    // code the caller reads.
     if (request.previous_response_id) throw;
     // A turn that already began is not replayed: the model has said something.
     if (wrote) throw;

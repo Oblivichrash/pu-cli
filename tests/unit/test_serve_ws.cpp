@@ -233,9 +233,8 @@ class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
 };
 
 // A messages endpoint whose first reply writes text and then calls write_file,
-// and whose second reply writes more text. It reproduces the live-order bug:
-// both text spans used to be streamed under one block id, so the second span
-// appeared at the first block's position until the page was refreshed.
+// and whose second reply writes more text. Each text span has its own block id,
+// including the span that follows the tool call.
 class TextThenToolEndpoint : public pu::tests::FakeHttpServer {
  public:
   TextThenToolEndpoint()

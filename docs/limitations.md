@@ -5,7 +5,7 @@ What this build does not do, or does deliberately in a way a reader would otherw
 ## What no test catches
 
 - **The browser modules are not executed by any test.** `ctest` checks the source rules — every script in the tree has a tag, the tags resolve, the order keeps `app.js` last, relative links in documents resolve — but this repository has no JavaScript runtime in its toolchain, so a change is not parsed or run by the suite. What is covered underneath is the contract: a serve-stack test asserts the `page` envelope a replayed turn receives. What is not is a syntax error, a renamed function or a wrong DOM selector reaching a browser. The field names a module reads can be traced to their writer in `src/`, which is what caught the mismatches so far, but a reader doing that trace is the gate above source-level rules.
-- **Nothing checks that the C library symbols in a static archive are unique.** Two translation units in `pu_llm` defined `ProductName`, `ParseProductId` and four others identically. GNU ld resolves that silently; MSVC reports `LNK2005` and links nothing. The local gate could not have seen it, and until CI ran on Windows nothing did.
+- **Nothing checks that the C library symbols in a static archive are unique.** GNU ld resolves duplicate definitions silently; MSVC reports `LNK2005` and links nothing. A local gate on Linux cannot see the defect, so Windows CI is the check that catches it.
 
 ## What a turn does that a reader may not expect
 

@@ -768,7 +768,6 @@ TEST_CASE("A tool round keeps one user message and one reply",
   REQUIRE(messages[2].tool_call_id == "call_1");
   REQUIRE(messages[3].role == "tool");
   REQUIRE(messages[3].tool_call_id == "call_2");
-  // The old code appended a user note after the receipts; it is gone.
   for (const ChatMessage& msg : messages) {
     REQUIRE(msg.Text().find("stopped: wrong file") == std::string::npos);
   }
