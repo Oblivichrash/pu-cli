@@ -122,6 +122,17 @@ TEST_CASE("The list says what each command answers", "[options]") {
   REQUIRE(visible == line.commands.size() - 1);
 }
 
+TEST_CASE("The agents page says what --json prints", "[options]") {
+  const pu::cli::CommandLine line = pu::cli::BuildCommandLine();
+  const po::options_description& page = line.HelpFor("agents");
+
+  REQUIRE(Names(page, "json"));
+
+  std::ostringstream printed;
+  printed << page;
+  REQUIRE(printed.str().find("JSON") != std::string::npos);
+}
+
 TEST_CASE("A hint belongs to its command's page and nowhere else", "[options]") {
   const pu::cli::CommandLine line = pu::cli::BuildCommandLine();
 

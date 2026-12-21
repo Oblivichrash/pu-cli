@@ -17,6 +17,8 @@ Every command runs as if started in `-C DIR`, if given. A `.pu/` directory carri
 
 `ask` does not write the session. `chat` does; `/rewind` and `/model-binding` are chat commands. A prompt may be an argument, piped stdin, or `-` for stdin.
 
+`pu agents` answers with the configured agent: its `name`, its `description`, the `product` that answers it and the `model` it names. Without `--json` the same four facts are printed as lines; with it they are one object, `{"name", "description", "product", "model"}`, and a workspace with no agent answers `null`. The chat command `/agents` prints the same lines.
+
 `delegate` is the command-line form of the model's `ask_dir` tool: the question is the whole of the child turn, and only the answer returns. `--agent` names a child directory whose `.pu/agents.json` names that same agent; a directory named by `ask_dir` must already carry its own `.pu/agents.json`, and nothing creates it. The child gets one hop and no `ask_dir` of its own.
 
 Several agents run side by side as several workspaces: each directory is one agent with its own `.pu/agents.json`, and each workspace that wants a page runs its own `pu serve --port N` -- one port per agent, one page per agent. The workspaces connect through delegation: the parent's `delegates` names the child directory, and the child's `delegation: "open"` says it accepts the call; both sides must agree, and [design/multi-agent.md](design/multi-agent.md) owns the model.

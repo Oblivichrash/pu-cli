@@ -55,7 +55,7 @@ CommandLine BuildCommandLine() {
   };
 
   const std::vector<CommandSpec> commands = {
-      {"agents", "list the agents in agents.json and the product each one names"},
+      {"agents", "show the configured agent and the product that answers it"},
       {"ask", "send one prompt to an agent and print the answer"},
       {"chat", "hold a conversation: one turn per line, until you leave"},
       {"check", "read agents.json and report what it resolves to, without asking a provider"},
@@ -102,7 +102,7 @@ CommandLine BuildCommandLine() {
       "model", "model to use with --product; a product names an address, not a model", cli::Arity::kOne};
 
   const std::map<std::string, std::vector<cli::OptionSpec>> option_table = {
-      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", cli::Arity::kNone}}},
+      {"agents", {{"json", "print the configured agent as one JSON object, for a pipe", cli::Arity::kNone}}},
       {"ask",
        {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", cli::Arity::kOne},
         {"image", "a picture to put on the message, repeated for each one", cli::Arity::kMany},
