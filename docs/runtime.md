@@ -117,11 +117,11 @@ Runtime.ProcessInput(input, ...)
     └── Is message? ──► Session.CreateProvider()
                          │
                          ▼
-                       Executor.Execute()          (session-state-free)
+                       Executor.ExecuteAsync()     (session-state-free)
                          │
                          ├── Inject system context into chat history
                          ├── Read the Conversation
-                         ├── LLMProvider.Chat()
+                         ├── LLMProvider.ChatAsync()
                          ├── Toolbox.ExecuteTool() → JSON response
                          ├── Store the tool result in the Conversation
                          ├── Repeat tool loop if tool calls present
@@ -167,9 +167,9 @@ The tool loop holds no session state (`main()` injects its collaborators) and ru
 
 | Step | Does |
 | :--- | :--- |
-| `CallProvider` | Builds the request path from the `Conversation`, streams the reply, and reports usage. Owns the only `try`/`catch` around a provider call, including the distinction between a cancelled call and a failed one. |
-| `RunToolCalls` | Resolves the tool context once, then per call runs the tool, reports it to the callbacks, and stores the result verbatim. |
-| `RunToolLoop` | Iterates the two above until a reply carries no call, and is the only place the iteration cap and the "empty reply" failure are decided. |
+| `ExecuteAsync` | Owns the one turn loop for both entry points. `Execute` is a blocking adapter over it for CLI callers. |
+| `CallProviderAsync` | Builds the request path from the `Conversation`, streams the reply, and reports usage. Owns the only `try`/`catch` around a provider call, including the distinction between a cancelled call and a failed one. |
+| `RunToolCallsAsync` | Resolves the tool context once, then per call runs the tool, reports it to the callbacks, and stores the result verbatim. |
 
 **Tool context lifetimes.** `ToolContext` holds raw pointers into values that must outlive the tool call, so the `Control` and `Approval` structs it points at are `Executor` members filled in by `BuildToolContext`, not locals. `Control` is present only when the caller supplied a stop token — the CLI has no channel to stop a command, so its pointer stays null there.
 

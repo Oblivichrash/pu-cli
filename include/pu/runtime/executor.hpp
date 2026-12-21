@@ -157,39 +157,26 @@ class Executor {
     }
   };
 
-  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
-                          std::vector<ContentBlock> attachments = {});
-
-  // Coroutine entry point for concurrent turn execution. The caller provides
-  // io_context; the coroutine suspends at provider and tool I/O points without
-  // blocking the current thread.
   boost::asio::awaitable<ExecutionResult> ExecuteAsync(
       const std::string& input, Conversation& conversation, Turn turn,
       std::vector<ContentBlock> attachments,
       boost::asio::io_context& ioc);
 
-  // Coroutine variant of CallProvider.
-  boost::asio::awaitable<ProviderCall> CallProviderAsync(
-      Conversation& conversation, const Turn& turn, ExecutionResult& result,
-      boost::asio::io_context& ioc);
-
-  // Coroutine variant: runs tool calls, then merges results back on the coroutine thread.
-  boost::asio::awaitable<void> RunToolCallsAsync(
-      Conversation& conversation,
-      const Turn& turn,
-      const std::vector<ToolCall>& calls, ExecutionResult& result,
-      boost::asio::io_context& ioc);
+  // A blocking adapter over the same coroutine turn loop, for CLI callers.
+  ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
+                          std::vector<ContentBlock> attachments = {});
 
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 
  private:
-  ExecutionResult RunToolLoop(Conversation& conversation, const Turn& turn);
+  boost::asio::awaitable<ProviderCall> CallProviderAsync(
+      Conversation& conversation, const Turn& turn, ExecutionResult& result,
+      boost::asio::io_context& ioc);
 
-  ProviderCall CallProvider(Conversation& conversation, const Turn& turn, ExecutionResult& result);
-
-  void RunToolCalls(Conversation& conversation, const Turn& turn,
-                    const std::vector<ToolCall>& calls, ExecutionResult& result);
+  boost::asio::awaitable<void> RunToolCallsAsync(
+      Conversation& conversation, const Turn& turn,
+      const std::vector<ToolCall>& calls, ExecutionResult& result);
 
   void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const;
 

@@ -14,9 +14,12 @@
 #include <catch2/catch_approx.hpp>
 
 using Catch::Approx;
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
 #include <boost/json.hpp>
 
 #include <atomic>
+#include <exception>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -254,6 +257,28 @@ class TwoCallLLM : public LLMProvider {
 };
 
 }  // namespace
+
+ExecutionResult RunAsyncExecute(Executor& executor, const std::string& input,
+                                Conversation& conversation, Executor::Turn turn,
+                                std::vector<ContentBlock> attachments = {}) {
+  boost::asio::io_context ioc;
+  ExecutionResult result;
+  std::exception_ptr failure;
+  boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<void> {
+        try {
+          result = co_await executor.ExecuteAsync(input, conversation, std::move(turn),
+                                                  std::move(attachments), ioc);
+        } catch (...) {
+          failure = std::current_exception();
+        }
+      },
+      boost::asio::detached);
+  ioc.run();
+  if (failure) std::rethrow_exception(failure);
+  return result;
+}
 
 TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
           "[executor][tool_loop][output_events]") {
@@ -828,4 +853,39 @@ TEST_CASE("A refusal the turn recovered from is not the turn's outcome",
   REQUIRE_FALSE(result.only_blocked_calls);
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "answered anyway");
+}
+
+TEST_CASE("An async turn records the same round timing as a sync turn", "[executor][async]") {
+  Toolbox toolbox;
+  MockLLM mock(std::vector<ToolCall>{}, "done");
+
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  Conversation ws;
+  const ExecutionResult result =
+      RunAsyncExecute(executor, "run it", ws, {.provider = &mock, .toolbox = &toolbox});
+
+  REQUIRE_FALSE(result.has_error);
+  REQUIRE(result.content == "done");
+  REQUIRE(result.timing.round_ms.size() == static_cast<std::size_t>(result.rounds));
+}
+
+TEST_CASE("A sync adapter drives the async turn loop", "[executor][async]") {
+  Toolbox toolbox;
+  MockLLM mock(std::vector<ToolCall>{}, "sync answer");
+
+  Executor executor;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  Conversation ws;
+  const ExecutionResult result = RunAsyncExecute(
+      executor, "run it", ws, {.provider = &mock, .toolbox = &toolbox});
+
+  REQUIRE_FALSE(result.has_error);
+  REQUIRE(result.content == "sync answer");
 }
