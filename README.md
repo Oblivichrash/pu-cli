@@ -12,8 +12,7 @@ Runtime dependencies: Boost >= 1.83 (Beast, Asio, JSON, ProgramOptions), spdlog,
 
 ```bash
 # Debian/Ubuntu
-sudo apt-get install -y libboost-dev libboost-system-dev \
-  libboost-program-options-dev libboost-json-dev libspdlog-dev libssl-dev catch2
+sudo apt-get install -y libboost-dev libboost-system-dev libboost-program-options-dev libboost-json-dev libspdlog-dev libssl-dev catch2
 
 cmake -B build -DBUILD_TESTS=ON
 cmake --build build -j$(nproc)

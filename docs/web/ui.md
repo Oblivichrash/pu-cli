@@ -74,8 +74,9 @@ The UI travels with the binary, not with the workspace the session is pointed at
 | Order | Candidate | Why |
 | :---- | :-------- | :-- |
 | 1 | `$PU_WEB_DIR` | The one explicit override, for a checkout whose layout we cannot guess |
-| 2 | `<executable>/web` | A build tree: the build copies the page beside the executable |
+| 2 | `<executable>/web` | A page placed beside the executable, for a local or build-tree layout |
 | 3 | `<executable>/../share/pu/web` | An install: the page sits under the prefix the executable was installed in, which is where `/usr/bin` and `/usr/local/bin` keep theirs |
+| 4 | `./web` | Last resort: a page in the current working directory |
 
 Only the files in the page directory are served. A target that names a directory, or one that is not there, is answered with the `404` that ends `DispatchHttpRequest`, so the route cannot be walked to read anything outside the page directory — and a new `web/*.js` needs no change on the server side, since the directory is the list.
 

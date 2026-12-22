@@ -177,9 +177,8 @@ const std::string& GetWebDir() {
       dir = env;
       return dir;
     }
-    // The build copies the page beside the executable and the install puts it
-    // under the prefix, so those two are where it is. A workspace somewhere
-    // else must not hide it.
+    // A page beside the executable or under the install prefix wins; a
+    // workspace elsewhere must not hide it, but still serves as the fallback.
     std::vector<std::filesystem::path> candidates;
     if (const std::filesystem::path exe_dir = ExecutableDir(); !exe_dir.empty()) {
       candidates.push_back(exe_dir / "web");
