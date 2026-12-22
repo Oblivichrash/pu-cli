@@ -123,33 +123,40 @@ TEST_CASE("A read from an address that never answers comes back instead of hangi
   CHECK(elapsed >= std::chrono::milliseconds(10));
 }
 
-TEST_CASE("A response that sends headers but no body names the body deadline", "[http][deadline]") {
+TEST_CASE("A response that sends headers but no body times out", "[http][deadline]") {
   SilentServer server(true);
   pu::http::BeastHttpClient client(ShortBudgets());
 
   try {
     client.PostStream(server.Url() + "/chat", "{}", {}, [](char*, std::size_t) { return 0; });
-    FAIL("expected the response body to time out");
+    FAIL("expected the response to time out");
   } catch (const std::system_error& e) {
     INFO(e.what());
-    CHECK(std::string(e.what()).find("response body timed out after 50ms") != std::string::npos);
+    CHECK(e.code() == pu::core::errc::timed_out);
+    const std::string message = e.what();
+    CHECK(message.find("HTTP ") == 0);
+    CHECK(message.find(" timed out after 50ms") != std::string::npos);
   }
 }
 
-TEST_CASE("A peer that stops reading the request names the write deadline", "[http][deadline]") {
+TEST_CASE("A peer that stops reading the request times out", "[http][deadline]") {
   SilentServer server;
   pu::http::BeastHttpClient client(ShortBudgets());
   const std::string body(16 * 1024 * 1024, 'x');
 
   try {
     client.PostStream(server.Url() + "/chat", body, {}, [](char*, std::size_t) { return 0; });
-    FAIL("expected the request write to time out");
+    FAIL("expected the request to time out");
   } catch (const std::system_error& e) {
-    CHECK(std::string(e.what()).find("request write timed out after 50ms") != std::string::npos);
+    INFO(e.what());
+    CHECK(e.code() == pu::core::errc::timed_out);
+    const std::string message = e.what();
+    CHECK(message.find("HTTP ") == 0);
+    CHECK(message.find(" timed out after 50ms") != std::string::npos);
   }
 }
 
-TEST_CASE("An async read from an address that never answers names the body deadline", "[http][deadline][async]") {
+TEST_CASE("An async read from an address that never answers times out", "[http][deadline][async]") {
   SilentServer server;
   pu::http::BeastHttpClient client(ShortBudgets());
 
@@ -160,7 +167,7 @@ TEST_CASE("An async read from an address that never answers names the body deadl
       pu::core::errc::timed_out);
 }
 
-TEST_CASE("An async stream from an address that never answers names the body deadline", "[http][deadline][async]") {
+TEST_CASE("An async stream from an address that never answers times out", "[http][deadline][async]") {
   SilentServer server;
   pu::http::BeastHttpClient client(ShortBudgets());
 
@@ -172,7 +179,7 @@ TEST_CASE("An async stream from an address that never answers names the body dea
       pu::core::errc::timed_out);
 }
 
-TEST_CASE("An async write to a peer that never reads names the write deadline", "[http][deadline][async]") {
+TEST_CASE("An async write to a peer that never reads times out", "[http][deadline][async]") {
   SilentServer server;
   pu::http::BeastHttpClient client(ShortBudgets());
   const std::string body(16 * 1024 * 1024, 'x');

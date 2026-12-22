@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -148,19 +149,20 @@ inline std::string PrintFileCommand(const std::string& path) {
 #endif
 }
 
+// Owns a unique temp directory for the lifetime of a test. Declare it before any Runtime or
+// socket that writes there so they are destroyed before cleanup on Windows.
 class ScopedTempDir {
  public:
-  explicit ScopedTempDir(const std::string& prefix) {
-    static std::atomic<int> seq{0};
-    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    path_ = std::filesystem::temp_directory_path() /
-            (prefix + std::to_string(stamp) + "_" + std::to_string(seq.fetch_add(1)));
+  explicit ScopedTempDir(const std::string& prefix) : path_(UniqueTempPath(prefix)) {
     std::filesystem::create_directories(path_);
   }
 
   ~ScopedTempDir() {
     std::error_code ec;
     std::filesystem::remove_all(path_, ec);
+    if (ec) {
+      std::cerr << "ScopedTempDir cleanup failed for " << path_ << ": " << ec.message() << '\n';
+    }
   }
 
   ScopedTempDir(const ScopedTempDir&) = delete;
