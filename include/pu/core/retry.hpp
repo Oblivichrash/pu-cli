@@ -2,7 +2,6 @@
 #pragma once
 
 #include <chrono>
-#include <functional>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -18,9 +17,6 @@ struct RetryPolicy {
 
 std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt);
 
-using RetryNotice = std::function<void(int attempt, const std::string& why,
-                                       std::chrono::milliseconds delay)>;
-
 struct HttpRetryContext {
   std::string retry_after;
   std::string body;
@@ -29,16 +25,6 @@ struct HttpRetryContext {
 
 bool IsRetryable(const std::error_code& code) noexcept;
 
-std::optional<std::chrono::milliseconds> RetryDelayFromContext(
-    const std::system_error& error, const HttpRetryContext& context);
-
-void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt,
-               const std::function<bool()>& may_retry = {});
-
-void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt,
-               const std::function<bool()>& may_retry,
-               const std::function<HttpRetryContext(const std::system_error&)>& context_fn);
+std::optional<std::chrono::milliseconds> RetryDelayFromContext(const HttpRetryContext& context);
 
 }  // namespace pu::core

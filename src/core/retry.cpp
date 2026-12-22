@@ -2,14 +2,12 @@
 #include "pu/core/retry.hpp"
 
 #include "pu/core/error.hpp"
-#include "pu/core/status_error.hpp"
 #include "pu/core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
 
 #include <algorithm>
 #include <optional>
 #include <string>
-#include <thread>
 
 namespace pu::core {
 
@@ -59,62 +57,10 @@ bool IsRetryable(const std::error_code& code) noexcept {
          code == llm::errc::rate_limited;
 }
 
-std::optional<std::chrono::milliseconds> RetryDelayFromContext(
-    const std::system_error& error, const HttpRetryContext& context) {
+std::optional<std::chrono::milliseconds> RetryDelayFromContext(const HttpRetryContext& context) {
   if (auto asked = AskedDelay(context.retry_after)) return asked;
   if (!context.body.empty()) return pu::llm::ParseUpstreamFailure(context.body).retry_after;
-  static_cast<void>(error);
   return std::nullopt;
-}
-
-void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt,
-               const std::function<bool()>& may_retry) {
-  const int attempts = std::max(1, policy.max_attempts);
-  for (int i = 0;; ++i) {
-    try {
-      attempt();
-      return;
-    } catch (const std::system_error& e) {
-      if (!IsRetryable(e.code()) || (may_retry && !may_retry())) throw;
-      const int allowed = (e.code() == errc::timed_out || e.code() == std::errc::timed_out)
-                              ? std::min(attempts, std::max(1, policy.max_timeout_attempts))
-                              : attempts;
-      if (i + 1 >= allowed) throw;
-      const auto delay = DelayBeforeNextAttempt(policy, i);
-      if (on_retry) on_retry(i + 1, e.what(), delay);
-      std::this_thread::sleep_for(delay);
-    }
-  }
-}
-
-void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt,
-               const std::function<bool()>& may_retry,
-               const std::function<HttpRetryContext(const std::system_error&)>& context_fn) {
-  const int attempts = std::max(1, policy.max_attempts);
-  for (int i = 0;; ++i) {
-    try {
-      attempt();
-      return;
-    } catch (const std::system_error& e) {
-      const HttpRetryContext context = context_fn(e);
-      if (auto delay = RetryDelayFromContext(e, context); delay.has_value()) {
-        if (i + 1 >= attempts || (may_retry && !may_retry())) throw;
-        if (on_retry) on_retry(i, e.what(), *delay);
-        std::this_thread::sleep_for(*delay);
-        continue;
-      }
-      if (!IsRetryable(e.code()) || (may_retry && !may_retry())) throw;
-      const int allowed = (e.code() == errc::timed_out || e.code() == std::errc::timed_out)
-                              ? std::min(attempts, std::max(1, policy.max_timeout_attempts))
-                              : attempts;
-      if (i + 1 >= allowed) throw;
-      const auto delay = DelayBeforeNextAttempt(policy, i);
-      if (on_retry) on_retry(i + 1, e.what(), delay);
-      std::this_thread::sleep_for(delay);
-    }
-  }
 }
 
 }  // namespace pu::core

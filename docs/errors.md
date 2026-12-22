@@ -47,13 +47,19 @@ throw std::system_error{config::errc::invalid_config, config_path + " is not JSO
 
 `what()` reads as what was said, then what the code means: `"./.pu/agents.json is not JSON: the configuration is invalid"`. A number that belongs in the message goes in the first half; the code's own `message()` only ever says what the failure is.
 
-One failure carries fields beside its code. `pu::http::StatusError` is what the HTTP client throws when a peer answers with a status it will not pass on, and it holds what only the wire held at the moment of throwing: the status itself, the URL that was asked, the peer's own body, and the `Retry-After` it named. The code on it is the ordinary identity -- `rate_limited`, `provider_unavailable`, `provider_refused` -- so every boundary that catches `std::system_error` reads it as any other failure; a reader that wants a fact asks the field instead of parsing the words the fact sits in:
+One failure carries fields beside its code. `pu::http::StatusError` is what the HTTP client throws when a peer answers with a status it will not pass on, and it holds what only the wire held at the moment of throwing: the status itself, the URL that was asked, the peer's own body, and the `Retry-After` it named. The code on it is the ordinary identity -- `rate_limited`, `provider_unavailable`, `provider_refused` -- so a boundary that only needs the code catches `std::system_error`; a boundary that needs a wire fact catches `http::StatusError` first and reads the field without RTTI:
 
 ```cpp
-const auto* carried = dynamic_cast<const http::StatusError*>(&e);
-if (carried && carried->status() == 404) hint_the_model();
-const std::string& asked = carried ? carried->retry_after() : "";   // empty when none was named
-const std::string& code = carried ? carried->business_code() : "";  // empty when the body named none
+try {
+  // provider call
+} catch (const http::StatusError& e) {
+  if (e.status() == 404) hint_the_model();
+  const std::string& asked = e.retry_after();  // empty when none was named
+  const std::string& code = e.business_code(); // empty when the body named none
+  throw;
+} catch (const std::system_error& e) {
+  handle(e.code());
+}
 ```
 
 A product that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.

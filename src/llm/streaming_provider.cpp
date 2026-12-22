@@ -383,7 +383,7 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
     std::optional<std::chrono::milliseconds> delay;
     auto should_retry = [&](const std::system_error& e,
                             const core::HttpRetryContext& context) -> bool {
-      if (auto asked = core::RetryDelayFromContext(e, context); asked.has_value()) {
+      if (auto asked = core::RetryDelayFromContext(context); asked.has_value()) {
         if (i + 1 >= attempts || delivered_this_turn_) return false;
         delay = asked;
         return true;
