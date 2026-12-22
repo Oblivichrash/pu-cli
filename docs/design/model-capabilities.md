@@ -39,5 +39,5 @@ Probed findings that drift belong in a `*-fieldnotes.md` beside the contract. Th
 - A new address, header, catalogue, request rewrite, usage alias or billing field belongs to a product route.
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
-- A new sampling key becomes common only when multiple protocols can carry it; add it to `ModelBinding`, the protocol configs and refusal replay together.
+- A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.
 - A field observed on one model remains an observation until the same answer recurs across models or routes.

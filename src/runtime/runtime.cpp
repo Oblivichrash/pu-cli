@@ -807,6 +807,8 @@ void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
                                                  .temperature = endpoint.temperature,
                                                  .max_tokens = endpoint.max_tokens,
                                                  .top_p = endpoint.top_p,
+                                                 .frequency_penalty = endpoint.frequency_penalty,
+                                                 .presence_penalty = endpoint.presence_penalty,
                                                  .seed = endpoint.seed,
                                                  .context_window = endpoint.context_window,
                                                  .transcription_address =

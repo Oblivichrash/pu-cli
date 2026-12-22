@@ -27,6 +27,8 @@ struct ModelBinding {
   std::optional<int> max_tokens;
   ReasoningOptions reasoning;
   std::optional<float> top_p;
+  std::optional<float> frequency_penalty;
+  std::optional<float> presence_penalty;
   std::optional<int> seed;
   std::vector<std::string> stop;
   std::optional<boost::json::value> response_schema;
@@ -71,6 +73,8 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
   }
   if (cfg.max_tokens) j.as_object()["max_tokens"] = *cfg.max_tokens;
   if (cfg.top_p) j.as_object()["top_p"] = *cfg.top_p;
+  if (cfg.frequency_penalty) j.as_object()["frequency_penalty"] = *cfg.frequency_penalty;
+  if (cfg.presence_penalty) j.as_object()["presence_penalty"] = *cfg.presence_penalty;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;
   if (!cfg.stop.empty()) j.as_object()["stop"] = boost::json::value_from(cfg.stop);
   if (cfg.response_schema) j.as_object()["response_schema"] = *cfg.response_schema;

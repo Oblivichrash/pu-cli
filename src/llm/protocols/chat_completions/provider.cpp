@@ -138,6 +138,8 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
   };
   if (config_.max_tokens) req.as_object()["max_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
+  if (config_.frequency_penalty) req.as_object()["frequency_penalty"] = *config_.frequency_penalty;
+  if (config_.presence_penalty) req.as_object()["presence_penalty"] = *config_.presence_penalty;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
   if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
   if (config_.response_schema) {

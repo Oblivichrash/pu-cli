@@ -52,6 +52,8 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `model` | — | Required |
 | `temperature` | `0.7` | |
 | `top_p` | unset | Optional nucleus-sampling value; an unset field sends no `top_p` |
+| `frequency_penalty` | unset | Optional frequency penalty between -2 and 2; on routes that carry it (currently `chat-completions`), an unset field sends no `frequency_penalty` |
+| `presence_penalty` | unset | Optional presence penalty between -2 and 2; on routes that carry it (currently `chat-completions`), an unset field sends no `presence_penalty` |
 | `seed` | unset | Optional deterministic seed; an unset field sends no `seed` |
 | `stop` | unset | Optional list of stop strings; an unset field sends no `stop` sequence |
 | `response_schema` | unset | Optional response schema, sent as `response_format` on protocols that carry it |

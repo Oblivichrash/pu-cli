@@ -19,6 +19,8 @@ function settingsFill() {
     "md-temperature": PU.modelBindingParamsShown.temperature,
     "md-max-tokens": PU.modelBindingParamsShown.max_tokens,
     "md-top-p": PU.modelBindingParamsShown.top_p,
+    "md-frequency-penalty": PU.modelBindingParamsShown.frequency_penalty,
+    "md-presence-penalty": PU.modelBindingParamsShown.presence_penalty,
     "md-seed": PU.modelBindingParamsShown.seed,
     "md-context-window": PU.modelBindingParamsShown.context_window,
   };

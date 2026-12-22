@@ -61,6 +61,8 @@ struct ModelBindingUpdate {
   float temperature = 0.7f;
   std::optional<int> max_tokens;
   std::optional<float> top_p;
+  std::optional<float> frequency_penalty;
+  std::optional<float> presence_penalty;
   std::optional<int> seed;
   std::optional<int> context_window;
   std::string transcription_address;

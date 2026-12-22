@@ -38,7 +38,8 @@ bool ParseableJson(std::string_view data) {
 // The endpoint keys a model may fix and refuse. A refusal that names one of
 // them is answered by replaying the turn without it: the model fixes the key,
 // and the endpoint cannot know that until the model says so.
-constexpr std::string_view kSamplingKeys[] = {"temperature", "top_p", "max_tokens", "seed"};
+constexpr std::string_view kSamplingKeys[] = {"temperature", "top_p", "frequency_penalty",
+                                              "presence_penalty", "max_tokens", "seed"};
 
 std::string RefusedSamplingKey(std::string_view message, const std::string& body) {
   const std::optional<boost::json::value> parsed = json::TryParse(body);

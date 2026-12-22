@@ -94,6 +94,8 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
   cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
   cfg.top_p = json::OptionalOrDefault<float>(j, "top_p");
+  cfg.frequency_penalty = json::OptionalOrDefault<float>(j, "frequency_penalty");
+  cfg.presence_penalty = json::OptionalOrDefault<float>(j, "presence_penalty");
   cfg.seed = json::OptionalOrDefault<int>(j, "seed");
   cfg.stop = json::StringArrayOrEmpty(j, "stop");
   if (json::HasKey(j, "response_schema")) cfg.response_schema = j.at("response_schema");
@@ -114,6 +116,7 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
     }
     if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
         key == "reasoning_budget" || key.rfind("transcription_", 0) == 0 ||

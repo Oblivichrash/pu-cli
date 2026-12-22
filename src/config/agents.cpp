@@ -263,6 +263,16 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   } else {
     endpoint.erase("top_p");
   }
+  if (update.frequency_penalty) {
+    endpoint["frequency_penalty"] = *update.frequency_penalty;
+  } else {
+    endpoint.erase("frequency_penalty");
+  }
+  if (update.presence_penalty) {
+    endpoint["presence_penalty"] = *update.presence_penalty;
+  } else {
+    endpoint.erase("presence_penalty");
+  }
   if (update.seed) {
     endpoint["seed"] = *update.seed;
   } else {

@@ -61,6 +61,8 @@ This build treats `chat-completions` as a fixed subset, not a superset of the Op
 | Request | `temperature` | yes | |
 | Request | `max_tokens` | yes | only when configured |
 | Request | `top_p` | yes | only when configured |
+| Request | `frequency_penalty` | yes | only when configured |
+| Request | `presence_penalty` | yes | only when configured |
 | Request | `seed` | yes | only when configured |
 | Request | `stop` | yes | only when configured |
 | Request | `response_format` (`json_schema`) | yes | only when a response schema is set |
@@ -68,8 +70,6 @@ This build treats `chat-completions` as a fixed subset, not a superset of the Op
 | Request | `messages` | yes | |
 | Request | `tools` / `function` | yes | JSON-string arguments |
 | Request | `logit_bias` | no | never sent |
-| Request | `presence_penalty` | no | never sent |
-| Request | `frequency_penalty` | no | never sent |
 | Request | `n` | no | single completion only |
 | Request | `service_tier` | no | never sent |
 | Request | `tool_choice` | no | `auto` implied when tools are present |

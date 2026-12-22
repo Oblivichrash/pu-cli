@@ -458,6 +458,12 @@ boost::json::value ModelBindingAsJson(Call& call) {
   body["temperature"] = current.temperature;
   body["max_tokens"] = current.max_tokens ? boost::json::value(*current.max_tokens) : boost::json::value();
   body["top_p"] = current.top_p ? boost::json::value(*current.top_p) : boost::json::value();
+  body["frequency_penalty"] = current.frequency_penalty
+                                   ? boost::json::value(*current.frequency_penalty)
+                                   : boost::json::value();
+  body["presence_penalty"] = current.presence_penalty
+                                  ? boost::json::value(*current.presence_penalty)
+                                  : boost::json::value();
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
@@ -698,12 +704,12 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     }
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
-  const auto read_float = [&body](std::string_view key, std::string_view message,
+  const auto read_float = [&body](std::string_view key, auto clear, std::string_view message,
                                   auto acceptable, auto set) {
     const std::string name(key);
     if (!json::HasKey(body, name)) return;
     if (body.at(name).is_null()) {
-      set(0.7f);
+      clear();
       return;
     }
     if (const std::optional<double> want = json::OptionalOrDefault<double>(body, name)) {
@@ -714,7 +720,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
-      "temperature", "must be between 0 and 2",
+      "temperature", [&next] { next.temperature = 0.7f; }, "must be between 0 and 2",
       [](double v) { return v >= 0.0 && v <= 2.0; },
       [&next](float v) { next.temperature = v; });
   read_number(
@@ -722,9 +728,17 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.max_tokens = v; });
   read_float(
-      "top_p", "must be above 0 and at most 1",
+      "top_p", [&next] { next.top_p.reset(); }, "must be above 0 and at most 1",
       [](double v) { return v > 0.0 && v <= 1.0; },
       [&next](float v) { next.top_p = v; });
+  read_float(
+      "frequency_penalty", [&next] { next.frequency_penalty.reset(); }, "must be between -2 and 2",
+      [](double v) { return v >= -2.0 && v <= 2.0; },
+      [&next](float v) { next.frequency_penalty = v; });
+  read_float(
+      "presence_penalty", [&next] { next.presence_penalty.reset(); }, "must be between -2 and 2",
+      [](double v) { return v >= -2.0 && v <= 2.0; },
+      [&next](float v) { next.presence_penalty = v; });
   read_number(
       "seed", [&next] { next.seed.reset(); }, "",
       [](std::int64_t) { return true; },
@@ -784,6 +798,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   for (const auto& [key, value] : body.as_object()) {
     if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
         key == "reasoning_budget" || key.rfind("transcription_", 0) == 0) {

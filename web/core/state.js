@@ -45,6 +45,8 @@ const PU = {
     temperature: null,
     max_tokens: null,
     top_p: null,
+    frequency_penalty: null,
+    presence_penalty: null,
     seed: null,
     context_window: null,
   },

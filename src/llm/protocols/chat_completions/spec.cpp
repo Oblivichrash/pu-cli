@@ -39,6 +39,8 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
+  protocol.frequency_penalty = cfg.frequency_penalty;
+  protocol.presence_penalty = cfg.presence_penalty;
   protocol.seed = cfg.seed;
   protocol.usage_shape = route.usage_shape;
   protocol.billing = route.billing;

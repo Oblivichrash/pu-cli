@@ -248,6 +248,8 @@ async function loadEndpoints() {
       temperature: binding.temperature === undefined ? null : binding.temperature,
       max_tokens: binding.max_tokens === undefined ? null : binding.max_tokens,
       top_p: binding.top_p === undefined ? null : binding.top_p,
+      frequency_penalty: binding.frequency_penalty === undefined ? null : binding.frequency_penalty,
+      presence_penalty: binding.presence_penalty === undefined ? null : binding.presence_penalty,
       seed: binding.seed === undefined ? null : binding.seed,
       context_window: binding.context_window === undefined ? null : binding.context_window,
       reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
@@ -393,6 +395,8 @@ async function saveSettings() {
     temperature: fieldValue("md-temperature").trim(),
     max_tokens: fieldValue("md-max-tokens").trim(),
     top_p: fieldValue("md-top-p").trim(),
+    frequency_penalty: fieldValue("md-frequency-penalty").trim(),
+    presence_penalty: fieldValue("md-presence-penalty").trim(),
     seed: fieldValue("md-seed").trim(),
     context_window: fieldValue("md-context-window").trim(),
   };
