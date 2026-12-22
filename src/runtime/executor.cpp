@@ -171,7 +171,7 @@ void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_r
 }
 
 // First value wins per path: a field two rounds both carried is recorded once.
-[[maybe_unused]] void MergeUnread(boost::json::value& into, const boost::json::value& more) {
+void MergeUnread(boost::json::value& into, const boost::json::value& more) {
   if (!more.is_object()) return;
   if (!into.is_object()) into = boost::json::object{};
   boost::json::object& target = into.as_object();
