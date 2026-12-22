@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/budget.hpp"
 #include "pu/session/origin.hpp"
-#include "pu/tools/paging.hpp"
+#include "tools/paging.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

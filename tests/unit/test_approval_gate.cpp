@@ -6,8 +6,8 @@
 #include <string>
 
 #include "pu/config/security_policy.hpp"
-#include "pu/tools/paging.hpp"
-#include "pu/tools/bash.hpp"
+#include "tools/paging.hpp"
+#include "tools/bash.hpp"
 
 using namespace pu;
 

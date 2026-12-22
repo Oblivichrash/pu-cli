@@ -227,11 +227,6 @@ struct ChatMessage {
 
 };
 
-struct Cost {
-  double amount = 0.0;
-  std::string unit;
-};
-
 struct TokenUsage {
   int prompt_tokens = 0;
   int completion_tokens = 0;

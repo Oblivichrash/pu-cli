@@ -12,7 +12,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/session/graph.hpp"
-#include "session/settings.hpp"
+#include "pu/session/settings.hpp"
 #include "pu/session/usage.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"

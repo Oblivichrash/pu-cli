@@ -18,6 +18,7 @@ add_library(pu_product_registry STATIC
     profile.cpp
     reasoning.cpp
 )
+target_include_directories(pu_product_registry PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu_product_registry PUBLIC
     pu_product_ollama
     pu_product_openai

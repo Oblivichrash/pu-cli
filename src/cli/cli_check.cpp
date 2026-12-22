@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 #include <boost/json.hpp>
 
@@ -21,12 +21,12 @@
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
-#include "pu/tools/paging.hpp"
-#include "pu/tools/ask_dir_tool.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/tools/read_file.hpp"
-#include "pu/tools/toolbox.hpp"
-#include "pu/tools/write_file.hpp"
+#include "tools/paging.hpp"
+#include "tools/ask_dir_tool.hpp"
+#include "tools/bash.hpp"
+#include "tools/read_file.hpp"
+#include "tools/toolbox.hpp"
+#include "tools/write_file.hpp"
 
 #include "cli/cli_status.hpp"
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
-#include "pu/tools/ask_dir_tool.hpp"
+#include "tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
-#include "pu/tools/paging.hpp"
+#include "tools/paging.hpp"
 
 #include <boost/json.hpp>
 

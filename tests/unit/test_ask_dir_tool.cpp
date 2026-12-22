@@ -6,8 +6,8 @@
 #include <filesystem>
 #include <string>
 
-#include "pu/tools/ask_dir_tool.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/ask_dir_tool.hpp"
+#include "tools/tool.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 namespace {

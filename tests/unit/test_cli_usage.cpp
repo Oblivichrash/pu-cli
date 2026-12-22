@@ -9,7 +9,7 @@
 #include <sstream>
 #include <string>
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/serve_harness.hpp"

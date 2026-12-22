@@ -9,7 +9,7 @@
 #include "pu/core/platform.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/session/request.hpp"
-#include "pu/tools/toolbox.hpp"
+#include "tools/toolbox.hpp"
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/use_future.hpp>

@@ -8,7 +8,7 @@
 #include "pu/core/process.hpp"
 #include "pu/core/text.hpp"
 #include "mcp/stdio_transport.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
 
 #include <boost/json.hpp>
 

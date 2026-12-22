@@ -3,7 +3,7 @@
 #define PU_APP_CLI_OUTPUT_HPP
 
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include <memory>

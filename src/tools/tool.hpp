@@ -1,71 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancellation.hpp"
-#include <chrono>
-#include <filesystem>
-#include <functional>
-#include <memory>
 #include <string>
-#include <vector>
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
-#include "pu/config/security_policy.hpp"
-
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
-#include "pu/llm/llm_types.hpp"
+#include "pu/core/tool_types.hpp"
 
 namespace pu {
-
-struct Delegation {
-  std::string agent;
-  std::filesystem::path dir;
-  std::string prompt;
-  CancellationToken cancel_token;
-  std::chrono::milliseconds timeout{0};
-};
-
-struct DelegationResult {
-  std::string answer;
-  std::string error;
-  std::string agent;  // who answered: the child workspace's own agent name
-  std::string model;  // and the model that answered, from the child's own file
-  std::optional<Cost> cost;
-  int prompt_tokens = 0;
-  int completion_tokens = 0;
-  int cached_tokens = 0;
-  int turns = 0;
-  bool stopped = false;
-};
-
-struct ToolContext {
-  using Delegate = std::function<DelegationResult(const Delegation&)>;
-
-  const config::SecurityPolicy* security = nullptr;
-  Delegate delegate;
-
-  struct Control {
-    CancellationToken stop_token;
-  };
-  const Control* control = nullptr;
-
-  struct Approval {
-    std::function<bool(const std::string& command, std::string& note)> ask;
-  };
-  const Approval* approval = nullptr;
-
-  struct Spending {
-    int prompt_tokens = 0;
-    int completion_tokens = 0;
-    int cached_tokens = 0;
-    std::optional<Cost> cost;
-    int turns = 0;
-  };
-  Spending* spent = nullptr;
-};
 
 class Tool {
  public:

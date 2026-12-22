@@ -3,35 +3,34 @@
 
 #include "pu/core/cancellation.hpp"
 #include <boost/asio.hpp>
-#include <cassert>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
+
+#include <boost/json.hpp>
 
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/executor.hpp"
-#include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/products/profile.hpp"
-#include "pu/tools/paging.hpp"
 #include "pu/session/session.hpp"
-#include "pu/tools/toolbox.hpp"
 
 namespace pu {
 
 class Runtime {
  public:
-  Runtime() = default;
-  ~Runtime() = default;
+  Runtime();
+  ~Runtime();
 
   Runtime(const Runtime&) = delete;
   Runtime& operator=(const Runtime&) = delete;
@@ -46,19 +45,10 @@ class Runtime {
     bool delegated = false;
   };
 
-  explicit Runtime(Options options) : options_(std::move(options)) {
-    workspace_root_ = options_.workspace_root;
-    ephemeral_ = options_.ephemeral;
-    delegated_ = options_.delegated;
-    default_agent_override_ = options_.default_agent;
-    turn_cancel_ = options_.cancel_token;
-    turn_deadline_ = options_.deadline;
-    config_path_ = options_.config_path;
-  }
+  explicit Runtime(Options options);
 
-  void SetWorkspaceRoot(std::filesystem::path root) { workspace_root_ = std::move(root); }
-
-  void SetEphemeral(bool ephemeral = true) { ephemeral_ = ephemeral; }
+  void SetWorkspaceRoot(std::filesystem::path root);
+  void SetEphemeral(bool ephemeral = true);
 
   void Initialize(const std::string& config_path = "");
 
@@ -70,6 +60,18 @@ class Runtime {
     std::string media_type;
     std::string name;
     std::string bytes;
+  };
+
+  struct PayloadView {
+    std::string media_type;
+    std::string name;
+    std::string bytes;
+  };
+
+  struct ToolView {
+    std::string name;
+    std::string description;
+    boost::json::value parameters;
   };
 
   // Blocking adapter over ProcessInputAsync for callers without an io_context.
@@ -94,44 +96,29 @@ class Runtime {
   void SwitchAgent(const config::AgentEntry& new_agent);
   void SwitchModelBinding(const products::ModelBinding& endpoint);
 
-  std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
-  const std::string& ConfigPath() const { return config_path_; }
+  std::filesystem::path WorkspaceRoot() const;
+  const std::string& ConfigPath() const;
 
   const config::SecurityPolicy* SecurityPolicy() const;
 
-  Toolbox& Tools() {
-    assert(is_initialized_ && "Initialize() must run before any toolbox query");
-    return toolbox_;
-  }
+  std::vector<std::string> ToolNames() const;
+  std::vector<ToolView> ToolViews() const;
+  std::string ExecuteTool(const std::string& name, const boost::json::value& args,
+                          ToolContext& ctx);
 
-  void EnableApprovalGate() {
-    assert(is_initialized_ && "Initialize() must run before any product");
-    executor_->EnableApprovalGate();
-  }
-  void SetOnApprovalAsk(std::function<void(const std::string&)> cb) {
-    executor_->SetOnApprovalAsk(std::move(cb));
-  }
-  void ResolveApproval(bool allow, std::string note) {
-    executor_->ResolveApproval(allow, std::move(note));
-  }
-  void AbandonApproval() { executor_->AbandonApproval(); }
+  std::optional<PayloadView> FindPayload(std::string_view id) const;
+  std::string AttachPayload(std::string bytes, std::string media_type, std::string name);
+  std::size_t PayloadBound(std::string_view media_type) const;
 
-  AgentManager& Agents() {
-    assert(agent_manager_ && "Initialize() must run before any agent query");
-    return *agent_manager_;
-  }
-  const AgentManager& Agents() const {
-    assert(agent_manager_ && "Initialize() must run before any agent query");
-    return *agent_manager_;
-  }
-  pu::http::HttpClient& Http() {
-    assert(is_initialized_ && "Initialize() must run before any HTTP call");
-    return *http_client_;
-  }
-  std::shared_ptr<pu::http::HttpClient> SharedHttp() {
-    assert(is_initialized_ && "Initialize() must run before any HTTP call");
-    return http_client_;
-  }
+  void EnableApprovalGate();
+  void SetOnApprovalAsk(std::function<void(const std::string&)> cb);
+  void ResolveApproval(bool allow, std::string note);
+  void AbandonApproval();
+
+  AgentManager& Agents();
+  const AgentManager& Agents() const;
+  pu::http::HttpClient& Http();
+  std::shared_ptr<pu::http::HttpClient> SharedHttp();
   std::shared_ptr<Session> DefaultSession();
 
   const config::AgentEntry& ActiveAgent() const;
@@ -166,35 +153,8 @@ class Runtime {
   void RegisterBuiltinTools(const config::AgentEntry& agent);
   void RegisterMcpTools(const config::AgentEntry& agent);
 
-  bool is_initialized_ = false;
-  std::unique_ptr<AgentManager> agent_manager_;
-  std::unique_ptr<CommandRouter> command_router_;
-  std::shared_ptr<pu::http::HttpClient> http_client_;
-  Toolbox toolbox_;
-  std::unique_ptr<Executor> executor_;
-  tools::Pager pager_;
-  std::filesystem::path workspace_root_;
-
- public:
-  tools::Pager& Pager() { return pager_; }
-
- private:
-  bool delegated_ = false;
-  bool ephemeral_ = false;
-  CancellationToken turn_cancel_;
-  std::chrono::steady_clock::time_point turn_deadline_{};  // zero: no deadline
-  std::shared_ptr<Session> current_session_;
-  mutable std::mutex overrides_mutex_;
-
-  std::string default_agent_override_;
-  std::string config_path_;
-  Options options_;
-
-  std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
-
-  mutable std::mutex profile_mutex_;
-  mutable std::optional<products::ModelProfile> profile_;
-  mutable std::string profile_key_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace pu

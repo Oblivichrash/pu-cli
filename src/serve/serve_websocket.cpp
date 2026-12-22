@@ -204,14 +204,14 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
     for (const boost::json::value& entry :
          json::ValueOrDefault<boost::json::array>(payload, "attachments", {})) {
       if (!entry.is_string()) continue;
-      const auto buffer = runtime_.Pager().FindPayload(std::string(entry.as_string()));
-      if (buffer == nullptr) continue;
+      const auto buffer = runtime_.FindPayload(std::string(entry.as_string()));
+      if (!buffer) continue;
       Attachment attachment;
-      attachment.kind = buffer->media_type().starts_with("image/") ? BlockKind::kImage
-                                                                  : BlockKind::kFile;
-      attachment.media_type = buffer->media_type();
-      attachment.name = buffer->name();
-      attachment.bytes = buffer->payload();
+      attachment.kind = buffer->media_type.starts_with("image/") ? BlockKind::kImage
+                                                                : BlockKind::kFile;
+      attachment.media_type = buffer->media_type;
+      attachment.name = buffer->name;
+      attachment.bytes = buffer->bytes;
       attachments.push_back(std::move(attachment));
     }
     if (!text.empty() || !attachments.empty()) {
@@ -310,11 +310,11 @@ void WebSocketConnection::RelayConnectUpstream() {
 void WebSocketConnection::RelayDeclareTools() {
   auto self = shared_from_this();
   boost::json::array tools;
-  for (const Tool* tool : runtime_.Tools().Tools()) {
+  for (const auto& view : runtime_.ToolViews()) {
     tools.push_back({{"type", "function"},
-                     {"name", tool->Name()},
-                     {"description", tool->Description()},
-                     {"parameters", tool->ParametersSchema()}});
+                     {"name", view.name},
+                     {"description", view.description},
+                     {"parameters", view.parameters}});
   }
   const std::string body = boost::json::serialize(boost::json::object{
       {"type", "session.update"}, {"session", {{"tools", std::move(tools)}}}});
@@ -555,7 +555,7 @@ void WebSocketConnection::RelayRunFunctionCall(const std::string& name,
       const boost::json::value args = boost::json::parse(args_json, jec);
       pu::ToolContext ctx;
       ctx.security = self->runtime_.SecurityPolicy();
-      output = self->runtime_.Tools().ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
+      output = self->runtime_.ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
     } else {
       output = note.empty() ? "the tool call was not approved" : note;
     }

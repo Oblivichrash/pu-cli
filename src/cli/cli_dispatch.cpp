@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/cli/cli.hpp"
-#include "pu/serve/serve_runner.hpp"
+#include "cli/cli.hpp"
+#include "serve/serve_runner.hpp"
 
 #include "cli/cli_setup.hpp"
 #include "pu/config/agents.hpp"

@@ -20,4 +20,5 @@ add_library(pu_llm STATIC
     protocols/responses/spec.cpp
     protocols/protocol_spec.cpp
 )
+target_include_directories(pu_llm PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu_llm PUBLIC pu_core)

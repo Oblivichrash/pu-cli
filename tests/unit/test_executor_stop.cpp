@@ -3,7 +3,8 @@
 #include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/message.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
+#include "tools/toolbox.hpp"
 #include "pu/core/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>

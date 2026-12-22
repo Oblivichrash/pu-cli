@@ -2,7 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "serve/serve_internal.hpp"
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 #include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/core/platform.hpp"
@@ -949,10 +949,10 @@ TEST_CASE("serve API /api/attachment answers with the stored bytes", "[serve][ap
   auto client = harness.Client();
 
   const std::string png("\x89PNG\r\n\x1a\n\x00\x01\x02", 12);
-  const auto stored = harness.RuntimeRef().Pager().Attach(png, "image/png", "shot.png");
-  REQUIRE(stored != nullptr);
+  const std::string id = harness.RuntimeRef().AttachPayload(png, "image/png", "shot.png");
+  REQUIRE_FALSE(id.empty());
 
-  const HttpResponse response = client.GetRaw("/api/attachment?id=" + stored->id());
+  const HttpResponse response = client.GetRaw("/api/attachment?id=" + id);
   REQUIRE(response.status == 200);
   REQUIRE(response.body == png);
 }

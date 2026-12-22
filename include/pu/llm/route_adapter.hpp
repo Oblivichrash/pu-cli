@@ -8,7 +8,7 @@
 
 #include <boost/json.hpp>
 
-#include "llm/request_style.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/model_listing.hpp"
 #include "pu/products/profile.hpp"

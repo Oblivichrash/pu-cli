@@ -7,9 +7,9 @@
 #include <fstream>
 #include <string>
 
-#include "pu/tools/read_file.hpp"
+#include "tools/read_file.hpp"
 #include "pu/config/security_policy.hpp"
-#include "pu/tools/paging.hpp"
+#include "tools/paging.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 namespace {

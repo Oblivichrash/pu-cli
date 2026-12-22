@@ -9,7 +9,7 @@
 #include <boost/json.hpp>
 
 #include "pu/llm/llm_types.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
 
 namespace pu {
 

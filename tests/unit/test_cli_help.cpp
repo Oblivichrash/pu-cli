@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 namespace po = boost::program_options;
 

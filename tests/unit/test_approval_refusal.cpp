@@ -9,8 +9,8 @@
 #include <string>
 
 #include "pu/runtime/executor.hpp"
-#include "pu/tools/paging.hpp"
-#include "pu/tools/bash.hpp"
+#include "tools/paging.hpp"
+#include "tools/bash.hpp"
 
 namespace {
 

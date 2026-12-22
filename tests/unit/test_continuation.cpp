@@ -2,7 +2,7 @@
 #include <functional>
 #include "pu/runtime/executor.hpp"
 #include "tests/mocks/sync_llm.hpp"
-#include "pu/tools/toolbox.hpp"
+#include "tools/toolbox.hpp"
 
 #include "pu/session/message.hpp"
 

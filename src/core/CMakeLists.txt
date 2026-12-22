@@ -12,7 +12,9 @@ add_library(pu_core STATIC
     upstream_failure.cpp
     workspace_path.cpp
 )
+target_include_directories(pu_core PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu_core PUBLIC
+    pu_public_headers
     spdlog::spdlog
     Boost::json
     Boost::headers

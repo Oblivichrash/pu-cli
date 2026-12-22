@@ -41,7 +41,7 @@
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
 
 namespace pu::serve::detail {
 namespace {
@@ -199,16 +199,16 @@ namespace {
 
 void ServeAttachment(Runtime& runtime, const std::string& id,
                      http::response<http::string_body>& res) {
-  const auto buffer = id.empty() ? nullptr : runtime.Pager().FindPayload(id);
-  if (buffer == nullptr) {
+  const auto buffer = id.empty() ? std::nullopt : runtime.FindPayload(id);
+  if (!buffer) {
     res.result(http::status::not_found);
     res.prepare_payload();
     return;
   }
   res.result(http::status::ok);
-  res.body() = buffer->payload();
-  res.set(http::field::content_type, buffer->media_type().empty() ? "application/octet-stream"
-                                                                  : buffer->media_type());
+  res.body() = buffer->bytes;
+  res.set(http::field::content_type, buffer->media_type.empty() ? "application/octet-stream"
+                                                                : buffer->media_type);
   res.set(http::field::cache_control, "private, max-age=31536000, immutable");
   res.prepare_payload();
 }
@@ -257,12 +257,12 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
     return PercentDecode(value);
   }();
 
-  const auto stored = runtime.Pager().Attach(std::string(req.body()), type, name);
-  if (stored == nullptr) {
+  const std::string id = runtime.AttachPayload(std::string(req.body()), type, name);
+  if (id.empty()) {
     res.result(http::status::payload_too_large);
     res.body() = boost::json::serialize(boost::json::object{{
         "error", "That file is larger than this workspace's bound for " + type + " (" +
-                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+                     std::to_string(runtime.PayloadBound(type)) + " bytes)",
     }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
@@ -270,7 +270,7 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
   }
   res.result(http::status::ok);
   res.body() = boost::json::serialize(
-      boost::json::value{{"id", stored->id()}, {"media_type", type}, {"name", name}});
+      boost::json::value{{"id", id}, {"media_type", type}, {"name", name}});
   res.set(http::field::content_type, "application/json");
   res.prepare_payload();
 }
@@ -290,11 +290,11 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
   }
   if (req.body().empty()) throw std::system_error{errc::invalid_body, "No audio arrived"};
 
-  if (req.body().size() > runtime.Pager().PayloadBound(type)) {
+  if (req.body().size() > runtime.PayloadBound(type)) {
     res.result(http::status::payload_too_large);
     res.body() = boost::json::serialize(boost::json::object{{
         "error", "That recording is larger than this workspace's bound for " + type + " (" +
-                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+                     std::to_string(runtime.PayloadBound(type)) + " bytes)",
     }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
@@ -383,8 +383,8 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
 
   body["usage_total"] = session::UsageLedger::ToJson(session->Usage().Total());
   boost::json::array tools;
-  for (const std::string& name : runtime.Tools().ToolNames()) {
-    tools.emplace_back(name);
+  for (const auto& view : runtime.ToolViews()) {
+    tools.emplace_back(view.name);
   }
   body["tools"] = std::move(tools);
   return body;

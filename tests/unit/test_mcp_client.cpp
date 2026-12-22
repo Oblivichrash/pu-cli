@@ -4,8 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/json.hpp"
-#include "pu/mcp/client.hpp"
-#include "pu/mcp/error.hpp"
+#include "mcp/client.hpp"
+#include "mcp/error.hpp"
 #include "mcp/transport.hpp"
 #include "tests/mocks/serve_harness.hpp"
 

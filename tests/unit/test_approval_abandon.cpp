@@ -3,8 +3,9 @@
 #include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/session.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/tools/paging.hpp"
+#include "tools/bash.hpp"
+#include "tools/paging.hpp"
+#include "tools/toolbox.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

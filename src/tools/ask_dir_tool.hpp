@@ -9,8 +9,8 @@
 #include <boost/json.hpp>
 
 
-#include "pu/tools/paging.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/paging.hpp"
+#include "tools/tool.hpp"
 
 namespace pu::tools {
 

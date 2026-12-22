@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
-#include "pu/tools/bash.hpp"
+#include "tools/bash.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"

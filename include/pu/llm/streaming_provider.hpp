@@ -17,7 +17,7 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
-#include "llm/request_style.hpp"
+#include "pu/llm/request_style.hpp"
 
 namespace pu {
 

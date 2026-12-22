@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/mcp/error.hpp"
+#include "mcp/error.hpp"
 
 #include <string>
 

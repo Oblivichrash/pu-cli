@@ -8,7 +8,7 @@
 #include <string>
 
 #include "pu/core/json.hpp"
-#include "pu/tools/toolbox.hpp"
+#include "tools/toolbox.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 namespace beast = boost::beast;
@@ -84,8 +84,8 @@ class McpToolServer {
   std::string version_seen_;
 };
 
-bool Offers(const pu::Toolbox& toolbox, const std::string& name) {
-  const auto names = toolbox.ToolNames();
+bool Offers(const pu::Runtime& runtime, const std::string& name) {
+  const auto names = runtime.ToolNames();
   return std::find(names.begin(), names.end(), name) != names.end();
 }
 
@@ -99,55 +99,55 @@ TEST_CASE("A tool from a configured MCP server reaches the toolbox", "[mcp][runt
 
   ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())});
 
-  REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
-  REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
+  REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_search"));
+  REQUIRE(Offers(harness.RuntimeRef(), "execute_bash"));
 }
 
 TEST_CASE("An agent's tools list is what it is given, and an empty one is every builtin",
           "[mcp][runtime][tools]") {
   {
     ServeHarness harness("ollama");
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "write_file"));
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "ask_dir"));
+    REQUIRE(Offers(harness.RuntimeRef(), "execute_bash"));
+    REQUIRE(Offers(harness.RuntimeRef(), "write_file"));
+    REQUIRE(Offers(harness.RuntimeRef(), "ask_dir"));
   }
   {
     ServeHarness harness("ollama", 0, std::nullopt, {"bash"});
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "write_file"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "ask_dir"));
+    REQUIRE(Offers(harness.RuntimeRef(), "execute_bash"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "write_file"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "ask_dir"));
   }
   {
     McpToolServer mcp("search");
     FakeHttpServer mcp_http(mcp.ToResponder());
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
                          {"write_file"});
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "write_file"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+    REQUIRE(Offers(harness.RuntimeRef(), "write_file"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "execute_bash"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "mcp_files_search"));
   }
   {
     McpToolServer mcp("search");
     FakeHttpServer mcp_http(mcp.ToResponder());
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
                          {"mcp.files"});
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "execute_bash"));
+    REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_search"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "execute_bash"));
   }
   {
     McpToolServer mcp("search");
     FakeHttpServer mcp_http(mcp.ToResponder());
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
                          {"mcp.files.search"});
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "write_file"));
+    REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_search"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "write_file"));
   }
   {
     McpToolServer mcp("search");
     FakeHttpServer mcp_http(mcp.ToResponder());
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())},
                          {"mcp.other"});
-    REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+    REQUIRE_FALSE(Offers(harness.RuntimeRef(), "mcp_files_search"));
   }
 }
 
@@ -157,7 +157,7 @@ TEST_CASE("An http mcp server's session rides every request that follows initial
   FakeHttpServer mcp_http(mcp.ToResponder());
 
   ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())});
-  REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+  REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_search"));
 
   REQUIRE(mcp.SessionHeaderSeen() == "s-1");
   REQUIRE(mcp.VersionHeaderSeen() == "2025-06-18");
@@ -168,7 +168,7 @@ TEST_CASE("A tools list that arrives as an event stream reads the same", "[mcp][
   FakeHttpServer mcp_http(mcp.ToResponder());
 
   ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_http.Port())});
-  REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_search"));
+  REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_search"));
   REQUIRE(mcp.SessionHeaderSeen() == "s-1");
 }
 
@@ -182,10 +182,10 @@ TEST_CASE("A rebuilt toolbox does not keep a tool from a server that is gone", "
     mcp_port = mcp_http.Port();
 
     ServeHarness harness("ollama", 0, ServeHarness::McpServer{"files", McpUrl(mcp_port), 0});
-    REQUIRE(Offers(harness.RuntimeRef().Tools(), "mcp_files_temporary"));
+    REQUIRE(Offers(harness.RuntimeRef(), "mcp_files_temporary"));
   }
 
   ServeHarness harness("ollama", 0,
                        ServeHarness::McpServer{"files", McpUrl(mcp_port), kGoneServerBudgetMs});
-  REQUIRE_FALSE(Offers(harness.RuntimeRef().Tools(), "mcp_files_temporary"));
+  REQUIRE_FALSE(Offers(harness.RuntimeRef(), "mcp_files_temporary"));
 }

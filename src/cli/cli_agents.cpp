@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 #include "cli/cli_status.hpp"
 

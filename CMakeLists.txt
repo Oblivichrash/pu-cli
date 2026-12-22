@@ -18,14 +18,17 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-include_directories(${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src)
-
 set(PU_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pu_build_config.hpp.in
     ${PU_GENERATED_INCLUDE_DIR}/pu/build_config.hpp
 )
-include_directories(${PU_GENERATED_INCLUDE_DIR})
+
+add_library(pu_public_headers INTERFACE)
+target_include_directories(pu_public_headers INTERFACE
+    ${PROJECT_SOURCE_DIR}/include
+    ${PU_GENERATED_INCLUDE_DIR}
+)
 
 # One CMakeLists per module, beside its sources. Each module's sources are listed
 # there by hand; the root only wires the modules together.
@@ -43,6 +46,7 @@ add_subdirectory(src/cli)
 add_executable(pu
     src/main.cpp
 )
+target_include_directories(pu PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu PRIVATE pu_cli)
 # The page is served from the directory resolved at runtime: PU_WEB_DIR, then the directory
 # beside the executable, then the install prefix, then ./web. The build tree no longer copies
