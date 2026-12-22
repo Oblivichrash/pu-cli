@@ -75,6 +75,11 @@ inline const ProtocolSpec& ShapeOf(const products::RouteSpec& route) {
   return ProtocolSpecs()[static_cast<std::size_t>(route.protocol)];
 }
 
+inline bool SupportsServerState(const products::RouteSpec& route) {
+  return route.server_state.value_or(
+      ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].capabilities.server_state);
+}
+
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 

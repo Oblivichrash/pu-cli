@@ -83,6 +83,7 @@ struct RouteSpec {
   KeyRequirement key_requirement = KeyRequirement::kRequired;
   ReasoningControl reasoning_control = ReasoningControl::kNone;
   UsageShape usage_shape{};
+  std::optional<bool> server_state;
 };
 
 std::string DefaultAddressFor(ProductId id, std::optional<Protocol> protocol = std::nullopt);

@@ -125,6 +125,7 @@ inline products::RouteSpec ListedRoute(products::Protocol protocol,
       .transcription_path = {},
       .key_requirement = key_requirement,
       .reasoning_control = reasoning_control,
+      .server_state = std::nullopt,
   };
 }
 

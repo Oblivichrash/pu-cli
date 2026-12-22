@@ -1070,4 +1070,17 @@ TEST_CASE("serve API /api/products says what a protocol can carry", "[serve][api
   CHECK(capability("chat-completions", "server_state") == false);
   CHECK(capability("responses", "structured_output") == true);
   CHECK(capability("responses", "server_state") == true);
+
+  const auto& nim = routes.at("nim").as_array();
+  auto nim_capability = [&](std::string_view protocol, std::string_view key) {
+    for (const auto& item : nim) {
+      const auto& route = item.as_object();
+      if (boost::json::value_to<std::string>(route.at("protocol")) == protocol) {
+        return route.at("capabilities").at(std::string(key)).as_bool();
+      }
+    }
+    FAIL("protocol not found");
+    return false;
+  };
+  CHECK(nim_capability("responses", "server_state") == false);
 }

@@ -516,6 +516,7 @@ boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
     boost::json::array variants;
     for (const products::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
+      const bool server_state = llm::SupportsServerState(variant);
       const std::shared_ptr<llm::RouteAdapter> adapter =
           products::RouteAdapterFor(product.id, variant.protocol);
       std::vector<std::string> efforts;
@@ -539,7 +540,7 @@ boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
                                {"structured_output", caps.structured_output},
                                {"reasoning", caps.reasoning},
                                {"usage", caps.usage},
-                               {"server_state", caps.server_state},
+                               {"server_state", server_state},
                            }},
       });
     }

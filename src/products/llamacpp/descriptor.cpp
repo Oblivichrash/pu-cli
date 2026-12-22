@@ -14,6 +14,7 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
         .transcription_path = "/audio/transcriptions",
         .key_requirement = products::KeyRequirement::kOptional,
         .reasoning_control = products::ReasoningControl::kEffort,
+        .server_state = std::nullopt,
     },
 }};
 

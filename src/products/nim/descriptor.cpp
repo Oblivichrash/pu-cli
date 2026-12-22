@@ -17,6 +17,7 @@ const std::array<products::RouteSpec, 2> kRoutes = {{
         .billing = {products::BillingKind::kReported, "cost", "usd"},
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
+        .server_state = false,
     },
 }};
 

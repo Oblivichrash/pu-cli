@@ -538,8 +538,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     const std::string conversation_id = session->ConversationIdFor(endpoint);
     auto provider = session->CreateProvider(endpoint, impl_->http_client, conversation_id, profile);
     Continuation* continuation = nullptr;
-    if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
-            .capabilities.server_state) {
+    if (llm::SupportsServerState(endpoint.Route())) {
       continuation = &session->ContinuationState();
     }
     if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
