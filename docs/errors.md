@@ -16,7 +16,7 @@ Every subcommand answers with the same five numeric statuses. The CLI owns them 
 
 An SSE reply whose frames contain no parseable data is a provider `bad_response`: the turn did not answer, even if the transport returned `200`.
 
-A transport deadline names the operation that missed it: `HTTP request write timed out after 30s`, `HTTP response header timed out after 30s` or `HTTP response body timed out after 300s`. A timed-out request is tried once more, and no more than twice in total.
+A transport deadline names the operation that missed it: `HTTP request write timed out after 30s`, `HTTP response header timed out after 90s` or `HTTP response body timed out after 300s`. A timed-out request is tried once more, and no more than twice in total.
 
 A turn whose code says the ask itself could not be carried -- an address this build refuses before sending, a request the product or its protocol cannot carry -- is `1`: the provider never saw it, and no retry mends it.
 
