@@ -1,4 +1,5 @@
 add_library(pu_core STATIC
+    audio.cpp
     beast_http_client.cpp
     config_error.cpp
     error.cpp
