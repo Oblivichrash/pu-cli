@@ -96,6 +96,12 @@ struct ExecutionResult {
   bool only_blocked_calls = false;
   bool only_unaskable_calls = false;
   bool was_command = false;
+  std::optional<std::string> response_id;
+  // Whether this turn resumed a server-side response via previous_response_id.
+  bool remote_state_resumed = false;
+  // Whether the provider refused the remote-state handle and the turn fell back to
+  // replaying local history whole. Paid once per session rather than every turn.
+  bool remote_state_refused = false;
 };
 
 class Executor {

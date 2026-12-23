@@ -297,6 +297,8 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     }
     close_reasoning();
     MergeUnread(result.unread, chat_result.unread);
+    result.response_id = chat_result.response_id;
+    result.remote_state_resumed = request.previous_response_id.has_value();
     co_return ProviderCall{.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();
@@ -317,6 +319,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
         e.code() == http::errc::payload_too_large || e.code() == llm::errc::request_too_large;
     result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
                                       : "Request failed: " + std::string(e.what());
+    if (request.previous_response_id) result.remote_state_refused = true;
     close_reasoning();
     spdlog::error("Provider call failed: {} (code: {} {})", e.what(), e.code().value(), e.code().message());
     co_return ProviderCall{.reply = {}, .outcome = ProviderOutcome::kFailed};
@@ -504,6 +507,11 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
       const std::string notice = chat_result.notice;
       const std::string finish_reason = chat_result.finish_reason;
       const std::string model = chat_result.model;
+      if (result.response_id) {
+        for (OutputBlock& block : chat_result.output_blocks) {
+          if (!block.response_id) block.response_id = *result.response_id;
+        }
+      }
       AppendAssistantTurn(conversation, std::move(chat_result));
       result.notice = notice;
       if (result.notice.empty()) result.notice = StopNotice(finish_reason);

@@ -265,7 +265,8 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
       say({{"type", "block_end"}, {"payload", {{"id", open_block_id}}}});
       open_block_id.clear();
     };
-    const auto start_open = [&](OutputEvent::Kind kind, std::string id = {}) {
+    const auto start_open = [&](OutputEvent::Kind kind, std::string id = {},
+                                std::optional<std::string> response_id = {}) {
       end_open();
       open_block_id = id.empty() ? session::NewMessageId() : std::move(id);
       open_kind = kind;
@@ -273,6 +274,7 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
       marker.id = open_block_id;
       marker.kind = kind == OutputEvent::Kind::kReasoning ? OutputBlock::Kind::kReasoning
                                                           : OutputBlock::Kind::kText;
+      marker.response_id = std::move(response_id);
       say(outputBlockStartFrame(marker));
     };
     const auto emit_delta = [&](OutputEvent::Kind kind, std::string_view text) {
@@ -284,11 +286,13 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
     const auto emit_event = [&](const OutputEvent& event) {
       switch (event.kind) {
         case OutputEvent::Kind::kText:
-          if (event.starts_block) start_open(OutputEvent::Kind::kText, event.id);
+          if (event.starts_block)
+            start_open(OutputEvent::Kind::kText, event.id, event.response_id);
           emit_delta(OutputEvent::Kind::kText, event.text);
           break;
         case OutputEvent::Kind::kReasoning:
-          if (event.starts_block) start_open(OutputEvent::Kind::kReasoning, event.id);
+          if (event.starts_block)
+            start_open(OutputEvent::Kind::kReasoning, event.id, event.response_id);
           emit_delta(OutputEvent::Kind::kReasoning, event.text);
           break;
         case OutputEvent::Kind::kToolStart:
@@ -367,7 +371,9 @@ boost::asio::awaitable<void> SessionRunner::RunTurn(std::string text,
     } else if (result.model.empty()) {
       say({{"type", "done"}});
     } else {
-      say({{"type", "done"}, {"payload", {{"model", result.model}}}});
+      boost::json::object done_payload{{"model", result.model}};
+      if (result.response_id) done_payload["response_id"] = *result.response_id;
+      say({{"type", "done"}, {"payload", std::move(done_payload)}});
     }
 
     FinishTurn(turn_id);
