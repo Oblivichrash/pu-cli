@@ -1,6 +1,7 @@
 add_library(pu_tools STATIC
     ask_dir_tool.cpp
     bash.cpp
+    edit.cpp
     policy.cpp
     read_file.cpp
     paging.cpp

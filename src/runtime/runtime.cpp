@@ -19,6 +19,7 @@
 
 #include "pu/config/agents.hpp"
 #include "tools/ask_dir_tool.hpp"
+#include "tools/edit.hpp"
 #include "tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
@@ -717,6 +718,8 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::WriteFileTool>());
   if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
+  if (config::EnablesTool(agent, "edit"))
+    impl_->toolbox.RegisterTool(std::make_unique<tools::EditTool>());
   if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
                                                               &impl_->pager, impl_->turn_cancel));

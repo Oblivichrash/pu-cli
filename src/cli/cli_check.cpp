@@ -24,6 +24,7 @@
 #include "tools/paging.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/bash.hpp"
+#include "tools/edit.hpp"
 #include "tools/read_file.hpp"
 #include "tools/toolbox.hpp"
 #include "tools/write_file.hpp"
@@ -75,6 +76,8 @@ std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path
     box.RegisterTool(std::make_unique<tools::WriteFileTool>());
   if (config::EnablesTool(entry, "read_file"))
     box.RegisterTool(std::make_unique<tools::ReadFileTool>(pager));
+  if (config::EnablesTool(entry, "edit"))
+    box.RegisterTool(std::make_unique<tools::EditTool>());
   if (config::EnablesTool(entry, "ask_dir"))
     box.RegisterTool(std::make_unique<tools::AskDirTool>(workspace, entry.delegates, &pager));
 
