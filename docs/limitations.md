@@ -19,7 +19,7 @@ What this build does not do, or does deliberately in a way a reader would otherw
 
 ## Delegation
 
-The three entries below are all consequences of one decision: a delegated turn is a second `Runtime` reading its own directory's `agents.json`, not a continuation of the caller's. [runtime.md](runtime.md#delegation) owns the mechanics.
+The mechanics of a delegated turn live in [runtime.md](runtime.md#delegation); this section records the deliberate consequences of that decision.
 
 - **A delegated turn cannot be asked for approval, and cannot be sandboxed tighter than its own file says.** The child `Runtime` never calls `EnableApprovalGate()`, so a tool call its directory's `approval_patterns` cover comes back `kNobodyToAsk` even when a user is sitting in front of the page: the approval channel belongs to the parent's toolbox, not the child's. And the parent's sandbox does not reach into the child at all — `Inside()` guards the `ask` string, not the work that follows it, so a directory you delegate to is trusted as far as its own `agents.json` allows. Both are deliberate: a child that inherited the parent's policy would turn that file into a suggestion instead of the boundary.
 - **A delegated directory's table is a conversation artifact, not a reviewed one.** In the intended use the calling model writes `.pu/agents.json` into the child directory and then asks it, so the child's system prompt, tools, model and sandbox are the caller's text. That is deliberately allowed — it is how a purpose-built expert is created mid-turn — but the child's file then carries no more trust than the turn that wrote it: configuration for one conversation, not a policy anyone reviewed.

@@ -63,17 +63,21 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | The browser modules, and how the page is served | `docs/web/ui.md` |
 | Layer boundaries, the dependency stack, the CMake targets | `docs/layout.md` |
 | One `Runtime`: lifecycle, cancellation, streaming, the handler contract | `docs/runtime.md` |
+| Delegation mechanics (second Runtime, one hop, token across boundary) | `docs/runtime.md#delegation` |
+| Responses API remote-state contract (`previous_response_id`) | `docs/runtime.md#responses-api-remote-state` |
 | Paged tool output: buffers, cursors, and what one call returns | `docs/paging.md` |
 | Exit statuses, the exception hierarchy, and where a catch is allowed | `docs/errors.md` |
 | Known limitations: what is absent, and which of it is by design | `docs/limitations.md` |
+| Delegation consequences (no approval in child, child sovereignty, absolute path) | `docs/limitations.md#delegation` |
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
 | What an endpoint puts on the wire | `docs/providers.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
 | WorkBuddy upstream contract and migration target | `docs/design/workbuddy-upstream.md` |
 | Canonical reasoning effort and its ownership | `docs/design/reasoning-effort.md` |
 | Observed native reasoning vocabularies | `docs/design/reasoning-effort-fieldnotes.md` |
+| Sampling keys a model fixes at runtime | `docs/design/sampling-refusal.md` |
 | Direction for multi-agent serving, isolation and OIDC | `docs/design/multi-agent.md` |
-| Owners of model capabilities, route keys, and catalogue metadata | `docs/design/model-capabilities.md` |
+| Model names, configuration keys, and catalogue metadata | `docs/design/model-capabilities.md` |
 | Hosted NVIDIA routes and the candidate NIM deployment services | `docs/design/nvidia-nim-upstream.md` |
 | Probed NVIDIA and NIM endpoint observations | `docs/design/nvidia-nim-fieldnotes.md` |
 

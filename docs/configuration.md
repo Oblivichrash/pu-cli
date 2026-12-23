@@ -10,7 +10,6 @@ The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or `~/.pu/ag
 
 | Field | Description |
 |-------|-------------|
-| `name` | Required; what identifies this agent in `pu check`, `/model-binding` and the session |
 | `serve` | Optional; `{"bind": ..., "port": ...}` for `pu serve`, used for whichever of the two neither the command line nor the environment names. `bind` is the interface the listener sits on, not an address to dial |
 
 The file describes one agent. The fields below are that agent's, at the top level of the file; `model_binding` is the one that must be there.
@@ -47,7 +46,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | Field | Default | Description |
 |-------|---------|-------------|
 | `product` | — | Required. One of the rows in [providers.md](providers.md#product-routes); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
-| `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the product's default; a missing or empty name is refused. Only a protocol listed by the selected product may be named. A product's row supplies its address, catalogue, headers and billing; the protocol supplies its path and format. An undeclared product/protocol pair is refused when the file is read. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
+| `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the product's default; a missing or empty name is refused. Only a protocol listed by the selected product may be named. An undeclared product/protocol pair is refused when the file is read. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
 | `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
 | `model` | — | Required |
 | `temperature` | `0.7` | |
@@ -176,7 +175,7 @@ A listing failure is not fatal because the model can be typed. A blank model is 
 
 ## Model binding and protocol contract
 
-A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. A missing or empty `protocol` is refused. Configuration writers always write a protocol, and runtime continuation fingerprints name one. The Web API contract is in [web/api.md](web/api.md#model-binding).
+A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. Configuration writers always write a protocol, and runtime continuation fingerprints name one. The product/protocol split is in [layout.md](layout.md#product-route-and-protocol); the Web API contract is in [web/api.md](web/api.md#model-binding).
 
 ## Environment Variables
 

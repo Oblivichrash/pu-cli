@@ -16,10 +16,10 @@ Beside the usual `success`/`output`/`error`/`exit_code`, a result carries three 
 ```
 
 - **`lines`** is where this page sits. `first`/`last` number the lines of the command's whole output, so a page says where it is even when the buffer holds one end of it, and `of` is how many lines the command printed.
-- **`stored`** is how much survived. `printed` is what the command printed, `kept` what the buffer kept, `dropped` the difference, and `kept_from` whether the kept lines are the start or the end of the output. A lone `truncated: true` said that something was missing without saying whether it was worth going back for; three numbers say whether the text a model wants is gone rather than merely further down.
+- **`stored`** is how much survived. `printed` is what the command printed, `kept` what the buffer kept, `dropped` the difference, and `kept_from` whether the kept lines are the start or the end of the output, so a model can tell whether the text it wants is gone rather than merely further down.
 - **`printed_bytes`/`kept_bytes`** are the same account in bytes. Both units are reported because they answer different questions: a model reasons in lines — it follows a hit up by line number and reads a log from its last line — but a line is not a fixed size, and "how much context did this cost" is a question only bytes answer. A 200-line minified JSON dump and a 200-line source file are the same `printed` and nothing alike in `bytes`. `kept_bytes` is the size of the buffer, not of the page just shown.
 - **`read_more`** is absent when the whole output is in hand. When it is present it names the two ways to see more, and the range of lines they can reach.
-- **`buffer`** is for the machine, not the model. `id` names the run, `source` names the question — the command and the directory — so two runs of one command share a source, and `rank` says how late the run was, which is what makes one page supersede another. It is present because `OriginOf` reads it to know whether a newer run replaced this one; a model is never told to read it, and the tool description no longer names it.
+- **`buffer`** is for the machine, not the model. `id` names the run, `source` names the question — the command and the directory — so two runs of one command share a source, and `rank` says how late the run was, which is what makes one page supersede another. It is present because `OriginOf` reads it to know whether a newer run replaced this one; a model is never told to read it.
 
 `at` says where to read: omitting it runs the command and starts at its last line, `head` runs it and starts at the first, and a line number reads the stored output without running anything. `query` searches that stored output. `limit` asks for a number of lines, clamped to `max_lines`.
 
@@ -38,7 +38,7 @@ A line count alone is not a size, though. A minified JSON document is one line o
 Two limits follow from the store being a store:
 
 - **Reading never re-runs the command and never replaces what is stored.** Only running a new command stores a new run, so a model may read as much of one command's output as it needs before running the next.
-- **A stored run expires only when it is dropped** — the last 8 runs within 4 MiB, both configurable under [`paging`](configuration.md#paging). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake — a bare counter would have made the first run of every process the same run. A line number whose run is gone is refused.
+- **A stored run expires only when it is dropped** — the last 8 runs within 4 MiB, both configurable under [`paging`](configuration.md#paging). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake. A line number whose run is gone is refused.
 
 ## A turn keeps one page per source
 
@@ -56,7 +56,7 @@ So the request is built by a projection that replaces a page whose source has be
 - the older buffer is still stored, so `superseded_by` comes with the way back: read it again by its line number
 - the graph is untouched. This happens while the request is assembled, so rewinding, saving and reloading all still see the full transcript
 
-Which page came from which run is a fact about a receipt, so it is stored with one: the session node carries `origin` (`source`, `buffer`, `rank`), written when the result enters the conversation and read back on load. The projection compares that field instead of parsing each receipt's text again on every turn — the answer cannot have changed, and asking it once per turn for a conversation's whole history is how a long session gets slow in a way nothing points at.
+Which page came from which run is a fact about a receipt, so it is stored with one: the session node carries `origin` (`source`, `buffer`, `rank`), written when the result enters the conversation and read back on load. The projection compares that field instead of parsing each receipt's text on every turn.
 
 What this does not bound is a conversation that runs many *different* commands, or one whose prompts and replies grow on their own. Each such run keeps one page, and the pages accumulate — see [Known Limitations](limitations.md).
 

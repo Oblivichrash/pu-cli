@@ -8,7 +8,9 @@ A workspace is one agent. Its `.pu/agents.json` is complete and sovereign: the e
 
 ## Isolation is a practice of decomposition
 
-Isolation exists to let work be split, not as an aim, and the boundary is chosen by what the split needs. The workspace boundary is the default and is already what the build enforces: a delegated turn is a second `Runtime` reading its own directory's `agents.json`, with its own session and its own tools -- [limitations.md](../limitations.md) owns the consequences. A process boundary arrives when an agent is not trusted; an OS sandbox arrives when it runs code or opens untrusted files. Each level is added by the trust the work demands, never speculatively.
+Isolation exists to let work be split, not as an aim, and the boundary is chosen by what the split needs. The workspace boundary is the default and is already what the build enforces. A process boundary arrives when an agent is not trusted; an OS sandbox arrives when it runs code or opens untrusted files. Each level is added by the trust the work demands, never speculatively.
+
+How a delegated turn is executed — a second `Runtime` reading the child directory's `agents.json`, one hop, no `ask_dir` in the child — is in [runtime.md](../runtime.md#delegation). The deliberate consequences of that design (no approval gate in the child, child sovereignty, absolute-path reach) are in [limitations.md](../limitations.md#delegation).
 
 ## Interaction: delegation
 
@@ -29,10 +31,6 @@ The child's file is sovereign, so the parent does not cap it. A child whose conf
 ## Addressing: one page per agent
 
 A workspace that wants to be talked to directly runs its own `pu serve` on its own port, and a human opens each agent at its port. One page is one agent in one workspace. The page gains no switcher and no second panel: another agent is another port, which keeps one workspace one agent true in the interface as well.
-
-## Rejected alternative
-
-An earlier direction multiplexed several agents into one process: an `AgentRegistry` of `AgentSlot`s, one page with a panel per agent, `agent_id` on every frame. It is rejected because the workspace is already the agent boundary the build enforces -- a registry inside one process would re-create that boundary in memory while erasing it on disk, and the page it served would show agents the user cannot inspect as files. Isolation that serves decomposition stays on disk.
 
 ## OIDC
 

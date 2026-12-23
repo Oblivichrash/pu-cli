@@ -1,8 +1,6 @@
 # Runtime, lifecycle, and cancellation
 
-How one `Runtime` instance is built, kept alive, stopped, and shared between the command line and `pu serve`. This is the half of the system a *maintainer* has to hold in their head: the lifecycle, the cancellation contract, the tool loop and the stream.
-
-The split is a reading aid, not a boundary: every claim below is still about the same binary, and a change that moves work between `Runtime` and `Executor` belongs in both files' vocabularies.
+How one `Runtime` instance is built, kept alive, stopped, and shared between the command line and `pu serve`: the lifecycle, cancellation contract, tool loop, and stream.
 
 
 ## Runtime Lifecycle & Dependency Injection
@@ -96,7 +94,7 @@ The conversation is a chain: `conversation.history` holds `nodes`, each with its
 
 **Attachments.** Picture bytes reach the conversation one way: `pu ask --image`, `pu chat --file`, or the model calling `read_file`. All three hand the bytes to `Pager::Attach`, which stores them under `retain_payload_bytes` and refuses anything over `max_payload_bytes` at the moment it is attached rather than one round later. A stored payload is never paged — `Buffer::IsPayload()` is what keeps a picture out of a line index — and its id is the only thing the transcript keeps. The runtime hands the projection a lookup that turns an id into bytes, so `pu_llm` never learns what a buffer is; each provider's own encoding runs over those bytes for the protocol it speaks, because data URLs, Anthropic `base64` blocks and Ollama's `images` array do not agree on what an attachment looks like.
 
-A node's id is its own, not a position: the earlier `id = size() + 1` scheme made a rewind representable only by rewriting the file, and a branch not at all.
+A node's id is its own, not a position, so rewind and branching need no rewrite of the file.
 
 `/rewind` moves the `leaf` back and removes nothing, so the turns after it stay in the file until something replaces them. The append that follows drops whatever the new leaf cannot reach, so a replaced turn leaves nothing behind and the store ends up holding exactly the chain the view shows.
 
@@ -179,7 +177,7 @@ The tool loop holds no session state (`main()` injects its collaborators) and ru
 
 **Tool guidance travels with the tool.** The rules the model needs to use a tool are not global system text: they live in that tool's `Description()`, which `Toolbox::ToolDefinitions()` sends as part of the definition. A tool that is not enabled is not sent, so its guidance is not sent either — the model reads paging rules only when `read_file` or `execute_bash` is present, delegation rules only when `ask_dir` is present, and that a command result carries its own exit code only beside `execute_bash`. The model learns a sandbox constraint when a tool refuses a call under that policy, rather than from a preamble it pays for on every request.
 
-**Structured tool output.** Tools return JSON through the schema in `include/pu/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the `refusal` that names why the policy refused a call when one did. The header is the field set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which is a configuration to fix. The executor stores the envelope verbatim so the model sees what the tool produced, and reads `output`/`error` out of it only for the tool callbacks. `Toolbox::ExecuteTool` answers with the same envelope when the named tool is absent, so callers never parse two shapes.
+**Structured tool output.** Tools return JSON through the schema in `src/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the `refusal` that names why the policy refused a call when one did. The header is the field set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which is a configuration to fix. The executor stores the envelope verbatim so the model sees what the tool produced, and reads `output`/`error` out of it only for the tool callbacks. `Toolbox::ExecuteTool` answers with the same envelope when the named tool is absent, so callers never parse two shapes.
 
 **Paged tool output.** `execute_bash` answers with one page of what the command printed, backed by a runtime-owned pager. The returned fields, cursors, retention rules and payload handling are owned by [paging.md](paging.md). A cursor outlives toolbox rebuilds because the pager belongs to the runtime, not to a tool instance; the origin is read once when a result enters the conversation and stored with the node, not re-derived on every request.
 
@@ -240,11 +238,31 @@ Chat runs exclusively over the `/ws` WebSocket. A run message is queued to the `
 
 The read loop is what an asynchronous stream buys: a connection parked in a synchronous read cannot be woken by closing its socket, so a shutdown would wait on a client that will never speak again. Here the run happens on the runner's own thread and the stream belongs to the strand, so shutdown stops the `io_context` and every read returns at once.
 
-A turn belongs to the client watching it; the wire and page consequences are owned by [web/api.md](web/api.md). The runner keeps the live event stream ordered and maps it to frames in that order.
-
-The page itself is plain scripts with no build step, so the load order in `web/index.html` *is* the dependency order. The modules and the static page resolution are in [web/ui.md](web/ui.md).
+Page modules, script load order and static page resolution are owned by [web/ui.md](web/ui.md).
 
 ---
+
+### Responses API remote state
+
+Implemented. The handle is memory, not transcript. The local session is the conversation's source of truth.
+
+A `responses` route may continue from the server's state: the handle one round earns is the next round's prefix, so a turn sends `previous_response_id` and only the input that follows the last assistant item. `instructions` is sent every turn — the system prompt is agent configuration, not remote state.
+
+- `Session` holds one `Continuation` — the `response_id` and the endpoint fingerprint it answers for. Never serialized; a restart replays.
+- `Runtime` hands the slot to a turn only when the route's `server_state` capability is set. A route may override the protocol default, as `nim/responses` does, and `Runtime` clears the slot on endpoint switch, agent switch, and rewind.
+- `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each reply's `response_id` back. A failed round clears it.
+- `ResponsesProvider` is the only code that reads or writes the field on the wire.
+
+A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle, so the refusal is paid once per session rather than every turn.
+
+Observed against the live products, not assumed:
+
+| Product | `previous_response_id` | Observed |
+| --- | --- | --- |
+| openai | yes | The protocol's own; state is stored server-side |
+| nim | no | 501 `previous_response_id is not supported`; the route declares `server_state = false` and never sends the handle. The route also answers per model: a model the product does not route there answers 404 |
+| workbuddy | — | No route declares either protocol for this product in the current build; the declared route is chat completions |
+| others | — | The protocol has no such field |
 
 ## Toolbox & MCP lifecycle
 

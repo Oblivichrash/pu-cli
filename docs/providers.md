@@ -2,16 +2,7 @@
 
 What each endpoint puts on the wire and how its answer is read. [layout.md](layout.md) owns the layer boundaries; this page owns the per-product and per-protocol facts.
 
-## Ownership
-
-- A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding. Shared provider implementations are named after the protocol (`chat-completions`, `messages`, `ollama-native`, `responses`), not after the product that first introduced it.
-- A **product** owns its identity and the routes it speaks.
-- A **route** owns one product's facts on one protocol: default address, catalogue reader, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing. It does not copy the protocol's path or attachment encoding.
-- A **model catalogue** owns capabilities: tools, images, reasoning, supported canonical efforts and context window.
-
-`products::UsageShape` names usage fields that differ on the same protocol; `products::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
-
-A product route is implemented by a `RouteAdapter`. The adapter reads the product's catalogue, maps canonical reasoning values to native words, supplies product headers, classifies native business codes and performs the small request rewrites that belong to that product. The protocol never branches on a product id.
+Which layer owns which fact is stated in [docs/layout.md](layout.md#product-route-and-protocol); which document owns which fact is listed in [CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live).
 
 ## Product routes
 
@@ -45,7 +36,7 @@ A listed route states what the product currently declares and is the support mat
 | Finish | `done_reason` | `finish_reason` | `stop_reason` |
 | Usage | final `prompt_eval_count` / `eval_count` | `usage` object | `input_tokens` / `output_tokens` |
 
-`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [responses-remote-state.md](design/responses-remote-state.md).
+`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [docs/runtime.md](runtime.md#responses-api-remote-state).
 
 The canonical reasoning contract and the native vocabulary observations are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
 

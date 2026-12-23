@@ -1,19 +1,8 @@
 # Model capability ownership
 
-This note names the owner of each model or route fact. It changes no runtime behavior by itself.
+This note names the model and catalogue facts that are not a configuration dialect. It changes no runtime behavior by itself.
 
-## Owners
-
-| Fact | Owner | Read by |
-|---|---|---|
-| Path, body, stream framing, tool shape and attachment encoding | Protocol | `ProtocolSpec`, `src/llm/protocols/` |
-| Default address, catalogue, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing field/unit | Product route | `RouteAdapter`, `src/products/` |
-| Tools, images, structured output, thinking, reasoning, supported canonical efforts, context window and supported endpoints | Model catalogue | `Capabilities`, `ModelProfile`, `/api/catalogue` |
-| A sampling key the model fixes | The model's refusal at runtime | [sampling-refusal.md](sampling-refusal.md) |
-| Canonical reasoning values | Shared domain | `products::ReasoningEffort`, [reasoning-effort.md](reasoning-effort.md) |
-| Counts and cost of one completed call | The protocol and route that read the reply | `TokenUsage` |
-
-A fact moves only when its owner changes.
+Which layer owns which fact is stated in [docs/layout.md](../layout.md#product-route-and-protocol); which document owns which fact is listed in [CONTRIBUTING.md](../../CONTRIBUTING.md#where-things-live).
 
 ## Model names are not a configuration dialect
 
@@ -33,12 +22,4 @@ The product adapter projects native catalogue fields into canonical capabilities
 
 Probed findings that drift belong in a `*-fieldnotes.md` beside the contract. They do not become a model-family table.
 
-## Adding a fact
-
-- A new wire field belongs to the protocol that carries it.
-- A catalogue reader, listing probe or route adapter belongs to `products/`, because the catalogue endpoint is a product fact.
-- A new address, header, catalogue, request rewrite, usage alias or billing field belongs to a product route.
-- A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
-- A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
-- A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.
-- A field observed on one model remains an observation until the same answer recurs across models or routes.
+Change ownership rules are stated in [layout.md](../layout.md#product-route-and-protocol).

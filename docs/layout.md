@@ -77,6 +77,16 @@ Canonical user values live in `include/pu/products/reasoning.hpp`. A normalized 
 
 A product's listed routes are the support matrix. `products::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
 
+The same split governs changes:
+
+- A new wire field belongs to the protocol that carries it.
+- A catalogue reader, listing probe or route adapter belongs to `products/`, because the catalogue endpoint is a product fact.
+- A new address, header, catalogue, request rewrite, usage alias or billing field belongs to a product route.
+- A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
+- A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
+- A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.
+- A field observed on one model remains an observation until the same answer recurs across models or routes.
+
 ## Usage and billing
 
 `products::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
@@ -94,3 +104,4 @@ A product's listed routes are the support matrix. `products::RouteSpecFor` refus
 | A new integration | a module beside `tools/` or `mcp/`, with one dependency edge from `runtime/` |
 
 The detailed wire differences and onboarding steps are in [providers.md](providers.md).
+Which document owns which fact is listed in [CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live).

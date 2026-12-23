@@ -1,6 +1,6 @@
 # Reasoning effort field notes
 
-Native reasoning vocabularies observed on the products this build talks to. These are measurements, not requirements, and may drift. The stable user-facing contract is in [reasoning-effort.md](reasoning-effort.md).
+Native reasoning vocabularies observed on the products this build talks to. These are measurements, not requirements, and may drift. The stable user-facing contract is in [reasoning-effort.md](reasoning-effort.md); the canonical scale there is not repeated here.
 
 Measured 2026-12-06 against the accounts this machine held. No key is written here.
 
