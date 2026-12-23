@@ -443,7 +443,7 @@ TEST_CASE("edit writes inside the sandbox", "[edit]") {
       tool.Execute(boost::json::value{{"path", "hello.txt"}, {"old", ""}, {"new", "Hello, world!"}}, ctx));
 
   REQUIRE(j.at("success") == true);
-  REQUIRE(boost::json::value_to<std::string>(j.at("output")).find("Wrote") !=
+  REQUIRE(boost::json::value_to<std::string>(j.at("output")).find("Created") !=
           std::string::npos);
   REQUIRE(j.at("error") == "");
   REQUIRE(j.at("exit_code") == 0);
@@ -548,4 +548,104 @@ TEST_CASE("A page keeps its envelope through parsing", "[tools][paging]") {
       R"({"success":true,"blocked":false,"output":"a.txt","error":"","exit_code":0})");
   REQUIRE(whole.valid);
   REQUIRE(whole.page.is_null());
+}
+
+TEST_CASE("edit replaces first occurrence and reports location", "[edit]") {
+  std::filesystem::path tmpdir = UniqueTempPath("pu_edit_loc");
+  std::filesystem::create_directories(tmpdir);
+
+  const std::string content = "foo bar\nfoo baz\nfoo qux\n";
+  std::ofstream out(tmpdir / "notes.txt");
+  out << content;
+  out.close();
+
+  EditTool tool;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = tmpdir.string();
+  ToolContext ctx;
+  ctx.security = &policy;
+
+  auto j = boost::json::parse(
+      tool.Execute(boost::json::value{{"path", "notes.txt"}, {"old", "foo"}, {"new", "FOO"}},
+                   ctx));
+
+  REQUIRE(j.at("success") == true);
+  const std::string output = boost::json::value_to<std::string>(j.at("output"));
+  REQUIRE(output.find("Replaced 1 occurrence") != std::string::npos);
+
+  const boost::json::object& obj = j.as_object();
+  REQUIRE(obj.contains("operation"));
+  REQUIRE(obj.at("operation").get_string() == "replaced_first");
+  REQUIRE(obj.at("occurrences").get_double() == 1.0);
+  const boost::json::array& matches = obj.at("matches").get_array();
+  REQUIRE(matches.size() == 1);
+  REQUIRE(matches[0].get_object().at("line").get_double() == 1.0);
+  REQUIRE(matches[0].get_object().at("column").get_double() == 1.0);
+
+  std::ifstream in(tmpdir / "notes.txt");
+  std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  REQUIRE(updated == "FOO bar\nfoo baz\nfoo qux\n");
+
+  std::filesystem::remove_all(tmpdir);
+}
+
+TEST_CASE("edit replaces all occurrences and reports all locations", "[edit]") {
+  std::filesystem::path tmpdir = UniqueTempPath("pu_edit_all");
+  std::filesystem::create_directories(tmpdir);
+
+  const std::string content = "foo bar\nfoo baz\nfoo qux\n";
+  std::ofstream out(tmpdir / "notes.txt");
+  out << content;
+  out.close();
+
+  EditTool tool;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = tmpdir.string();
+  ToolContext ctx;
+  ctx.security = &policy;
+
+  auto j = boost::json::parse(
+      tool.Execute(boost::json::value{{"path", "notes.txt"}, {"old", "foo"}, {"new", "FOO"},
+                                        {"replace_all", true}},
+                   ctx));
+
+  REQUIRE(j.at("success") == true);
+  const boost::json::object& obj = j.as_object();
+  REQUIRE(obj.contains("operation"));
+  REQUIRE(obj.at("operation").get_string() == "replaced_all");
+  REQUIRE(obj.at("occurrences").get_double() == 3.0);
+  const boost::json::array& matches = obj.at("matches").get_array();
+  REQUIRE(matches.size() == 3);
+  REQUIRE(matches[0].get_object().at("line").get_double() == 1.0);
+  REQUIRE(matches[0].get_object().at("column").get_double() == 1.0);
+  REQUIRE(matches[1].get_object().at("line").get_double() == 2.0);
+  REQUIRE(matches[1].get_object().at("column").get_double() == 1.0);
+  REQUIRE(matches[2].get_object().at("line").get_double() == 3.0);
+  REQUIRE(matches[2].get_object().at("column").get_double() == 1.0);
+
+  std::ifstream in(tmpdir / "notes.txt");
+  std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  REQUIRE(updated == "FOO bar\nFOO baz\nFOO qux\n");
+
+  std::filesystem::remove_all(tmpdir);
+}
+
+TEST_CASE("edit refuses to edit a missing file when old is set", "[edit]") {
+  std::filesystem::path tmpdir = UniqueTempPath("pu_edit_missing");
+  std::filesystem::create_directories(tmpdir);
+
+  EditTool tool;
+  config::SecurityPolicy policy;
+  policy.sandbox_root = tmpdir.string();
+  ToolContext ctx;
+  ctx.security = &policy;
+
+  auto j = boost::json::parse(tool.Execute(
+      boost::json::value{{"path", "does_not_exist.txt"}, {"old", "foo"}, {"new", "bar"}}, ctx));
+
+  REQUIRE(j.at("success") == false);
+  const std::string error = boost::json::value_to<std::string>(j.at("error"));
+  REQUIRE(error.find("does not exist") != std::string::npos);
+
+  std::filesystem::remove_all(tmpdir);
 }
