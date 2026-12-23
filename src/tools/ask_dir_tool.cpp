@@ -43,7 +43,7 @@ std::string targetLabel(const Delegation& request) {
 std::string NoDelegate(const std::string& target, const std::string& agent) {
   const std::string what = agent.empty() ? target : agent;
   return "'" + what + "' configures no agent: it has no .pu/agents.json. Write one with "
-         "write_file, in the shape of this workspace's own .pu/agents.json ({\"name\": "
+         "edit, in the shape of this workspace's own .pu/agents.json ({\"name\": "
          "\"<name>\", \"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
 }
 
@@ -83,7 +83,7 @@ std::string AskDirTool::Description() const {
          "on, not restated: say what you asked, what you did with it, and what is still "
          "open.\n"
          "A directory must already carry its own configuration before you ask it: write "
-         "'<dir>/.pu/agents.json' with write_file first, holding {\"name\": \"name\", "
+         "'<dir>/.pu/agents.json' with edit first, holding {\"name\": \"name\", "
          "\"model_binding\": {\"product\": ..., \"model\": ...}} (the same shape as this "
          "workspace's own .pu/agents.json). It is not created for you, and a directory "
          "without one is refused rather than answered.";
@@ -94,13 +94,13 @@ boost::json::value AskDirTool::ParametersSchema() const {
   if (allowed_.empty()) {
     ask_description =
         "A directory to ask in, relative to this one, for what it knows about its own files. "
-        "That directory must already have .pu/agents.json -- write it with write_file before "
+        "That directory must already have .pu/agents.json -- write it with edit before "
         "asking; nothing creates it for you.";
   } else {
     ask_description = std::string("Who answers: one of ") + Listed(allowed_) +
                       ", a directory to ask in relative to this one, or an absolute path to "
                       "a directory elsewhere, for what it knows about its own files. That "
-                      "directory must already have .pu/agents.json -- write it with write_file "
+                      "directory must already have .pu/agents.json -- write it with edit "
                       "before asking; nothing creates it for you.";
   }
 

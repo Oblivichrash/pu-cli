@@ -35,7 +35,6 @@
 #include "tools/paging.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
-#include "tools/write_file.hpp"
 #include "runtime/mcp_tool.hpp"
 
 namespace pu {
@@ -602,7 +601,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
   if (!std::filesystem::exists(table, ec)) {
     result.error =
         "'" + target.string() +
-        "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
+        "' configures no agent: it has no .pu/agents.json. Write one with edit, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
         "\"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
     return result;
@@ -714,9 +713,7 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
   }
-  if (config::EnablesTool(agent, "write_file"))
-    impl_->toolbox.RegisterTool(std::make_unique<tools::WriteFileTool>());
-  if (config::EnablesTool(agent, "read_file"))
+    if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
   if (config::EnablesTool(agent, "edit"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::EditTool>());

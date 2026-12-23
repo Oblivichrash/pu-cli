@@ -2,7 +2,7 @@
 #include "pu/config/budget.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"
-#include "tools/write_file.hpp"
+#include "tools/edit.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -429,21 +429,21 @@ TEST_CASE("A cursor still pages after the tool is rebuilt on the same store", "[
   REQUIRE(boost::json::value_to<std::string>(second.at("output")) == "line 4\nline 5\nline 6\n");
 }
 
-TEST_CASE("write_file writes inside the sandbox", "[bash]") {
-  std::filesystem::path tmpdir = UniqueTempPath("pu_write_test");
+TEST_CASE("edit writes inside the sandbox", "[edit]") {
+  std::filesystem::path tmpdir = UniqueTempPath("pu_edit_test");
   std::filesystem::create_directories(tmpdir);
 
-  WriteFileTool tool;
+  EditTool tool;
   config::SecurityPolicy policy;
   policy.sandbox_root = tmpdir.string();
   ToolContext ctx;
   ctx.security = &policy;
 
   auto j = boost::json::parse(
-      tool.Execute(boost::json::value{{"path", "hello.txt"}, {"content", "Hello, world!"}}, ctx));
+      tool.Execute(boost::json::value{{"path", "hello.txt"}, {"old", ""}, {"new", "Hello, world!"}}, ctx));
 
   REQUIRE(j.at("success") == true);
-  REQUIRE(boost::json::value_to<std::string>(j.at("output")).find("Successfully wrote") !=
+  REQUIRE(boost::json::value_to<std::string>(j.at("output")).find("Wrote") !=
           std::string::npos);
   REQUIRE(j.at("error") == "");
   REQUIRE(j.at("exit_code") == 0);
@@ -452,22 +452,22 @@ TEST_CASE("write_file writes inside the sandbox", "[bash]") {
   std::filesystem::remove_all(tmpdir);
 }
 
-TEST_CASE("write_file needs a path", "[bash]") {
-  WriteFileTool tool;
+TEST_CASE("edit needs a path", "[edit]") {
+  EditTool tool;
   config::SecurityPolicy policy;
   policy.sandbox_root = "/tmp";
   ToolContext ctx;
   ctx.security = &policy;
 
-  auto j = boost::json::parse(tool.Execute(boost::json::value{{"content", "some content"}}, ctx));
+  auto j = boost::json::parse(tool.Execute(boost::json::value{{"old", ""}, {"new", "x"}}, ctx));
 
   REQUIRE(j.at("success") == false);
   REQUIRE(j.at("error") == "'path' is required");
   REQUIRE(j.at("exit_code") == -1);
 }
 
-TEST_CASE("write_file refuses a path that only looks like the sandbox", "[bash]") {
-  WriteFileTool tool;
+TEST_CASE("edit refuses path traversal", "[edit]") {
+  EditTool tool;
   config::SecurityPolicy policy;
   std::error_code ec;
   const std::filesystem::path sandbox = std::filesystem::weakly_canonical(
@@ -480,7 +480,7 @@ TEST_CASE("write_file refuses a path that only looks like the sandbox", "[bash]"
   const std::string sibling = (sandbox.parent_path() / "pu-safe-evil").string() + "/x";
   for (const std::string& path : {std::string("../etc/passwd"), sibling}) {
     auto j = boost::json::parse(
-        tool.Execute(boost::json::value{{"path", path}, {"content", "evil"}}, ctx));
+        tool.Execute(boost::json::value{{"path", path}, {"old", ""}, {"new", "evil"}}, ctx));
     REQUIRE(j.at("success") == false);
     const std::string error = boost::json::value_to<std::string>(j.at("error"));
     REQUIRE(error.find("traversal") != std::string::npos);
@@ -488,19 +488,19 @@ TEST_CASE("write_file refuses a path that only looks like the sandbox", "[bash]"
   }
 }
 
-TEST_CASE("write_file's page says a dot-directory is an ordinary path", "[bash]") {
-  WriteFileTool tool;
+TEST_CASE("edit's description mentions sandbox", "[edit]") {
+  EditTool tool;
   const std::string description = tool.Description();
   REQUIRE(description.find(".pu/") != std::string::npos);
   REQUIRE(description.find("sandbox") != std::string::npos);
 }
 
-TEST_CASE("write_file refuses to run with no policy", "[bash]") {
-  WriteFileTool tool;
+TEST_CASE("edit refuses to run with no policy", "[edit]") {
+  EditTool tool;
   ToolContext ctx;
 
   auto j = boost::json::parse(
-      tool.Execute(boost::json::value{{"path", "test.txt"}, {"content", "data"}}, ctx));
+      tool.Execute(boost::json::value{{"path", "test.txt"}, {"old", ""}, {"new", "data"}}, ctx));
 
   REQUIRE(j.at("success") == false);
   REQUIRE(j.at("error") == "security policy not set");

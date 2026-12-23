@@ -409,7 +409,7 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
 }
 
 const std::vector<std::string>& BuiltinToolNames() {
-  static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
+  static const std::vector<std::string> names{"bash", "edit", "read_file", "ask_dir"};
   return names;
 }
 

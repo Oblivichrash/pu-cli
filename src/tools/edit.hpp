@@ -11,7 +11,7 @@ namespace pu::tools {
 
 // Precise text replacement tool: replaces the first occurrence of `old` with `new`
 // in the file at `path`. Paths are relative to the agent's sandbox root; traversal
-// outside the sandbox is refused. Mirrors the read_file / write_file safety contract.
+// outside the sandbox is refused.
 class EditTool : public pu::Tool {
  public:
   std::string Name() const override;

@@ -91,7 +91,7 @@ TEST_CASE("Sealing an interrupted turn lets a rewind through again", "[session][
   ChatMessage assistant;
   assistant.role = kAssistantRole;
   assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
-  assistant.output_blocks.push_back(ToolBlock("call_2", "write_file"));
+  assistant.output_blocks.push_back(ToolBlock("call_2", "edit"));
   session.Messages().Append(assistant);
 
   REQUIRE(session.Messages().HasPendingToolCalls());
@@ -110,7 +110,7 @@ TEST_CASE("Sealing an interrupted turn hands the model a receipt for every call 
   ChatMessage assistant;
   assistant.role = kAssistantRole;
   assistant.output_blocks.push_back(ToolBlock("call_1", "read_file"));
-  assistant.output_blocks.push_back(ToolBlock("call_2", "write_file"));
+  assistant.output_blocks.push_back(ToolBlock("call_2", "edit"));
   session.Messages().Append(assistant);
 
   session.Messages().SealInterruptedToolCalls();

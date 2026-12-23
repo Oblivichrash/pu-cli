@@ -235,7 +235,7 @@ TEST_CASE("A tool result that is no page carries no origin", "[conversation]") {
   Conversation t;
   ChatMessage tool;
   tool.role = "tool";
-  tool.tool_name = "write_file";
+  tool.tool_name = "edit";
   tool.tool_call_id = "call_1";
   tool.SetText(R"({"success":true,"output":"","error":"","exit_code":0})");
   t.Append(tool);

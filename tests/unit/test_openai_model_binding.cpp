@@ -495,7 +495,7 @@ TEST_CASE("ChatCompletionsProvider rejects a tool call the token cap cut short",
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
-        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\"path\": \"/tmp/a\","}}]},"finish_reason":"length"}]})" +
+        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"edit","arguments":"{\"path\": \"/tmp/a\","}}]},"finish_reason":"length"}]})" +
         std::string("\n");
     std::string done = "data: [DONE]\n";
     cb(chunk.data(), chunk.size());
@@ -627,7 +627,7 @@ TEST_CASE("ChatCompletionsProvider drops a truncated tool call when the stream h
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::string chunk =
-        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\"path\":"}}]}}]})" +
+        R"(data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"edit","arguments":"{\"path\":"}}]}}]})" +
         std::string("\n");
     cb(chunk.data(), chunk.size());
   };

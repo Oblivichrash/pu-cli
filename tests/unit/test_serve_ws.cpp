@@ -177,7 +177,7 @@ class TwoReasoningBlocksEndpoint : public pu::tests::FakeHttpServer {
         }) {}
 };
 
-// A messages endpoint that thinks and then calls write_file in its first reply,
+// A messages endpoint that thinks and then calls edit in its first reply,
 // then answers with plain text. It lets a WebSocket test check that a tool drawn
 // from tool_end alone is still a top-level peer of the reasoning block.
 class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
@@ -201,7 +201,7 @@ class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
                   "event: content_block_stop\n"
                   "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
                   "event: content_block_start\n"
-                  "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"write_file\",\"input\":{}}}\n\n"
+                  "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"edit\",\"input\":{}}}\n\n"
                   "event: content_block_delta\n"
                   "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"content\\\":\\\"hi\\\"}\"}}\n\n"
                   "event: content_block_stop\n"
@@ -232,7 +232,7 @@ class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
         }) {}
 };
 
-// A messages endpoint whose first reply writes text and then calls write_file,
+// A messages endpoint whose first reply writes text and then calls edit,
 // and whose second reply writes more text. Each text span has its own block id,
 // including the span that follows the tool call.
 class TextThenToolEndpoint : public pu::tests::FakeHttpServer {
@@ -260,7 +260,7 @@ class TextThenToolEndpoint : public pu::tests::FakeHttpServer {
                 "event: content_block_stop\n"
                 "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
                 "event: content_block_start\n"
-                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_02\",\"name\":\"write_file\",\"input\":{}}}\n\n"
+                "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_02\",\"name\":\"edit\",\"input\":{}}}\n\n"
                 "event: content_block_delta\n"
                 "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"content\\\":\\\"hi\\\"}\"}}\n\n"
                 "event: content_block_stop\n"
@@ -387,7 +387,7 @@ TEST_CASE("Consecutive provider thinking blocks become separate page blocks", "[
 
 TEST_CASE("A tool called from reasoning is a peer of the reasoning block", "[serve][ws]") {
   ThinkingThenToolEndpoint endpoint;
-  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"edit"}, endpoint.Port());
   Page page(harness.Port());
 
   page.Run("hello");
@@ -464,7 +464,7 @@ TEST_CASE("An empty provider text boundary opens the next live text block", "[se
 
 TEST_CASE("Live text blocks follow the provider order across a tool call", "[serve][ws]") {
   TextThenToolEndpoint endpoint;
-  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"write_file"}, endpoint.Port());
+  pu::tests::ServeHarness harness("anthropic", 0, std::nullopt, {"edit"}, endpoint.Port());
   Page page(harness.Port());
 
   page.Run("hello");

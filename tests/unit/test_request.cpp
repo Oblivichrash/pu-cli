@@ -284,7 +284,7 @@ TEST_CASE("A tool result that is no page is left alone", "[request]") {
   session::MessageGraph graph;
   session::ToolPayload plain;
   plain.tool_call_id = "call";
-  plain.tool_name = "write_file";
+  plain.tool_name = "edit";
   plain.content = TextContent(R"({"success":true,"output":"","error":"","exit_code":0})");
   graph.AppendAfterLeaf(std::move(plain));
   AppendPage(graph, "s1", "o1", "from ls\n", 1);
