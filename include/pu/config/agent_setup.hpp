@@ -4,13 +4,13 @@
 #include <optional>
 #include <string>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 
 namespace pu::config {
 
 struct SetupChoice {
-  model::VendorId vendor = model::VendorId::kOllama;
-  model::Protocol protocol = model::Protocol::kChatCompletions;
+  products::ProductId product = products::ProductId::kOllama;
+  products::Protocol protocol = products::Protocol::kOllamaNative;
   std::string address;
   std::string model;
   std::string agent_name = "default";

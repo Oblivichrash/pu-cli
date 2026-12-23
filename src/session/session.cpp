@@ -13,7 +13,10 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/paging/origin.hpp"
+#include "pu/llm/route_adapter.hpp"
+#include "pu/llm/streaming_provider.hpp"
+#include "pu/core/uuid.hpp"
+#include "pu/session/origin.hpp"
 #include "pu/session/request.hpp"
 
 #include <boost/json.hpp>
@@ -39,7 +42,7 @@ session::MessagePayload ToPayload(const ChatMessage& msg) {
     receipt.tool_call_id = msg.tool_call_id;
     receipt.tool_name = msg.tool_name;
     receipt.content = msg.content;
-    receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+    receipt.origin = session::OriginOf(JoinedText(receipt.content));
     return receipt;
   }
 
@@ -165,9 +168,56 @@ void Session::SetAgent(const std::string& agent_name) {
   spec_.agent_name = agent_name;
 }
 
+namespace {
+
+std::string ConversationKey(const products::ModelBinding& endpoint) {
+  return std::string(products::ProductName(endpoint.product)) + "|" +
+         std::string(products::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
+         endpoint.address;
+}
+
+std::int64_t MillisecondsSinceEpoch(std::chrono::system_clock::time_point time) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
+}
+
+}  // namespace
+
+std::string Session::ConversationIdFor(const products::ModelBinding& endpoint,
+                                       std::chrono::system_clock::time_point now) {
+  // Only a route that carries per-turn conversation headers needs this state; other
+  // products would only gain a map they never read.
+  if (!products::RouteAdapterFor(endpoint.product, endpoint.protocol)->MakeRequestStyle("").turn_headers) return {};
+
+  const std::string key = ConversationKey(endpoint);
+  const std::int64_t now_ms = MillisecondsSinceEpoch(now);
+  const auto it = conversation_ids_.find(key);
+  if (it != conversation_ids_.end() && !it->second.id.empty()) {
+    const std::int64_t age = now_ms - it->second.updated_at_ms;
+    if (age >= 0 && age < std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  kConversationIdLifetime).count()) {
+      it->second.updated_at_ms = now_ms;
+      return it->second.id;
+    }
+    conversation_ids_.erase(it);
+  }
+
+  ConversationIdentity identity{uuid::Generate(), now_ms};
+  const std::string id = identity.id;
+  conversation_ids_.emplace(key, std::move(identity));
+  return id;
+}
+
 std::unique_ptr<LLMProvider> Session::CreateProvider(
-    const model::Endpoint& endpoint, std::shared_ptr<pu::http::HttpClient> http) const {
-  return llm::CreateEndpoint(endpoint, std::move(http));
+    const products::ModelBinding& endpoint, std::shared_ptr<pu::http::HttpClient> http,
+    std::optional<std::string> conversation_id,
+    const std::optional<products::ModelProfile>& profile) const {
+  auto provider = llm::CreateProvider(endpoint, std::move(http), profile);
+  if (conversation_id && !conversation_id->empty()) {
+    if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
+      streaming->SetConversationId(std::move(*conversation_id));
+    }
+  }
+  return provider;
 }
 
 boost::json::value Session::Serialize() const {
@@ -175,6 +225,14 @@ boost::json::value Session::Serialize() const {
   j.as_object()["schema_version"] = kSessionSchemaVersion;
   j.as_object()["conversation"] = conversation_->Serialize();
   j.as_object()["session_spec"] = spec_.Serialize();
+  if (!conversation_ids_.empty()) {
+    boost::json::object ids;
+    for (const auto& [key, identity] : conversation_ids_) {
+      ids[key] = boost::json::object{{"id", identity.id},
+                                     {"updated_at", identity.updated_at_ms}};
+    }
+    j.as_object()["conversation_ids"] = std::move(ids);
+  }
 
   std::map<std::string, bool> live;
   for (const session::MessageNode* node : conversation_->Chain()) live[node->id] = true;
@@ -208,6 +266,17 @@ std::unique_ptr<Session> Session::Deserialize(const boost::json::value& j) {
 
   auto session = std::make_unique<Session>(conversation, *spec);
   if (json::HasKey(j, "usage")) session->Usage() = session::UsageLedger::Deserialize(j.at("usage"));
+  if (json::HasKey(j, "conversation_ids") && j.at("conversation_ids").is_object()) {
+    for (const auto& member : j.at("conversation_ids").as_object()) {
+      if (!member.value().is_object()) continue;
+      ConversationIdentity identity;
+      identity.id = json::ValueOrDefault<std::string>(member.value(), "id", "");
+      identity.updated_at_ms = json::ValueOrDefault<std::int64_t>(member.value(), "updated_at", 0);
+      if (!identity.id.empty()) {
+        session->conversation_ids_.emplace(std::string(member.key()), std::move(identity));
+      }
+    }
+  }
   return session;
 }
 

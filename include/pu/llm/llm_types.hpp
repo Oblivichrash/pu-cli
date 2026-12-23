@@ -2,7 +2,7 @@
 #pragma once
 
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -60,7 +60,7 @@ struct OutputBlock {
   std::string id;
   Kind kind = Kind::kText;
   std::string text;
-  // Anthropic returns a signature with a thinking block and requires it back
+  // Anthropic returns a signature with a reasoning block and requires it back
   // verbatim on later turns. It belongs to this block, not to a parallel list.
   std::string signature;
   ToolCall tool;
@@ -227,17 +227,12 @@ struct ChatMessage {
 
 };
 
-struct Cost {
-  double amount = 0.0;
-  std::string unit;
-};
-
 struct TokenUsage {
   int prompt_tokens = 0;
   int completion_tokens = 0;
   int total_tokens = 0;
   int cached_tokens = 0;
-  // The thinking a vendor counts separately from the reply, where it reports one.
+  // The reasoning a product counts separately from the reply, where it reports one.
   std::optional<int> reasoning_tokens;
   std::optional<Cost> cost;
 };
@@ -262,6 +257,7 @@ struct OutputEvent {
   std::string output;
   std::string error;
   boost::json::value page;
+  boost::json::value agent;
   std::int64_t duration_ms = 0;
 };
 
@@ -296,7 +292,7 @@ inline OutputEvent ToolStartOutputEvent(ToolCall call) {
 inline OutputEvent ToolEndOutputEvent(std::string id, std::string name,
                                       boost::json::value arguments, std::string output,
                                       std::string error, boost::json::value page,
-                                      std::int64_t duration_ms) {
+                                      boost::json::value agent, std::int64_t duration_ms) {
   OutputEvent event;
   event.id = event.tool_id = id;
   event.kind = OutputEvent::Kind::kToolEnd;
@@ -305,6 +301,7 @@ inline OutputEvent ToolEndOutputEvent(std::string id, std::string name,
   event.output = std::move(output);
   event.error = std::move(error);
   event.page = std::move(page);
+  event.agent = std::move(agent);
   event.duration_ms = duration_ms;
   return event;
 }
@@ -319,7 +316,7 @@ struct ChatResult {
   std::optional<std::string> response_id;
 
   // What the provider sent this turn that no parser read, by dotted path with the value it
-  // carried (capped). The turn's record keeps it, so a vendor's new field is data rather
+  // carried (capped). The turn's record keeps it, so a product's new field is data rather
   // than a silence.
   boost::json::value unread;
 
@@ -335,7 +332,7 @@ struct ChatRequest {
   std::span<const ChatMessage> history;
   std::span<const ToolDefinition> tools;
   OutputCallback on_output;
-  CancelToken cancel_token;
+  CancellationToken cancel_token;
   std::optional<std::string> previous_response_id;
 
   ChatRequest() = default;

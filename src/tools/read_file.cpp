@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/tools/read_file.hpp"
+#include "tools/read_file.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
@@ -53,9 +53,14 @@ std::string ReadFileTool::Name() const { return "read_file"; }
 
 std::string ReadFileTool::Description() const {
   return "Open a file into the conversation. A picture comes back attached to the next request "
-         "so you can look at it; a text file comes back as text, one page at a time, and paging "
+         "so you can see it there; a text file comes back as text, one page at a time, and paging "
          "it costs no second read. The path is relative to this workspace's sandbox root, and a "
-         "path that resolves outside it is refused.";
+         "path that resolves outside it is refused.\n"
+         "Read the end you need, not the whole file: a file you are about to edit from its "
+         "head, a log or a failure from its tail with at='tail'.\n"
+         "Output comes back one page at a time. Pass page.later or page.earlier back as `at` "
+         "to read the next one instead of running the command again; a page is stored, and "
+         "`grep` is for what you have not stored.";
 }
 
 boost::json::value ReadFileTool::ParametersSchema() const {
@@ -67,6 +72,18 @@ boost::json::value ReadFileTool::ParametersSchema() const {
             boost::json::object{
                 {"type", "string"},
                 {"description", "The file to open, relative to this workspace's sandbox root."},
+            }},
+           {"at",
+            boost::json::object{
+                {"type", "string"},
+                {"description",
+                 "Where to start reading: 'head', 'tail', or a 1-based line number of the "
+                 "stored output. Defaults to 'head'."},
+            }},
+           {"limit",
+            boost::json::object{
+                {"type", "integer"},
+                {"description", "Maximum lines to return in this page."},
             }},
        }},
       {"required", boost::json::array{"path"}},
@@ -126,9 +143,16 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
                        "Read it with execute_bash instead if you know what it is");
   }
 
+  // Count lines correctly: every '\n' ends a line, and a final unterminated
+  // line still counts as one.
+  std::size_t line_count = 0;
+  for (char c : bytes) {
+    if (c == '\n') ++line_count;
+  }
+  if (!bytes.empty() && bytes.back() != '\n') ++line_count;
+
   core::Captured captured{.text = std::move(bytes), .extent = {}};
-  captured.extent.lines = static_cast<std::size_t>(
-      std::count(captured.text.begin(), captured.text.end(), '\n'));
+  captured.extent.lines = line_count;
   captured.extent.retained = captured.extent.lines;
   captured.extent.bytes = captured.text.size();
   core::Verdict verdict;
@@ -136,10 +160,20 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   verdict.ok = true;
   const auto stored = pager_.Store(std::move(captured), std::move(verdict));
 
-  const std::size_t lines = std::min(pager_.budget().page_lines, pager_.budget().max_lines);
-  const paging::Page page = paging::Read(*stored, paging::Anchor::Head(), lines,
-                                         pager_.budget().page_bytes);
-  boost::json::object extra = paging::Envelope(*stored, page);
+  const config::Budget budget = pager_.budget();
+  std::size_t lines =
+      json::OptionalOrDefault<std::size_t>(args, "limit").value_or(budget.page_lines);
+  if (lines == 0) lines = budget.page_lines;
+  lines = std::min(lines, budget.max_lines);
+
+  const std::string at = json::ValueOrDefault<std::string>(args, "at", "head");
+  const auto anchor = Anchor::Parse(at);
+  if (!anchor) {
+    return MakeRefusal("at must be 'head', 'tail', or a line number, not '" + at + "'");
+  }
+
+  const Page page = Read(*stored, *anchor, lines, budget.page_bytes);
+  boost::json::object extra = Envelope(*stored, page);
   return MakeToolResultJson(true, page.text, "", 0, false, Refusal::kNone, &extra);
 }
 

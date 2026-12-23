@@ -6,8 +6,8 @@
 #include <filesystem>
 #include <string>
 
-#include "pu/tools/ask_dir_tool.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/ask_dir_tool.hpp"
+#include "tools/tool.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 namespace {
@@ -27,10 +27,22 @@ boost::json::value Ask(const std::string& who, const std::string& prompt) {
 
 }  // namespace
 
+TEST_CASE("an ask_dir result carries who answered", "[ask_dir]") {
+  const boost::json::object extra{
+      {"agent", boost::json::object{{"name", "reviewer"}, {"model", "qwen2.5:0.5b"}}}};
+  const std::string raw = pu::tools::MakeToolResultJson(true, "the answer", "", 0, false,
+                                                        pu::tools::Refusal::kNone, &extra);
+  const auto parsed = pu::tools::ParseToolResult(raw);
+  REQUIRE(parsed.valid);
+  REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("name")) == "reviewer");
+  REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("model")) == "qwen2.5:0.5b");
+}
+
 TEST_CASE("ask_dir names itself as a tool the model can see", "[ask_dir]") {
   pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader", "reviewer"});
   REQUIRE(tool.Name() == "ask_dir");
   REQUIRE(Says(tool.Description(), "only its answer"));
+  REQUIRE(Says(tool.Description(), "passed on, not restated"));
 
   const boost::json::value schema = tool.ParametersSchema();
   const boost::json::object& properties = schema.at("properties").as_object();
@@ -129,16 +141,18 @@ TEST_CASE("ask_dir refuses a call naming neither an agent nor a directory", "[as
   REQUIRE(Says(reply, "Name who answers"));
 }
 
-TEST_CASE("ask_dir will not be pointed at an absolute path", "[ask_dir]") {
+TEST_CASE("ask_dir takes an absolute path as a directory of its own", "[ask_dir]") {
+  const fs::path elsewhere = pu::tests::UniqueTempPath("pu_ask_dir_absolute_target");
+  fs::create_directories(elsewhere);
   pu::tools::AskDirTool tool(fs::current_path(), Allowed{"reader"});
   pu::ToolContext ctx;
 
-  const std::string absolute = fs::current_path().root_path().string();
-  REQUIRE(fs::path(absolute).is_absolute());
+  REQUIRE(elsewhere.is_absolute());
+  const std::string reply = tool.Execute(Ask(elsewhere.string(), "hi"), ctx);
+  REQUIRE(Says(reply, "no .pu/agents.json"));
+  REQUIRE_FALSE(Says(reply, "relative to this one"));
 
-  const std::string reply = tool.Execute(Ask(absolute, "hi"), ctx);
-  REQUIRE(Says(reply, "relative"));
-  REQUIRE(Says(reply, "leading '"));
+  fs::remove_all(elsewhere);
 }
 
 TEST_CASE("ask_dir will not climb out of the directory it was given", "[ask_dir]") {

@@ -10,8 +10,7 @@
 namespace pu::session {
 
 struct RequestInputs {
-  std::string system_prompt;  // the agent's configured prompt
-  std::string environment;    // generated context: OS, policy, guidelines
+  std::string system_prompt;  // the agent's configured prompt, identity included
 };
 
 ChatMessage RenderMessage(const session::MessageNode& node, int position);

@@ -39,7 +39,7 @@ llm::ProviderCapabilities OllamaLike() {
       .tool_calls_carry_type = false,
       .sends_tool_name = true,
       .omits_empty_tool_call_id = true,
-      .attachments = llm::AttachmentFormat::kOllamaNativeImages,
+      .attachments = llm::ProjectionFormat::kOllamaNativeImages,
   };
 }
 

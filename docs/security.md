@@ -2,14 +2,16 @@
 
 What this build admits, what it refuses, and where the line sits. This document owns the trust boundary; the field names live in [configuration.md](configuration.md#agentsjson), and a route's shape is in [web/api.md](web/api.md).
 
+A security boundary that is off by default is not a boundary. The controls below are the default path, not an optional mode a caller turns on.
+
 ## What the server is not
 
 `pu serve` has no authentication on `/api/*` and `/ws`, and no origin check. A process that reaches the port can drive a turn, and a turn runs the agent's tools. The default bind is `127.0.0.1` for that reason: the boundary is the network interface, not a credential. `PU_SERVE_BIND` and `--bind` move it, and moving it to a routable address hands the tools to whatever can reach the port. A non-loopback bind is refused unless `PU_SERVE_ALLOW_EXPOSE=1` is set; that is the explicit acknowledgement that an authenticating proxy or VPN is in front of it.
 
-Two audiences narrow what is reachable over that listener, and every route names the one it answers in the route table — a row without an audience does not compile:
+Every route names the audience it answers in the route table — a row without an audience does not compile:
 
 | Audience | Routes | Narrowed by |
-| --- | --- | --- |
+| :------ | :----- | :---------- |
 | `anyone` | The rest | Nothing beyond the bind address |
 
 The reason this is a column rather than a check inside the dispatcher is that a check in the dispatcher has to name a path, and a path it does not name is a route that answers the network. A route that answered this machine's directories would answer the network by omission; the column is what keeps such a route from being added.
@@ -28,7 +30,7 @@ A policy that is wrong is visible rather than silent: `pu check` and the load bo
 
 - HTTPS requests verify the certificate chain and the requested hostname, and send SNI for DNS hosts.
 - Plaintext HTTP is accepted only on loopback. A remote `http://` URL is refused at the transport, before any key or prompt is sent.
-- The key is the vendor's own environment variable. It is sent as `Authorization: Bearer` and is written to no file, the session included.
+- The key is the product's own environment variable. It is sent as `Authorization: Bearer` and is written to no file, the session included.
 - `${ENV}` in `agents.json` reads an environment variable at load, so a key can stay out of the file. An unset variable expands to an empty string rather than failing the load, which is worth knowing before it reaches a provider as a blank key — see [configuration.md](configuration.md#agentsjson).
-- No prompt takes a key. `/endpoint` refuses a fourth argument rather than adopt an endpoint with a key typed at the chat prompt, because that prompt is echo'd into the scrollback, into the terminal's own history, and into anything that captures a screen. The key is the vendor's own environment variable, so no file holds one either.
+- No prompt takes a key. `/model-binding` refuses a fourth argument rather than adopt a model binding with a key typed at the chat prompt, because that prompt is echo'd into the scrollback, into the terminal's own history, and into anything that captures a screen. The key is the product's own environment variable, so no file holds one either.
 - A stored session holds the conversation, which is whatever was said to the model. It does not hold the key that was used to reach it.

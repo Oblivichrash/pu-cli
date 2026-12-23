@@ -7,12 +7,12 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 
 namespace pu::llm {
 
 struct FieldCapture {
-  std::string vendor;
+  std::string product;
   std::string address;
   std::string model;
 
@@ -28,13 +28,13 @@ struct FieldCapture {
   bool Succeeded() const { return stream_parsed; }
 };
 
-FieldCapture CaptureFields(const model::Endpoint& endpoint, pu::http::HttpClient& http,
+FieldCapture CaptureFields(const products::ModelBinding& endpoint, pu::http::HttpClient& http,
                         const std::string& prompt, const std::optional<std::string>& raw_path);
 
 std::string FormatFieldCapture(const FieldCapture& report);
 
 struct ListingReport {
-  std::string vendor;
+  std::string product;
   std::string url;
   unsigned http_status = 0;
   size_t bytes = 0;
@@ -50,7 +50,7 @@ struct ListingReport {
   bool Succeeded() const { return parsed; }
 };
 
-ListingReport ProbeListing(const model::Endpoint& endpoint, pu::http::HttpClient& http);
+ListingReport ProbeListing(const products::ModelBinding& endpoint, pu::http::HttpClient& http);
 
 std::string FormatListingReport(const ListingReport& report);
 

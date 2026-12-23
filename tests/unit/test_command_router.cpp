@@ -50,8 +50,8 @@ struct RouterFixture {
     boost::json::value cfg = {
         {"name", "chat"},
         {"description", "Default agent"},
-        {"endpoint",
-         {{"vendor", "ollama"},
+        {"model_binding",
+         {{"product", "ollama"},
                       {"protocol", "ollama-native"},
           {"address", "http://127.0.0.1:11434"},
           {"model", "chat-model"}}},
@@ -72,7 +72,7 @@ TEST_CASE("CommandRouter dispatches registered commands through the registry", "
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("/help") != std::string::npos);
-  REQUIRE(output.find("/endpoint") != std::string::npos);
+  REQUIRE(output.find("/model-binding") != std::string::npos);
   REQUIRE(output.find("/exit, /quit") != std::string::npos);
 
   reply = f.Route("/clear");
@@ -140,22 +140,22 @@ TEST_CASE("CommandRouter distinguishes a failed command from a line that is not 
   }
 }
 
-TEST_CASE("CommandRouter gives /endpoint the address its type implies", "[router]") {
+TEST_CASE("CommandRouter gives /model-binding the address its type implies", "[router]") {
   RouterFixture f;
   CommandReply reply;
   std::string output;
 
-  reply = f.Route("/endpoint tencent deepseek-v4-flash");
+  reply = f.Route("/model-binding workbuddy deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find(model::DefaultAddressFor(model::VendorId::kTencent)) != std::string::npos);
+  REQUIRE(output.find(products::DefaultAddressFor(products::ProductId::kWorkBuddy)) != std::string::npos);
 
-  reply = f.Route("/endpoint ollama llama3");
+  reply = f.Route("/model-binding ollama llama3");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("http://localhost:11434") != std::string::npos);
 
-  reply = f.Route("/endpoint gpt whatever");
+  reply = f.Route("/model-binding gpt whatever");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
   output = reply.text;
@@ -167,26 +167,26 @@ TEST_CASE("CommandRouter will not take a key at the prompt", "[router]") {
   CommandReply reply;
   std::string output;
 
-  reply = f.Route("/endpoint ollama llama3 http://localhost:11434 sk-secret");
+  reply = f.Route("/model-binding ollama llama3 http://localhost:11434 sk-secret");
   REQUIRE(reply.routed);
   REQUIRE_FALSE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("agents.json") != std::string::npos);
   REQUIRE(output.find("sk-secret") == std::string::npos);
 
-  reply = f.Route("/endpoint");
+  reply = f.Route("/model-binding");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  reply = f.Route("/endpoint ollama llama3 http://localhost:11500");
+  reply = f.Route("/model-binding ollama llama3 http://localhost:11500");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("Switched endpoint to") != std::string::npos);
+  REQUIRE(output.find("Switched model binding to") != std::string::npos);
   REQUIRE(output.find("http://localhost:11500") != std::string::npos);
 }
 
-TEST_CASE("CommandRouter reports one current state for /endpoint and /agents", "[router]") {
+TEST_CASE("CommandRouter reports one current state for /model-binding and /agents", "[router]") {
   RouterFixture f;
   CommandReply reply;
   std::string output;
@@ -197,22 +197,22 @@ TEST_CASE("CommandRouter reports one current state for /endpoint and /agents", "
   REQUIRE(output.find("chat") != std::string::npos);
   REQUIRE(output.find("chat-model") != std::string::npos);
 
-  reply = f.Route("/endpoint tencent deepseek-v4-flash");
+  reply = f.Route("/model-binding workbuddy deepseek-v4-flash");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("tencent") != std::string::npos);
+  REQUIRE(output.find("workbuddy") != std::string::npos);
 
   reply = f.Route("/agents");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("chat") != std::string::npos);
-  REQUIRE(output.find("tencent") != std::string::npos);
+  REQUIRE(output.find("workbuddy") != std::string::npos);
   REQUIRE(output.find("deepseek-v4-flash") != std::string::npos);
 
-  reply = f.Route("/endpoint");
+  reply = f.Route("/model-binding");
   REQUIRE(reply.ok);
   const std::string current = reply.text;
-  REQUIRE(current.find("tencent") != std::string::npos);
+  REQUIRE(current.find("workbuddy") != std::string::npos);
   REQUIRE(current.find("deepseek-v4-flash") != std::string::npos);
 }
 
@@ -221,12 +221,12 @@ TEST_CASE("An endpoint switch keeps the agent and its name", "[router]") {
   CommandReply reply;
   std::string output;
 
-  reply = f.Route("/endpoint ollama llama3");
+  reply = f.Route("/model-binding ollama llama3");
   REQUIRE(reply.ok);
   output = reply.text;
-  REQUIRE(output.find("Switched endpoint to") != std::string::npos);
+  REQUIRE(output.find("Switched model binding to") != std::string::npos);
 
-  reply = f.Route("/endpoint");
+  reply = f.Route("/model-binding");
   REQUIRE(reply.ok);
   output = reply.text;
   REQUIRE(output.find("ollama") != std::string::npos);

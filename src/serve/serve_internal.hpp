@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <boost/beast/websocket.hpp>
@@ -20,7 +20,6 @@
 #include <string_view>
 #include <thread>
 
-
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::serve::detail {
@@ -32,8 +31,6 @@ namespace net = boost::asio;
 using tcp = net::ip::tcp;
 
 using Attachment = Runtime::Attachment;
-
-class SessionRunner;
 
 std::string PeerAddress(tcp::socket& socket, beast::error_code& ec);
 bool IsLoopback(const std::string& address);
@@ -75,34 +72,34 @@ std::filesystem::path ExecutableDir();
 
 const std::string& GetWebDir();
 
+class SessionRunner;
+
 class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnection> {
  public:
-  WebSocketConnection(tcp::socket socket, net::strand<net::io_context::executor_type> strand,
+  WebSocketConnection(tcp::socket socket,
+                      net::strand<net::io_context::executor_type> strand,
                       Runtime& runtime, SessionRunner& runner);
   ~WebSocketConnection() = default;
 
+  WebSocketConnection(const WebSocketConnection&) = delete;
+  WebSocketConnection& operator=(const WebSocketConnection&) = delete;
+
   void Start(http::request<http::string_body> req);
-  void Send(boost::json::value frame);
-  void SendText(std::shared_ptr<const std::string> text);
-
   void Close();
-
-  tcp::socket& mutable_socket() { return ws_.next_layer(); }
+  void SendTextAsync(std::shared_ptr<const std::string> text);
+  void SendAsync(boost::json::value frame);
 
   const std::string& ClientId() const { return client_id_; }
-
   bool AttachedToPage() const { return attached_.load(std::memory_order_acquire); }
   void AttachToPage() { attached_.store(true, std::memory_order_release); }
   void DetachFromPage() { attached_.store(false, std::memory_order_release); }
   bool Closed() const { return closed_.load(std::memory_order_acquire); }
+  tcp::socket& mutable_socket() { return ws_.next_layer(); }
 
  private:
+  void HandleMessage(const boost::json::value& jv);
   void DoRead();
   void OnRead(beast::error_code ec, std::size_t bytes);
-  void HandleMessage(const boost::json::value& jv);
-  void DoWrite();
-  void OnWrite(beast::error_code ec, std::size_t bytes);
-  void SendPendingThenClose();
   void Finish();
 
   void StartRelay(http::request<http::string_body> req);
@@ -127,12 +124,9 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
   Runtime& runtime_;
   SessionRunner& runner_;
   beast::flat_buffer read_buffer_;
-  std::deque<std::shared_ptr<const std::string>> write_queue_;
   std::string client_id_;
-  bool writing_ = false;
   std::atomic<bool> closed_{false};
   std::atomic<bool> attached_{false};
-  bool close_after_write_ = false;
 
   std::optional<websocket::stream<tcp::socket>> upstream_;
   beast::flat_buffer relay_page_buf_;
@@ -157,7 +151,7 @@ class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnect
 
 class SessionRunner {
  public:
-  SessionRunner(Runtime& runtime);
+  explicit SessionRunner(Runtime& runtime);
   ~SessionRunner();
 
   SessionRunner(const SessionRunner&) = delete;
@@ -178,47 +172,37 @@ class SessionRunner {
     boost::json::object state;
   };
   std::shared_ptr<TurnRecord> RecordOf(const std::string& turn_id) const;
+
+  struct Tokens {
+    CancellationToken cancel;
+  };
+  Tokens CurrentTokens() const;
   std::mutex& FrameMutex() const { return frame_mutex_; }
 
  private:
-  struct Job {
-    std::string text;
-    std::vector<Attachment> attachments;
-    std::shared_ptr<WebSocketConnection> conn;
-    std::string turn_id;
-  };
-  void WorkerMain();
-  void RunJob(Job& job);
-  void ReportFailedTurn(const Job& job, const std::string& reason);
+  boost::asio::awaitable<void> RunTurn(std::string text, std::vector<Attachment> attachments,
+               std::shared_ptr<WebSocketConnection> conn, std::string turn_id);
+  void ReportFailedTurn(const std::string& turn_id, const std::string& reason);
   void RequestCancel(bool by_page);
   std::deque<boost::json::object> SnapshotsForNextPage() const;
+  void AppendFrame(boost::json::value frame);
+  void FinishTurn(const std::string& turn_id);
+
+  Runtime& runtime_;
+  boost::asio::io_context ioc_;
+  boost::asio::executor_work_guard<boost::asio::io_context::executor_type> work_guard_;
+  std::thread ioc_thread_;
+
   mutable std::mutex turns_mutex_;
   mutable std::mutex frame_mutex_;
   std::deque<std::shared_ptr<TurnRecord>> turns_;
   static constexpr std::size_t kTurnsKept = 8;
-  void AppendFrame(boost::json::value frame);
-  void FinishTurn();
-
-  struct Tokens {
-    CancelToken cancel;
-
-  };
-  Tokens CurrentTokens() const;
-
-  Runtime& runtime_;
-  std::mutex mutex_;
-  std::condition_variable cv_;
-  std::deque<Job> jobs_;
-  bool stopping_ = false;
-  bool running_ = false;
-  std::thread worker_;
 
   std::mutex attach_mutex_;
   std::weak_ptr<WebSocketConnection> attached_;
 
   mutable std::mutex turn_mutex_;
-  CancelToken cancel_token_;
-
+  CancellationSource cancel_token_;
   std::atomic<bool> cancel_requested_{false};
 };
 

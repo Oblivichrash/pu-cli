@@ -116,9 +116,9 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it has no "
+        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it has no "
                              "document block, and the block list is where a file would go. "
-                             "Remove the file from the message, or use a vendor that carries "
+                             "Remove the file from the message, or use a product that carries "
                              "one"};
     }
   }
@@ -144,9 +144,9 @@ boost::json::value ProjectMessage(const ChatMessage& message,
     projected.as_object()["content"] = boost::json::value();
   } else if (!has_attachments) {
     projected.as_object()["content"] = message.Text();
-  } else if (capabilities.attachments == AttachmentFormat::kChatCompletionsBlocks) {
+  } else if (capabilities.attachments == ProjectionFormat::kChatCompletionsBlocks) {
     projected.as_object()["content"] = OpenAIContent(message, lookup);
-  } else if (capabilities.attachments == AttachmentFormat::kOllamaNativeImages) {
+  } else if (capabilities.attachments == ProjectionFormat::kOllamaNativeImages) {
     projected.as_object()["content"] = message.Text();
     boost::json::array images;
     for (const ContentBlock& block : message.content) {
@@ -157,17 +157,15 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this vendor: it carries "
+          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
-                               "the message, or use a vendor with a document block"};
+                               "the message, or use a product with a document block"};
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
-  } else if (capabilities.attachments == AttachmentFormat::kMessagesBlocks) {
-    throw std::system_error{errc::not_supported, "this vendor's attachment protocol is not built here yet"};
   } else {
-    throw std::system_error{errc::not_supported, "this vendor takes no attachments. Remove the attachment, or switch "
-                         "to a vendor that carries one"};
+    throw std::system_error{errc::not_supported, "this product takes no attachments. Remove the attachment, or switch "
+                         "to a product that carries one"};
   }
 
   if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
@@ -249,7 +247,7 @@ void WalkReply(const boost::json::object& frame, const ReplyShape& shape, const 
 
 }  // namespace
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, products::Protocol protocol,
                            const std::function<void(std::string_view, std::string_view)>& on_key) {
   if (!on_key) return;
   const boost::json::object* frame = j.if_object();

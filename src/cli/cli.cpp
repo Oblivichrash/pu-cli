@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -14,7 +14,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/llm/model_check.hpp"
@@ -55,7 +55,7 @@ CommandLine BuildCommandLine() {
   };
 
   const std::vector<CommandSpec> commands = {
-      {"agents", "list the agents in agents.json and the vendor each one names"},
+      {"agents", "show the configured agent and the product that answers it"},
       {"ask", "send one prompt to an agent and print the answer"},
       {"chat", "hold a conversation: one turn per line, until you leave"},
       {"check", "read agents.json and report what it resolves to, without asking a provider"},
@@ -65,19 +65,19 @@ CommandLine BuildCommandLine() {
        "only way to repeat one is to read a log and guess. For an ordinary question about "
        "this workspace, `pu ask` is the command -- this one names an agent that must exist "
        "and spends a turn of its own."},
-      {"models", "list the models a vendor offers, or one agents.json entry for one of them"},
+      {"models", "list the models a product offers, or one agents.json entry for one of them"},
       {"probe",
-       "capture a vendor's raw stream and summarise the fields it sent (developer tool)", true,
-       "Reads agents.json for the vendor, its key and its model: what is asked of a provider "
+       "capture a product's raw stream and summarise the fields it sent (developer tool)", true,
+       "Reads agents.json for the product, its key and its model: what is asked of a provider "
        "that is already configured. `pu sse` takes a URL and headers instead, for a feed that "
        "is not a chat turn."},
       {"serve", "address the page and the API that a browser talks to"},
       {"setup",
-       "ask the questions agents.json answers -- vendor, URL, key, model -- and write it"},
+       "ask the questions agents.json answers -- product, URL, key, model -- and write it"},
       {"sse",
        "read a server-sent-event stream and print each event", false,
        "A plain client: the URL, the method and the headers are yours, and no agents.json is "
-       "read. To capture what a configured vendor sends, ask for one token, use `pu probe`."},
+       "read. To capture what a configured product sends, ask for one token, use `pu probe`."},
   };
 
   std::string command_hint = "command to execute (";
@@ -96,13 +96,13 @@ CommandLine BuildCommandLine() {
       {"command", command_hint.c_str(), cli::Arity::kOne},
   };
 
-  const cli::OptionSpec vendor_option{
-      "vendor", "read this vendor's own address and key instead of the agent's endpoint", cli::Arity::kOne};
+  const cli::OptionSpec product_option{
+      "product", "read this product's own address and key instead of the agent's endpoint", cli::Arity::kOne};
   const cli::OptionSpec model_option{
-      "model", "model to use with --vendor; a vendor names an address, not a model", cli::Arity::kOne};
+      "model", "model to use with --product; a product names an address, not a model", cli::Arity::kOne};
 
   const std::map<std::string, std::vector<cli::OptionSpec>> option_table = {
-      {"agents", {{"json", "the shape GET /api/agents answers with, for a pipe", cli::Arity::kNone}}},
+      {"agents", {{"json", "print the configured agent as one JSON object, for a pipe", cli::Arity::kNone}}},
       {"ask",
        {{"prompt", "prompt to send; '-' or a piped stdin reads it from there", cli::Arity::kOne},
         {"image", "a picture to put on the message, repeated for each one", cli::Arity::kMany},
@@ -116,7 +116,7 @@ CommandLine BuildCommandLine() {
         {"prompt", "the whole question", cli::Arity::kOne},
         {"show-usage", "print the tokens and price this turn cost, on stderr", cli::Arity::kNone}}},
       {"models",
-       {vendor_option, model_option,
+       {product_option, model_option,
         {"detail", "ids (default) for what you can pick, caps for the columns that decide "
                    "between two models",
          cli::Arity::kOne},
@@ -125,7 +125,7 @@ CommandLine BuildCommandLine() {
          cli::Arity::kOne},
         {"verify", "ask each listed model for one token and report what answered", cli::Arity::kNone}}},
       {"probe",
-       {vendor_option, model_option,
+       {product_option, model_option,
         {"out", "directory the raw stream is written to (default ./provider-probes)", cli::Arity::kOne},
         {"no-save", "print the summary without writing the raw stream", cli::Arity::kNone},
         {"listing", "probe the model listing instead of the stream", cli::Arity::kNone}}},

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/cli/cli.hpp"
-#include "pu/serve/serve_runner.hpp"
+#include "cli/cli.hpp"
+#include "serve/serve_runner.hpp"
 
 #include "cli/cli_setup.hpp"
 #include "pu/config/agents.hpp"
@@ -9,7 +9,7 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/build_config.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_status.hpp"
@@ -222,7 +222,7 @@ int RunCommandLine(int argc, char* argv[]) {
       }
       const std::string entry = OptionOr(vm, "entry", "");
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
-      return pu::cli::RunModels(OptionOr(vm, "vendor", ""), OptionOr(vm, "model", ""), shape,
+      return pu::cli::RunModels(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""), shape,
                                entry, vm.count("verify") > 0, runtime);
     }
 
@@ -268,7 +268,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "probe") {
-      return pu::cli::RunProbe(OptionOr(vm, "vendor", ""), OptionOr(vm, "model", ""),
+      return pu::cli::RunProbe(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""),
                                OptionOr(vm, "prompt", "Say the single word: pong"),
                                OptionOr(vm, "out", "./provider-probes"), vm.count("no-save") == 0,
                                vm.count("listing") > 0, runtime);

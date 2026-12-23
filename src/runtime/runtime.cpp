@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
 
@@ -18,21 +18,55 @@
 #include "pu/core/workspace_path.hpp"
 
 #include "pu/config/agents.hpp"
-#include "pu/tools/ask_dir_tool.hpp"
-#include "pu/tools/read_file.hpp"
+#include "tools/ask_dir_tool.hpp"
+#include "tools/read_file.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/text.hpp"
 
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/session.hpp"
+#include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/streaming_provider.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/tools/write_file.hpp"
+#include "mcp/client.hpp"
+#include "tools/bash.hpp"
+#include "tools/paging.hpp"
+#include "tools/tool.hpp"
+#include "tools/toolbox.hpp"
+#include "tools/write_file.hpp"
 #include "runtime/mcp_tool.hpp"
 
 namespace pu {
+
+struct Runtime::Impl {
+  bool is_initialized = false;
+  std::unique_ptr<AgentManager> agent_manager;
+  std::unique_ptr<CommandRouter> command_router;
+  std::shared_ptr<pu::http::HttpClient> http_client;
+  Toolbox toolbox;
+  std::unique_ptr<Executor> executor;
+  tools::Pager pager;
+  std::filesystem::path workspace_root;
+
+  bool delegated = false;
+  bool ephemeral = false;
+  CancellationToken turn_cancel;
+  std::chrono::steady_clock::time_point turn_deadline{};  // zero: no deadline
+  std::shared_ptr<Session> current_session;
+  mutable std::mutex overrides_mutex;
+
+  std::string default_agent_override;
+  std::string config_path;
+  Runtime::Options options;
+
+  std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients;
+
+  mutable std::mutex profile_mutex;
+  mutable std::optional<products::ModelProfile> profile;
+  mutable std::string profile_key;
+};
+
 namespace {
 
 void DiscardUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
@@ -90,20 +124,46 @@ std::size_t HighestRankIn(const Session& session) {
 
 }  // namespace
 
+Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
+
+Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
+  impl_->options = std::move(options);
+  impl_->workspace_root = impl_->options.workspace_root;
+  impl_->ephemeral = impl_->options.ephemeral;
+  impl_->delegated = impl_->options.delegated;
+  impl_->default_agent_override = impl_->options.default_agent;
+  impl_->turn_cancel = impl_->options.cancel_token;
+  impl_->turn_deadline = impl_->options.deadline;
+  impl_->config_path = impl_->options.config_path;
+}
+
+Runtime::~Runtime() = default;
+
+void Runtime::SetWorkspaceRoot(std::filesystem::path root) {
+  impl_->workspace_root = std::move(root);
+}
+
+void Runtime::SetEphemeral(bool ephemeral) { impl_->ephemeral = ephemeral; }
+
+std::filesystem::path Runtime::WorkspaceRoot() const { return impl_->workspace_root; }
+const std::string& Runtime::ConfigPath() const { return impl_->config_path; }
+
 void Runtime::Initialize(const std::string& config_path) {
-  if (is_initialized_) return;
+  if (impl_->is_initialized) return;
 
-  if (workspace_root_.empty()) workspace_root_ = std::filesystem::current_path();
+  if (impl_->workspace_root.empty()) impl_->workspace_root = std::filesystem::current_path();
 
-  pu::SetWorkspaceRoot(workspace_root_);
+  pu::SetWorkspaceRoot(impl_->workspace_root);
 
   if (!pu::IsLoggingInitialized()) {
     std::string log_level = std::getenv("PU_LOG_LEVEL") ? std::getenv("PU_LOG_LEVEL") : "";
     pu::InitLogging(log_level);
   }
 
-  std::string cfg_path =
-      config_path.empty() ? (workspace_root_ / ".pu" / "agents.json").string() : config_path;
+  std::string cfg_path = config_path.empty() ? impl_->options.config_path : config_path;
+  if (cfg_path.empty()) {
+    cfg_path = (impl_->workspace_root / ".pu" / "agents.json").string();
+  }
 
   const char* explicit_config = std::getenv("PU_AGENTS_CONFIG");
   if (explicit_config && *explicit_config) {
@@ -118,41 +178,50 @@ void Runtime::Initialize(const std::string& config_path) {
     throw std::system_error{config::errc::invalid_config, "Configuration file not found. Place agents.json in ./.pu/ or ~/.pu/."};
   }
 
-  config_path_ = cfg_path;
+  impl_->config_path = cfg_path;
 
   auto agents_cfg = config::LoadAgentConfig(cfg_path);
 
-  if (!default_agent_override_.empty() && agents_cfg.name != default_agent_override_) {
+  // A delegated Runtime is the child's own boundary answering: its file decides whether it
+  // can be called at all, and silence is no.
+  if (impl_->delegated && agents_cfg.delegation != "open") {
+    throw std::system_error{
+        config::errc::invalid_config,
+        "the agent at '" + cfg_path + "' does not accept delegation (delegation: " +
+            agents_cfg.delegation + ")"};
+  }
+
+  if (!impl_->default_agent_override.empty() && agents_cfg.name != impl_->default_agent_override) {
     throw std::system_error{config::errc::invalid_config, "configuration at " + cfg_path + " describes '" + agents_cfg.name +
-                       "', not requested agent '" + default_agent_override_ + "'"};
+                       "', not requested agent '" + impl_->default_agent_override + "'"};
   }
 
   const std::string& active_agent = agents_cfg.name;
 
-  agent_manager_ = std::make_unique<AgentManager>();
-  agent_manager_->SetActiveAgent(active_agent);
-  agent_manager_->LoadAgentConfigs({agents_cfg});
+  impl_->agent_manager = std::make_unique<AgentManager>();
+  impl_->agent_manager->SetActiveAgent(active_agent);
+  impl_->agent_manager->LoadAgentConfigs({agents_cfg});
 
-  command_router_ = std::make_unique<CommandRouter>(*this);
+  impl_->command_router = std::make_unique<CommandRouter>(*this);
 
-  executor_ = std::make_unique<Executor>();
-  executor_->SetDelegate([this](const DelegationRequest& request) {
+  impl_->executor = std::make_unique<Executor>();
+  impl_->executor->SetDelegate([this](const Delegation& request) {
     return Delegate(request);
   });
-  executor_->SetStopCheck([this] { return StopRequested(); });
-  http_client_ = std::make_shared<pu::http::BeastHttpClient>();
+  impl_->executor->SetStopCheck([this] { return StopRequested(); });
+  impl_->http_client = std::make_shared<pu::http::BeastHttpClient>();
 
   RebuildToolbox(agents_cfg);
 
-  const auto session_path = workspace_root_ / ".pu" / "session.json";
-  if (!ephemeral_ && std::filesystem::exists(session_path)) {
-    current_session_ = LoadSessionFromFile(session_path);
-    if (current_session_ != nullptr) pager_.ContinueRankingFrom(HighestRankIn(*current_session_));
+  const auto session_path = impl_->workspace_root / ".pu" / "session.json";
+  if (!impl_->ephemeral && std::filesystem::exists(session_path)) {
+    impl_->current_session = LoadSessionFromFile(session_path);
+    if (impl_->current_session != nullptr) impl_->pager.ContinueRankingFrom(HighestRankIn(*impl_->current_session));
   }
   DefaultSession();
 
-  if (current_session_) {
-    auto& spec = current_session_->Spec();
+  if (impl_->current_session) {
+    auto& spec = impl_->current_session->Spec();
     if (spec.agent_name != active_agent) {
       spdlog::warn("Session names an agent that is not configured: {}; using {}", spec.agent_name,
                    active_agent);
@@ -160,24 +229,68 @@ void Runtime::Initialize(const std::string& config_path) {
     }
   }
 
-  is_initialized_ = true;
+  impl_->is_initialized = true;
 }
 
 void Runtime::Shutdown() {
   SaveCurrentSession();
-  mcp::DisconnectMcpServers(mcp_clients_);
+  mcp::DisconnectMcpServers(impl_->mcp_clients);
   FlushLogging();
   pu::SetWorkspaceRoot({});
 }
 
+std::vector<std::string> Runtime::ToolNames() const { return impl_->toolbox.ToolNames(); }
+
+std::vector<Runtime::ToolView> Runtime::ToolViews() const {
+  std::vector<ToolView> views;
+  for (const Tool* tool : impl_->toolbox.Tools()) {
+    views.push_back({tool->Name(), tool->Description(), tool->ParametersSchema()});
+  }
+  return views;
+}
+
+std::string Runtime::ExecuteTool(const std::string& name, const boost::json::value& args,
+                                 ToolContext& ctx) {
+  return impl_->toolbox.ExecuteTool(name, args, ctx);
+}
+
+std::optional<Runtime::PayloadView> Runtime::FindPayload(std::string_view id) const {
+  const auto buffer = impl_->pager.FindPayload(id);
+  if (buffer == nullptr) return std::nullopt;
+  return PayloadView{buffer->media_type(), buffer->name(), buffer->payload()};
+}
+
+std::string Runtime::AttachPayload(std::string bytes, std::string media_type, std::string name) {
+  const auto stored = impl_->pager.Attach(bytes, std::move(media_type), std::move(name));
+  return stored == nullptr ? std::string{} : stored->id();
+}
+
+std::size_t Runtime::PayloadBound(std::string_view media_type) const {
+  return impl_->pager.PayloadBound(media_type);
+}
+
+void Runtime::EnableApprovalGate() { impl_->executor->EnableApprovalGate(); }
+void Runtime::SetOnApprovalAsk(std::function<void(const std::string&)> cb) {
+  impl_->executor->SetOnApprovalAsk(std::move(cb));
+}
+void Runtime::ResolveApproval(bool allow, std::string note) {
+  impl_->executor->ResolveApproval(allow, std::move(note));
+}
+void Runtime::AbandonApproval() { impl_->executor->AbandonApproval(); }
+
+AgentManager& Runtime::Agents() { return *impl_->agent_manager; }
+const AgentManager& Runtime::Agents() const { return *impl_->agent_manager; }
+pu::http::HttpClient& Runtime::Http() { return *impl_->http_client; }
+std::shared_ptr<pu::http::HttpClient> Runtime::SharedHttp() { return impl_->http_client; }
+
 void Runtime::SaveCurrentSession() {
-  if (!current_session_ || ephemeral_) return;
-  if (current_session_->Messages().Graph().Size() == 0) return;
-  auto path = workspace_root_ / ".pu" / "session.json";
+  if (!impl_->current_session || impl_->ephemeral) return;
+  if (impl_->current_session->Messages().Graph().Size() == 0) return;
+  auto path = impl_->workspace_root / ".pu" / "session.json";
   std::filesystem::create_directories(path.parent_path());
   std::ofstream file(path);
   if (file.is_open()) {
-    auto j = current_session_->Serialize();
+    auto j = impl_->current_session->Serialize();
     file << json::PrettyPrint(j);
   } else {
     spdlog::warn("Failed to write session file: {}", path.string());
@@ -192,63 +305,110 @@ bool Runtime::RewindBefore(size_t turn) {
 }
 
 const config::SecurityPolicy* Runtime::SecurityPolicy() const {
-  return executor_->SecurityPolicy();
+  return impl_->executor->SecurityPolicy();
 }
 
 std::shared_ptr<Session> Runtime::DefaultSession() {
-  if (current_session_) return current_session_;
+  if (impl_->current_session) return impl_->current_session;
 
   auto session = std::make_shared<Session>();
-  session->SetAgent(agent_manager_->ActiveAgentName());
+  session->SetAgent(impl_->agent_manager->ActiveAgentName());
 
-  current_session_ = session;
-  return current_session_;
+  impl_->current_session = session;
+  return impl_->current_session;
 }
 
 const config::AgentEntry& Runtime::ActiveAgent() const {
-  return *agent_manager_->AgentConfig(agent_manager_->ActiveAgentName());
+  return *impl_->agent_manager->AgentConfig(impl_->agent_manager->ActiveAgentName());
 }
 
-model::Endpoint Runtime::ConfiguredEndpoint() const {
-  return ActiveAgent().endpoint;
+products::ModelBinding Runtime::ConfiguredModelBinding() const {
+  return ActiveAgent().model_binding;
 }
 
-model::Endpoint Runtime::CurrentEndpoint() const {
-  const model::Endpoint endpoint = ConfiguredEndpoint();
-  if (!current_session_) return endpoint;
-  return session::InForce::Resolve(endpoint, Overrides()).endpoint;
+products::ModelBinding Runtime::CurrentModelBinding() const {
+  const products::ModelBinding endpoint = ConfiguredModelBinding();
+  if (!impl_->current_session) return endpoint;
+  return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
-std::string Runtime::CurrentThinkingLevel() const { return CurrentEndpoint().Thinking(); }
+std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
+  return CurrentModelBinding().reasoning.effort;
+}
+
+std::optional<int> Runtime::CurrentReasoningBudget() const {
+  return CurrentModelBinding().reasoning.budget_tokens;
+}
+
+const products::ModelProfile& Runtime::CurrentProfile() const {
+  const products::ModelBinding endpoint = CurrentModelBinding();
+  const std::string key = std::string(products::ProductName(endpoint.product)) + "\x1f" +
+                          std::string(products::ProtocolName(endpoint.protocol)) + "\x1f" +
+                          endpoint.address + "\x1f" + endpoint.model;
+  std::lock_guard<std::mutex> lock(impl_->profile_mutex);
+  if (impl_->profile.has_value() && impl_->profile_key == key) return *impl_->profile;
+
+  products::ModelProfile read;
+  try {
+    for (const products::ModelEntry& entry : llm::ListModels(endpoint, *impl_->http_client)) {
+      if (entry.id != endpoint.model) continue;
+      read = products::ProfileOf(entry);
+      break;
+    }
+  } catch (const std::exception& e) {
+    spdlog::debug("catalogue unreadable for {}; model profile stays unstated: {}",
+                  endpoint.model, e.what());
+  }
+  impl_->profile = std::move(read);
+  impl_->profile_key = key;
+  return *impl_->profile;
+}
 
 int Runtime::ContextWindow() const {
-  return ConfiguredEndpoint().context_window.value_or(0);
+  const products::ModelBinding current = CurrentModelBinding();
+  if (current.context_window) return *current.context_window;
+  const products::ModelProfile& profile = CurrentProfile();
+  return profile.max_input_tokens.value_or(0);
 }
 
-std::optional<std::string> Runtime::ThinkingOverride() const {
-  if (!current_session_) return std::nullopt;
-  std::lock_guard<std::mutex> lock(overrides_mutex_);
-  return current_session_->Spec().ThinkingOverride();
+std::optional<products::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
+  if (!impl_->current_session) return std::nullopt;
+  std::lock_guard<std::mutex> lock(impl_->overrides_mutex);
+  return impl_->current_session->Spec().ReasoningEffortOverride();
 }
 
-void Runtime::SetThinkingWord(std::optional<std::string> level) {
-  SetSetting("thinking", level ? boost::json::value(*level) : boost::json::value());
+std::optional<int> Runtime::ReasoningBudgetOverride() const {
+  if (!impl_->current_session) return std::nullopt;
+  std::lock_guard<std::mutex> lock(impl_->overrides_mutex);
+  return impl_->current_session->Spec().ReasoningBudgetOverride();
+}
+
+void Runtime::SetReasoningEffort(std::optional<products::ReasoningEffort> effort) {
+  SetSetting("reasoning_effort",
+             effort ? boost::json::value(std::string(products::ReasoningEffortName(*effort)))
+                    : boost::json::value());
+}
+
+void Runtime::SetReasoningBudget(std::optional<int> budget_tokens) {
+  SetSetting("reasoning_budget",
+             budget_tokens ? boost::json::value(*budget_tokens) : boost::json::value());
 }
 
 session::Overrides Runtime::Overrides() const {
-  if (!current_session_) return session::Overrides{};
-  std::lock_guard<std::mutex> lock(overrides_mutex_);
-  return current_session_->Spec().overrides;
+  if (!impl_->current_session) return session::Overrides{};
+  std::lock_guard<std::mutex> lock(impl_->overrides_mutex);
+  return impl_->current_session->Spec().overrides;
 }
 
 std::vector<session::SettingView> Runtime::Settings() const {
-  return session::ViewSettings(ConfiguredEndpoint(), Overrides());
+  return session::ViewSettings(ConfiguredModelBinding(), Overrides());
 }
 
 void Runtime::SetSetting(const std::string& name, const boost::json::value& raw) {
-  const boost::json::value value = session::ParseSetting(name, raw);
+  const boost::json::value value =
+      session::ParseSetting(name, raw, CurrentModelBinding(), CurrentProfile());
   {
-    std::lock_guard<std::mutex> lock(overrides_mutex_);
+    std::lock_guard<std::mutex> lock(impl_->overrides_mutex);
     auto& overrides = DefaultSession()->Spec().overrides;
     if (value.is_null()) {
       overrides.erase(name);
@@ -261,7 +421,7 @@ void Runtime::SetSetting(const std::string& name, const boost::json::value& raw)
 
 void Runtime::ClearSettings() {
   {
-    std::lock_guard<std::mutex> lock(overrides_mutex_);
+    std::lock_guard<std::mutex> lock(impl_->overrides_mutex);
     DefaultSession()->Spec().overrides.clear();
   }
   SaveCurrentSession();
@@ -269,14 +429,14 @@ void Runtime::ClearSettings() {
 
 namespace {
 
-std::string ContinuationFingerprint(const model::Endpoint& endpoint) {
-  return std::string(model::VendorName(endpoint.vendor)) + "|" +
-         std::string(model::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
+std::string ContinuationFingerprint(const products::ModelBinding& endpoint) {
+  return std::string(products::ProductName(endpoint.product)) + "|" +
+         std::string(products::ProtocolName(endpoint.protocol)) + "|" + endpoint.model + "|" +
          endpoint.address;
 }
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
-                     const model::Endpoint& endpoint) {
+                     const products::ModelBinding& endpoint) {
   std::string last_assistant;
   for (const session::MessageNode* node : session.Messages().Chain()) {
     if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
@@ -296,52 +456,74 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.cost = result.usage->cost;
   }
   usage.unread = result.unread;
-  usage.model = result.model;
-  usage.vendor = model::VendorName(endpoint.vendor);
+  usage.binding.agent = session.Spec().agent_name;
+  usage.binding.product = products::ProductName(endpoint.product);
+  usage.binding.protocol = products::ProtocolName(endpoint.protocol);
+  usage.binding.address = endpoint.address;
+  usage.binding.model = result.model;
   session.Usage().Record(usage);
 }
 
 }  // namespace
 
-ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken cancel_token,
+ExecutionResult Runtime::ProcessInput(const std::string& input, CancellationToken cancel_token,
                                       OutputCallback output_callback,
-                                      CancelToken command_stop_token,
+                                      CancellationToken command_stop_token,
                                       std::vector<Attachment> attachments, bool commands) {
+  boost::asio::io_context ioc;
+  auto done = boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<ExecutionResult> {
+        co_return co_await ProcessInputAsync(input, ioc, cancel_token, output_callback,
+                                             command_stop_token, std::move(attachments), commands);
+      },
+      boost::asio::use_future);
+  ioc.run();
+  return done.get();
+}
+
+boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
+    const std::string& input, boost::asio::io_context& ioc,
+    CancellationToken cancel_token,
+    OutputCallback output_callback,
+    CancellationToken command_stop_token,
+    std::vector<Attachment> attachments,
+    bool commands) {
   ExecutionResult result;
   try {
     BeginRequest();
 
-    for (Tool* tool : toolbox_.Tools()) {
+    for (Tool* tool : impl_->toolbox.Tools()) {
       auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
-      if (asking != nullptr) asking->SetCancelToken(cancel_token);
+      if (asking != nullptr) asking->SetCancellationToken(cancel_token);
     }
 
     auto session = DefaultSession();
 
     if (commands && !input.empty() && input[0] == '/') {
-      const CommandReply reply = command_router_->Route(input, *session);
+      const CommandReply reply = impl_->command_router->Route(input, *session);
       result.content = reply.text;
       result.was_command = true;
       result.was_streamed = false;
       result.has_error = !reply.ok;
       if (!reply.ok) result.error_message = reply.text;
       SaveCurrentSession();
-      return result;
+      co_return result;
     }
 
     std::vector<ContentBlock> carried;
     carried.reserve(attachments.size());
     for (Attachment& attachment : attachments) {
-      const auto stored = pager_.Attach(std::move(attachment.bytes), attachment.media_type,
+      const auto stored = impl_->pager.Attach(std::move(attachment.bytes), attachment.media_type,
                                         attachment.name);
       if (stored == nullptr) {
         result.has_error = true;
         result.error_message =
             "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
-            std::to_string(pager_.budget().max_payload_bytes) +
+            std::to_string(impl_->pager.budget().max_payload_bytes) +
             "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
             "something smaller";
-        return result;
+        co_return result;
       }
       ContentBlock block;
       block.kind = attachment.kind;
@@ -351,37 +533,46 @@ ExecutionResult Runtime::ProcessInput(const std::string& input, CancelToken canc
       carried.push_back(std::move(block));
     }
 
-    const model::Endpoint endpoint = CurrentEndpoint();
-    auto provider = session->CreateProvider(endpoint, http_client_);
+    const products::ModelBinding endpoint = CurrentModelBinding();
+    const products::ModelProfile profile = CurrentProfile();
+    const std::string conversation_id = session->ConversationIdFor(endpoint);
+    auto provider = session->CreateProvider(endpoint, impl_->http_client, conversation_id, profile);
     Continuation* continuation = nullptr;
-    if (llm::ProtocolSpecs()[static_cast<std::size_t>(endpoint.protocol)]
-            .capabilities.server_state) {
+    if (llm::SupportsServerState(endpoint.Route())) {
       continuation = &session->ContinuationState();
     }
     if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
       streaming->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
-        const auto buffer = pager_.FindPayload(block.source);
+        const auto buffer = impl_->pager.FindPayload(block.source);
         return buffer ? buffer->payload() : std::string{};
       });
     }
-    auto exec_result =
-        executor_->Execute(input, session->Messages(),
-                           {.provider = provider.get(),
-                            .toolbox = &toolbox_,
-                            .output_callback = output_callback,
-                            .cancel_token = cancel_token,
-                            .command_stop_token = command_stop_token,
-                            .continuation = continuation,
-                            .endpoint_fingerprint = ContinuationFingerprint(endpoint)},
-                           std::move(carried));
+    impl_->executor->SetModelProfile(profile);
+    Executor::Turn turn = Executor::Turn::For(*provider, impl_->toolbox);
+    turn.output_callback = output_callback;
+    turn.cancel_token = cancel_token;
+    turn.command_stop_token = command_stop_token;
+    turn.continuation = continuation;
+    turn.endpoint_fingerprint = ContinuationFingerprint(endpoint);
+    auto exec_result = co_await impl_->executor->ExecuteAsync(input, session->Messages(),
+                                                        std::move(turn), std::move(carried), ioc);
     result = std::move(exec_result);
     RecordTurnUsage(*session, result, endpoint);
     SaveCurrentSession();
-    return result;
+    co_return result;
+  } catch (const boost::system::system_error& e) {
+    result.has_error = true;
+    result.error_code = e.code();
+    result.error_message = e.what();
+    co_return result;
   } catch (const std::exception& e) {
     result.has_error = true;
     result.error_message = e.what();
-    return result;
+    co_return result;
+  } catch (...) {
+    result.has_error = true;
+    result.error_message = "unknown exception";
+    co_return result;
   }
 }
 
@@ -402,7 +593,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
 
   const std::filesystem::path target =
       request.dir.empty()
-          ? (request.agent.empty() ? workspace_root_ : workspace_root_ / request.agent)
+          ? (request.agent.empty() ? impl_->workspace_root : impl_->workspace_root / request.agent)
           : request.dir;
 
   const std::filesystem::path table = target / ".pu" / "agents.json";
@@ -412,7 +603,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         "'" + target.string() +
         "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
-        "\"endpoint\": {\"vendor\": ..., \"model\": ...}}), then ask again.";
+        "\"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
     return result;
   }
 
@@ -431,16 +622,25 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
   }
 
   try {
-    Runtime child;
-    child.workspace_root_ = target;
-    child.SetEphemeral();
-    if (!request.agent.empty()) child.SetDefaultAgent(request.agent);
-    child.delegated_ = true;
-    child.turn_cancel_ = request.cancel_token;
-    if (request.timeout.count() > 0) {
-      child.turn_deadline_ = std::chrono::steady_clock::now() + request.timeout;
-    }
+    Runtime::Options child_options{
+        .workspace_root = target,
+        .config_path = {},
+        .default_agent = request.agent,
+        .cancel_token = request.cancel_token,
+        .deadline = request.timeout.count() > 0
+                        ? std::chrono::steady_clock::now() + request.timeout
+                        : std::chrono::steady_clock::time_point{},
+        .ephemeral = true,
+        .delegated = true,
+    };
+    Runtime child(std::move(child_options));
     child.Initialize();
+
+    result.agent = child.impl_->agent_manager->ActiveAgentName();
+    if (const config::AgentEntry* child_entry =
+            child.impl_->agent_manager->AgentConfig(result.agent)) {
+      result.model = child_entry->model_binding.model;
+    }
 
     const ExecutionResult answered =
         child.ProcessInput(request.prompt, request.cancel_token);
@@ -454,15 +654,15 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
     }
     child.Shutdown();
 
-    result.stopped = request.cancel_token && request.cancel_token->load(std::memory_order_acquire);
+    result.stopped = request.cancel_token.IsCancelled();
     if (result.stopped) {
       result.error = "'" + target.string() +
                      "' was still answering when the turn was stopped, so its answer was "
                      "dropped. Ask again if the answer is still wanted";
       return result;
     }
-    if (child.turn_deadline_ != std::chrono::steady_clock::time_point{} &&
-        std::chrono::steady_clock::now() >= child.turn_deadline_) {
+    if (child.impl_->turn_deadline != std::chrono::steady_clock::time_point{} &&
+        std::chrono::steady_clock::now() >= child.impl_->turn_deadline) {
       result.error = "'" + target.string() + "' did not answer within " +
                      std::to_string(request.timeout.count()) +
                      "ms. Ask something smaller, or give it longer";
@@ -494,38 +694,38 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
 }
 
 void Runtime::SetDefaultAgent(const std::string& agent_name) {
-  default_agent_override_ = agent_name;
+  impl_->default_agent_override = agent_name;
 }
 
 bool Runtime::StopRequested() const {
-  if (turn_cancel_ && turn_cancel_->load(std::memory_order_acquire)) return true;
-  if (turn_deadline_ != std::chrono::steady_clock::time_point{} &&
-      std::chrono::steady_clock::now() >= turn_deadline_) {
+  if (impl_->turn_cancel && impl_->turn_cancel.IsCancelled()) return true;
+  if (impl_->turn_deadline != std::chrono::steady_clock::time_point{} &&
+      std::chrono::steady_clock::now() >= impl_->turn_deadline) {
     return true;
   }
   return platform::ShutdownRequested();
 }
 
 void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
-  pager_.SetBudget(agent.paging);
+  impl_->pager.SetBudget(agent.paging);
 
   if (config::EnablesTool(agent, "bash")) {
-    toolbox_.RegisterTool(std::make_unique<tools::BashTool>(
-        ResolveWorkspacePath(workspace_root_, agent.security.sandbox_root).string(), pager_));
+    impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
+        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
   }
   if (config::EnablesTool(agent, "write_file"))
-    toolbox_.RegisterTool(std::make_unique<tools::WriteFileTool>());
+    impl_->toolbox.RegisterTool(std::make_unique<tools::WriteFileTool>());
   if (config::EnablesTool(agent, "read_file"))
-    toolbox_.RegisterTool(std::make_unique<tools::ReadFileTool>(pager_));
-  if (config::EnablesTool(agent, "ask_dir") && !delegated_) {
-    toolbox_.RegisterTool(std::make_unique<tools::AskDirTool>(workspace_root_, agent.delegates,
-                                                              &pager_, turn_cancel_));
+    impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
+  if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
+    impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
+                                                              &impl_->pager, impl_->turn_cancel));
   }
 }
 
 void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
-  for (std::size_t i = 0; i < mcp_clients_.size(); ++i) {
-    auto client = mcp_clients_[i];
+  for (std::size_t i = 0; i < impl_->mcp_clients.size(); ++i) {
+    auto client = impl_->mcp_clients[i];
     const std::string& server_name = client->ServerName();
 
     std::vector<ToolDefinition> tools;
@@ -539,7 +739,7 @@ void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
     for (const auto& t : tools) {
       if (!config::EnablesTool(agent, "mcp." + server_name + "." + t.name)) continue;
       auto mcp_tool = std::make_unique<runtime::McpTool>(client, t, server_name);
-      if (!toolbox_.RegisterTool(std::move(mcp_tool))) {
+      if (!impl_->toolbox.RegisterTool(std::move(mcp_tool))) {
         spdlog::warn("Skipping MCP tool '{}' from '{}' - the server reported no name", t.name,
                      server_name);
         continue;
@@ -550,75 +750,72 @@ void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
 }
 
 void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
-  mcp::DisconnectMcpServers(mcp_clients_);
-  mcp_clients_ = mcp::ConnectMcpServers(agent.mcp_servers);
+  mcp::DisconnectMcpServers(impl_->mcp_clients);
+  impl_->mcp_clients = mcp::ConnectMcpServers(agent.mcp_servers);
 
-  toolbox_.Clear();
+  impl_->toolbox.Clear();
   RegisterBuiltinTools(agent);
   RegisterMcpTools(agent);
 
   auto security = agent.security;
-  security.sandbox_root = ResolveWorkspacePath(workspace_root_, security.sandbox_root).string();
-  executor_->SetSecurityPolicy(std::move(security));
-  executor_->SetSystemPrompt(agent.endpoint.system_prompt.value_or(""));
-  executor_->SetAgentIdentity(agent.name, agent.description);
-  executor_->SetContextWindow(agent.endpoint.context_window.value_or(0));
-  agent_manager_->SetActiveAgent(agent.name);
+  security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root).string();
+
+  impl_->executor->Configure(security, config::ComposeSystemPrompt(agent));
+  impl_->agent_manager->SetActiveAgent(agent.name);
 }
 
 void Runtime::Activate(const config::AgentEntry& agent) {
   RebuildToolbox(agent);
-  if (!current_session_) return;
+  if (!impl_->current_session) return;
   try {
-    current_session_->SetAgent(agent.name);
+    impl_->current_session->SetAgent(agent.name);
   } catch (const std::exception& e) {
     spdlog::warn("Failed to sync session config: {}", e.what());
     return;
   }
-  current_session_->ContinuationState() = {};
+  impl_->current_session->ContinuationState() = {};
   SaveCurrentSession();
 }
 
 void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
-  if (agent_manager_->ActiveAgentName() == new_agent.name) return;
+  if (impl_->agent_manager->ActiveAgentName() == new_agent.name) return;
   Activate(new_agent);
 }
 
-void Runtime::SwitchEndpoint(const model::Endpoint& endpoint) {
-  if (current_session_) current_session_->ContinuationState() = {};
+void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
+  if (impl_->current_session) impl_->current_session->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
-  switched.endpoint = endpoint;
-  // The key belongs to the vendor: the endpoint in force takes the key of the
-  // vendor it names, never the one the vendor it replaces was using.
-  switched.endpoint.api_key = model::ApiKeyFromEnvironment(switched.endpoint.vendor);
+  switched.model_binding = endpoint;
+  // The key belongs to the product: the endpoint in force takes the key of the
+  // product it names, never the one the product it replaces was using.
+  switched.model_binding.api_key = products::ApiKeyFromEnvironment(switched.model_binding.product);
   std::vector<config::AgentEntry> entries;
-  for (const auto& name : agent_manager_->AgentNames()) {
-    const auto* entry = agent_manager_->AgentConfig(name);
+  for (const auto& name : impl_->agent_manager->AgentNames()) {
+    const auto* entry = impl_->agent_manager->AgentConfig(name);
     entries.push_back(entry->name == switched.name ? switched : *entry);
   }
-  agent_manager_->LoadAgentConfigs(entries);
+  impl_->agent_manager->LoadAgentConfigs(entries);
 
 
   try {
-    config::UpdateAgentEndpoint(
-        config_path_, config::EndpointUpdate{
-                         .vendor = model::VendorName(endpoint.vendor),
-                         .protocol = std::string(model::ProtocolName(endpoint.protocol)),
+    config::UpdateAgentModelBinding(
+        impl_->config_path, config::ModelBindingUpdate{
+                         .product = products::ProductName(endpoint.product),
+                         .protocol = std::string(products::ProtocolName(endpoint.protocol)),
                          .model = endpoint.model,
                                                  .address = endpoint.address,
                                                  .temperature = endpoint.temperature,
                                                  .max_tokens = endpoint.max_tokens,
                                                  .top_p = endpoint.top_p,
+                                                 .frequency_penalty = endpoint.frequency_penalty,
+                                                 .presence_penalty = endpoint.presence_penalty,
                                                  .seed = endpoint.seed,
                                                  .context_window = endpoint.context_window,
                                                  .transcription_address =
                                                      endpoint.transcription_address.value_or(""),
                                                  .transcription_path = endpoint.transcription_path,
-                                                 .thinking = endpoint.Thinking(),
-                                                 .thinking_budget = endpoint.ThinkingBudget() == 0
-                                                                        ? std::nullopt
-                                                                        : std::optional<int>(
-                                                                              endpoint.ThinkingBudget()),
+                                                 .reasoning_effort = endpoint.reasoning.effort,
+                                                 .reasoning_budget = endpoint.reasoning.budget_tokens,
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());

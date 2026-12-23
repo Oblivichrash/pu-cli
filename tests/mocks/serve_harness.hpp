@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-#include "pu/serve/serve_runner.hpp"
+#include "serve/serve_runner.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -158,7 +158,8 @@ class FakeHttpServer {
   explicit FakeHttpServer(Responder responder, int response_delay_ms = 0)
       : responder_(std::make_shared<Responder>(std::move(responder))),
         response_delay_ms_(response_delay_ms),
-        requests_(std::make_shared<std::atomic<int>>(0)) {
+        requests_(std::make_shared<std::atomic<int>>(0)),
+        request_log_(std::make_shared<RequestLog>()) {
     ioc_ = std::make_shared<net::io_context>();
     acceptor_ = std::make_shared<tcp::acceptor>(
         *ioc_, tcp::endpoint(net::ip::make_address("127.0.0.1"), 0));
@@ -179,6 +180,13 @@ class FakeHttpServer {
 
   int Requests() const { return requests_->load(); }
 
+  int RequestsTo(std::string_view target) const {
+    std::lock_guard<std::mutex> lock(request_log_->mutex);
+    return static_cast<int>(std::count_if(
+        request_log_->targets.begin(), request_log_->targets.end(),
+        [&](const std::string& seen) { return seen == target; }));
+  }
+
   void Stop() {
     if (stop_requested_.exchange(true)) return;
     if (server_thread_.joinable()) {
@@ -189,6 +197,11 @@ class FakeHttpServer {
   }
 
  private:
+  struct RequestLog {
+    std::mutex mutex;
+    std::vector<std::string> targets;
+  };
+
   std::vector<std::thread> TakeConnections() {
     std::lock_guard<std::mutex> lock(connections_mutex_);
     return std::move(connections_);
@@ -200,8 +213,8 @@ class FakeHttpServer {
         std::lock_guard<std::mutex> lock(connections_mutex_);
         connections_.emplace_back([s = std::move(socket), responder = responder_,
                                    delay = response_delay_ms_, requests = requests_,
-                                   this]() mutable {
-          Serve(std::move(s), responder, delay, requests);
+                                   request_log = request_log_, this]() mutable {
+          Serve(std::move(s), responder, delay, requests, request_log);
           std::thread::id mine = std::this_thread::get_id();
           std::thread self;
           {
@@ -225,13 +238,18 @@ class FakeHttpServer {
   std::vector<std::thread> connections_;
 
   static void Serve(tcp::socket socket, const std::shared_ptr<Responder>& responder,
-                    int response_delay_ms, const std::shared_ptr<std::atomic<int>>& requests) {
+                    int response_delay_ms, const std::shared_ptr<std::atomic<int>>& requests,
+                    const std::shared_ptr<RequestLog>& request_log) {
     try {
       beast::flat_buffer buffer;
       http::request<http::string_body> req;
       http::read(socket, buffer, req);
 
       requests->fetch_add(1);
+      {
+        std::lock_guard<std::mutex> lock(request_log->mutex);
+        request_log->targets.emplace_back(req.target());
+      }
       if (response_delay_ms > 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(response_delay_ms));
       }
@@ -252,6 +270,7 @@ class FakeHttpServer {
   int port_ = 0;
   int response_delay_ms_ = 0;
   std::shared_ptr<std::atomic<int>> requests_;
+  std::shared_ptr<RequestLog> request_log_;
   std::thread server_thread_;
   std::atomic<bool> stop_requested_{false};
 };
@@ -259,6 +278,8 @@ class FakeHttpServer {
 class FakeEndpoint : public FakeHttpServer {
  public:
   explicit FakeEndpoint(int response_delay_ms = 0) : FakeHttpServer(Answer, response_delay_ms) {}
+
+  int ChatRequests() const { return RequestsTo("/api/chat"); }
 
   static void ReportUsage(int prompt_tokens, int completion_tokens, int total_tokens = 0) {
     prompt_tokens_.store(prompt_tokens, std::memory_order_relaxed);
@@ -270,13 +291,36 @@ class FakeEndpoint : public FakeHttpServer {
   static http::response<http::string_body> Answer(const http::request<http::string_body>& req) {
     http::response<http::string_body> res;
     if (req.target() == "/api/chat" && req.method() == http::verb::post) {
-      res.result(http::status::ok);
-      res.set(http::field::content_type, "application/json");
-      res.body() = R"({"message":{"content":"OK"}}
-{"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
-                   R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(}
-)";
+      bool stream = false;
+      try {
+        auto j = boost::json::parse(req.body());
+        if (auto it = j.as_object().find("stream"); it != j.as_object().end() && it->value().is_bool()) {
+          stream = it->value().as_bool();
+        }
+      } catch (...) {
+      }
+
+      if (stream) {
+        res.result(http::status::ok);
+        res.set(http::field::content_type, "text/event-stream");
+        res.set(http::field::cache_control, "no-cache");
+        res.set(http::field::connection, "keep-alive");
+        std::string body = std::string("data: ") + R"({"message":{"content":"OK"}})" + "\n\n";
+        body += std::string("data: ") + R"({"done":true,"prompt_eval_count":)" + std::to_string(prompt_tokens_.load(std::memory_order_relaxed)) +
+                R"(,"eval_count":)" + std::to_string(completion_tokens_.load(std::memory_order_relaxed)) +
+                R"(,"total_tokens":)" + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + R"(})" + "\n\n";
+        res.body() = std::move(body);
+      } else {
+        res.result(http::status::ok);
+        res.set(http::field::content_type, "application/json");
+        res.body() = "{\"message\":{\"content\":\"OK\"}}"
+                     ",\"done\":true,\"prompt_eval_count\":"
+                     + std::to_string(prompt_tokens_.load(std::memory_order_relaxed))
+                     + ",\"eval_count\":"
+                     + std::to_string(completion_tokens_.load(std::memory_order_relaxed))
+                     + ",\"total_tokens\":"
+                     + std::to_string(total_tokens_.load(std::memory_order_relaxed)) + "}";
+      }
     } else if (req.target() == "/api/tags" && req.method() == http::verb::get) {
       res.result(http::status::ok);
       res.set(http::field::content_type, "application/json");
@@ -298,7 +342,7 @@ inline boost::json::value JsonStr(const std::string& s) {
 }
 
 inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
-                                   const std::string& vendor = "ollama",
+                                   const std::string& product = "ollama",
                                    const std::string& mcp_name = "",
                                    const std::string& mcp_url = "",
                                    int mcp_timeout_ms = 0,
@@ -311,15 +355,15 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
   fs::path path = dir / ".pu" / "agents.json";
 
   boost::json::object endpoint;
-  endpoint["vendor"] = JsonStr(vendor);
-  endpoint["protocol"] = JsonStr(std::string(model::ProtocolName(
-      model::DefaultRoute(model::ParseVendorId(vendor).value()).protocol)));
+  endpoint["product"] = JsonStr(product);
+  endpoint["protocol"] = JsonStr(std::string(products::ProtocolName(
+      products::DefaultRoute(products::ParseProductId(product).value()).protocol)));
   endpoint["address"] =
       JsonStr(address_override.empty() ? "http://127.0.0.1:" + std::to_string(endpoint_port)
                                        : address_override);
   endpoint["model"] = JsonStr("test-model");
   // A messages endpoint thinks only through a budget, so the fixture names one.
-  if (endpoint["protocol"] == "messages") endpoint["thinking_budget"] = 8192;
+  if (endpoint["protocol"] == "messages") endpoint["reasoning_budget"] = 8192;
 
   boost::json::object security;
   security["sandbox_root"] = JsonStr(".");
@@ -331,7 +375,7 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
   boost::json::object agent;
   agent["name"] = JsonStr("chat");
   agent["description"] = JsonStr("Chat agent");
-  agent["endpoint"] = std::move(endpoint);
+  agent["model_binding"] = std::move(endpoint);
   agent["security"] = std::move(security);
 
   if (!tools.empty()) {
@@ -481,7 +525,7 @@ class ServeHarness {
     int port_ = 0;
   };
 
-  ServeHarness(UnreachableEndpoint, const std::string& vendor = "ollama") {
+  ServeHarness(UnreachableEndpoint, const std::string& product = "ollama") {
     static std::atomic<int> seq{0};
     std::string tag = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
                       "_" + std::to_string(seq.fetch_add(1));
@@ -496,7 +540,7 @@ class ServeHarness {
     });
 
     dead_port_ = std::make_unique<ReservedDeadPort>();
-    WriteAgentsFile(home_, dead_port_->Port(), vendor, "", "");
+    WriteAgentsFile(home_, dead_port_->Port(), product, "", "");
 
     {
       ScopedWorkingDir in_home(home_);
@@ -512,7 +556,7 @@ class ServeHarness {
     FAIL("the server never took the port FindFreePort named");
   }
 
-  explicit ServeHarness(const std::string& vendor = "ollama", int endpoint_delay_ms = 0,
+  explicit ServeHarness(const std::string& product = "ollama", int endpoint_delay_ms = 0,
                         std::optional<McpServer> mcp = std::nullopt,
                         std::vector<std::string> tools = {},
                         std::optional<int> endpoint_port = std::nullopt) {
@@ -533,7 +577,7 @@ class ServeHarness {
     if (!endpoint_port) endpoint_ = std::make_unique<FakeEndpoint>(endpoint_delay_ms);
     const int upstream_port = endpoint_port ? *endpoint_port : endpoint_->Port();
 
-    WriteAgentsFile(home_, upstream_port, vendor, mcp ? mcp->name : "",
+    WriteAgentsFile(home_, upstream_port, product, mcp ? mcp->name : "",
                     mcp ? mcp->url : "", mcp ? mcp->timeout_ms : 0, "", tools);
     {
       std::ifstream written(home_ / ".pu" / "agents.json", std::ios::binary);
@@ -576,12 +620,12 @@ class ServeHarness {
   void Stop() {
     if (stopped_) return;
     stopped_ = true;
-    platform::ShutdownToken()->store(true, std::memory_order_release);
+    platform::ShutdownToken().Request();
     if (server_thread_.joinable()) {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
       server_thread_.join();
     }
-    platform::ShutdownToken()->store(false, std::memory_order_release);
+    platform::ShutdownToken().Reset();
     if (runtime_) runtime_->Shutdown();
   }
 
@@ -592,6 +636,7 @@ class ServeHarness {
   int Port() const { return port_; }
 
   int EndpointRequests() const { return endpoint_ ? endpoint_->Requests() : 0; }
+  int ChatRequests() const { return endpoint_ ? endpoint_->ChatRequests() : 0; }
 
   Runtime& RuntimeRef() { return *runtime_; }
 

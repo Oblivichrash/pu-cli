@@ -15,6 +15,7 @@
 #include <string_view>
 #include <utility>
 
+#include "pu/core/audio.hpp"
 #include "pu/core/json.hpp"
 
 #include "core/url.hpp"
@@ -44,59 +45,6 @@ std::string ClientIdFromTarget(std::string_view target) {
 
 }  // namespace
 
-std::string Base64Decode(std::string_view text) {
-  static const std::string digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  int acc = 0;
-  int bits = 0;
-  for (const char c : text) {
-    if (c == '=' || c == '\n' || c == '\r') continue;
-    const auto pos = digits.find(c);
-    if (pos == std::string::npos) continue;
-    acc = (acc << 6) | static_cast<int>(pos);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push_back(static_cast<char>((acc >> bits) & 0xFF));
-    }
-  }
-  return out;
-}
-
-std::string WavFor(const std::string& pcm, int rate) {
-  const std::size_t data_size = pcm.size();
-  const std::uint32_t byte_rate = static_cast<std::uint32_t>(rate) * 2u;
-  std::string wav;
-  wav.reserve(44 + data_size);
-  wav += "RIFF";
-  {
-    const std::uint32_t v = static_cast<std::uint32_t>(36 + data_size);
-    wav.append(reinterpret_cast<const char*>(&v), 4);
-  }
-  wav += "WAVEfmt ";
-  {
-    const std::uint32_t v = 16;
-    wav.append(reinterpret_cast<const char*>(&v), 4);
-  }
-  {
-    const std::uint16_t fmt = 1, ch = 1;
-    wav.append(reinterpret_cast<const char*>(&fmt), 2);
-    wav.append(reinterpret_cast<const char*>(&ch), 2);
-    wav.append(reinterpret_cast<const char*>(&rate), 4);
-    wav.append(reinterpret_cast<const char*>(&byte_rate), 4);
-    const std::uint16_t align = 2, bits = 16;
-    wav.append(reinterpret_cast<const char*>(&align), 2);
-    wav.append(reinterpret_cast<const char*>(&bits), 2);
-  }
-  wav += "data";
-  {
-    const std::uint32_t v = static_cast<std::uint32_t>(data_size);
-    wav.append(reinterpret_cast<const char*>(&v), 4);
-  }
-  wav += pcm;
-  return wav;
-}
-
 WebSocketConnection::WebSocketConnection(tcp::socket socket,
                                          net::strand<net::io_context::executor_type> strand,
                                          Runtime& runtime, SessionRunner& runner)
@@ -121,10 +69,10 @@ void WebSocketConnection::Start(http::request<http::string_body> req) {
                        return;
                      }
                      if (!self->runner_.Attach(self)) {
-                       self->Send({{"type", "busy"},
+                       self->SendAsync({{"type", "busy"},
                                    {"payload",
                                     {{"text", "This session is already open in another page."}}}});
-                       self->SendPendingThenClose();
+                       self->Close();
                        return;
                      }
                      self->AttachToPage();
@@ -137,26 +85,22 @@ void WebSocketConnection::Close() {
   net::post(strand_, [self] { self->Finish(); });
 }
 
-void WebSocketConnection::SendPendingThenClose() {
-  auto self = shared_from_this();
-  net::post(strand_, [self] {
-    if (!self->writing_ && !self->write_queue_.empty()) self->DoWrite();
-    self->close_after_write_ = true;
-    if (!self->writing_) self->Finish();
-  });
-}
-
-void WebSocketConnection::Send(boost::json::value frame) {
-  SendText(std::make_shared<const std::string>(boost::json::serialize(frame)));
-}
-
-void WebSocketConnection::SendText(std::shared_ptr<const std::string> text) {
+void WebSocketConnection::SendTextAsync(std::shared_ptr<const std::string> text) {
   auto self = shared_from_this();
   net::post(strand_, [self, text] {
     if (self->closed_) return;
-    self->write_queue_.push_back(text);
-    if (!self->writing_) self->DoWrite();
+    try {
+      self->ws_.text(true);
+      self->ws_.write(net::buffer(*text));
+    } catch (const std::exception& e) {
+      spdlog::warn("WebSocket write error: {}", e.what());
+      self->Finish();
+    }
   });
+}
+
+void WebSocketConnection::SendAsync(boost::json::value frame) {
+  SendTextAsync(std::make_shared<const std::string>(boost::json::serialize(frame)));
 }
 
 void WebSocketConnection::DoRead() {
@@ -182,7 +126,7 @@ void WebSocketConnection::OnRead(beast::error_code ec, std::size_t) {
   try {
     jv = boost::json::parse(text);
   } catch (const boost::system::system_error& e) {
-    Send({{"type", "error"}, {"payload", {{"text", std::string("Invalid JSON: ") + e.what()}}}});
+    SendAsync({{"type", "error"}, {"payload", {{"text", std::string("Invalid JSON: ") + e.what()}}}});
     DoRead();
     return;
   }
@@ -208,14 +152,14 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
     for (const boost::json::value& entry :
          json::ValueOrDefault<boost::json::array>(payload, "attachments", {})) {
       if (!entry.is_string()) continue;
-      const auto buffer = runtime_.Pager().FindPayload(std::string(entry.as_string()));
-      if (buffer == nullptr) continue;
+      const auto buffer = runtime_.FindPayload(std::string(entry.as_string()));
+      if (!buffer) continue;
       Attachment attachment;
-      attachment.kind = buffer->media_type().starts_with("image/") ? BlockKind::kImage
-                                                                  : BlockKind::kFile;
-      attachment.media_type = buffer->media_type();
-      attachment.name = buffer->name();
-      attachment.bytes = buffer->payload();
+      attachment.kind = buffer->media_type.starts_with("image/") ? BlockKind::kImage
+                                                                : BlockKind::kFile;
+      attachment.media_type = buffer->media_type;
+      attachment.name = buffer->name;
+      attachment.bytes = buffer->bytes;
       attachments.push_back(std::move(attachment));
     }
     if (!text.empty() || !attachments.empty()) {
@@ -235,37 +179,10 @@ void WebSocketConnection::HandleMessage(const boost::json::value& jv) {
   }
 }
 
-void WebSocketConnection::DoWrite() {
-  if (closed_ || write_queue_.empty()) {
-    writing_ = false;
-    return;
-  }
-  writing_ = true;
-  auto self = shared_from_this();
-  ws_.text(true);
-  ws_.async_write(net::buffer(*write_queue_.front()),
-                  net::bind_executor(strand_, [self](beast::error_code ec, std::size_t bytes) {
-                    self->OnWrite(ec, bytes);
-                  }));
-}
 
-void WebSocketConnection::OnWrite(beast::error_code ec, std::size_t) {
-  writing_ = false;
-  if (ec) {
-    Finish();
-    return;
-  }
-  write_queue_.pop_front();
-  if (write_queue_.empty() && close_after_write_) {
-    Finish();
-    return;
-  }
-  DoWrite();
-}
 
 void WebSocketConnection::Finish() {
   if (closed_.exchange(true, std::memory_order_acq_rel)) return;
-  write_queue_.clear();
   runtime_.AbandonApproval();
   DetachFromPage();
   runner_.Detach(shared_from_this());
@@ -295,7 +212,7 @@ void WebSocketConnection::StartRelay(http::request<http::string_body> req) {
 
 void WebSocketConnection::RelayConnectUpstream() {
   auto self = shared_from_this();
-  const auto parts = pu::http::Url::Parse(runtime_.CurrentEndpoint().address);
+  const auto parts = pu::http::Url::Parse(runtime_.CurrentModelBinding().address);
   if (parts.is_https()) {
     RelayFail("connect", "the endpoint is https; this relay reads ws only");
     return;
@@ -341,11 +258,11 @@ void WebSocketConnection::RelayConnectUpstream() {
 void WebSocketConnection::RelayDeclareTools() {
   auto self = shared_from_this();
   boost::json::array tools;
-  for (const Tool* tool : runtime_.Tools().Tools()) {
+  for (const auto& view : runtime_.ToolViews()) {
     tools.push_back({{"type", "function"},
-                     {"name", tool->Name()},
-                     {"description", tool->Description()},
-                     {"parameters", tool->ParametersSchema()}});
+                     {"name", view.name},
+                     {"description", view.description},
+                     {"parameters", view.parameters}});
   }
   const std::string body = boost::json::serialize(boost::json::object{
       {"type", "session.update"}, {"session", {{"tools", std::move(tools)}}}});
@@ -389,7 +306,7 @@ void WebSocketConnection::RelayReadPage() {
                            } else if (type == "input_audio_buffer.append") {
                              const auto audio_it = obj.find("audio");
                              if (audio_it != obj.end() && audio_it->value().is_string()) {
-                               self->relay_input_pcm_ += Base64Decode(audio_it->value().as_string());
+                               self->relay_input_pcm_ += pu::core::Base64Decode(audio_it->value().as_string());
                              }
                            } else if (type == "input_audio_buffer.commit") {
                              self->RelayCommitUserAudio();
@@ -529,11 +446,11 @@ void WebSocketConnection::RelayRecordAssistantReply() {
 // runs before the commit reaches the model and the turns stay in the right order.
 void WebSocketConnection::RelayCommitUserAudio() {
   if (relay_input_pcm_.empty()) return;
-  const std::string wav = WavFor(relay_input_pcm_, 16000);
+  const std::string wav = pu::core::WavFor(relay_input_pcm_, 16000);
   relay_input_pcm_.clear();
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime_.CurrentEndpoint(), runtime_.Http(), wav, "audio/wav");
+    transcript = llm::Transcribe(runtime_.CurrentModelBinding(), runtime_.Http(), wav, "audio/wav");
   } catch (const std::exception& e) {
     spdlog::warn("realtime relay could not transcribe the user audio: {}", e.what());
     return;
@@ -586,7 +503,7 @@ void WebSocketConnection::RelayRunFunctionCall(const std::string& name,
       const boost::json::value args = boost::json::parse(args_json, jec);
       pu::ToolContext ctx;
       ctx.security = self->runtime_.SecurityPolicy();
-      output = self->runtime_.Tools().ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
+      output = self->runtime_.ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
     } else {
       output = note.empty() ? "the tool call was not approved" : note;
     }

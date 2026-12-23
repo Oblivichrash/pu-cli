@@ -9,7 +9,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/model/vendor.hpp"
+#include "pu/products/product.hpp"
 #include "pu/llm/llm_types.hpp"
 
 namespace pu::llm {
@@ -24,7 +24,10 @@ enum class ToolArgumentsEncoding {
   kJsonString,
 };
 
-using model::AttachmentFormat;
+enum class ProjectionFormat {
+  kChatCompletionsBlocks,
+  kOllamaNativeImages,
+};
 
 using PayloadLookup = std::function<std::string(const ContentBlock&)>;
 
@@ -37,7 +40,7 @@ struct ProviderCapabilities {
   bool tool_calls_carry_type = false;
   bool sends_tool_name = false;
   bool omits_empty_tool_call_id = true;
-  AttachmentFormat attachments = AttachmentFormat::kChatCompletionsBlocks;
+  ProjectionFormat attachments = ProjectionFormat::kChatCompletionsBlocks;
 };
 
 std::string ProjectReasoningText(const std::vector<const OutputBlock*>& blocks);
@@ -50,7 +53,7 @@ boost::json::array ProjectMessages(std::span<const ChatMessage> history,
                                    const ProviderCapabilities& capabilities,
                                    const PayloadLookup& lookup = {});
 
-void ForEachReplyKeyAtPath(const boost::json::value& j, model::Protocol protocol,
+void ForEachReplyKeyAtPath(const boost::json::value& j, products::Protocol protocol,
                            const std::function<void(std::string_view path, std::string_view key)>&
                                on_key);
 

@@ -12,23 +12,26 @@ add_executable(pu_tests
     unit/test_agent_manager.cpp
     unit/test_agents_summary.cpp
     unit/test_answer.cpp
-    unit/test_anthropic_endpoint.cpp
+    unit/test_anthropic_model_binding.cpp
     unit/test_approval_gate.cpp
     unit/test_approval_abandon.cpp
     unit/test_approval_refusal.cpp
     unit/test_ask_dir_tool.cpp
     unit/test_read_file.cpp
-    unit/test_endpoint_resolution.cpp
+    unit/test_reasoning.cpp
+    unit/test_model_binding_resolution.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
     unit/test_capabilities.cpp
     unit/test_cli_check.cpp
     unit/test_cli_exit.cpp
+    unit/test_cli_output.cpp
     unit/test_cli_help.cpp
     unit/test_cli_sse.cpp
     unit/test_cli_usage.cpp
-    unit/test_tencent_endpoint.cpp
-    unit/test_tencent_catalog.cpp
+    unit/test_workbuddy_model_binding.cpp
+    unit/test_workbuddy_catalog.cpp
+    unit/test_workbuddy_reasoning.cpp
     unit/test_command_router.cpp
     unit/test_continuation.cpp
     unit/test_conversation.cpp
@@ -51,16 +54,18 @@ add_executable(pu_tests
     unit/test_message.cpp
     unit/test_model_caps.cpp
     unit/test_model_check.cpp
-    unit/test_ollama_endpoint.cpp
-    unit/test_openai_endpoint.cpp
+    unit/test_ollama_model_binding.cpp
+    unit/test_openai_model_binding.cpp
     unit/test_options.cpp
     unit/test_paging.cpp
     unit/test_probe.cpp
+    unit/test_workbuddy_payload.cpp
     unit/test_project_rules.cpp
+    unit/test_product_registry.cpp
     unit/test_projection.cpp
     unit/test_reply_keys.cpp
     unit/test_request.cpp
-    unit/test_responses_endpoint.cpp
+    unit/test_responses_model_binding.cpp
     unit/test_rewind.cpp
     unit/test_retry.cpp
     unit/test_run.cpp
@@ -69,13 +74,16 @@ add_executable(pu_tests
     unit/test_serve_usage.cpp
     unit/test_serve_ws.cpp
     unit/test_session_schema.cpp
+    unit/test_session_conversation_ids.cpp
     unit/test_sse.cpp
+    unit/test_stream_empty.cpp
     unit/test_transcript_chain.cpp
     unit/test_speech.cpp
     unit/test_transcribe.cpp
     unit/test_tls.cpp
     unit/test_usage_ledger.cpp
     unit/test_usage_total.cpp
+    unit/test_upstream_failure.cpp
 )
 
 target_include_directories(pu_tests PRIVATE

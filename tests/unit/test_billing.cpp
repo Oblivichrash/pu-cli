@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
+#include <functional>
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/json.hpp>
@@ -9,14 +10,14 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/vendor.hpp"
-#include "llm/openai_protocol.hpp"
+#include "pu/products/product.hpp"
+#include "llm/protocols/chat_completions/provider.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 
 namespace {
 
-pu::OpenAIProtocol::Config ConfigWithUsage(pu::model::Billing billing) {
-  pu::OpenAIProtocol::Config config;
+pu::ChatCompletionsProvider::Config ConfigWithUsage(pu::products::Billing billing) {
+  pu::ChatCompletionsProvider::Config config;
   config.model = "test-model";
   config.billing = billing;
   return config;
@@ -40,12 +41,12 @@ TEST_CASE("A price is read only from the field the product names", "[openai][usa
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };
 
-  pu::OpenAIProtocol reporting(ConfigWithUsage({pu::model::BillingKind::kReported, "credit", "credits"}),
+  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::products::BillingKind::kReported, "credit", "credits"}),
                                std::move(mock_http));
   auto priced = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
   REQUIRE(priced.usage.has_value());
@@ -61,12 +62,12 @@ TEST_CASE("A product that reports no price leaves the cost absent", "[openai][us
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };
 
-  pu::OpenAIProtocol silent(ConfigWithUsage({}), std::move(mock_http));
+  pu::ChatCompletionsProvider silent(ConfigWithUsage({}), std::move(mock_http));
   auto result = silent.Chat(pu::ChatRequest(OneQuestion(), {}));
 
   REQUIRE(result.usage.has_value());
@@ -81,12 +82,12 @@ TEST_CASE("A price that is not a number is not read as one", "[openai][usage][bi
       "\n"
       "data: [DONE]\n";
   mock_ptr->simulate_response = [&](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback cb) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     std::vector<char> buffer(body.begin(), body.end());
     cb(buffer.data(), buffer.size());
   };
 
-  pu::OpenAIProtocol reporting(ConfigWithUsage({pu::model::BillingKind::kReported, "credit", "credits"}),
+  pu::ChatCompletionsProvider reporting(ConfigWithUsage({pu::products::BillingKind::kReported, "credit", "credits"}),
                                std::move(mock_http));
   auto result = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
 

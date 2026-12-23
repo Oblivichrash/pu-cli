@@ -14,7 +14,7 @@
 #include <iostream>
 #include <string>
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 #include "pu/session/session.hpp"
 
 #include "tests/mocks/test_helpers.hpp"
@@ -67,24 +67,24 @@ int RunCheckOf(const fs::path& config, const fs::path& workspace) {
 
 }  // namespace
 
-TEST_CASE("A vendor's address is printed as the value that will be used", "[check]") {
+TEST_CASE("A product's address is printed as the value that will be used", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "deepseek", "protocol": "chat-completions","model":"m"}})");
+      R"({"name":"a","model_binding":{"product": "deepseek", "protocol": "chat-completions","model":"m"}})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
 
   const std::string out = capture.text();
-  REQUIRE(out.find("vendor      deepseek") != std::string::npos);
+  REQUIRE(out.find("product      deepseek") != std::string::npos);
   REQUIRE(out.find("address         ") != std::string::npos);
-  REQUIRE(out.find("(default for this vendor)") == std::string::npos);
+  REQUIRE(out.find("(default for this product)") == std::string::npos);
 }
 
 TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"sandbox_root":"."}})");
+      R"({"name":"a","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"sandbox_root":"."}})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
@@ -95,10 +95,10 @@ TEST_CASE("A sandbox root is printed as the directory it resolves to", "[check]"
   REQUIRE(capture.text().find("sandbox      " + printed.string()) != std::string::npos);
 }
 
-TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
+TEST_CASE("A product whose variable is not set is called out", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "tencent", "protocol": "chat-completions","address":"http://h:1","model":"m"}})");
+      R"({"name":"a","model_binding":{"product": "workbuddy", "protocol": "chat-completions","address":"http://h:1","model":"m"}})");
 
   pu::tests::ScopedEnvVar env("TENCENT_API_KEY", "");
 
@@ -110,10 +110,27 @@ TEST_CASE("A vendor whose variable is not set is called out", "[check]") {
   REQUIRE(out.find("TENCENT_API_KEY is not set") != std::string::npos);
 }
 
+TEST_CASE("Ollama's key requirement belongs to its route", "[check]") {
+  TempWorkspace workspace;
+  pu::tests::ScopedEnvVar env("OLLAMA_API_KEY", "");
+
+  const fs::path local = workspace.Write(
+      R"({"name":"a","model_binding":{"product":"ollama","protocol":"ollama-native","address":"http://h:1","model":"m"}})");
+  CapturedStdout local_output;
+  REQUIRE(pu::cli::RunCheck(local.string(), workspace.root()) == 0);
+  REQUIRE(local_output.text().find("OLLAMA_API_KEY is not set") == std::string::npos);
+
+  const fs::path cloud = workspace.Write(
+      R"({"name":"a","model_binding":{"product":"ollama","protocol":"chat-completions","address":"https://ollama.com/v1","model":"m"}})");
+  CapturedStdout cloud_output;
+  REQUIRE(pu::cli::RunCheck(cloud.string(), workspace.root()) == 0);
+  REQUIRE(cloud_output.text().find("OLLAMA_API_KEY is not set") != std::string::npos);
+}
+
 TEST_CASE("A field this build ignores is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"history_compaction":true},"mystery":1})");
+      R"({"name":"a","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"security":{"history_compaction":true},"mystery":1})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 1);
@@ -124,10 +141,11 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
   const fs::path config = workspace.Write(R"({
     "name": "a",
       "description": "d",
-      "endpoint": {
-        "vendor": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m",
-        "temperature": 0.2, "system_prompt": "s", "max_tokens": 16,
-        "thinking": "low", "context_window": 4096
+      "system_prompt": "s",
+      "model_binding": {
+        "product": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m",
+        "temperature": 0.2, "max_tokens": 16,
+        "reasoning_effort": "low", "context_window": 4096
       },
       "security": {
         "sandbox_root": ".", "max_command_length": 100,
@@ -150,7 +168,7 @@ TEST_CASE("A file that sets every field it can is called out for none of them", 
 TEST_CASE("A misspelt paging field is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"paging":{"page_line":100}})");
+      R"({"name":"a","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"},"paging":{"page_line":100}})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 1);
@@ -161,7 +179,7 @@ TEST_CASE("An agent told it may ask itself is refused", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(R"({
     "name": "a", "delegates": ["a"],
-    "endpoint": {"vendor": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m"}
+    "model_binding": {"product": "ollama", "protocol": "ollama-native", "address": "http://h:1", "model": "m"}
   })");
 
   CapturedStdout capture;
@@ -172,7 +190,7 @@ TEST_CASE("An agent told it may ask itself is refused", "[check]") {
 TEST_CASE("The tools an agent has are printed, and all builtin is said out loud", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
+      R"({"name":"a","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck(config.string(), workspace.root()) == 0);
@@ -186,7 +204,7 @@ TEST_CASE("The tools an agent has are printed, and all builtin is said out loud"
 TEST_CASE("A file this build cannot load exits 1", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"type":"ollama","model":"m"}})");
+      R"({"name":"a","model_binding":{"type":"ollama","model":"m"}})");
 
   REQUIRE(RunCheckOf(config, workspace.root()) == 1);
 }
@@ -194,7 +212,7 @@ TEST_CASE("A file this build cannot load exits 1", "[check]") {
 TEST_CASE("A session naming an agent the file no longer has is reported", "[check]") {
   TempWorkspace workspace;
   const fs::path config = workspace.Write(
-      R"({"name":"a","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
+      R"({"name":"a","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
   std::ofstream(workspace.root() / ".pu" / "session.json")
       << R"({"schema_version":)" << pu::kSessionSchemaVersion
       << R"(,"conversation":{"history":{"nodes":[],"leaf":""}},"session_spec":{"agent_name":"gone"}})";
@@ -210,7 +228,7 @@ TEST_CASE("A session naming an agent the file no longer has is reported", "[chec
 TEST_CASE("A check given no config finds the one beside the directory it was handed", "[check]") {
   TempWorkspace workspace;
   workspace.Write(
-      R"({"name":"only","endpoint":{"vendor": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
+      R"({"name":"only","model_binding":{"product": "ollama", "protocol": "ollama-native","address":"http://h:1","model":"m"}})");
 
   CapturedStdout capture;
   REQUIRE(pu::cli::RunCheck("", workspace.root()) == 0);

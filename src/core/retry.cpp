@@ -2,33 +2,17 @@
 #include "pu/core/retry.hpp"
 
 #include "pu/core/error.hpp"
-#include "pu/core/status_error.hpp"
+#include "pu/core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
-#include <system_error>
 
 #include <algorithm>
 #include <optional>
 #include <string>
-#include <thread>
 
 namespace pu::core {
 
-std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt) {
-  const int doublings = std::max(0, attempt);
-  const long long cap = static_cast<long long>(policy.max_delay.count());
-  long long delay = static_cast<long long>(policy.initial_delay.count());
-  for (int i = 0; i < doublings && delay < cap; ++i) {
-    delay *= 2;
-  }
-  return std::chrono::milliseconds{std::min(delay, cap)};
-}
-
 namespace {
 
-// The peer's own word for how long to wait, in the seconds form the header allows. A date
-// is the other form it allows, and parsing a clock here would buy nothing: when the words
-// do not name a wait, the backoff below is the answer. A day is the ceiling, past which a
-// hint stops being a wait and becomes the peer owning the process.
 std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_after) {
   if (retry_after.empty()) return std::nullopt;
   const std::size_t first = retry_after.find_first_not_of(" \t");
@@ -54,41 +38,29 @@ std::optional<std::chrono::milliseconds> AskedDelay(const std::string& retry_aft
   return std::chrono::milliseconds{seconds * 1000};
 }
 
-// Whether a failure is worth repeating. The set is stated here rather than derived, so a
-// reader sees the whole retry posture in one switch and no category has to answer for it.
-// A wire failure keeps the code its library gave it; the conditions it answers to are what
-// this set reads, the same ones a refused connect names.
-bool WorthRepeating(const std::error_code& code) noexcept {
+}  // namespace
+
+std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt) {
+  const int doublings = std::max(0, attempt);
+  const long long cap = static_cast<long long>(policy.max_delay.count());
+  long long delay = static_cast<long long>(policy.initial_delay.count());
+  for (int i = 0; i < doublings && delay < cap; ++i) delay *= 2;
+  return std::chrono::milliseconds{std::min(delay, cap)};
+}
+
+bool IsRetryable(const std::error_code& code) noexcept {
   return code == errc::timed_out || code == std::errc::timed_out ||
          code == std::errc::connection_refused || code == std::errc::connection_reset ||
          code == std::errc::connection_aborted || code == std::errc::host_unreachable ||
          code == std::errc::network_unreachable || code == std::errc::broken_pipe ||
-         code == std::errc::not_connected ||
-         code == llm::errc::provider_unavailable || code == llm::errc::rate_limited;
+         code == std::errc::not_connected || code == llm::errc::provider_unavailable ||
+         code == llm::errc::rate_limited;
 }
 
-}  // namespace
-
-void WithRetry(const RetryPolicy& policy, const RetryNotice& on_retry,
-               const std::function<void()>& attempt, const std::function<bool()>& may_retry) {
-  const int attempts = std::max(1, policy.max_attempts);
-  for (int i = 0;; ++i) {
-    try {
-      attempt();
-      return;
-    } catch (const std::system_error& e) {
-      // A failure this loop does not own -- one raised before a turn started, or by a tool
-      // the turn ran -- carries its own code and passes straight through. A guard can also
-      // stop a retry after output has reached the reader; the original failure stands.
-      if (!WorthRepeating(e.code()) || i + 1 >= attempts || (may_retry && !may_retry())) throw;
-      // The peer's own wait, when it named one, replaces the backoff: it knows its load
-      // better than this doubling does.
-      const std::chrono::milliseconds delay =
-          AskedDelay(http::RetryAfterOf(e)).value_or(DelayBeforeNextAttempt(policy, i));
-      if (on_retry) on_retry(i + 1, e.what(), delay);
-      std::this_thread::sleep_for(delay);
-    }
-  }
+std::optional<std::chrono::milliseconds> RetryDelayFromContext(const HttpRetryContext& context) {
+  if (auto asked = AskedDelay(context.retry_after)) return asked;
+  if (!context.body.empty()) return pu::llm::ParseUpstreamFailure(context.body).retry_after;
+  return std::nullopt;
 }
 
 }  // namespace pu::core

@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/config/mcp_server.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/config/budget.hpp"
 #include "pu/config/security_policy.hpp"
 
 namespace pu::config {
@@ -18,11 +18,12 @@ namespace pu::config {
 struct AgentEntry {
   std::string name;
   std::string description;
-  model::Endpoint endpoint;
+  products::ModelBinding model_binding;
   SecurityPolicy security;
-  paging::Budget paging;
+  Budget paging;
   std::vector<McpServerConfig> mcp_servers;
   std::vector<std::string> delegates;
+  std::string delegation = "closed";
   std::vector<std::string> tools;
   std::filesystem::path source_dir;
 };
@@ -45,30 +46,32 @@ ListenOptions ResolveListenOptions(const std::optional<std::string>& flag_bind,
                                    const std::optional<std::string>& env_port,
                                    const std::optional<ServeOptions>& from_file);
 
-std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source);
+std::string FormatAgentEntry(const products::ModelEntry& model, const boost::json::value& source);
 
 std::optional<boost::json::value> FindRawAgentEntry(const std::string& config_path,
                                                     const std::string& agent_name);
 
 std::string FindConfigPath();
 
-struct EndpointUpdate {
-  std::string vendor;
+struct ModelBindingUpdate {
+  std::string product;
   std::string protocol;
   std::string model;
   std::string address;
   float temperature = 0.7f;
   std::optional<int> max_tokens;
   std::optional<float> top_p;
+  std::optional<float> frequency_penalty;
+  std::optional<float> presence_penalty;
   std::optional<int> seed;
   std::optional<int> context_window;
   std::string transcription_address;
   std::string transcription_path;
-  std::string thinking = "auto";
-  std::optional<int> thinking_budget;
+  std::optional<products::ReasoningEffort> reasoning_effort;
+  std::optional<int> reasoning_budget;
 };
 
-void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update);
+void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
 
 const std::vector<std::string>& BuiltinToolNames();
 
@@ -76,6 +79,9 @@ const std::vector<std::string>& BuiltinToolNames();
 // mcp.<server> for a whole server's tools, mcp.<server>.<tool> for one tool of it. An empty
 // list is every tool.
 bool EnablesTool(const AgentEntry& agent, const std::string& name);
+
+// The configured prompt with the agent's identity folded in, sent as the system prompt.
+std::string ComposeSystemPrompt(const AgentEntry& agent);
 
 std::optional<ServeOptions> FindServeOptions();
 

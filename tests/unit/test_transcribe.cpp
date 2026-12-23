@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/transcribe.hpp"
-#include "pu/model/endpoint.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -20,17 +21,17 @@ using namespace pu;
 
 namespace {
 
-model::Endpoint LlamaCppEndpoint() {
-  model::Endpoint cfg;
-  cfg.vendor = model::VendorId::kLlamaCpp;
-  cfg.address = "http://localhost:8080/v1";
+products::ModelBinding LlamaCppEndpoint() {
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kLlamaCpp;
+  cfg.address = "http://127.0.0.1:9931/v1";
   cfg.model = "voxtral";
   return cfg;
 }
 
 void AnswerWith(tests::MockHttpClient* mock, const std::string& reply) {
   mock->simulate_response = [reply](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback write) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> write) {
     std::vector<char> buffer(reply.begin(), reply.end());
     write(buffer.data(), buffer.size());
   };
@@ -38,22 +39,22 @@ void AnswerWith(tests::MockHttpClient* mock, const std::string& reply) {
 
 }  // namespace
 
-TEST_CASE("A vendor that transcribes names the route it does", "[transcribe]") {
-  CHECK(model::VendorTranscriptionPath(model::VendorId::kLlamaCpp) == "/audio/transcriptions");
+TEST_CASE("A product that transcribes names the route it does", "[transcribe]") {
+  CHECK(products::ProductTranscriptionPath(products::ProductId::kLlamaCpp) == "/audio/transcriptions");
 }
 
-TEST_CASE("A vendor that does not transcribe names no route", "[transcribe]") {
-  for (const model::VendorId id : {model::VendorId::kOllama, model::VendorId::kAnthropic,
-                                    model::VendorId::kOpenAI}) {
-    INFO("vendor " << static_cast<int>(id));
-    CHECK(model::VendorTranscriptionPath(id).empty());
+TEST_CASE("A product that does not transcribe names no route", "[transcribe]") {
+  for (const products::ProductId id : {products::ProductId::kOllama, products::ProductId::kAnthropic,
+                                    products::ProductId::kOpenAI}) {
+    INFO("product " << static_cast<int>(id));
+    CHECK(products::ProductTranscriptionPath(id).empty());
   }
 }
 
-TEST_CASE("Transcribe refuses without sending when the vendor has no route", "[transcribe]") {
+TEST_CASE("Transcribe refuses without sending when the product has no route", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::Endpoint cfg = LlamaCppEndpoint();
-  cfg.vendor = model::VendorId::kAnthropic;
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kAnthropic;
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF....", "audio/wav"),
                   std::system_error);
@@ -76,7 +77,7 @@ TEST_CASE("Transcribe posts the audio as a multipart upload", "[transcribe]") {
       llm::Transcribe(LlamaCppEndpoint(), *mock, std::string("RIFF....WAVEfmt "), "audio/wav");
 
   CHECK(transcript == "hello there");
-  CHECK(seen->last_url == "http://localhost:8080/v1/audio/transcriptions");
+  CHECK(seen->last_url == "http://127.0.0.1:9931/v1/audio/transcriptions");
   CHECK(seen->last_method == pu::http::HttpMethod::kPost);
 
   bool multipart_named = false;
@@ -147,8 +148,8 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"bonjour"})");
 
-  model::Endpoint cfg = LlamaCppEndpoint();
-  cfg.vendor = model::VendorId::kTencent;  // A cloud row with no route of its own.
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kWorkBuddy;  // A cloud row with no route of its own.
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4.1-flash";
   cfg.transcription_address = "http://localhost:8099";
@@ -163,8 +164,8 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
 
 TEST_CASE("A named dictation address without a path is not the chat row's path", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  model::Endpoint cfg = LlamaCppEndpoint();
-  cfg.vendor = model::VendorId::kTencent;
+  products::ModelBinding cfg = LlamaCppEndpoint();
+  cfg.product = products::ProductId::kWorkBuddy;
   cfg.transcription_address = "http://localhost:8099";
 
   CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), std::system_error);
@@ -175,7 +176,7 @@ TEST_CASE("A named dictation key signs the upload", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"ok"})");
 
-  model::Endpoint cfg = LlamaCppEndpoint();
+  products::ModelBinding cfg = LlamaCppEndpoint();
   cfg.api_key = "chat-key";
   cfg.transcription_address = "http://localhost:8099";
   cfg.transcription_path = "/v1/audio/transcriptions";

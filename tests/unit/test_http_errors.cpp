@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "serve/error_status.hpp"
 #include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/core/http_error.hpp"
 #include "pu/session/error.hpp"
 #include "serve/error.hpp"
 
@@ -12,6 +12,7 @@
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
+#include <exception>
 #include <string>
 #include <system_error>
 #include <stdexcept>
@@ -55,8 +56,10 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
     // The wire's own facts travel as fields, not as words to parse back out.
-    REQUIRE(pu::http::StatusOf(e) == 400);
-    REQUIRE(std::string(e.what()).find("the provider refused the request") != std::string::npos);
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    REQUIRE(carried != nullptr);
+    REQUIRE(carried->status() == 400);
+    REQUIRE(std::string(e.what()).find("HTTP error 400") != std::string::npos);
   }
 
   REQUIRE(received.empty());
@@ -79,9 +82,11 @@ TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]")
     Post(client, server.Port(), received);
     FAIL("expected std::system_error");
   } catch (const std::system_error& e) {
-    REQUIRE(pu::http::StatusOf(e) == 429);
-    REQUIRE(e.code() == pu::llm::errc::rate_limited);
-    REQUIRE(pu::http::RetryAfterOf(e) == "30");
+    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
+    REQUIRE(carried != nullptr);
+    REQUIRE(carried->status() == 429);
+    REQUIRE(e.code() == pu::http::errc::too_many_requests);
+    REQUIRE(carried->retry_after() == "30");
   }
 }
 
@@ -127,7 +132,7 @@ TEST_CASE("Failure detail is one line and bounded", "[http][errors]") {
   }
 }
 
-TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][errors]") {
+TEST_CASE("A product that writes a user-facing message has it shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,)"
       R"("msg":"model [deepseek-v3] service info not found",)"
@@ -149,7 +154,7 @@ TEST_CASE("A vendor that writes a user-facing message has it shown", "[http][err
   }
 }
 
-TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors]") {
+TEST_CASE("The cause a product names is not what a user is shown", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found",)"
       R"("requestId":"req-7","displayMsg":{"en":"Model unavailable. Please switch models"},)"
@@ -166,7 +171,7 @@ TEST_CASE("The cause a vendor names is not what a user is shown", "[http][errors
   }
 }
 
-TEST_CASE("A vendor body naming no user message falls back to the cause", "[http][errors]") {
+TEST_CASE("A product body naming no user message falls back to the cause", "[http][errors]") {
   const std::string body =
       R"({"code":11102,"msg":"model [deepseek-v3] service info not found","requestId":"req-7"})";
   pu::tests::FakeHttpServer server(400, body);
@@ -254,4 +259,79 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   // A failure that is not a system_error carries no code and no category to read, so the
   // route answers 500 for it rather than guessing which half of the table it belongs to.
   REQUIRE(StatusFor(std::runtime_error("no code at all")) == 500);
+}
+
+
+template <typename Operation>
+void RunExpectCode(Operation&& operation, const std::error_code& expected) {
+  boost::asio::io_context ioc;
+  std::exception_ptr failure;
+  boost::asio::co_spawn(ioc,
+                        [&]() -> boost::asio::awaitable<void> {
+                          try {
+                            co_await operation(ioc);
+                          } catch (...) {
+                            failure = std::current_exception();
+                          }
+                          co_return;
+                        },
+                        boost::asio::detached);
+  ioc.run_for(std::chrono::seconds(1));
+  ioc.restart();
+  ioc.run_for(std::chrono::milliseconds(1));
+  ioc.stop();
+
+  REQUIRE(failure != nullptr);
+  try {
+    std::rethrow_exception(failure);
+  } catch (const std::system_error& e) {
+    CHECK(e.code() == expected);
+  }
+}
+
+TEST_CASE("An async GET refuses a remote plaintext URL", "[http][errors][async]") {
+  pu::http::BeastHttpClient client;
+  RunExpectCode(
+      [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
+        co_await client.GetAsync("http://example.com/v1/models", {}, ioc);
+      },
+      pu::core::errc::invalid_request);
+}
+
+TEST_CASE("An async stream refuses a remote plaintext URL", "[http][errors][async]") {
+  pu::http::BeastHttpClient client;
+  RunExpectCode(
+      [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
+        co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost,
+                                           "http://example.com/v1/chat", "{}", {},
+                                           [](char*, std::size_t) { return 0; }, ioc);
+      },
+      pu::core::errc::invalid_request);
+}
+
+TEST_CASE("An async stream hands body pieces to the consumer", "[http][errors][async]") {
+  pu::tests::FakeHttpServer server(200, "streamed content");
+  pu::http::BeastHttpClient client;
+  std::string received;
+  bool finished = false;
+
+  boost::asio::io_context ioc;
+  boost::asio::co_spawn(
+      ioc,
+      [&]() -> boost::asio::awaitable<void> {
+        co_await client.StreamRequestAsync(
+            pu::http::HttpMethod::kPost,
+            "http://127.0.0.1:" + std::to_string(server.Port()) + "/v1/chat", "{}", {},
+            [&](char* data, std::size_t size) {
+              received.append(data, size);
+              return size;
+            },
+            ioc);
+        finished = true;
+      },
+      boost::asio::detached);
+  ioc.run();
+
+  REQUIRE(finished);
+  REQUIRE(received == "streamed content");
 }

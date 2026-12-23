@@ -13,7 +13,7 @@
 #include "pu/core/json.hpp"
 
 #include "pu/llm/llm_types.hpp"
-#include "pu/paging/origin.hpp"
+#include "pu/session/origin.hpp"
 
 namespace pu::session {
 
@@ -40,7 +40,7 @@ struct ToolPayload {
   std::string tool_call_id;
   std::string tool_name;
   std::vector<ContentBlock> content;
-  std::optional<paging::Origin> origin{};
+  std::optional<Origin> origin{};
 };
 
 using MessagePayload = std::variant<UserPayload, AssistantPayload, SystemPayload, ToolPayload>;

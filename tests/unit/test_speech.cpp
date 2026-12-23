@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/speech.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <string>
 #include <system_error>
@@ -17,8 +18,8 @@ using namespace pu;
 
 namespace {
 
-model::Endpoint OmniEndpoint() {
-  model::Endpoint cfg;
+products::ModelBinding OmniEndpoint() {
+  products::ModelBinding cfg;
   cfg.address = "http://127.0.0.1:8492/v1";
   cfg.model = "LFM3-Omni-2B";
   return cfg;
@@ -27,7 +28,7 @@ model::Endpoint OmniEndpoint() {
 void AnswerWith(tests::MockHttpClient* mock, unsigned status, const std::string& reply) {
   mock->simulated_status = status;
   mock->simulate_response = [reply](const std::string&, const std::string&,
-                                    const std::vector<std::string>&, pu::http::WriteCallback write) {
+                                    const std::vector<std::string>&, std::function<size_t(char*, size_t)> write) {
     std::vector<char> buffer(reply.begin(), reply.end());
     write(buffer.data(), buffer.size());
   };
@@ -39,7 +40,7 @@ TEST_CASE("Speak posts the OpenAI speech shape to the endpoint's own host", "[sp
   auto [mock, raw] = tests::MakeMockHttpClient();
   AnswerWith(raw, 200, "RIFF----WAVE");
 
-  const model::Endpoint cfg = OmniEndpoint();
+  const products::ModelBinding cfg = OmniEndpoint();
   const std::string wav = llm::Speak(cfg, *mock, "hello");
 
   CHECK(wav == "RIFF----WAVE");
@@ -53,7 +54,7 @@ TEST_CASE("A speech voice and a dedicated address travel on the request", "[spee
   auto [mock, raw] = tests::MakeMockHttpClient();
   AnswerWith(raw, 200, "RIFF----WAVE");
 
-  model::Endpoint cfg = OmniEndpoint();
+  products::ModelBinding cfg = OmniEndpoint();
   cfg.speech_address = "http://127.0.0.1:8493/v1";
   cfg.speech_voice = "male";
   llm::Speak(cfg, *mock, "hello");

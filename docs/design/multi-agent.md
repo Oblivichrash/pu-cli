@@ -1,183 +1,39 @@
 # Multi-Agent Design
 
-Status: design only. This document records the direction before implementation; it changes no runtime behavior.
+Status: current model plus future direction. Delegation and one page per agent are implemented; peer interaction and OIDC remain design direction.
 
-The current page is built around one `Runtime`, one session, one transcript, one composer and one `/ws` connection. The next page will hold several agents at once. An agent here is a served, addressable unit with its own transcript, session, tools, capabilities and input modes. Voice is a capability of an agent, not a separate kind of agent.
+## The unit: one workspace, one agent
 
-## Goals
+A workspace is one agent. Its `.pu/agents.json` is complete and sovereign: the endpoint that answers, the tools it may run, the sandbox it works in, and whether it accepts delegation at all. Nothing about an agent lives outside its workspace, and no file describes two agents.
 
-- Show several agents in one page, each with its own transcript and input surface.
-- Let every agent's state be addressed explicitly: `agent_id`, `turn_id`, `block_id` and `approval_id`.
-- Render text and voice entry points from server-declared capabilities, so a page never shows a dead voice control.
-- Make child-agent permissions a subset of the caller's permissions, with approval routed back to the user who asked.
-- Leave a clean place for OIDC without making authentication carry permissions it cannot express.
+## Isolation is a practice of decomposition
 
-## Non-goals
+Isolation exists to let work be split, not as an aim, and the boundary is chosen by what the split needs. The workspace boundary is the default and is already what the build enforces: a delegated turn is a second `Runtime` reading its own directory's `agents.json`, with its own session and its own tools -- [limitations.md](../limitations.md) owns the consequences. A process boundary arrives when an agent is not trusted; an OS sandbox arrives when it runs code or opens untrusted files. Each level is added by the trust the work demands, never speculatively.
 
-- No coroutine rewrite in the first implementation.
-- No OS sandbox abstraction in the first implementation; process isolation arrives when an agent is not trusted.
-- No final UI layout. Side-by-side panels, a tab strip and a drawer are page concerns; the protocol does not choose between them.
-- No OIDC provider choice. This document defines the hook, not an issuer.
+## Interaction: delegation
 
-## The unit: AgentSlot
+Different work lives in different workspaces, and the workspaces interact the way the build already does: a parent agent asks a child workspace and gets only its answer. The ask is one request and one answer; the child's own `Runtime`, session and tools produce it, and the child's session keeps the turn. A parent holds no running conversation with a child today. The child's session persisting across asks is what a continuing conversation would be built on, and building it waits until a real need names what the handle is.
 
-`Runtime` stays single-active-agent. A process does not make one `Runtime` multiplex many agents; it owns one slot per agent. That keeps the current turn, session and toolbox invariants local and makes failures attributable.
+## Future peer interaction
 
-```text
-AgentRegistry
-  AgentSlot(agent_id)
-    config
-    Runtime
-    SessionRunner
-    Session
-    Pager
-    capabilities
-    input_modes
-    principal
-    parent_agent_id
-    status
-```
+Two agents that need an ongoing exchange will use an asynchronous message transport rather than recursive calls. A message names its conversation, turn, sender and recipient; the payload is protocol-neutral JSON, while each agent keeps its own model binding, tools and policy. Agent-to-agent traffic never carries provider-specific request fields.
 
-`AgentRegistry` owns the map from `agent_id` to `AgentSlot`. A slot owns one worker, one current session and one approval channel. Cross-agent messages go through the registry; they do not reach into another slot's session directly.
+Cancellation crosses the transport, every message has a stable id, and a conversation has an explicit order. A peer that needs a tool approval obtains it in its own workspace; the other agent does not answer on its behalf. This design does not change the current one-request delegation contract.
 
-## Wire identity
+## Access is two-sided and explicit
 
-No server frame is interpreted without an `agent_id`. No turn frame is complete without a `turn_id`.
+Reaching a workspace as a sub-agent needs both sides to say yes. The parent's `delegates` list names the workspace it delegates to; the child's `agents.json` declares that it accepts delegation at all, and a workspace that has not said yes is refused rather than answered. The refusal is the child's own word: it decided who may call it.
 
-```json
-{"type":"run","agent_id":"researcher","turn_id":"t-1","payload":{"text":"..."}}
-{"type":"block_delta","agent_id":"researcher","turn_id":"t-1","payload":{"id":"b1","text":"..."}}
-{"type":"approval_ask","agent_id":"writer","turn_id":"t-2","payload":{"approval_id":"a-1","command":"..."}}
-{"type":"approval_resolve","agent_id":"writer","turn_id":"t-2","payload":{"approval_id":"a-1","allow":true}}
-```
+The child's file is sovereign, so the parent does not cap it. A child whose configuration the parent wrote dynamically is trusted no further than the turn that wrote it -- the human's view of that workspace is the file on disk, and a child that must not be trusted runs in its own process rather than under a tighter file.
 
-`block_id` is unique within a turn. `approval_id` is unique within a turn and binds the answer to the command that asked. A cancel names the exact `agent_id` and `turn_id`; it never cancels another agent's work.
+## Addressing: one page per agent
 
-REST resources also name the agent:
+A workspace that wants to be talked to directly runs its own `pu serve` on its own port, and a human opens each agent at its port. One page is one agent in one workspace. The page gains no switcher and no second panel: another agent is another port, which keeps one workspace one agent true in the interface as well.
 
-- `GET /api/agents` lists agents, their display names, capabilities and input modes.
-- `GET /api/agents/{agent_id}/session` reports the session in force.
-- `GET /api/agents/{agent_id}/history` reports stored turns.
-- `GET` and `POST /api/agents/{agent_id}/settings` read and write session settings.
-- `GET` and `POST /api/agents/{agent_id}/endpoint` read and write that agent's endpoint.
-- `POST /api/agents/{agent_id}/rewind` steps back in that agent's conversation.
+## Rejected alternative
 
-The WebSocket stays multiplexed: one `/ws` connection per page, with `agent_id` on each frame. A separate socket per agent would multiply reconnect, watchdog and "already open" rules; a multiplexed socket has one transport state and routes by id. Realtime voice keeps its own `/v1/realtime?agent_id=...` upgrade, because the upstream protocol is full duplex audio rather than the page's turn frames.
+An earlier direction multiplexed several agents into one process: an `AgentRegistry` of `AgentSlot`s, one page with a panel per agent, `agent_id` on every frame. It is rejected because the workspace is already the agent boundary the build enforces -- a registry inside one process would re-create that boundary in memory while erasing it on disk, and the page it served would show agents the user cannot inspect as files. Isolation that serves decomposition stays on disk.
 
-## Page state
+## OIDC
 
-The page's single `PU` object becomes a registry of per-agent state:
-
-```text
-PU.agents[agent_id] = {
-  info,
-  transcript,
-  composer,
-  isStreaming,
-  stopRequested,
-  currentAssistantBlocks,
-  currentAssistantEl,
-  approval,
-  watchdog,
-  usageTotal
-}
-PU.activeAgent
-```
-
-All handlers dispatch by `agent_id`. A frame for an unknown agent is ignored and logged on the server; it is never delivered to another agent's transcript. The frame handler table remains one table, not one handler stack per agent.
-
-## Text, voice and capabilities
-
-The server publishes capabilities rather than the page guessing from model names:
-
-```json
-{
-  "id": "voice-expert",
-  "name": "Voice Expert",
-  "input_modes": ["text", "voice"],
-  "voice": {"realtime": true, "transcribe": true, "speak": true},
-  "tools": ["read_file"],
-  "capabilities": {
-    "fs": {"read": ["docs/"], "write": []},
-    "net": {"hosts": []},
-    "delegate": []
-  }
-}
-```
-
-A panel renders a text composer when `text` is listed. It renders a voice control only when `voice` is listed and the relevant `voice` flags are true. A voice agent can still have a text box; the two are input modes of one transcript, not separate agents. This replaces the earlier "hide voice until it is known" rule with an explicit disclosure: the server says what the agent can do and the page follows that answer.
-
-## Concurrency
-
-No coroutines in the first implementation. Each `AgentSlot` gets one `SessionRunner` worker. A slot accepts one active turn and queues later turns; different slots run in parallel. This is enough for a handful of visible agents and maps directly onto the current `ProcessInput` call, cancel token and frame pipeline.
-
-A coroutine rewrite would cross provider streaming, tool execution, cancellation and Boost.Asio's strand model at once. It becomes worthwhile only if there are many lightweight agents or one turn needs a large number of concurrent I/O operations. Until then it adds platform risk without simplifying the page.
-
-## Capability security
-
-Permissions are capabilities, not Android-style static app permissions. Agents are created and destroyed during a conversation, so a capability is bound to an agent, a principal and a turn.
-
-Rules:
-
-- Default deny. A capability absent from the manifest is not granted.
-- A child receives only the subset of its parent's capabilities that the parent explicitly grants.
-- A child cannot widen `tools`, `fs`, `net`, `delegate` or `approval` through its own `agents.json`.
-- A dynamically generated child may choose persona, model and prompt; it cannot mint authority.
-- Approval belongs to the principal who started the chain. The answer returns to the page panel that owns the turn.
-- A capability expires with its turn unless explicitly bound to a longer-lived agent session.
-- Vendor keys stay in environment variables owned by the server. Untrusted child processes do not inherit them.
-- Every tool call and delegation is logged with `principal`, `agent_id`, `parent_agent_id` and `turn_id`.
-
-This also changes the current delegation limitations: the parent sandbox becomes the upper bound for child work, and "the child wrote its own agents.json" stops being a way to acquire tools.
-
-## Isolation levels
-
-| Level | Shape | Use |
-| --- | --- | --- |
-| 0 | Trusted, read-only, same process, independent workspace | Research and summarizer agents with no mutating tools |
-| 1 | Trusted, same process, explicit tool allowlist and approval route | Normal user-created agents |
-| 2 | Untrusted, separate process, JSON-RPC over stdio or local socket | Agents created from model text or given network access |
-| 3 | OS sandbox: namespaces/seccomp, sandbox profile, job object | Running code or opening untrusted files |
-
-Process isolation is a security boundary; a separate workspace is only a state boundary. Level 2 is the first level that should be called isolated. A child process starts with a clean environment, a working directory fixed to its granted root, no inherited API keys, and network access only through a parent-mediated proxy or a host allowlist. Its lifecycle is bound to the parent turn.
-
-## Subsequent agents
-
-A subsequent agent is a child `AgentSlot`, not a hidden continuation of the caller's session. The parent supplies a capability token at creation time. The slot stores:
-
-```text
-parent_agent_id
-principal
-granted_capabilities
-expires_at
-```
-
-The child's `agents.json` may describe who it is and how it answers. It may not describe what it is allowed to do beyond the grant. If the file names an ungranted tool, path or delegate, the slot is refused before any turn is sent.
-
-## OIDC hook
-
-OIDC can be added, but only after `agent_id`, `principal` and capability are first-class. Authentication answers who is calling; capabilities answer what that caller may do. OIDC does not replace the capability model.
-
-The route table gains a principal-aware audience model:
-
-```text
-Principal
-  issuer
-  subject
-  groups / roles
-  scopes
-```
-
-Routes and slots check scopes such as `agent:list`, `agent:read`, `agent:run` and `agent:admin`. WebSocket attach and run frames carry a short-lived ticket or authenticated cookie, because browsers cannot set arbitrary headers on a WebSocket handshake. Browser login uses Authorization Code with PKCE. Token verification checks issuer, audience, expiry and signature, with JWKS refresh.
-
-If `pu serve` remains loopback and single-user, OIDC can wait. If it is exposed to a network or multiple users, OIDC lands before exposure; the current `PU_SERVE_ALLOW_EXPOSE` escape hatch is not an authentication system.
-
-## Rollout
-
-1. Protocol first: add `agent_id` and `turn_id` to every REST and WS message; introduce `AgentRegistry` and `AgentSlot`.
-2. State split: move transcript, composer, streaming, approval and watchdog state into `PU.agents[agent_id]`.
-3. Capability manifest: publish capabilities and input modes; enforce tool, fs, net and delegation grants.
-4. Process isolation: add level 2 for untrusted agents; keep level 1 for normal agents.
-5. OIDC: introduce `Principal`, route scopes and WS authentication once agent ownership is stable.
-
-The order matters. Doing UI panels first would hard-code global state; doing OIDC first would attach identities to routes that do not yet know which agent they authorize; doing process isolation first would define an IPC protocol around capabilities that do not exist yet.
+Unchanged in stance: authentication answers who is calling, and what that caller may do is already answered by the workspace's own file. With one workspace one agent behind a loopback serve, OIDC waits until exposure makes it necessary.

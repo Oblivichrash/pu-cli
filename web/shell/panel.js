@@ -2,7 +2,7 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "vendor-select", address: "endpoint-address" };
+const ENDPOINT_FIELDS = { type: "product-select", address: "model-binding-address" };
 
 function setText(id, text) {
   const el = document.getElementById(id);
@@ -21,43 +21,43 @@ function setAddressValue(address) {
   if (document.activeElement !== el) el.value = address || "";
 }
 
-function setEndpointLabel(vendor, model, address) {
-  if (vendor) PU.vendorShown = vendor;
-  setSelectValue(ENDPOINT_FIELDS.type, PU.vendorShown);
+function setModelBindingLabel(product, model, address) {
+  if (product) PU.productShown = product;
+  setSelectValue(ENDPOINT_FIELDS.type, PU.productShown);
   if (address !== undefined) {
     setAddressValue(address);
-    PU.endpointAddressShown = address || "";
+    PU.modelBindingAddressShown = address || "";
   }
-  if (model) PU.endpointModelShown = model;
+  if (model) PU.modelBindingModelShown = model;
   renderStatusBar();
   renderContextBar();
 }
 
 function renderStatusBar() {
-  setText("status-vendor", PU.vendorShown || "");
-  setText("status-model", PU.endpointModelShown || "");
+  setText("status-product", PU.productShown || "");
+  setText("status-model", PU.modelBindingModelShown || "");
 
   renderContextBar();
   renderStatusTitles();
 }
 
 function renderStatusTitles() {
-  const vendorEl = document.getElementById("status-vendor");
+  const productEl = document.getElementById("status-product");
   const modelEl = document.getElementById("status-model");
-  const vendor = PU.vendorShown || "";
-  const protocol = PU.endpointProtocolShown || PU.protocolShown || vendorDefaultProtocol(vendor);
-  const address = PU.endpointAddressShown || routeAddress(vendor, protocol);
+  const product = PU.productShown || "";
+  const protocol = PU.modelBindingProtocolShown || PU.protocolShown || productDefaultProtocol(product);
+  const address = PU.modelBindingAddressShown || routeAddress(product, protocol);
 
-  if (vendorEl) {
-    const lines = [`Vendor: ${vendor || "—"}`, `Protocol: ${protocol || "—"}`];
+  if (productEl) {
+    const lines = [`Product: ${product || "—"}`, `Protocol: ${protocol || "—"}`];
     if (address) lines.push(`Address: ${address}`);
-    vendorEl.title = lines.join("\n");
+    productEl.title = lines.join("\n");
   }
 
   if (modelEl) {
-    const lines = [`Model: ${PU.endpointModelShown || "—"}`];
-    const catalogue = modelCatalogueFor(vendor, protocol);
-    const entry = modelEntryFor(vendor, protocol);
+    const lines = [`Model: ${PU.modelBindingModelShown || "—"}`];
+    const catalogue = modelCatalogueFor(product, protocol);
+    const entry = modelEntryFor(product, protocol);
     if (!catalogue) {
       lines.push("Catalogue: not loaded yet");
     } else if (entry) {
@@ -72,7 +72,7 @@ function renderStatusTitles() {
       const offered = modelCapabilityNames(caps);
       if (offered) lines.push(`Supports: ${offered}`);
       if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
-      const configured = contextWindowFor(vendor, PU.endpointModelShown);
+      const configured = contextWindowFor(product, PU.modelBindingModelShown);
       const reported = Number(caps.max_input_tokens);
       if (configured) {
         lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
@@ -101,29 +101,46 @@ function modelCapabilityNames(caps) {
   return offered.join(", ");
 }
 
-function thinkingLevelsNow() {
-  // A level is a word the model's own template renders, so the menu offers the
-  // model's own list rather than one the page keeps beside it.
-  const entry = modelEntryFor(PU.vendorShown, PU.endpointProtocolShown || PU.protocolShown);
-  const offered = entry && entry.capabilities ? entry.capabilities.efforts : null;
-  const levels = Array.isArray(offered) ? offered : [];
-  // A level is a word the model answers, and "none" is only one of them where the
-  // model says so; a route with no level at all offers nothing but auto.
-  if (levels.length === 0) return ["auto"];
-  return ["auto"].concat(levels.includes("none") ? levels : ["none"].concat(levels));
+function routeEffortsNow(product, protocol) {
+  const route = productRoutes(product).find((item) => item.protocol === protocol);
+  return route && Array.isArray(route.efforts) ? route.efforts : [];
 }
 
-function modelCatalogueFor(vendor, protocol) {
-  if (!vendor || !PU.modelCache) return null;
-  const route = protocol || vendorDefaultProtocol(vendor);
-  return PU.modelCache.get(vendor + "\u0000" + route) || null;
+function reasoningLevelsNow() {
+  const product = (PU.composer.productSelect ? PU.composer.productSelect.value : "") || PU.productShown;
+  const route = modelQueryRoute(product);
+  const catalogue = modelCatalogueFor(product, route);
+  const menu = document.getElementById("md-name");
+  const typed = document.getElementById("md-typed");
+  const model = PU.modelTyped ? (typed ? typed.value.trim() : "")
+    : (menu ? menu.value : PU.modelBindingModelShown);
+  const entry = catalogue && model ? catalogue.models.find((item) => item.id === model) : null;
+  const caps = entry && entry.capabilities ? entry.capabilities : null;
+  const fromCatalogue = caps && Array.isArray(caps.efforts) ? caps.efforts : [];
+  const fromRoute = routeEffortsNow(product, route);
+  const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
+    .filter((level) => level !== "auto");
+  const canDisable = !caps || caps.can_disable_reasoning !== false;
+  const available = canDisable ? offered : offered.filter((level) => level !== "off");
+  const levels = caps && caps.only_reasoning
+    ? available.filter((level) => level !== "off") : ["auto"].concat(available);
+  if (levels.length > 0) return levels;
+  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
+  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "off") return [named];
+  return ["auto"];
 }
 
-function modelEntryFor(vendor, protocol) {
-  if (!PU.endpointModelShown) return null;
-  const catalogue = modelCatalogueFor(vendor, protocol);
+function modelCatalogueFor(product, protocol) {
+  if (!product || !PU.modelCache) return null;
+  const route = protocol || productDefaultProtocol(product);
+  return PU.modelCache.get(product + "\u0000" + route) || null;
+}
+
+function modelEntryFor(product, protocol) {
+  if (!PU.modelBindingModelShown) return null;
+  const catalogue = modelCatalogueFor(product, protocol);
   if (!catalogue) return null;
-  return catalogue.models.find((m) => m.id === PU.endpointModelShown) || null;
+  return catalogue.models.find((m) => m.id === PU.modelBindingModelShown) || null;
 }
 
 function tokenLine(prompt, cached) {
@@ -161,7 +178,7 @@ function showUsage(payload) {
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
     PU.lastTurnCached = null;
-    PU.lastTurnVendor = "";
+    PU.lastTurnProduct = "";
     PU.lastTurnModel = "";
     PU.lastTurnLine = "";
     renderStatusBar();
@@ -174,94 +191,133 @@ function showUsage(payload) {
       (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
-  PU.lastTurnVendor = String(payload.vendor || "");
+  PU.lastTurnProduct = String(payload.product || "");
   PU.lastTurnModel = String(payload.model || "");
   renderStatusBar();
   renderContextBar();
+}
+
+function spentTokens(total) {
+  if (!total) return null;
+  const value = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+  const all = value(total.total_tokens);
+  if (Number.isFinite(all) && all > 0) return all;
+  const prompt = value(total.prompt_tokens);
+  const completion = value(total.completion_tokens);
+  if (Number.isFinite(prompt) && Number.isFinite(completion)) return prompt + completion;
+  if (Number.isFinite(prompt) && prompt > 0) return prompt;
+  return Number.isFinite(all) ? all : null;
+}
+
+function sumUsage(value) {
+  return Number.isFinite(Number(value)) ? Number(value) : 0;
+}
+
+function elapsedLine(ms) {
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = ms / 1000;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${Math.round(seconds % 60)}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
 }
 
 function renderContextBar() {
   const fill = document.getElementById("usage-fill");
   const barEl = document.getElementById("status-usage");
   if (!fill || !barEl) return;
-  const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                  PU.lastTurnModel || PU.endpointModelShown);
 
-  if (!Number.isFinite(prompt)) {
+  // The figure is what the session has spent, not what the last reply happened to
+  // carry. An empty last reply used to leave the status bar reading "0 tok" beside
+  // a tooltip holding the real total.
+  const spent = spentTokens(PU.usageTotal);
+  if (!Number.isFinite(spent)) {
     setText("usage-text", "—");
     fill.style.width = "0";
     fill.className = "";
     barEl.className = "status-item usage";
-    barEl.title = "How much context the last reply ran against";
+    barEl.title = "What this session has spent";
     return;
   }
+  setText("usage-text", `${spent.toLocaleString()} tok`);
 
-  setText("usage-text", window
-      ? `${prompt.toLocaleString()} / ${window.toLocaleString()}`
-      : `${prompt.toLocaleString()} tok`);
-
-  if (!window) {
+  // The bar still gauges one reply against the model's window: a session total is
+  // not bounded by a single window and would only ever read as full.
+  const prompt = PU.lastTurnPrompt;
+  const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
+                                  PU.lastTurnModel || PU.modelBindingModelShown);
+  if (!Number.isFinite(prompt) || !window) {
     fill.style.width = "0";
     fill.className = "";
     barEl.className = "status-item usage";
-    renderUsageTitle();
-    return;
+  } else {
+    const ratio = Math.min(prompt / window, 1);
+    fill.style.width = (ratio * 100).toFixed(1) + "%";
+    const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
+    fill.className = level;
+    barEl.className = "status-item usage" + (level ? " " + level : "");
   }
-
-  const ratio = Math.min(prompt / window, 1);
-  fill.style.width = (ratio * 100).toFixed(1) + "%";
-  const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
-  fill.className = level;
-  barEl.className = "status-item usage" + (level ? " " + level : "");
   renderUsageTitle();
 }
 
 function renderUsageTitle() {
   const barEl = document.getElementById("status-usage");
   if (!barEl) return;
+  const lines = [];
+
   const prompt = PU.lastTurnPrompt;
-  if (!Number.isFinite(prompt)) return;
-  const window = contextWindowFor(PU.lastTurnVendor || PU.vendorShown,
-                                  PU.lastTurnModel || PU.endpointModelShown);
-  const lines = [PU.lastTurnLine || `${prompt.toLocaleString()} tokens`];
-  if (window) {
-    lines.push(`${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`);
-  } else {
-    lines.push("this model reports no window to measure it against");
+  if (Number.isFinite(prompt)) {
+    const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
+                                    PU.lastTurnModel || PU.modelBindingModelShown);
+    lines.push("This reply");
+    lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
+    lines.push(window
+        ? `${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`
+        : "this model reports no window to measure it against");
+    const cached = PU.lastTurnCached;
+    if (Number.isFinite(cached) && prompt > 0) {
+      const share = Math.min(cached / prompt, 1);
+      lines.push(
+          `${cached.toLocaleString()} came from the cache, so about ` +
+          `${Math.round((1 - share) * 100)}% of this prompt was billed at the full rate`);
+    }
   }
-  const cached = PU.lastTurnCached;
-  if (Number.isFinite(cached) && prompt > 0) {
-    const share = Math.min(cached / prompt, 1);
-    lines.push(
-        `${cached.toLocaleString()} came from the cache, so about ` +
-        `${Math.round((1 - share) * 100)}% of this prompt was billed at the full rate`);
-  }
+
   const total = PU.usageTotal;
   if (total) {
-    const sum = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
-    lines.push("");
+    const turns = sumUsage(total.turns);
+    if (lines.length > 0) lines.push("");
+    lines.push(`This session  ·  ${turns} turn${turns === 1 ? "" : "s"}`);
     lines.push(
-        `${sum(total.turns)} turn${sum(total.turns) === 1 ? "" : "s"}  ·  ` +
-        `${sum(total.prompt_tokens).toLocaleString()} prompt  ·  ` +
-        `${sum(total.completion_tokens).toLocaleString()} completion`);
-    if (sum(total.cached_tokens) > 0) {
-      lines.push(`${sum(total.cached_tokens).toLocaleString()} tokens came from the cache`);
+        `${sumUsage(total.prompt_tokens).toLocaleString()} prompt  ·  ` +
+        `${sumUsage(total.completion_tokens).toLocaleString()} completion  ·  ` +
+        `${sumUsage(total.total_tokens).toLocaleString()} total`);
+    if (sumUsage(total.rounds) > 0) {
+      lines.push(`${sumUsage(total.rounds)} provider calls`);
+    }
+    if (sumUsage(total.duration_ms) > 0) {
+      lines.push(`${elapsedLine(sumUsage(total.duration_ms))} elapsed`);
+    }
+    if (sumUsage(total.cached_tokens) > 0) {
+      lines.push(`${sumUsage(total.cached_tokens).toLocaleString()} tokens came from the cache`);
     }
     if (total.cost && Number.isFinite(Number(total.cost.amount))) {
       lines.push(`${Number(total.cost.amount)} ${total.cost.unit || ""}`.trim());
-    } else if (sum(total.priced_turns) > 0) {
-      lines.push(`price not summed (${sum(total.priced_turns)} of ${sum(total.turns)} turns priced)`);
+    } else if (sumUsage(total.priced_turns) > 0) {
+      lines.push(`price not summed (${sumUsage(total.priced_turns)} of ${turns} turns priced)`);
     } else {
-      lines.push("no vendor here reported a price");
+      lines.push("no product here reported a price");
     }
   }
+
+  if (lines.length === 0) lines.push("What this session has spent");
   barEl.title = lines.join("\n");
 }
 
 function renderUsageTotal(total) {
   PU.usageTotal = total && Number.isFinite(Number(total.turns)) ? total : null;
-  renderUsageTitle();
+  renderContextBar();
 }
 
 function renderToolList(tools) {

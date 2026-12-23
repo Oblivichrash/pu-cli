@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/paging/paging.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/tools/write_file.hpp"
+#include "pu/config/budget.hpp"
+#include "tools/paging.hpp"
+#include "tools/bash.hpp"
+#include "tools/write_file.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,22 +31,22 @@ std::filesystem::path LinesFile(const std::filesystem::path& dir, std::size_t co
   return path;
 }
 
-paging::Budget SmallPages() {
-  paging::Budget budget;
+config::Budget SmallPages() {
+  config::Budget budget;
   budget.page_lines = 3;
   budget.max_lines = 5;
   budget.capture_bytes = 65536;
   return budget;
 }
 
-paging::Budget TinyCapture() {
-  paging::Budget budget = SmallPages();
+config::Budget TinyCapture() {
+  config::Budget budget = SmallPages();
   budget.capture_bytes = 256;
   return budget;
 }
 
-paging::Budget NarrowPages() {
-  paging::Budget budget = SmallPages();
+config::Budget NarrowPages() {
+  config::Budget budget = SmallPages();
   budget.page_bytes = 16;
   return budget;
 }
@@ -59,9 +60,15 @@ std::string LineRef(std::size_t line) { return std::to_string(line); }
 }  // namespace
 
 TEST_CASE("execute_bash reports success for a command that worked", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   ToolContext ctx;
+
+  REQUIRE(tool.Description().find("turn's status is a different thing") != std::string::npos);
+  REQUIRE(tool.Description().find("command's own exit code") != std::string::npos);
+  REQUIRE(tool.Description().find("parallel tool calls") != std::string::npos);
+  REQUIRE(tool.Description().find("commands here run on ") != std::string::npos);
+  REQUIRE(tool.Description().find("`.pu/memory/`") != std::string::npos);
 
   auto j = boost::json::parse(tool.Execute(boost::json::value{{"command", "echo hello"}}, ctx));
 
@@ -73,7 +80,7 @@ TEST_CASE("execute_bash reports success for a command that worked", "[bash]") {
 }
 
 TEST_CASE("execute_bash reports a failing command's code and words", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -87,7 +94,7 @@ TEST_CASE("execute_bash reports a failing command's code and words", "[bash]") {
 }
 
 TEST_CASE("execute_bash needs a command unless it is reading a page", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -101,7 +108,7 @@ TEST_CASE("execute_bash needs a command unless it is reading a page", "[bash]") 
 }
 
 TEST_CASE("execute_bash blocks a forbidden pattern", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   config::SecurityPolicy policy;
   policy.forbidden_patterns = {"rm -rf", "sudo"};
@@ -117,7 +124,7 @@ TEST_CASE("execute_bash blocks a forbidden pattern", "[bash]") {
 }
 
 TEST_CASE("execute_bash blocks a dangerous command with no policy to consult", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -130,7 +137,7 @@ TEST_CASE("execute_bash blocks a dangerous command with no policy to consult", "
 }
 
 TEST_CASE("execute_bash enforces the maximum command length", "[bash]") {
-  paging::Pager pager;
+  tools::Pager pager;
   BashTool tool(".", pager);
   config::SecurityPolicy policy;
   policy.max_command_length = 10;
@@ -149,7 +156,7 @@ TEST_CASE("execute_bash reads the end of an output one page at a time", "[bash]"
   ScopedTempDir dir("pu_page");
   const auto file = LinesFile(dir.Path(), 10);
 
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -181,7 +188,7 @@ TEST_CASE("execute_bash bounds a page by bytes as well as by lines", "[bash]") {
   ScopedTempDir dir("pu_page_bytes");
   const auto file = LinesFile(dir.Path(), 10);
 
-  paging::Pager pager(NarrowPages());
+  tools::Pager pager(NarrowPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -203,9 +210,9 @@ TEST_CASE("a page shows one line even when that line exceeds the byte bound", "[
   ScopedTempDir dir("pu_page_wide");
   const auto file = LinesFile(dir.Path(), 10);
 
-  paging::Budget tight = NarrowPages();
+  config::Budget tight = NarrowPages();
   tight.page_bytes = 1;
-  paging::Pager pager(tight);
+  tools::Pager pager(tight);
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -220,7 +227,7 @@ TEST_CASE("a page shows one line even when that line exceeds the byte bound", "[
 TEST_CASE("execute_bash starts at the beginning when asked to", "[bash]") {
   ScopedTempDir dir("pu_tail");
   const auto file = LinesFile(dir.Path(), 10);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -236,7 +243,7 @@ TEST_CASE("execute_bash starts at the beginning when asked to", "[bash]") {
 TEST_CASE("execute_bash clamps a page to the configured ceiling", "[bash]") {
   ScopedTempDir dir("pu_limit");
   const auto file = LinesFile(dir.Path(), 10);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -249,7 +256,7 @@ TEST_CASE("execute_bash clamps a page to the configured ceiling", "[bash]") {
 }
 
 TEST_CASE("execute_bash refuses an `at` it does not define", "[bash]") {
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -264,7 +271,7 @@ TEST_CASE("execute_bash refuses an `at` it does not define", "[bash]") {
 TEST_CASE("a cursor reads a page with no command to repeat", "[bash]") {
   ScopedTempDir dir("pu_cursor");
   const auto file = LinesFile(dir.Path(), 10);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -279,7 +286,7 @@ TEST_CASE("a cursor reads a page with no command to repeat", "[bash]") {
 }
 
 TEST_CASE("a line number with no stored run is refused", "[bash]") {
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -292,7 +299,7 @@ TEST_CASE("a line number with no stored run is refused", "[bash]") {
 TEST_CASE("a query finds lines of the stored output without running anything", "[bash]") {
   ScopedTempDir dir("pu_query");
   const auto file = LinesFile(dir.Path(), 40);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -319,7 +326,7 @@ TEST_CASE("a query finds lines of the stored output without running anything", "
 TEST_CASE("a query that finds nothing says so without replacing the output", "[bash]") {
   ScopedTempDir dir("pu_query_miss");
   const auto file = LinesFile(dir.Path(), 10);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -338,7 +345,7 @@ TEST_CASE("a query that finds nothing says so without replacing the output", "[b
 }
 
 TEST_CASE("a query with no stored output is refused", "[bash]") {
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(".", pager);
   ToolContext ctx;
 
@@ -352,7 +359,7 @@ TEST_CASE("execute_bash reports what a truncated capture did not keep", "[bash]"
   ScopedTempDir dir("pu_truncated");
   const auto file = LinesFile(dir.Path(), 200);
 
-  paging::Pager pager(TinyCapture());
+  tools::Pager pager(TinyCapture());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -372,7 +379,7 @@ TEST_CASE("execute_bash spends the budget on the end it was asked to read", "[ba
   ScopedTempDir dir("pu_truncated_tail");
   const auto file = LinesFile(dir.Path(), 200);
 
-  paging::Pager pager(TinyCapture());
+  tools::Pager pager(TinyCapture());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -391,7 +398,7 @@ TEST_CASE("execute_bash spends the budget on the end it was asked to read", "[ba
 TEST_CASE("Two runs of one command name one source and two buffers", "[bash]") {
   ScopedTempDir dir("pu_source");
   const auto file = LinesFile(dir.Path(), 6);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   BashTool tool(dir.Path().string(), pager);
   ToolContext ctx;
 
@@ -406,7 +413,7 @@ TEST_CASE("Two runs of one command name one source and two buffers", "[bash]") {
 TEST_CASE("A cursor still pages after the tool is rebuilt on the same store", "[bash]") {
   ScopedTempDir dir("pu_shared_store");
   const auto file = LinesFile(dir.Path(), 10);
-  paging::Pager pager(SmallPages());
+  tools::Pager pager(SmallPages());
   ToolContext ctx;
 
   auto first = boost::json::parse(BashTool(dir.Path().string(), pager)

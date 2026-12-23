@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <memory>
 #include <string>
 #include <string_view>
@@ -19,7 +19,10 @@ void SetupSignalHandler();
 
 bool ShutdownRequested();
 
-CancelToken& ShutdownToken();
+// The host OS name, for text that has to name the shell it describes.
+std::string OsName();
+
+CancellationSource& ShutdownToken();
 
 int CurrentProcessId();
 bool ProcessRunning(int pid);

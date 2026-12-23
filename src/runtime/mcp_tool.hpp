@@ -8,8 +8,8 @@
 
 #include <boost/json.hpp>
 
-#include "pu/mcp/client.hpp"
-#include "pu/tools/tool.hpp"
+#include "mcp/client.hpp"
+#include "tools/tool.hpp"
 
 namespace pu::runtime {
 

@@ -1,42 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
-#include <cassert>
+#include "pu/core/cancellation.hpp"
+#include <boost/asio.hpp>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
+
+#include <boost/json.hpp>
 
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/executor.hpp"
-#include "pu/mcp/client.hpp"
 #include "pu/runtime/command_router.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/products/profile.hpp"
 #include "pu/session/session.hpp"
-#include "pu/tools/toolbox.hpp"
 
 namespace pu {
 
 class Runtime {
  public:
-  Runtime() = default;
-  ~Runtime() = default;
+  Runtime();
+  ~Runtime();
 
   Runtime(const Runtime&) = delete;
   Runtime& operator=(const Runtime&) = delete;
 
-  void SetWorkspaceRoot(std::filesystem::path root) { workspace_root_ = std::move(root); }
+  struct Options {
+    std::filesystem::path workspace_root;
+    std::string config_path;
+    std::string default_agent;
+    CancellationToken cancel_token = CancellationToken::None();
+    std::chrono::steady_clock::time_point deadline{};
+    bool ephemeral = false;
+    bool delegated = false;
+  };
 
-  void SetEphemeral(bool ephemeral = true) { ephemeral_ = ephemeral; }
+  explicit Runtime(Options options);
+
+  void SetWorkspaceRoot(std::filesystem::path root);
+  void SetEphemeral(bool ephemeral = true);
 
   void Initialize(const std::string& config_path = "");
 
@@ -50,68 +62,83 @@ class Runtime {
     std::string bytes;
   };
 
+  struct PayloadView {
+    std::string media_type;
+    std::string name;
+    std::string bytes;
+  };
+
+  struct ToolView {
+    std::string name;
+    std::string description;
+    boost::json::value parameters;
+  };
+
+  // Blocking adapter over ProcessInputAsync for callers without an io_context.
   ExecutionResult ProcessInput(
-      const std::string& input, CancelToken cancel_token = nullptr,
-      OutputCallback output_callback = nullptr, CancelToken command_stop_token = nullptr,
+      const std::string& input, CancellationToken cancel_token = CancellationToken::None(),
+      OutputCallback output_callback = nullptr, CancellationToken command_stop_token = CancellationToken::None(),
       std::vector<Attachment> attachments = {}, bool commands = true);
+
+  // Coroutine entry point: suspends at provider and tool I/O points without
+  // blocking the current thread. The caller provides io_context.
+  boost::asio::awaitable<ExecutionResult> ProcessInputAsync(
+      const std::string& input, boost::asio::io_context& ioc,
+      CancellationToken cancel_token = CancellationToken::None(),
+      OutputCallback output_callback = nullptr,
+      CancellationToken command_stop_token = CancellationToken::None(),
+      std::vector<Attachment> attachments = {},
+      bool commands = true);
 
   bool StopRequested() const;
 
   void SetDefaultAgent(const std::string& agent_name);
   void SwitchAgent(const config::AgentEntry& new_agent);
-  void SwitchEndpoint(const model::Endpoint& endpoint);
+  void SwitchModelBinding(const products::ModelBinding& endpoint);
 
-  std::filesystem::path WorkspaceRoot() const { return workspace_root_; }
-  const std::string& ConfigPath() const { return config_path_; }
+  std::filesystem::path WorkspaceRoot() const;
+  const std::string& ConfigPath() const;
 
   const config::SecurityPolicy* SecurityPolicy() const;
 
-  Toolbox& Tools() {
-    assert(is_initialized_ && "Initialize() must run before any toolbox query");
-    return toolbox_;
-  }
+  std::vector<std::string> ToolNames() const;
+  std::vector<ToolView> ToolViews() const;
+  std::string ExecuteTool(const std::string& name, const boost::json::value& args,
+                          ToolContext& ctx);
 
-  void EnableApprovalGate() {
-    assert(is_initialized_ && "Initialize() must run before any vendor");
-    executor_->EnableApprovalGate();
-  }
-  void SetOnApprovalAsk(std::function<void(const std::string&)> cb) {
-    executor_->SetOnApprovalAsk(std::move(cb));
-  }
-  void ResolveApproval(bool allow, std::string note) {
-    executor_->ResolveApproval(allow, std::move(note));
-  }
-  void AbandonApproval() { executor_->AbandonApproval(); }
+  std::optional<PayloadView> FindPayload(std::string_view id) const;
+  std::string AttachPayload(std::string bytes, std::string media_type, std::string name);
+  std::size_t PayloadBound(std::string_view media_type) const;
 
-  AgentManager& Agents() {
-    assert(agent_manager_ && "Initialize() must run before any agent query");
-    return *agent_manager_;
-  }
-  const AgentManager& Agents() const {
-    assert(agent_manager_ && "Initialize() must run before any agent query");
-    return *agent_manager_;
-  }
-  pu::http::HttpClient& Http() {
-    assert(is_initialized_ && "Initialize() must run before any HTTP call");
-    return *http_client_;
-  }
-  std::shared_ptr<pu::http::HttpClient> SharedHttp() {
-    assert(is_initialized_ && "Initialize() must run before any HTTP call");
-    return http_client_;
-  }
+  void EnableApprovalGate();
+  void SetOnApprovalAsk(std::function<void(const std::string&)> cb);
+  void ResolveApproval(bool allow, std::string note);
+  void AbandonApproval();
+
+  AgentManager& Agents();
+  const AgentManager& Agents() const;
+  pu::http::HttpClient& Http();
+  std::shared_ptr<pu::http::HttpClient> SharedHttp();
   std::shared_ptr<Session> DefaultSession();
 
   const config::AgentEntry& ActiveAgent() const;
 
   bool RewindBefore(size_t turn);
 
-  model::Endpoint CurrentEndpoint() const;
+  products::ModelBinding CurrentModelBinding() const;
 
-  std::string CurrentThinkingLevel() const;
+  std::optional<products::ReasoningEffort> CurrentReasoningEffort() const;
+  std::optional<int> CurrentReasoningBudget() const;
   int ContextWindow() const;
-  std::optional<std::string> ThinkingOverride() const;
+  // What the catalogue says about the model in force: the entry named by the binding,
+  // read from the product's catalogue when it can be reached, and all-unstated when it
+  // cannot. Cached for the binding it was read for.
+  const products::ModelProfile& CurrentProfile() const;
+  std::optional<products::ReasoningEffort> ReasoningEffortOverride() const;
+  std::optional<int> ReasoningBudgetOverride() const;
 
-  void SetThinkingWord(std::optional<std::string> level);
+  void SetReasoningEffort(std::optional<products::ReasoningEffort> effort);
+  void SetReasoningBudget(std::optional<int> budget_tokens);
 
   session::Overrides Overrides() const;
   std::vector<session::SettingView> Settings() const;
@@ -119,37 +146,15 @@ class Runtime {
   void ClearSettings();
 
  private:
-  model::Endpoint ConfiguredEndpoint() const;
+  products::ModelBinding ConfiguredModelBinding() const;
   void Activate(const config::AgentEntry& agent);
   void RebuildToolbox(const config::AgentEntry& agent);
   void SaveCurrentSession();
   void RegisterBuiltinTools(const config::AgentEntry& agent);
   void RegisterMcpTools(const config::AgentEntry& agent);
 
-  bool is_initialized_ = false;
-  std::unique_ptr<AgentManager> agent_manager_;
-  std::unique_ptr<CommandRouter> command_router_;
-  std::shared_ptr<pu::http::HttpClient> http_client_;
-  Toolbox toolbox_;
-  std::unique_ptr<Executor> executor_;
-  paging::Pager pager_;
-  std::filesystem::path workspace_root_;
-
- public:
-  paging::Pager& Pager() { return pager_; }
-
- private:
-  bool delegated_ = false;
-  bool ephemeral_ = false;
-  CancelToken turn_cancel_;
-  std::chrono::steady_clock::time_point turn_deadline_{};  // zero: no deadline
-  std::shared_ptr<Session> current_session_;
-  mutable std::mutex overrides_mutex_;
-
-  std::string default_agent_override_;
-  std::string config_path_;
-
-  std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace pu

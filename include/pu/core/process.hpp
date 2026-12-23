@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -46,7 +46,7 @@ struct Ran {
   Captured captured;
 };
 
-Ran Run(std::string_view command, const CancelToken& stop, std::string_view working_dir,
+Ran Run(std::string_view command, const CancellationToken& stop, std::string_view working_dir,
         std::size_t max_bytes, Keep keep = Keep::kHead);
 
 }  // namespace pu::core

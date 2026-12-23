@@ -8,13 +8,72 @@
 #include "pu/core/error.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_status.hpp"
 
 namespace pu::cli::detail {
+
+struct CliOutput::State {
+  bool reasoning_open = false;
+
+  ~State() {
+    if (reasoning_open) std::cerr << "\n";
+  }
+};
+
+CliOutput::CliOutput() : state_(std::make_shared<State>()) {}
+CliOutput::~CliOutput() { Finish(); }
+CliOutput::CliOutput(const CliOutput&) = default;
+CliOutput& CliOutput::operator=(const CliOutput&) = default;
+
+void CliOutput::Finish() {
+  if (!state_->reasoning_open) return;
+  std::cerr << "\n";
+  state_->reasoning_open = false;
+}
+
+void CliOutput::operator()(const OutputEvent& event) {
+  switch (event.kind) {
+    case OutputEvent::Kind::kText:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      if (!event.text.empty()) std::cout << event.text << std::flush;
+      break;
+    case OutputEvent::Kind::kReasoning:
+      if (event.text.empty()) break;
+      if (!state_->reasoning_open) {
+        std::cerr << "\nreasoning:\n";
+        state_->reasoning_open = true;
+      }
+      std::cerr << event.text << std::flush;
+      break;
+    case OutputEvent::Kind::kToolStart:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      std::cerr << "tool: " << event.tool.name << "..." << std::endl;
+      break;
+    case OutputEvent::Kind::kToolEnd:
+      if (state_->reasoning_open) {
+        std::cerr << "\n";
+        state_->reasoning_open = false;
+      }
+      std::cerr << "tool: " << event.tool_name;
+      if (!event.error.empty()) {
+        std::cerr << " failed";
+      } else {
+        std::cerr << " done (" << event.duration_ms << " ms)";
+      }
+      std::cerr << std::endl;
+      break;
+  }
+}
 
 void PrintNotice(const ExecutionResult& result) {
   if (result.notice.empty()) return;
@@ -55,7 +114,7 @@ int StatusForAsk(const ExecutionResult& result) {
   if (!result.has_error) return status::kOk;
   // A refusal no retry mends is the invocation's fault, not the provider's: one this build
   // made before the request left -- an address it cannot read, a scheme it refuses -- and
-  // one the vendor or the protocol cannot carry at all.
+  // one the product or the protocol cannot carry at all.
   if (result.error_code == core::errc::invalid_url ||
       result.error_code == core::errc::invalid_request ||
       result.error_code == llm::errc::not_supported) {
@@ -68,10 +127,10 @@ int StatusForAsk(const ExecutionResult& result) {
 
 namespace pu::cli {
 
-model::Endpoint ReadOnlyEndpoint(const std::string& vendor, const std::string& model,
+products::ModelBinding ReadOnlyModelBinding(const std::string& product, const std::string& model,
                                Runtime& runtime) {
-  model::Endpoint endpoint =
-      vendor.empty() ? runtime.CurrentEndpoint() : model::EndpointForVendor(vendor);
+  products::ModelBinding endpoint =
+      product.empty() ? runtime.CurrentModelBinding() : products::ModelBindingForProduct(product);
   if (!model.empty()) endpoint.model = model;
   return endpoint;
 }

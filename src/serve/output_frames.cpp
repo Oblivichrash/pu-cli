@@ -36,6 +36,7 @@ boost::json::object outputEventToolEndFrame(const OutputEvent& event) {
       {"output", event.output}, {"error", event.error},
       {"duration_ms", event.duration_ms}};
   if (!event.page.is_null()) payload["page"] = event.page;
+  if (!event.agent.is_null()) payload["agent"] = event.agent;
   return {{"type", "tool_end"}, {"payload", std::move(payload)}};
 }
 

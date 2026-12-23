@@ -5,7 +5,8 @@
 #include <cstdint>
 #include <system_error>
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
+#include <boost/asio.hpp>
 #include <condition_variable>
 #include <filesystem>
 #include <functional>
@@ -18,13 +19,15 @@
 #include <boost/json.hpp>
 
 #include "pu/config/agents.hpp"
+#include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"
 #include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
-#include "pu/tools/toolbox.hpp"
 
 namespace pu {
+
+class Toolbox;
 
 enum class TurnOutcome {
   kCompleted,
@@ -85,12 +88,7 @@ struct ExecutionResult {
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
-  // The identity the failure had when it was caught, for the boundary that decides what it
-  // meant -- not a second copy of the words. Read it by comparison or by truth: no failure
-  // enumerator is zero, so a code that carries one is true.
   std::error_code error_code;
-  // What the provider sent this turn that no parser read, merged over every round. It rides
-  // the turn's usage record, so a vendor's new field is data rather than a silence.
   boost::json::value unread;
   TurnTiming timing;
   int blocked_tool_calls = 0;
@@ -102,24 +100,30 @@ struct ExecutionResult {
 
 class Executor {
  public:
-
   Executor();
+  ~Executor() = default;
+
+  Executor(const Executor&) = delete;
+  Executor& operator=(const Executor&) = delete;
 
   void SetSecurityPolicy(const config::SecurityPolicy& policy);
   const config::SecurityPolicy* SecurityPolicy() const {
     return security_policy_.has_value() ? &*security_policy_ : nullptr;
   }
 
-  void SetSystemPrompt(std::string prompt) { system_prompt_ = std::move(prompt); }
-
-  void SetContextWindow(int tokens) { context_window_ = tokens; }
-
-  void SetAgentIdentity(std::string name, std::string description) {
-    agent_name_ = std::move(name);
-    agent_description_ = std::move(description);
+  void Configure(const config::SecurityPolicy& policy, std::string system_prompt) {
+    security_policy_ = policy;
+    system_prompt_ = std::move(system_prompt);
   }
 
   void SetStopCheck(std::function<bool()> check) { stop_check_ = std::move(check); }
+
+  void SetModelProfile(products::ModelProfile profile) {
+    model_profile_ = std::move(profile);
+  }
+  int EffectiveContextWindow() const {
+    return model_profile_.max_input_tokens.value_or(0);
+  }
 
   void EnableApprovalGate() { approval_asks_ = true; }
   void SetOnApprovalAsk(std::function<void(const std::string& command)> cb) {
@@ -141,32 +145,46 @@ class Executor {
     LLMProvider* provider = nullptr;
     Toolbox* toolbox = nullptr;
     OutputCallback output_callback = nullptr;
-    CancelToken cancel_token = nullptr;
-    CancelToken command_stop_token = nullptr;
+    CancellationToken cancel_token = CancellationToken::None();
+    CancellationToken command_stop_token = CancellationToken::None();
     Continuation* continuation = nullptr;
     std::string endpoint_fingerprint = "";
+
+    static Turn For(LLMProvider& provider, Toolbox& toolbox) {
+      Turn turn;
+      turn.provider = &provider;
+      turn.toolbox = &toolbox;
+      return turn;
+    }
   };
 
+  // Provider failures and caller stops become ExecutionResult. Other exceptions
+  // propagate to the caller; see docs/errors.md.
+  boost::asio::awaitable<ExecutionResult> ExecuteAsync(
+      const std::string& input, Conversation& conversation, Turn turn,
+      std::vector<ContentBlock> attachments,
+      boost::asio::io_context& ioc);
+
+  // A blocking adapter over the same coroutine turn loop, for CLI callers.
+  // Exceptions propagate unchanged from ExecuteAsync.
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
 
-  std::string BuildStaticSystemContext() const;
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 
  private:
-  ExecutionResult RunToolLoop(Conversation& conversation, const Turn& turn);
+  boost::asio::awaitable<ProviderCall> CallProviderAsync(
+      Conversation& conversation, const Turn& turn, ExecutionResult& result,
+      boost::asio::io_context& ioc);
 
-  ProviderCall CallProvider(Conversation& conversation, const Turn& turn, ExecutionResult& result);
-
-  void RunToolCalls(Conversation& conversation, const Turn& turn,
-                    const std::vector<ToolCall>& calls, ExecutionResult& result);
+  boost::asio::awaitable<void> RunToolCallsAsync(
+      Conversation& conversation, const Turn& turn,
+      const std::vector<ToolCall>& calls, ExecutionResult& result);
 
   void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const;
 
   ToolContext BuildToolContext(const Turn& turn);
-
-  void ProbeStaticEnvironment();
 
   bool AskApproval(const std::string& command, std::string& note);
 
@@ -180,28 +198,18 @@ class Executor {
   std::string approval_answer_note_;
 
   std::optional<config::SecurityPolicy> security_policy_;
+  products::ModelProfile model_profile_;
   std::string system_prompt_;
-  std::string agent_name_;
-  std::string agent_description_;
   ToolContext::Spending spent_by_tools_;
   int next_tool_call_id_ = 0;
   // Ordered blocks seen so far in the current round, for interrupted turns.
   std::vector<OutputBlock> partial_blocks_;
-
-  int context_window_ = 0;
 
   std::function<bool()> stop_check_;
 
   ToolContext::Control control_;
   ToolContext::Delegate delegate_;
   ToolContext::Approval approval_;
-
-  struct StaticEnvInfo {
-    std::string os_name;
-    std::string kernel_version;
-    bool probed = false;
-  };
-  StaticEnvInfo static_env_info_;
 };
 
 }  // namespace pu

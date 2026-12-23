@@ -45,9 +45,9 @@ function describeSetting(entry) {
 
 function settingControl(entry) {
   let control;
-  if (entry.type === "enum" && entry.name === "thinking") {
+  if (entry.type === "enum" && entry.name === "reasoning_effort") {
     control = document.createElement("select");
-    for (const level of thinkingLevelsNow()) {
+    for (const level of reasoningLevelsNow()) {
       const option = document.createElement("option");
       option.value = level;
       option.textContent = level;
@@ -74,7 +74,7 @@ function renderSettings(settings) {
   const rows = PU.composer.settingsRows;
   if (!rows) return;
   rows.replaceChildren();
-  const modelOwned = new Set(["temperature", "max_tokens", "thinking"]);
+  const modelOwned = new Set(["temperature", "max_tokens", "reasoning_effort", "reasoning_budget"]);
   for (const entry of PU.composer.settings) {
     if (modelOwned.has(entry.name)) continue;
     const row = document.createElement("label");
@@ -125,8 +125,8 @@ async function loadSession() {
     if (!data.success) return;
     const label = document.getElementById("server-current");
     if (label && data.server) label.textContent = data.server.name || "";
-    setEndpointLabel(data.vendor, data.endpoint_model, data.endpoint_address);
-    setContextWindow(data.vendor, data.endpoint_model, data.context_window);
+    setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
+    setContextWindow(data.product, data.model_binding_model, data.context_window);
     renderContextBar();
     renderSettings(data.settings);
     renderUsageTotal(data.usage_total);
@@ -135,9 +135,9 @@ async function loadSession() {
   } catch (_) {}
 }
 
-async function requestCatalogue(vendor, protocol) {
-  if (!vendor) return null;
-  const key = vendor + "\u0000" + protocol;
+async function requestCatalogue(product, protocol) {
+  if (!product) return null;
+  const key = product + "\u0000" + protocol;
   if (!PU.modelCache) PU.modelCache = new Map();
   const cached = PU.modelCache.get(key);
   if (cached) return cached;
@@ -146,7 +146,7 @@ async function requestCatalogue(vendor, protocol) {
   if (inFlight) return inFlight;
   const asked = (async () => {
     try {
-      const reply = await fetchJson("/api/catalogue?vendor=" + encodeURIComponent(vendor) +
+      const reply = await fetchJson("/api/catalogue?product=" + encodeURIComponent(product) +
                                     "&protocol=" + encodeURIComponent(protocol));
       const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
       const entry = { models, error: reply.error || "" };
@@ -178,140 +178,143 @@ function offeredModel(entry) {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const held = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value : "");
-  const { vendorSelect } = PU.composer;
+  const { productSelect } = PU.composer;
   const listed = (name) => entry.models.some((m) => m.id === name);
   if (held && listed(held)) return held;
-  if (PU.endpointModelShown && listed(PU.endpointModelShown)) return PU.endpointModelShown;
-  if (vendorSelect && vendorSelect.value !== PU.vendorShown && entry.models.length > 0) {
-    if (!PU.endpointModelShown || !listed(PU.endpointModelShown)) return entry.models[0].id;
+  if (PU.modelBindingModelShown && listed(PU.modelBindingModelShown)) return PU.modelBindingModelShown;
+  if (productSelect && productSelect.value !== PU.productShown && entry.models.length > 0) {
+    if (!PU.modelBindingModelShown || !listed(PU.modelBindingModelShown)) return entry.models[0].id;
   }
-  return held || PU.endpointModelShown;
+  return held || PU.modelBindingModelShown;
 }
 
-function modelQueryRoute(vendor) {
+function modelQueryRoute(product) {
   const { protocolSelect } = PU.composer;
   const protocolField = document.getElementById("protocol-field");
   if (protocolSelect && protocolField && !protocolField.hidden && protocolSelect.value) {
     return protocolSelect.value;
   }
-  return vendorDefaultProtocol(vendor);
+  return productDefaultProtocol(product);
 }
 
-async function loadModelsFor(vendor, protocol) {
-  if (!vendor) return null;
-  const route = protocol || vendorDefaultProtocol(vendor);
+async function loadModelsFor(product, protocol) {
+  if (!product) return null;
+  const route = protocol || productDefaultProtocol(product);
   const loadSeq = ++PU.modelLoadSeq;
-  const { vendorSelect } = PU.composer;
-  const shownAtStart = vendorSelect ? vendorSelect.value : PU.vendorShown;
-  if (vendor === shownAtStart && route === modelQueryRoute(vendor)) {
-    fillModelChoices([], PU.endpointModelShown || "", "", true);
+  const { productSelect } = PU.composer;
+  const shownAtStart = productSelect ? productSelect.value : PU.productShown;
+  if (product === shownAtStart && route === modelQueryRoute(product)) {
+    fillModelChoices([], PU.modelBindingModelShown || "", "", true);
   }
-  const entry = await requestCatalogue(vendor, route);
+  const entry = await requestCatalogue(product, route);
   if (!entry) return null;
   pumpCatalogue();
-  const shownVendor = vendorSelect ? vendorSelect.value : PU.vendorShown;
-  if (vendor !== shownVendor) return entry;
-  if (route !== modelQueryRoute(vendor)) return entry;
+  const shownProduct = productSelect ? productSelect.value : PU.productShown;
+  if (product !== shownProduct) return entry;
+  if (route !== modelQueryRoute(product)) return entry;
   if (loadSeq !== PU.modelLoadSeq) return entry;
-  renderModels(entry.models, PU.endpointModelShown, entry.error);
+  renderModels(entry.models, PU.modelBindingModelShown, entry.error);
   fillModelChoices(entry.models, offeredModel(entry), entry.error, false);
   return entry;
 }
 
 function pumpCatalogue() {
   const wanted = PU.catalogueWanted;
-  if (!wanted || !wanted.vendor || !wanted.protocol) return;
-  if (PU.cataloguePumped === wanted.vendor + "\u0000" + wanted.protocol) return;
-  PU.cataloguePumped = wanted.vendor + "\u0000" + wanted.protocol;
-  loadModelsFor(wanted.vendor, wanted.protocol);
+  if (!wanted || !wanted.product || !wanted.protocol) return;
+  if (PU.cataloguePumped === wanted.product + "\u0000" + wanted.protocol) return;
+  PU.cataloguePumped = wanted.product + "\u0000" + wanted.protocol;
+  loadModelsFor(wanted.product, wanted.protocol);
 }
 
 async function loadEndpoints() {
   try {
     const [answer, catalogue] = await Promise.all([
-      fetchJson("/api/endpoint"),
-      fetchJson("/api/vendors"),
+      fetchJson("/api/model-binding"),
+      fetchJson("/api/products"),
     ]);
     refreshAttachCapabilities();
     if (!answer.success) {
-      setEndpointError(answer.error || "The endpoint in force could not be read.");
+      setModelBindingError(answer.error || "The endpoint in force could not be read.");
       return;
     }
-    const endpoint = answer.endpoint || {};
-    const vendors = catalogue.success ? catalogue.vendors || [] : [];
-    if (!catalogue.success) setEndpointError(catalogue.error || "The vendor list could not be read.");
+    const binding = answer.model_binding || {};
+    const products = catalogue.success ? catalogue.products || [] : [];
+    if (!catalogue.success) setModelBindingError(catalogue.error || "The product list could not be read.");
     if (catalogue.success && catalogue.default_protocols) {
-      PU.vendorDefaultProtocols = catalogue.default_protocols;
+      PU.productDefaultProtocols = catalogue.default_protocols;
     }
-    if (catalogue.success && catalogue.routes) PU.vendorRoutes = catalogue.routes;
-    PU.endpointParamsShown = {
-      temperature: endpoint.temperature === undefined ? null : endpoint.temperature,
-      max_tokens: endpoint.max_tokens === undefined ? null : endpoint.max_tokens,
-      top_p: endpoint.top_p === undefined ? null : endpoint.top_p,
-      seed: endpoint.seed === undefined ? null : endpoint.seed,
-      context_window: endpoint.context_window === undefined ? null : endpoint.context_window,
-      thinking: endpoint.thinking === undefined ? "auto" : endpoint.thinking,
+    if (catalogue.success && catalogue.routes) PU.productRoutes = catalogue.routes;
+    PU.modelBindingParamsShown = {
+      temperature: binding.temperature === undefined ? null : binding.temperature,
+      max_tokens: binding.max_tokens === undefined ? null : binding.max_tokens,
+      top_p: binding.top_p === undefined ? null : binding.top_p,
+      frequency_penalty: binding.frequency_penalty === undefined ? null : binding.frequency_penalty,
+      presence_penalty: binding.presence_penalty === undefined ? null : binding.presence_penalty,
+      seed: binding.seed === undefined ? null : binding.seed,
+      context_window: binding.context_window === undefined ? null : binding.context_window,
+      reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
+      reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
-    renderEndpointChoices(endpoint.vendor, vendors, endpoint.model, null, "", endpoint.address,
-                         endpoint.protocol || "");
+    renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
+                         binding.protocol || "");
     renderStatusTitles();
-    PU.catalogueWanted = { vendor: PU.vendorShown, protocol: PU.protocolShown };
+    PU.catalogueWanted = { product: PU.productShown, protocol: PU.protocolShown };
     pumpCatalogue();
   } catch (e) {
     console.error("loadEndpoints error:", e);
-    setEndpointError(String(e && e.message ? e.message : e));
+    setModelBindingError(String(e && e.message ? e.message : e));
   }
 }
 
-function renderVendors(vendors, vendor) {
-  const { vendorSelect } = PU.composer;
-  if (!vendorSelect) return;
-  const known = vendors || [];
-  if (known.length === 0 && PU.vendorShown && vendorSelect.options.length <= 1) return;
-  const drawn = Array.from(vendorSelect.options, (o) => o.value);
+function renderProducts(products, product) {
+  const { productSelect } = PU.composer;
+  if (!productSelect) return;
+  const known = products || [];
+  if (known.length === 0 && PU.productShown && productSelect.options.length <= 1) return;
+  const drawn = Array.from(productSelect.options, (o) => o.value);
   if (known.length > 0 && (drawn.length !== known.length ||
       drawn.some((v, i) => v !== known[i]))) {
-    vendorSelect.textContent = "";
-    for (const name of known) vendorSelect.append(new Option(name, name));
+    productSelect.textContent = "";
+    for (const name of known) productSelect.append(new Option(name, name));
   }
-  if (vendor) PU.vendorShown = vendor;
-  if (PU.vendorShown) vendorSelect.value = PU.vendorShown;
+  if (product) PU.productShown = product;
+  if (PU.productShown) productSelect.value = PU.productShown;
 }
 
 function renderModels(models, current, error) {
-  if (current) PU.endpointModelShown = current;
+  if (current) PU.modelBindingModelShown = current;
   if (Array.isArray(models)) PU.modelsShown = models.slice();
-  setEndpointError(error || "");
+  setModelBindingError(error || "");
 }
 
-function renderEndpointChoices(vendor, vendors, model, models, modelError, address, protocol) {
-  renderVendors(vendors, vendor);
+function renderModelBindingChoices(product, products, model, models, modelError, address, protocol) {
+  renderProducts(products, product);
   PU.protocolShown = protocol || "";
-  PU.endpointProtocolShown = protocol || "";
-  renderProtocolChoices(vendor, PU.protocolShown);
-  if (model) PU.endpointModelShown = model;
+  PU.modelBindingProtocolShown = protocol || "";
+  renderProtocolChoices(product, PU.protocolShown);
+  if (model) PU.modelBindingModelShown = model;
   renderModels(models, model, modelError);
-  setEndpointLabel(vendor, null, address === undefined ? "" : address);
+  setModelBindingLabel(product, null, address === undefined ? "" : address);
 }
 
-function vendorRoutes(vendor) {
-  return (PU.vendorRoutes && PU.vendorRoutes[vendor]) || [];
+function productRoutes(product) {
+  return (PU.productRoutes && PU.productRoutes[product]) || [];
 }
 
-function vendorDefaultProtocol(vendor) {
-  if (PU.vendorDefaultProtocols && PU.vendorDefaultProtocols[vendor]) {
-    return PU.vendorDefaultProtocols[vendor];
+function productDefaultProtocol(product) {
+  if (PU.productDefaultProtocols && PU.productDefaultProtocols[product]) {
+    return PU.productDefaultProtocols[product];
   }
-  const routes = vendorRoutes(vendor);
+  const routes = productRoutes(product);
   return routes.length > 0 ? routes[0].protocol : "";
 }
 
-function protocolNames(vendor) {
-  return vendorRoutes(vendor).map((route) => route.protocol);
+function protocolNames(product) {
+  return productRoutes(product).map((route) => route.protocol);
 }
 
-function routeAddress(vendor, protocol) {
-  const routes = vendorRoutes(vendor);
+function routeAddress(product, protocol) {
+  const routes = productRoutes(product);
   const route = routes.find((item) => item.protocol === protocol);
   if (route) return route.address || "";
   if (!protocol && routes.length > 0) return routes[0].address || "";
@@ -330,11 +333,11 @@ function protocolSummary(route) {
   return parts.join(", ");
 }
 
-function renderProtocolChoices(vendor, protocol) {
+function renderProtocolChoices(product, protocol) {
   const field = document.getElementById("protocol-field");
   const { protocolSelect } = PU.composer;
-  const routes = vendorRoutes(vendor);
-  const protocols = protocolNames(vendor);
+  const routes = productRoutes(product);
+  const protocols = protocolNames(product);
   if (!field || !protocolSelect) return;
   field.hidden = protocols.length <= 1;
   const drawn = Array.from(protocolSelect.options, (o) => o.value).join("\n");
@@ -352,7 +355,7 @@ function renderProtocolChoices(vendor, protocol) {
   }
 }
 
-function setEndpointError(message) {
+function setModelBindingError(message) {
   const el = document.getElementById("gw-error");
   if (!el) return;
   el.textContent = message || "";
@@ -361,7 +364,7 @@ function setEndpointError(message) {
 
 async function postEndpoint(payload, what) {
   try {
-    const data = await postJson("/api/endpoint", payload);
+    const data = await postJson("/api/model-binding", payload);
     return data.success ? "" : data.error || what;
   } catch (e) {
     return (e && e.body && e.body.error) || `${what}: ${e.message}`;
@@ -369,14 +372,14 @@ async function postEndpoint(payload, what) {
 }
 
 async function saveSettings() {
-  const { vendorSelect, addressInput, protocolSelect } = PU.composer;
-  const vendor = vendorSelect ? vendorSelect.value : "";
-  if (!vendor) {
-    setEndpointError("Pick a vendor.");
+  const { productSelect, addressInput, protocolSelect } = PU.composer;
+  const product = productSelect ? productSelect.value : "";
+  if (!product) {
+    setModelBindingError("Pick a product.");
     return false;
   }
   const protocol = protocolSelect && !document.getElementById("protocol-field").hidden
-    ? protocolSelect.value : vendorDefaultProtocol(vendor);
+    ? protocolSelect.value : productDefaultProtocol(product);
   const address = addressInput ? addressInput.value.trim() : "";
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
@@ -387,11 +390,13 @@ async function saveSettings() {
       : "Pick a model from the list.");
     return false;
   }
-  const payload = { vendor, protocol, model, address };
+  const payload = { product, protocol, model, address };
   const numeric = {
     temperature: fieldValue("md-temperature").trim(),
     max_tokens: fieldValue("md-max-tokens").trim(),
     top_p: fieldValue("md-top-p").trim(),
+    frequency_penalty: fieldValue("md-frequency-penalty").trim(),
+    presence_penalty: fieldValue("md-presence-penalty").trim(),
     seed: fieldValue("md-seed").trim(),
     context_window: fieldValue("md-context-window").trim(),
   };
@@ -402,22 +407,31 @@ async function saveSettings() {
     }
     const value = Number(text);
     if (!Number.isFinite(value)) {
-      setEndpointError(`${key} must be a number.`);
+      setModelBindingError(`${key} must be a number.`);
       return false;
     }
     payload[key] = value;
   }
-  const thinking = document.getElementById("md-thinking");
-  if (thinking) {
-    payload.thinking = thinking.value === "auto" ? null : thinking.value;
+  const effort = document.getElementById("md-reasoning-effort");
+  if (effort && !effort.parentElement.hidden) {
+    payload.reasoning_effort = effort.value === "auto" ? null : effort.value;
+  }
+  const budget = document.getElementById("md-reasoning-budget");
+  if (budget && !budget.parentElement.hidden) {
+    const text = budget.value.trim();
+    payload.reasoning_budget = text === "" ? null : Number(text);
+    if (text !== "" && (!Number.isFinite(payload.reasoning_budget) || payload.reasoning_budget <= 0)) {
+      setModelBindingError("reasoning_budget must be a positive number.");
+      return false;
+    }
   }
   let failure = await postEndpoint(payload, "The settings could not be saved");
   if (failure) {
-    setEndpointError(failure);
+    setModelBindingError(failure);
     return false;
   }
   await loadEndpoints();
   await loadSession();
-  setEndpointError("");
+  setModelBindingError("");
   return true;
 }

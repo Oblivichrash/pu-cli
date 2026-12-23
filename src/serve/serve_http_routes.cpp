@@ -3,7 +3,6 @@
 #include "pu/config/error.hpp"
 #include "serve/error.hpp"
 #include <system_error>
-#include "serve/error_status.hpp"
 #include "serve/serve_internal.hpp"
 #include "output_frames.hpp"
 
@@ -30,7 +29,6 @@
 #endif
 
 #include "pu/config/agents.hpp"
-#include "serve/serve_registry.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/session/message.hpp"
 
@@ -43,7 +41,7 @@
 #include "pu/llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
 
 namespace pu::serve::detail {
 namespace {
@@ -83,6 +81,23 @@ unsigned ErrorStatus(const std::system_error& e) {
   return status_for(e.code());
 }
 
+std::vector<std::string> Segments(const std::string& directory) {
+  std::vector<std::string> parts;
+  for (const auto& part : std::filesystem::path(directory).lexically_normal()) {
+    const std::string text = part.string();
+    if (text.empty() || text == "/" || text == "." || text == "..") continue;
+    parts.push_back(text);
+  }
+  return parts;
+}
+
+std::string WorkspaceLabel(const std::string& directory) {
+  const std::vector<std::string> parts = Segments(directory);
+  if (parts.empty()) return directory;
+  if (parts.size() == 1) return parts.front();
+  return parts[parts.size() - 2] + "/" + parts.back();
+}
+
 void SendRefusal(http::response<http::string_body>& res, Admission admission,
                  std::string_view target) {
   switch (admission) {
@@ -111,7 +126,7 @@ bool IsPageFile(std::string_view target) {
   if (relative.empty() || relative.has_root_path()) return false;
   const std::filesystem::path base = std::filesystem::path(GetWebDir());
   // Walk the segments so a ".." anywhere escapes the page directory, while a
-  // plain subdirectory like vendor/ still serves.
+  // plain subdirectory like lib/ still serves.
   std::filesystem::path resolved = base;
   for (const std::filesystem::path& part : relative) {
     if (part == "..") return false;
@@ -162,9 +177,8 @@ const std::string& GetWebDir() {
       dir = env;
       return dir;
     }
-    // The build copies the page beside the executable and the install puts it
-    // under the prefix, so those two are where it is. A workspace somewhere
-    // else must not hide it.
+    // A page beside the executable or under the install prefix wins; a
+    // workspace elsewhere must not hide it, but still serves as the fallback.
     std::vector<std::filesystem::path> candidates;
     if (const std::filesystem::path exe_dir = ExecutableDir(); !exe_dir.empty()) {
       candidates.push_back(exe_dir / "web");
@@ -185,16 +199,16 @@ namespace {
 
 void ServeAttachment(Runtime& runtime, const std::string& id,
                      http::response<http::string_body>& res) {
-  const auto buffer = id.empty() ? nullptr : runtime.Pager().FindPayload(id);
-  if (buffer == nullptr) {
+  const auto buffer = id.empty() ? std::nullopt : runtime.FindPayload(id);
+  if (!buffer) {
     res.result(http::status::not_found);
     res.prepare_payload();
     return;
   }
   res.result(http::status::ok);
-  res.body() = buffer->payload();
-  res.set(http::field::content_type, buffer->media_type().empty() ? "application/octet-stream"
-                                                                  : buffer->media_type());
+  res.body() = buffer->bytes;
+  res.set(http::field::content_type, buffer->media_type.empty() ? "application/octet-stream"
+                                                                : buffer->media_type);
   res.set(http::field::cache_control, "private, max-age=31536000, immutable");
   res.prepare_payload();
 }
@@ -243,12 +257,12 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
     return PercentDecode(value);
   }();
 
-  const auto stored = runtime.Pager().Attach(std::string(req.body()), type, name);
-  if (stored == nullptr) {
+  const std::string id = runtime.AttachPayload(std::string(req.body()), type, name);
+  if (id.empty()) {
     res.result(http::status::payload_too_large);
     res.body() = boost::json::serialize(boost::json::object{{
         "error", "That file is larger than this workspace's bound for " + type + " (" +
-                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+                     std::to_string(runtime.PayloadBound(type)) + " bytes)",
     }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
@@ -256,7 +270,7 @@ void StoreAttachment(Runtime& runtime, const http::request<http::string_body>& r
   }
   res.result(http::status::ok);
   res.body() = boost::json::serialize(
-      boost::json::value{{"id", stored->id()}, {"media_type", type}, {"name", name}});
+      boost::json::value{{"id", id}, {"media_type", type}, {"name", name}});
   res.set(http::field::content_type, "application/json");
   res.prepare_payload();
 }
@@ -276,11 +290,11 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
   }
   if (req.body().empty()) throw std::system_error{errc::invalid_body, "No audio arrived"};
 
-  if (req.body().size() > runtime.Pager().PayloadBound(type)) {
+  if (req.body().size() > runtime.PayloadBound(type)) {
     res.result(http::status::payload_too_large);
     res.body() = boost::json::serialize(boost::json::object{{
         "error", "That recording is larger than this workspace's bound for " + type + " (" +
-                     std::to_string(runtime.Pager().PayloadBound(type)) + " bytes)",
+                     std::to_string(runtime.PayloadBound(type)) + " bytes)",
     }});
     res.set(http::field::content_type, "application/json");
     res.prepare_payload();
@@ -296,7 +310,7 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
 
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime.CurrentEndpoint(), runtime.Http(), std::string(req.body()),
+    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.Http(), std::string(req.body()),
                                  type, language);
   } catch (const std::system_error& e) {
     SendError(res, ErrorStatus(e), e.what());
@@ -340,27 +354,37 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   auto session = runtime.DefaultSession();
   if (!session) throw std::system_error{errc::no_active_session, "No active session"};
 
-  const model::Endpoint endpoint = runtime.CurrentEndpoint();
+  const products::ModelBinding endpoint = runtime.CurrentModelBinding();
   boost::json::object body;
   body["agent_name"] = session->Spec().agent_name;
-  body["vendor"] = model::VendorName(endpoint.vendor);
-  body["endpoint_model"] = endpoint.model;
-  body["endpoint_address"] = endpoint.address;
+  body["product"] = products::ProductName(endpoint.product);
+  body["model_binding_model"] = endpoint.model;
+  body["model_binding_address"] = endpoint.address;
   body["context_window"] = runtime.ContextWindow();
-  body["thinking"] = endpoint.Thinking();
-  if (const auto override_level = runtime.ThinkingOverride()) {
-    body["thinking_override"] = *override_level;
+  body["reasoning_effort"] = endpoint.reasoning.effort
+                                  ? boost::json::value(std::string(products::ReasoningEffortName(
+                                        *endpoint.reasoning.effort)))
+                                  : boost::json::value("auto");
+  body["reasoning_budget"] = endpoint.reasoning.budget_tokens
+                                 ? boost::json::value(*endpoint.reasoning.budget_tokens)
+                                 : boost::json::value();
+  if (const auto override_effort = runtime.ReasoningEffortOverride()) {
+    body["reasoning_effort_override"] =
+        std::string(products::ReasoningEffortName(*override_effort));
+  }
+  if (const auto override_budget = runtime.ReasoningBudgetOverride()) {
+    body["reasoning_budget_override"] = *override_budget;
   }
   body["server"] = boost::json::object{
-      {"name", serve::WorkspaceLabel(runtime.WorkspaceRoot().string())},
+      {"name", WorkspaceLabel(runtime.WorkspaceRoot().string())},
       {"port", call.port},
   };
   body["settings"] = SettingsArray(runtime);
 
   body["usage_total"] = session::UsageLedger::ToJson(session->Usage().Total());
   boost::json::array tools;
-  for (const std::string& name : runtime.Tools().ToolNames()) {
-    tools.emplace_back(name);
+  for (const auto& view : runtime.ToolViews()) {
+    tools.emplace_back(view.name);
   }
   body["tools"] = std::move(tools);
   return body;
@@ -423,55 +447,49 @@ boost::json::value HandleApiHistory(Call& call, const boost::json::value&) {
   return turns;
 }
 
-boost::json::value EndpointAsJson(Call& call) {
-  const model::Endpoint current = call.runtime.CurrentEndpoint();
+boost::json::value ModelBindingAsJson(Call& call) {
+  const products::ModelBinding current = call.runtime.CurrentModelBinding();
   boost::json::object body{
-      {"vendor", model::VendorName(current.vendor)},
+      {"product", products::ProductName(current.product)},
       {"model", current.model},
       {"address", current.address},
-      {"protocol", std::string(model::ProtocolName(current.protocol))},
+      {"protocol", std::string(products::ProtocolName(current.protocol))},
   };
   body["temperature"] = current.temperature;
   body["max_tokens"] = current.max_tokens ? boost::json::value(*current.max_tokens) : boost::json::value();
   body["top_p"] = current.top_p ? boost::json::value(*current.top_p) : boost::json::value();
+  body["frequency_penalty"] = current.frequency_penalty
+                                   ? boost::json::value(*current.frequency_penalty)
+                                   : boost::json::value();
+  body["presence_penalty"] = current.presence_penalty
+                                  ? boost::json::value(*current.presence_penalty)
+                                  : boost::json::value();
   body["seed"] = current.seed ? boost::json::value(*current.seed) : boost::json::value();
   body["context_window"] =
       current.context_window ? boost::json::value(*current.context_window) : boost::json::value();
-  body["thinking"] = current.Thinking();
-  for (const auto& [key, value] : current.route_values) body[key] = value;
+  body["reasoning_effort"] = current.reasoning.effort
+                                  ? boost::json::value(std::string(products::ReasoningEffortName(
+                                        *current.reasoning.effort)))
+                                  : boost::json::value("auto");
+  body["reasoning_budget"] = current.reasoning.budget_tokens
+                                 ? boost::json::value(*current.reasoning.budget_tokens)
+                                 : boost::json::value();
   return body;
 }
 
-boost::json::value HandleApiEndpoint(Call& call, const boost::json::value&) {
-  return EndpointAsJson(call);
+boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) {
+  return ModelBindingAsJson(call);
 }
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
-  const model::Endpoint current = call.runtime.CurrentEndpoint();
-  const model::AttachmentFormat protocol = model::RouteAttachments(current.vendor, current.ProtocolId());
+  const products::ModelBinding current = call.runtime.CurrentModelBinding();
+  const llm::ProtocolCapabilities& capabilities =
+      llm::ProtocolSpecFor(current.ProtocolId()).capabilities;
   boost::json::array kinds;
-  std::string name;
-  switch (protocol) {
-    case model::AttachmentFormat::kNone:
-      name = "none";
-      break;
-    case model::AttachmentFormat::kChatCompletionsBlocks:
-      name = "openai_blocks";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      break;
-    case model::AttachmentFormat::kMessagesBlocks:
-      name = "anthropic_blocks";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      kinds.emplace_back("file");
-      break;
-    case model::AttachmentFormat::kOllamaNativeImages:
-      name = "ollama_images";
-      kinds.emplace_back("image");
-      kinds.emplace_back("text");
-      break;
-  }
+  const std::string name = std::string(products::ProtocolName(current.ProtocolId()));
+  if (capabilities.image_input) kinds.emplace_back("image");
+  kinds.emplace_back("text");
+  if (capabilities.file_input) kinds.emplace_back("file");
   std::string accept;
   for (const boost::json::value& kind : kinds) {
     const std::string k = boost::json::value_to<std::string>(kind);
@@ -485,28 +503,41 @@ boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) 
     }
   }
   return boost::json::object{
-      {"vendor", model::VendorName(current.vendor)},
+      {"product", products::ProductName(current.product)},
       {"attachments", name},
       {"kinds", std::move(kinds)},
       {"accept", accept},
   };
 }
 
-boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
-  boost::json::array vendors;
+boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
+  boost::json::array products;
   boost::json::object routes;
   boost::json::object default_protocols;
-  for (const model::Vendor& vendor : model::Vendors()) {
-    const std::string name(vendor.name);
-    vendors.emplace_back(name);
+  for (const products::Product& product : products::Products()) {
+    const std::string name(product.name);
+    products.emplace_back(name);
     default_protocols[name] =
-        std::string(model::ProtocolName(model::DefaultRoute(vendor.id).protocol));
+        std::string(products::ProtocolName(products::DefaultRoute(product.id).protocol));
     boost::json::array variants;
-    for (const model::RouteSpec& variant : vendor.routes) {
+    for (const products::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
+      const bool server_state = llm::SupportsServerState(variant);
+      const std::shared_ptr<llm::RouteAdapter> adapter =
+          products::RouteAdapterFor(product.id, variant.protocol);
+      std::vector<std::string> efforts;
+      for (products::ReasoningEffort effort : adapter->FallbackEfforts()) {
+        efforts.emplace_back(products::ReasoningEffortName(effort));
+      }
       variants.emplace_back(boost::json::object{
-          {"protocol", model::ProtocolName(variant.protocol)},
+          {"protocol", products::ProtocolName(variant.protocol)},
           {"address", std::string(variant.default_address)},
+          {"efforts", boost::json::value_from(efforts)},
+          {"reasoning_control", variant.reasoning_control == products::ReasoningControl::kBudget
+                                   ? "budget"
+                                   : variant.reasoning_control == products::ReasoningControl::kEffort
+                                         ? "effort"
+                                         : "none"},
           {"capabilities", boost::json::object{
                                {"streaming", caps.streaming},
                                {"tool_calls", caps.tool_calls},
@@ -515,60 +546,83 @@ boost::json::value HandleApiVendors(Call&, const boost::json::value&) {
                                {"structured_output", caps.structured_output},
                                {"reasoning", caps.reasoning},
                                {"usage", caps.usage},
-                               {"server_state", caps.server_state},
+                               {"server_state", server_state},
                            }},
       });
     }
     routes[name] = std::move(variants);
   }
-  return boost::json::object{{"vendors", std::move(vendors)},
+  return boost::json::object{{"products", std::move(products)},
                              {"default_protocols", std::move(default_protocols)},
                              {"routes", std::move(routes)}};
 }
 
 boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
-  const std::string vendor_name = QueryValue(call.query, "vendor");
+  const std::string product_name = QueryValue(call.query, "product");
   boost::json::array models;
   std::string error;
   std::string protocol_answered;
-  const model::Vendor* vendor = model::FindVendor(vendor_name);
-  if (vendor == nullptr) {
-    error = "No vendor is named '" + vendor_name + "'.";
+  const products::Product* product = products::FindProduct(product_name);
+  if (product == nullptr) {
+    error = "No product is named '" + product_name + "'.";
   } else {
     const std::string protocol_name = QueryValue(call.query, "protocol");
     if (protocol_name.empty()) {
       throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
-                           std::string(model::ProtocolNamesList())};
+                           std::string(products::ProtocolNamesList())};
     }
-    const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+    const std::optional<products::Protocol> parsed = products::ParseProtocol(protocol_name);
     if (!parsed) {
       throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
-                           std::string(model::ProtocolNamesList())};
+                           std::string(products::ProtocolNamesList())};
     }
-    const model::Protocol protocol = *parsed;
-    protocol_answered = std::string(model::ProtocolName(protocol));
-    const std::string default_address = model::DefaultAddressFor(vendor->id, protocol);
-    model::Endpoint endpoint;
-    endpoint.vendor = vendor->id;
+    const products::Protocol protocol = *parsed;
+    protocol_answered = std::string(products::ProtocolName(protocol));
+    const std::string default_address = products::DefaultAddressFor(product->id, protocol);
+    products::ModelBinding endpoint;
+    endpoint.product = product->id;
     endpoint.protocol = protocol;
-    const model::Endpoint current = call.runtime.CurrentEndpoint();
-    const bool same_route = current.vendor == vendor->id && current.protocol == protocol;
+    const products::ModelBinding current = call.runtime.CurrentModelBinding();
+    const bool same_route = current.product == product->id && current.protocol == protocol;
     endpoint.address = same_route && !current.address.empty() ? current.address : default_address;
     if (endpoint.address.find("${") != std::string::npos) endpoint.address = default_address;
-    endpoint.api_key = model::ApiKeyFromEnvironment(vendor->id);
+    endpoint.api_key = products::ApiKeyFromEnvironment(product->id);
     try {
-      for (const model::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
+      for (const products::ModelEntry& entry : llm::ListModels(endpoint, call.runtime.Http())) {
         boost::json::object item{{"id", entry.id}};
         if (!entry.label.empty()) item["label"] = entry.label;
         if (!entry.summary.empty()) item["summary"] = entry.summary;
+        boost::json::array efforts;
+        std::optional<std::string> default_effort;
+        bool only_reasoning = false;
+        bool can_disable = false;
+        if (entry.caps.reasoning) {
+          for (products::ReasoningEffort effort : entry.caps.reasoning->levels) {
+            efforts.emplace_back(products::ReasoningEffortName(effort));
+          }
+          if (entry.caps.reasoning->default_level) {
+            default_effort = std::string(products::ReasoningEffortName(*entry.caps.reasoning->default_level));
+          }
+          only_reasoning = entry.caps.reasoning->requires_level;
+          can_disable = entry.caps.reasoning->can_disable;
+        }
+        const auto optional_bool = [](const std::optional<bool>& value) {
+          return value ? boost::json::value(*value) : boost::json::value();
+        };
         item["capabilities"] = boost::json::object{
-            {"tools", entry.caps.supports_tools},
-            {"images", entry.caps.supports_images},
-            {"reasoning", entry.caps.supports_reasoning},
-            {"only_reasoning", entry.caps.only_reasoning},
-            {"efforts", boost::json::value_from(entry.caps.efforts)},
-            {"max_input_tokens", entry.caps.max_input_tokens},
-            {"credits", entry.caps.credits},
+            {"tools", optional_bool(entry.caps.supports_tools)},
+            {"images", optional_bool(entry.caps.supports_images)},
+            {"reasoning", entry.caps.reasoning ? boost::json::value(true) : boost::json::value()},
+            {"only_reasoning", only_reasoning},
+            {"can_disable_reasoning", can_disable},
+            {"efforts", std::move(efforts)},
+            {"default_effort", default_effort ? boost::json::value(*default_effort) : boost::json::value()},
+            {"modalities", boost::json::object{{"input", boost::json::value_from(entry.caps.modalities_input)}}},
+            {"max_input_tokens", entry.caps.max_input_tokens
+                                    ? boost::json::value(*entry.caps.max_input_tokens)
+                                    : boost::json::value()},
+            {"credits", entry.caps.credits.empty() ? boost::json::value()
+                                                   : boost::json::value(entry.caps.credits)},
         };
         models.emplace_back(std::move(item));
       }
@@ -577,7 +631,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
     }
   }
   return boost::json::object{
-      {"vendor", vendor_name},
+      {"product", product_name},
       {"protocol", protocol_answered},
       {"models", std::move(models)},
       {"error", std::move(error)},
@@ -601,37 +655,38 @@ std::string AddressFromBody(const boost::json::value& body, const char* field = 
   return address;
 }
 
-boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& body) {
-  const std::string vendor = json::ValueOrDefault<std::string>(body, "vendor", "");
+boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value& body) {
+  const std::string product = json::ValueOrDefault<std::string>(body, "product", "");
   const std::string model = json::ValueOrDefault<std::string>(body, "model", "");
-  if (vendor.empty()) throw std::system_error{errc::invalid_body, "Missing 'vendor'"};
+  if (product.empty()) throw std::system_error{errc::invalid_body, "Missing 'product'"};
   if (model.empty()) throw std::system_error{errc::invalid_body, "Missing 'model'"};
-  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
+  const std::optional<products::ProductId> id = products::ParseProductId(product);
   if (!id) {
-    throw std::system_error{errc::invalid_body, "Unknown vendor: " + vendor + "; name one of " + model::VendorNames()};
+    throw std::system_error{errc::invalid_body, "Unknown product: " + product + "; name one of " + products::ProductNames()};
   }
   const std::string address = AddressFromBody(body);
-  model::Endpoint next = call.runtime.CurrentEndpoint();
+  products::ModelBinding next = call.runtime.CurrentModelBinding();
   const std::string protocol_name = json::ValueOrDefault<std::string>(body, "protocol", "");
   if (protocol_name.empty()) {
     throw std::system_error{errc::invalid_body, "Missing 'protocol'; name one of " +
-                         std::string(model::ProtocolNamesList())};
+                         std::string(products::ProtocolNamesList())};
   }
-  const std::optional<model::Protocol> parsed = model::ParseProtocol(protocol_name);
+  const std::optional<products::Protocol> parsed = products::ParseProtocol(protocol_name);
   if (!parsed) {
     throw std::system_error{errc::invalid_body, "Unknown protocol: " + protocol_name + "; name one of " +
-                         std::string(model::ProtocolNamesList())};
+                         std::string(products::ProtocolNamesList())};
   }
-  const model::Protocol protocol = *parsed;
-  const bool route_changed = next.vendor != *id || next.protocol != protocol;
+  const products::Protocol protocol = *parsed;
+  const bool route_changed = next.product != *id || next.protocol != protocol;
   if (route_changed) {
-    next.address = address.empty() ? model::DefaultAddressFor(*id, protocol) : address;
+    next.reasoning = products::ReasoningOptions{};
+    next.address = address.empty() ? products::DefaultAddressFor(*id, protocol) : address;
   } else if (!address.empty()) {
     next.address = address;
   } else if (json::HasKey(body, "address")) {
-    next.address = model::DefaultAddressFor(*id, protocol);
+    next.address = products::DefaultAddressFor(*id, protocol);
   }
-  next.vendor = *id;
+  next.product = *id;
   next.protocol = protocol;
   next.model = model;
   const auto read_number = [&body](std::string_view key, auto clear, std::string_view message,
@@ -649,12 +704,12 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     }
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
-  const auto read_float = [&body](std::string_view key, std::string_view message,
+  const auto read_float = [&body](std::string_view key, auto clear, std::string_view message,
                                   auto acceptable, auto set) {
     const std::string name(key);
     if (!json::HasKey(body, name)) return;
     if (body.at(name).is_null()) {
-      set(0.7f);
+      clear();
       return;
     }
     if (const std::optional<double> want = json::OptionalOrDefault<double>(body, name)) {
@@ -665,7 +720,7 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
-      "temperature", "must be between 0 and 2",
+      "temperature", [&next] { next.temperature = 0.7f; }, "must be between 0 and 2",
       [](double v) { return v >= 0.0 && v <= 2.0; },
       [&next](float v) { next.temperature = v; });
   read_number(
@@ -673,9 +728,17 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.max_tokens = v; });
   read_float(
-      "top_p", "must be above 0 and at most 1",
+      "top_p", [&next] { next.top_p.reset(); }, "must be above 0 and at most 1",
       [](double v) { return v > 0.0 && v <= 1.0; },
       [&next](float v) { next.top_p = v; });
+  read_float(
+      "frequency_penalty", [&next] { next.frequency_penalty.reset(); }, "must be between -2 and 2",
+      [](double v) { return v >= -2.0 && v <= 2.0; },
+      [&next](float v) { next.frequency_penalty = v; });
+  read_float(
+      "presence_penalty", [&next] { next.presence_penalty.reset(); }, "must be between -2 and 2",
+      [](double v) { return v >= -2.0 && v <= 2.0; },
+      [&next](float v) { next.presence_penalty = v; });
   read_number(
       "seed", [&next] { next.seed.reset(); }, "",
       [](std::int64_t) { return true; },
@@ -694,39 +757,59 @@ boost::json::value HandleApiSetEndpoint(Call& call, const boost::json::value& bo
       next.transcription_path = "/v1/audio/transcriptions";
     }
   }
-  // A key this route does not name is refused here rather than kept and
-  // ignored: a value in the file that means nothing is a failure to state, not a
-  // default to fall back on.
-  next.route_values.clear();
-  for (const std::string_view key : next.Route().keys) {
-    if (!json::HasKey(body, key)) continue;
-    const boost::json::value& raw = body.at(key);
-    if (raw.is_null()) continue;
-    next.route_values[std::string(key)] = raw;
+  if (json::HasKey(body, "reasoning_effort")) {
+    if (next.Route().reasoning_control != products::ReasoningControl::kEffort) {
+      throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};
+    }
+    const boost::json::value& raw = body.at("reasoning_effort");
+    if (raw.is_null()) {
+      next.reasoning.effort.reset();
+    } else if (!raw.is_string()) {
+      throw std::system_error{errc::invalid_body, "'reasoning_effort' must be a string"};
+    } else {
+      const std::string name = boost::json::value_to<std::string>(raw);
+      if (name == "auto") {
+        next.reasoning.effort.reset();
+      } else {
+        const std::optional<products::ReasoningEffort> effort = products::ParseReasoningEffort(name);
+        if (!effort) throw std::system_error{errc::invalid_body, "Unknown reasoning effort '" + name + "'"};
+        next.reasoning.effort = effort;
+      }
+    }
   }
-  if (next.RouteValue("thinking") == "default") {
-    throw std::system_error{errc::invalid_body, "'thinking' is 'default'; use 'auto'"};
+  if (json::HasKey(body, "reasoning_budget")) {
+    if (next.Route().reasoning_control != products::ReasoningControl::kBudget) {
+      throw std::system_error{errc::invalid_body, "This route does not carry a reasoning budget"};
+    }
+    const boost::json::value& raw = body.at("reasoning_budget");
+    if (raw.is_null()) {
+      next.reasoning.budget_tokens.reset();
+    } else if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{errc::invalid_body,
+                              "'reasoning_budget' must be a positive whole number of tokens"};
+    } else {
+      next.reasoning.budget_tokens = static_cast<int>(raw.as_int64());
+    }
   }
   if (json::HasKey(body, "api_key")) {
-    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the vendor's own variable, " +
-                          std::string(model::ApiKeyEnvFor(next.vendor))};
+    throw std::system_error{errc::invalid_body, "'api_key' is not read: the key is the product's own variable, " +
+                          std::string(products::ApiKeyEnvFor(next.product))};
   }
   for (const auto& [key, value] : body.as_object()) {
-    if (key == "vendor" || key == "protocol" || key == "address" || key == "model" ||
+    if (key == "product" || key == "protocol" || key == "address" || key == "model" ||
         key == "temperature" || key == "max_tokens" || key == "top_p" ||
+        key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
-        key == "context_window" || key.rfind("transcription_", 0) == 0) {
+        key == "context_window" || key == "reasoning_effort" ||
+        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0) {
       continue;
     }
-    if (!model::RouteNamesKey(next, key)) {
-      throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' does not belong to " +
-                           std::string(model::VendorName(next.vendor)) + " " +
-                           std::string(model::ProtocolName(next.protocol)) + "; it carries " +
-                           model::RouteKeyList(next)};
-    }
+    throw std::system_error{errc::invalid_body,
+                            "'" + std::string(key) + "' is not read by this build"};
   }
-  call.runtime.SwitchEndpoint(next);
-  return EndpointAsJson(call);
+  call.runtime.SwitchModelBinding(next);
+  call.runtime.ClearSettings();
+  return ModelBindingAsJson(call);
 }
 
 
@@ -776,11 +859,11 @@ boost::json::value HandleApiResetSettings(Call& call, const boost::json::value&)
 constexpr Route kRoutes[] = {
     {"/api/session", http::verb::get, &HandleApiSession, "", Audience::kAnyone, 200, false},
     {"/api/history", http::verb::get, &HandleApiHistory, "messages", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "endpoint", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "endpoint", Audience::kAnyone, 200, true},
-    {"/api/endpoint", http::verb::get, &HandleApiEndpoint, "", Audience::kAnyone, 200, false},
-    {"/api/endpoint", http::verb::post, &HandleApiSetEndpoint, "", Audience::kAnyone, 200, true},
-    {"/api/vendors", http::verb::get, &HandleApiVendors, "", Audience::kAnyone, 200, false},
+    {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "model_binding", Audience::kAnyone, 200, false},
+    {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "model_binding", Audience::kAnyone, 200, true},
+    {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "", Audience::kAnyone, 200, false},
+    {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
+    {"/api/products", http::verb::get, &HandleApiProducts, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},
     {"/api/rewind", http::verb::post, &HandleApiRewind, "", Audience::kAnyone, 200, true},
@@ -869,7 +952,7 @@ void DispatchHttpRequest(Runtime& runtime, std::mutex& io_mutex,
       if (!body.is_object() || !json::HasKey(body, "text") || !body.at("text").is_string()) {
         throw std::system_error{errc::invalid_body, "Missing or invalid 'text'"};
       }
-      const std::string wav = llm::Speak(runtime.CurrentEndpoint(), runtime.Http(),
+      const std::string wav = llm::Speak(runtime.CurrentModelBinding(), runtime.Http(),
                                          std::string(body.at("text").as_string()));
       res.set(http::field::content_type, "audio/wav");
       res.body() = wav;

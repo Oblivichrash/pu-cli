@@ -18,165 +18,39 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-include_directories(${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src)
-
 set(PU_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pu_build_config.hpp.in
     ${PU_GENERATED_INCLUDE_DIR}/pu/build_config.hpp
 )
-include_directories(${PU_GENERATED_INCLUDE_DIR})
 
+add_library(pu_public_headers INTERFACE)
+target_include_directories(pu_public_headers INTERFACE
+    ${PROJECT_SOURCE_DIR}/include
+    ${PU_GENERATED_INCLUDE_DIR}
+)
 
-
-add_library(pu_core STATIC
-    src/core/beast_http_client.cpp
-    src/core/config_error.cpp
-    src/core/error.cpp
-    src/core/logging.cpp
-    src/core/platform.cpp
-    src/core/process.cpp
-    src/core/retry.cpp
-    src/core/sse_parser.cpp
-    src/core/workspace_path.cpp
-)
-target_link_libraries(pu_core PUBLIC
-    spdlog::spdlog
-    Boost::json
-    Boost::headers
-    OpenSSL::SSL
-    OpenSSL::Crypto
-)
-if(WIN32)
-    target_link_libraries(pu_core PRIVATE crypt32)
-endif()
-
-add_library(pu_llm STATIC
-    src/llm/anthropic_provider.cpp
-    src/llm/content.cpp
-    src/llm/error.cpp
-    src/llm/field_capture.cpp
-    src/llm/model_check.cpp
-    src/llm/model_factory.cpp
-    src/llm/model_listing.cpp
-    src/llm/ollama_provider.cpp
-    src/llm/openai_protocol.cpp
-    src/llm/projection.cpp
-    src/llm/responses_provider.cpp
-    src/llm/streaming_provider.cpp
-    src/llm/speech.cpp
-    src/llm/transcribe.cpp
-    src/llm/vendor_table.cpp
-    src/llm/model/endpoint.cpp
-    src/llm/model/vendor.cpp
-    # One file per wire: its reply shape, its probe body, its factories and its catalogue.
-    src/llm/protocols/chat_completions.cpp
-    src/llm/protocols/messages.cpp
-    src/llm/protocols/ollama_native.cpp
-    src/llm/protocols/protocol_spec.cpp
-    src/llm/protocols/responses.cpp
-)
-target_link_libraries(pu_llm PUBLIC pu_core)
-
-add_library(pu_config STATIC
-    src/config/agent_setup.cpp
-    src/config/agents.cpp
-    src/config/agent_summary.cpp
-    src/config/endpoint_from_agent.cpp
-)
-target_link_libraries(pu_config PUBLIC pu_llm)
-
-add_library(pu_session STATIC
-    src/session/error.cpp
-    src/session/graph.cpp
-    src/session/paging/paging.cpp
-    src/session/request.cpp
-    src/session/session.cpp
-    src/session/settings.cpp
-    src/session/usage.cpp
-)
-target_link_libraries(pu_session PUBLIC pu_config)
-
-add_library(pu_mcp STATIC
-    src/mcp/client.cpp
-    src/mcp/error.cpp
-    src/mcp/http_transport.cpp
-    src/mcp/stdio_transport.cpp
-)
-target_link_libraries(pu_mcp PUBLIC pu_config)
-
-add_library(pu_tools STATIC
-    src/tools/ask_dir_tool.cpp
-    src/tools/bash.cpp
-    src/tools/policy.cpp
-    src/tools/read_file.cpp
-    src/tools/toolbox.cpp
-    src/tools/write_file.cpp
-)
-target_link_libraries(pu_tools PUBLIC pu_session)
-
-add_library(pu_runtime STATIC
-    src/runtime/answer.cpp
-    src/runtime/command_router.cpp
-    src/runtime/executor.cpp
-    src/runtime/runtime.cpp
-)
-target_link_libraries(pu_runtime PUBLIC pu_tools pu_mcp)
-
-add_library(pu_serve STATIC
-    src/serve/error.cpp
-    src/serve/error_status.cpp
-    src/serve/output_frames.cpp
-    src/serve/serve_http_routes.cpp
-    src/serve/serve_registry.cpp
-    src/serve/serve_server.cpp
-    src/serve/serve_runner.cpp
-    src/serve/serve_websocket.cpp
-)
-target_link_libraries(pu_serve PUBLIC pu_runtime)
-
-add_library(pu_cli STATIC
-    src/cli/ask.cpp
-    src/cli/cli_agents.cpp
-    src/cli/cli_check.cpp
-    src/cli/cli.cpp
-    src/cli/cli_dispatch.cpp
-    src/cli/cli_models.cpp
-    src/cli/cli_output.cpp
-    src/cli/cli_probe.cpp
-    src/cli/cli_setup.cpp
-    src/cli/models_command.cpp
-    src/cli/probe_command.cpp
-    src/cli/sse_command.cpp
-)
-target_link_libraries(pu_cli PUBLIC
-    pu_serve
-    Boost::program_options
-)
+# One CMakeLists per module, beside its sources. Each module's sources are listed
+# there by hand; the root only wires the modules together.
+add_subdirectory(src/core)
+add_subdirectory(src/llm)
+add_subdirectory(src/products)
+add_subdirectory(src/config)
+add_subdirectory(src/session)
+add_subdirectory(src/mcp)
+add_subdirectory(src/tools)
+add_subdirectory(src/runtime)
+add_subdirectory(src/serve)
+add_subdirectory(src/cli)
 
 add_executable(pu
     src/main.cpp
 )
+target_include_directories(pu PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu PRIVATE pu_cli)
-
-# The page is found relative to the executable, so a build tree without a sibling web/ serves
-# nothing.
-#
-# `POST_BUILD` alone copies only when `pu` is linked, so editing a stylesheet and running the
-# build again left the old file being served with every source green -- a page that is not the
-# one in the tree, and no build output saying so. The files are listed as inputs of a target of
-# their own, so touching one makes the copy run whether or not anything was compiled.
-file(GLOB_RECURSE PU_WEB_ASSETS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/*)
-add_custom_target(pu-web-assets ALL
-    COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:pu>/web
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/web
-            $<TARGET_FILE_DIR:pu>/web
-    DEPENDS ${PU_WEB_ASSETS}
-    COMMENT "Copying web assets beside pu"
-    VERBATIM
-)
-add_dependencies(pu-web-assets pu)
+# The page is served from the directory resolved at runtime: PU_WEB_DIR, then the directory
+# beside the executable, then the install prefix, then ./web. The build tree no longer copies
+# web/ beside pu; run from the project root or set PU_WEB_DIR to iterate on the page.
 
 option(BUILD_TESTS "Build unit tests" ON)
 if(BUILD_TESTS)

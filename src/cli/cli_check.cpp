@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 #include <boost/json.hpp>
 
@@ -16,17 +16,17 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/model/endpoint.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/text.hpp"
 #include "pu/core/workspace_path.hpp"
-#include "pu/paging/paging.hpp"
-#include "pu/tools/ask_dir_tool.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/tools/read_file.hpp"
-#include "pu/tools/toolbox.hpp"
-#include "pu/tools/write_file.hpp"
+#include "tools/paging.hpp"
+#include "tools/ask_dir_tool.hpp"
+#include "tools/bash.hpp"
+#include "tools/read_file.hpp"
+#include "tools/toolbox.hpp"
+#include "tools/write_file.hpp"
 
 #include "cli/cli_status.hpp"
 
@@ -37,10 +37,12 @@ namespace {
 namespace fs = std::filesystem;
 
 
-std::string ApiKeyState(const model::Endpoint& endpoint, std::vector<std::string>& warnings) {
-  const std::string env_name = std::string(model::ApiKeyEnvFor(endpoint.vendor));
+std::string ApiKeyState(const products::ModelBinding& endpoint, std::vector<std::string>& warnings) {
+  const std::string env_name = std::string(products::ApiKeyEnvFor(endpoint.product));
   if (!endpoint.api_key) {
-    if (model::VendorKeyRequired(endpoint.vendor)) warnings.push_back(env_name + " is not set");
+    if (products::RouteKeyRequired(endpoint.product, endpoint.protocol)) {
+      warnings.push_back(env_name + " is not set");
+    }
     return "(from " + env_name + ": not set)";
   }
   return "(from " + env_name + ": set, " + std::to_string(endpoint.api_key->size()) +
@@ -63,7 +65,7 @@ std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& w
 // The estimate a reader acts on: the definitions' serialized size at roughly four characters
 // per token. The mcp servers connect at run time, so their tools are not counted.
 std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path& workspace) {
-  paging::Pager pager;
+  tools::Pager pager;
   Toolbox box;
   const std::string sandbox =
       ResolveWorkspacePath(workspace, entry.security.sandbox_root).string();
@@ -92,21 +94,22 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   out << entry.name << "\n";
 
   if (!entry.description.empty()) out << "  description  " << entry.description << "\n";
-  out << "  vendor      " << model::VendorName(entry.endpoint.vendor) << "\n";
-  out << "  address         " << entry.endpoint.address << "\n";
-  out << "  model        " << entry.endpoint.model << "\n";
-  out << "  api_key      " << ApiKeyState(entry.endpoint, warnings) << "\n";
-  if (const std::string level = entry.endpoint.Thinking(); !level.empty()) {
-    out << "  thinking     " << level << "\n";
+  out << "  product      " << products::ProductName(entry.model_binding.product) << "\n";
+  out << "  address         " << entry.model_binding.address << "\n";
+  out << "  model        " << entry.model_binding.model << "\n";
+  out << "  api_key      " << ApiKeyState(entry.model_binding, warnings) << "\n";
+  if (entry.model_binding.reasoning.effort) {
+    out << "  reasoning    " << products::ReasoningEffortName(*entry.model_binding.reasoning.effort) << "\n";
+  } else if (entry.model_binding.reasoning.budget_tokens) {
+    out << "  reasoning    " << *entry.model_binding.reasoning.budget_tokens << " tokens\n";
+  } else {
+    out << "  reasoning    auto\n";
   }
-  if (const int budget = entry.endpoint.ThinkingBudget(); budget > 0) {
-    out << "  budget       " << budget << "\n";
+  if (entry.model_binding.max_tokens) {
+    out << "  max_tokens   " << *entry.model_binding.max_tokens << "\n";
   }
-  if (entry.endpoint.max_tokens) {
-    out << "  max_tokens   " << *entry.endpoint.max_tokens << "\n";
-  }
-  if (entry.endpoint.context_window) {
-    out << "  context      " << *entry.endpoint.context_window << "\n";
+  if (entry.model_binding.context_window) {
+    out << "  context      " << *entry.model_binding.context_window << "\n";
   }
   out << "  sandbox      " << SandboxState(entry.security, workspace, warnings) << "\n";
   if (!entry.security.forbidden_patterns.empty()) {

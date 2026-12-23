@@ -65,7 +65,7 @@ boost::json::value SerializeNode(const MessageNode& node) {
     out["content"] = BlocksToJson(receipt.content);
     out["tool_call_id"] = receipt.tool_call_id;
     out["tool_name"] = receipt.tool_name;
-    if (receipt.origin) out["origin"] = paging::OriginToJson(*receipt.origin);
+    if (receipt.origin) out["origin"] = OriginToJson(*receipt.origin);
   }
 
   return out;
@@ -114,7 +114,7 @@ bool DeserializeNode(const boost::json::value& value, MessageNode& out) {
     receipt.content = content;
     receipt.tool_call_id = json::ValueOrDefault<std::string>(value, "tool_call_id", "");
     receipt.tool_name = json::ValueOrDefault<std::string>(value, "tool_name", "");
-    if (json::HasKey(value, "origin")) receipt.origin = paging::OriginFromJson(value.at("origin"));
+    if (json::HasKey(value, "origin")) receipt.origin = OriginFromJson(value.at("origin"));
     out.payload = std::move(receipt);
     return true;
   }

@@ -4,14 +4,14 @@
 
 #include <string>
 
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/core/http_client.hpp"
 
 namespace pu::cli {
 
 struct ProbeOptions {
   std::string agent;
-  std::string vendor;
+  std::string product;
   std::string model;
   std::string prompt;
   std::string out_dir;
@@ -19,7 +19,7 @@ struct ProbeOptions {
   bool listing = false;
 };
 
-int RunProbe(const ProbeOptions& options, const model::Endpoint& endpoint,
+int RunProbe(const ProbeOptions& options, const products::ModelBinding& endpoint,
              http::HttpClient& http);
 
 }  // namespace pu::cli

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "pu/core/cancel.hpp"
 #include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
@@ -42,9 +41,9 @@ std::string StartedAtTicks(const std::string& stat_line) {
 
 }  // namespace
 
-CancelToken& ShutdownToken() {
-  static CancelToken token = std::make_shared<std::atomic<bool>>(false);
-  return token;
+CancellationSource& ShutdownToken() {
+  static CancellationSource source = MakeCancellationSource();
+  return source;
 }
 
 void SetupSignalHandler() {
@@ -52,7 +51,7 @@ void SetupSignalHandler() {
   if (!SetConsoleCtrlHandler(
           [](unsigned long type) {
             if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
-              ShutdownToken()->store(true, std::memory_order_release);
+              ShutdownToken().Request();
               return TRUE;
             }
             return FALSE;
@@ -63,15 +62,33 @@ void SetupSignalHandler() {
 #else
   struct sigaction sa {};
   sa.sa_handler = [](int) {
-    static std::atomic<bool>* raw = ShutdownToken().get();
-    raw->store(true, std::memory_order_release);
+    ShutdownToken().Request();
   };
   sigemptyset(&sa.sa_mask);
   sigaction(SIGINT, &sa, nullptr);
 #endif
 }
 
-bool ShutdownRequested() { return ShutdownToken()->load(std::memory_order_acquire); }
+bool ShutdownRequested() { return ShutdownToken().Token().IsCancelled(); }
+
+std::string OsName() {
+#ifdef _WIN32
+  return "Windows";
+#else
+  std::ifstream release("/etc/os-release");
+  std::string line;
+  while (std::getline(release, line)) {
+    if (line.rfind("PRETTY_NAME=", 0) == 0) {
+      std::string name{text::Trim(line.substr(std::string("PRETTY_NAME=").size()))};
+      if (name.size() >= 2 && name.front() == '"' && name.back() == '"') {
+        name = name.substr(1, name.size() - 2);
+      }
+      if (!name.empty()) return name;
+    }
+  }
+  return "unknown";
+#endif
+}
 
 int CurrentProcessId() {
 #ifdef _WIN32

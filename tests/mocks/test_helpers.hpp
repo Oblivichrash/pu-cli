@@ -2,13 +2,14 @@
 #pragma once
 
 #include "pu/core/logging.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/session/session.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -148,19 +149,20 @@ inline std::string PrintFileCommand(const std::string& path) {
 #endif
 }
 
+// Owns a unique temp directory for the lifetime of a test. Declare it before any Runtime or
+// socket that writes there so they are destroyed before cleanup on Windows.
 class ScopedTempDir {
  public:
-  explicit ScopedTempDir(const std::string& prefix) {
-    static std::atomic<int> seq{0};
-    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    path_ = std::filesystem::temp_directory_path() /
-            (prefix + std::to_string(stamp) + "_" + std::to_string(seq.fetch_add(1)));
+  explicit ScopedTempDir(const std::string& prefix) : path_(UniqueTempPath(prefix)) {
     std::filesystem::create_directories(path_);
   }
 
   ~ScopedTempDir() {
     std::error_code ec;
     std::filesystem::remove_all(path_, ec);
+    if (ec) {
+      std::cerr << "ScopedTempDir cleanup failed for " << path_ << ": " << ec.message() << '\n';
+    }
   }
 
   ScopedTempDir(const ScopedTempDir&) = delete;
@@ -176,28 +178,26 @@ class ScopedTempDir {
 
 namespace pu::tests {
 
-inline model::Endpoint EndpointOfType(model::VendorId type, const std::string& address,
-                                     const std::string& key = "") {
-  model::Endpoint cfg;
-  cfg.vendor = type;
-  cfg.protocol = model::DefaultRoute(type).protocol;
+inline products::ModelBinding ModelBindingOnProtocol(products::ProductId type, products::Protocol protocol,
+                                    const std::string& address, const std::string& key = "") {
+  products::ModelBinding cfg;
+  cfg.product = type;
+  cfg.protocol = protocol;
   cfg.address = address;
   cfg.model = "the-active-model";
   if (!key.empty()) {
     cfg.api_key = key;
-  } else if (model::VendorKeyRequired(type)) {
-    // A vendor that reads a key is given one, so a test about the wire is not
+  } else if (products::RouteKeyRequired(type, protocol)) {
+    // A route that reads a key is given one, so a test about the wire is not
     // also a test about the key.
     cfg.api_key = "test-key";
   }
   return cfg;
 }
 
-inline model::Endpoint EndpointOnProtocol(model::VendorId type, model::Protocol protocol,
-                                    const std::string& address, const std::string& key = "") {
-  model::Endpoint cfg = EndpointOfType(type, address, key);
-  cfg.protocol = protocol;
-  return cfg;
+inline products::ModelBinding ModelBindingOfType(products::ProductId type, const std::string& address,
+                                     const std::string& key = "") {
+  return ModelBindingOnProtocol(type, products::DefaultRoute(type).protocol, address, key);
 }
 
 }  // namespace pu::tests

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <span>
@@ -14,9 +15,9 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/llm/projection.hpp"
-#include "llm/request_style.hpp"
 #include "pu/llm/llm_provider.hpp"
+#include "pu/llm/projection.hpp"
+#include "pu/llm/request_style.hpp"
 
 namespace pu {
 
@@ -25,6 +26,9 @@ class StreamingProvider : public LLMProvider {
   ~StreamingProvider() override = default;
 
   ChatResult Chat(const ChatRequest& request) final;
+  boost::asio::awaitable<ChatResult> ChatAsync(
+      const ChatRequest& request, boost::asio::io_context& ioc,
+      CancellationToken cancel_token = CancellationToken::None()) override;
 
  protected:
   StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,
@@ -39,10 +43,8 @@ class StreamingProvider : public LLMProvider {
   virtual std::string BuildRequest(const ChatRequest& request) const = 0;
   virtual void ResetTurnState() {}
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
+  virtual void StreamSentinel() {}
 
-  // What a provider's own status means for this route. The status itself is not kept on the
-  // failure -- an error is what a caller does next, not a number -- so the route that has a
-  // hint to offer asks for the one status it speaks about.
   virtual std::string_view StatusHint(unsigned status) const {
     (void)status;
     return {};
@@ -60,10 +62,12 @@ class StreamingProvider : public LLMProvider {
   void SetPayloadLookup(llm::PayloadLookup lookup) { payload_lookup_ = std::move(lookup); }
   const llm::PayloadLookup& PayloadForTurn() const { return payload_lookup_; }
 
+  void SetConversationId(std::string conversation_id) {
+    request_style_.conversation_id = std::move(conversation_id);
+  }
+
   void SetRetryPolicy(core::RetryPolicy policy) { retry_ = policy; }
   const core::RetryPolicy& RetryPolicyForTurn() const { return retry_; }
-
-
 
   // `starts_block` marks a boundary the provider reported itself (for example
   // Anthropic's content_block_start), or a kind change the accumulator sees.
@@ -75,18 +79,13 @@ class StreamingProvider : public LLMProvider {
   void MarkTextStart(const ChatRequest& request);
   void AppendToolCall(ToolCall call);
 
-  // What the provider sent this turn that no parser read, by dotted path, the first value
-  // winning. Containers ride capped; the whole record is capped per turn. It rides the
-  // turn's own record, so a vendor's new field is data rather than a silence.
   void NoteUnread(std::string path, const boost::json::value& value);
-  // Every key of `object` that is not in `read` is noted under `path.key`.
   void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
                       std::initializer_list<std::string_view> read);
+  void NoteUnreadKeys(const boost::json::value& object, std::string_view path,
+                      std::span<const std::string_view> read);
   boost::json::value TakeUnread();
 
-  // Set by a provider that reports a text block start before its first delta.
-  // The next AppendContent opens a new stored block even when the first delta
-  // arrives without its own boundary flag.
   bool text_start_pending_ = false;
   std::string text_start_pending_id_;
 
@@ -103,6 +102,7 @@ class StreamingProvider : public LLMProvider {
   Accumulators acc_;
   bool delivered_this_attempt_ = false;
   bool delivered_this_turn_ = false;
+  bool saw_data_event_ = false;
 
  private:
   boost::json::object unread_;
@@ -110,7 +110,10 @@ class StreamingProvider : public LLMProvider {
   bool unread_truncated_ = false;
 
  private:
-  void Attempt(const ChatRequest& request);
+  boost::asio::awaitable<void> AttemptAsync(
+      const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token);
+  boost::asio::awaitable<void> RunWithRetryAsync(
+      const ChatRequest& request, boost::asio::io_context& ioc, CancellationToken cancel_token);
 
   std::string address_;
   std::string endpoint_path_;
@@ -119,7 +122,6 @@ class StreamingProvider : public LLMProvider {
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;
 
-  // The endpoint keys a model refused, and what the reader is told about it.
   std::vector<std::string> refused_keys_;
   std::string notice_;
 };

@@ -121,7 +121,7 @@ boost::json::value StoredConversation(pu::tests::ServeHarness& harness) {
 void WaitForTheTurnToReachTheEndpoint(pu::tests::ServeHarness& harness) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
   while (std::chrono::steady_clock::now() < deadline) {
-    if (harness.EndpointRequests() > 0) return;
+    if (harness.ChatRequests() > 0) return;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   FAIL("the turn never reached the endpoint");
@@ -233,9 +233,8 @@ class ThinkingThenToolEndpoint : public pu::tests::FakeHttpServer {
 };
 
 // A messages endpoint whose first reply writes text and then calls write_file,
-// and whose second reply writes more text. It reproduces the live-order bug:
-// both text spans used to be streamed under one block id, so the second span
-// appeared at the first block's position until the page was refreshed.
+// and whose second reply writes more text. Each text span has its own block id,
+// including the span that follows the tool call.
 class TextThenToolEndpoint : public pu::tests::FakeHttpServer {
  public:
   TextThenToolEndpoint()
@@ -539,7 +538,9 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   REQUIRE(usage->at("payload").at("total_tokens").as_int64() == 4319);
 
   REQUIRE(FrameType(frames.back()) == "done");
-  REQUIRE(FrameType(*(usage + 1)) == "done");
+  // After usage comes block_end (closing the text block), then done
+  REQUIRE(FrameType(*(usage + 1)) == "block_end");
+  REQUIRE(FrameType(*(usage + 2)) == "done");
 
   pu::tests::FakeEndpoint::ReportUsage(1234, 56);
 }

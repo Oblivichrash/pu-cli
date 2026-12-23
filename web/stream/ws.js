@@ -106,7 +106,6 @@ function releaseSupersededSocket() {
 }
 
 function handleDone(payload) {
-  const replyBlocks = PU.currentAssistantBlocks;
   if (PU.currentAssistantEl) {
     if (PU.currentAssistantBlocks.length === 0) {
       removeCurrentAssistantMessage();
@@ -123,8 +122,7 @@ function handleDone(payload) {
     createSystemMessage("Stopped.");
     PU.stopRequested = false;
   }
-  if (payload && payload.model) setEndpointLabel(PU.vendorShown, payload.model);
-  speakReply(replyBlocks);
+  if (payload && payload.model) setModelBindingLabel(PU.productShown, payload.model);
 }
 
 function handleError(payload) {

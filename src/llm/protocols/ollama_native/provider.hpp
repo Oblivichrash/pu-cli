@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include "pu/core/http_client.hpp"
+#include "pu/llm/request_style.hpp"
+#include "pu/llm/route_adapter.hpp"
+#include "pu/llm/streaming_provider.hpp"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <boost/json.hpp>
+
+namespace pu {
+
+class OllamaNativeProvider : public StreamingProvider {
+ public:
+  struct Config {
+    products::Protocol protocol = products::Protocol::kOllamaNative;
+    std::string address;
+    std::string model;
+    float temperature = 0.7f;
+    std::string api_key;
+    llm::RequestStyle request_style;
+    std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
+    products::NativeReasoning reasoning;
+    std::optional<float> top_p;
+    std::optional<int> seed;
+    std::vector<std::string> stop;
+  };
+
+  explicit OllamaNativeProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
+  ~OllamaNativeProvider() override = default;
+
+ protected:
+  std::string LogTag() const override { return "Ollama"; }
+
+  std::string BuildRequest(const ChatRequest& request) const override;
+  void ParseData(std::string_view event, std::string_view data,
+                 const ChatRequest& request) override;
+  bool FramesBareLines() const override { return true; }
+
+ private:
+  void HandleJsonToken(const boost::json::value& j, const ChatRequest& request);
+
+  Config config_;
+};
+
+}  // namespace pu

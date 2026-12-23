@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/tools/write_file.hpp"
+#include "tools/write_file.hpp"
 
 #include "pu/core/json.hpp"
 

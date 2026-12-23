@@ -13,6 +13,14 @@
 
 namespace pu::session {
 
+struct TurnBinding {
+  std::string agent;
+  std::string product;
+  std::string protocol;
+  std::string address;
+  std::string model;
+};
+
 struct TurnUsage {
   std::string node_id;
   std::int64_t duration_ms = 0;
@@ -24,10 +32,9 @@ struct TurnUsage {
   std::optional<Cost> cost;
   std::optional<int> reasoning_tokens;
   // What the provider sent this turn that no parser read, by dotted path. It is the turn's
-  // own record of a vendor's unmodeled fields, carried for whoever reads the session next.
+  // own record of a product's unmodeled fields, carried for whoever reads the session next.
   boost::json::value unread;
-  std::string model;
-  std::string vendor;
+  TurnBinding binding;
 };
 
 struct SessionUsageTotal {

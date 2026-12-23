@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/cli/cli.hpp"
+#include "cli/cli.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -75,9 +75,11 @@ int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage,
   return WithInitializedRuntime(
       runtime,
       [&] {
+        detail::CliOutput output;
         ExecutionResult result =
-            runtime.ProcessInput(prompt, platform::ShutdownToken(), nullptr,
-                                 platform::ShutdownToken(), std::move(carried), false);
+            runtime.ProcessInput(prompt, platform::ShutdownToken().Token(), output,
+                                 platform::ShutdownToken().Token(), std::move(carried), false);
+        output.Finish();
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);
         detail::PrintNotice(result);
@@ -127,9 +129,11 @@ int RunChatWithAgent(Runtime& runtime, std::vector<Runtime::Attachment> first) {
       if (input == "/exit" || input == "/quit") break;
 
       try {
+        detail::CliOutput output;
         ExecutionResult result =
-            runtime.ProcessInput(input, platform::ShutdownToken(), nullptr,
-                                 platform::ShutdownToken(), std::move(first));
+            runtime.ProcessInput(input, platform::ShutdownToken().Token(), output,
+                                 platform::ShutdownToken().Token(), std::move(first));
+        output.Finish();
         first.clear();
         ::pu::runtime::PrintAnswer(result, std::cout);
         detail::PrintFailure(result);

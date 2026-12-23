@@ -1,105 +1,96 @@
 # Layout
 
-Where a file goes, which library it links, and which direction an `#include` may point. The endpoint and protocol contract is stated in [configuration.md](configuration.md#endpoint-and-protocol-contract). These are the three facts a contributor needs before writing the first line of a new module.
+Where a file belongs and which direction its dependencies may point. [configuration.md](configuration.md) owns the external model-binding contract; [providers.md](providers.md) owns the wire differences.
 
-The layering is enforced by the linker and stated here so a build failure says where a new file belongs.
+## Dependencies
 
-## Tech Stack
+- **Boost.Beast / Asio** — HTTP and WebSocket client and server.
+- **Boost.JSON** — every JSON surface, through `include/pu/core/json.hpp`.
+- **Boost.ProgramOptions** — CLI parsing.
+- **OpenSSL** — TLS.
+- **spdlog** — logging.
 
-What each dependency is for:
-
-- **Boost.Beast** — HTTP/WebSocket server (`pu serve`) and HTTP client (`BeastHttpClient`), built on top of **Boost.Asio**.
-- **Boost.Asio** — asynchronous I/O core underneath Beast.
-- **Boost.JSON** — JSON parsing/serialization (config, session persistence, WebSocket protocol, MCP, REST API).
-- **Boost.ProgramOptions** — CLI option parsing.
-- **OpenSSL** — TLS for `https://`/`wss://` connections in `BeastHttpClient`.
-- **spdlog** — structured logging.
-
-All JSON goes through `boost::json::value`; `include/pu/core/json.hpp` is a thin layer over it (`parse`, `serialize`, `ValueOrDefault`, `HasKey`, `PrettyPrint`) so the fallback for an absent member lives in one place. Each helper carries its own contract where it is declared, and the rule for every JSON surface — config, a stream frame, a config file missing a field degrades the same way a stream frame does — is stated in [errors.md](errors.md).
+`core/` is the leaf. Higher modules may read it; it never reads them. The linker enforces the edges below.
 
 ## The tree
 
-One directory under `src/` is one module, and one module is one CMake target: the name is the directory, the sources are listed by hand in `CMakeLists.txt` -- a new file is one reviewed line -- and each module links only the modules it reads. The tree is layered bottom-up — `core/` holds dependency-free primitives, the domain modules stack above it, the integrations hang off the layers they read, and the orchestration lives in `runtime/`.
-
-```
+```text
 src/
-├── tools/          # integration: the tools the model invokes
-├── cli/                  # the commands a human or a shell invokes, their flags and output
-├── config/               # agents.json: entries, setup, the endpoint they name
-├── core/                 # logging, platform, HTTP client, SSE, retry; the lowest error categories
-├── llm/                  # the providers, the vendor table, the endpoint
-│   ├── model/            # the endpoint, the vendor, the route
-│   └── protocols/        # one file per wire
-├── mcp/                  # integration: transports, JSON-RPC client
-├── runtime/              # runtime, executor, command router
-├── serve/                # `pu serve`: listener, REST routes, WebSocket, server registry
-├── session/              # Session, Conversation, message graph, usage
-│   └── paging/           # the buffers a session can still read
-└── main.cpp              # the executable's entry point
+├── core/       # logging, platform, process, HTTP, SSE, retry, base errors
+├── llm/        # providers and wire protocols
+│   └── protocols/    # one directory per wire protocol
+├── products/   # the product vocabulary, one library per product, and the registry
+├── config/     # agents.json, setup, resolved bindings and the pager budget
+├── session/    # conversation graph, usage and receipt provenance
+├── tools/      # tools the model invokes, and the pager their results are read through
+├── mcp/        # MCP transports and client
+├── runtime/    # runtime, executor and command router
+├── serve/      # HTTP/WebSocket server
+├── cli/        # commands, flags and terminal output
+└── main.cpp
 ```
 
-`tools/` keeps the tools the model invokes — classes built against `Tool` and registered in a `Toolbox`. The commands a human invokes live in `cli/` beside their flags, so the one name `tools` says one thing again.
+Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. The product vocabulary's implementation compiles into the registry target beside it, so `src/products/` is one self-contained module. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
 
-The `include/pu/` tree is what another module may include, and nothing wider: a header only its own module and its tests read lives under `src/<module>/`, and a test includes it through the src tree. Implementation-only headers live under their `src/<module>/` directory. `include/pu/llm/protocol_spec.hpp` is the family-level header for `src/llm/protocols/`, and `include/pu/paging/origin.hpp` has its implementation in `src/session/paging/paging.cpp`.
+`include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
 
-`src/serve/serve_server.cpp` owns the server lifecycle; `cli_dispatch.cpp` only calls `pu::serve::RunServer`. The whole server lives under `src/serve/`.
+Each protocol owns a directory under `src/llm/protocols/` with its provider and specification, and its sources are listed in `src/llm/CMakeLists.txt`. A protocol is not a target: the wire implementations share the base's provider machinery, and splitting them off would add targets without adding a boundary.
 
-`web/` is the page the server mounts, served straight from the directory the server resolved. Scripts are grouped into `core/`, `blocks/`, `input/`, `shell/` and `stream/` by responsibility; the directories are a map, not a module system, and the load order in `web/index.html` stays the dependency order. Adding a module means adding the file, its `<script>` tag, and making it visible to the recursive CMake asset dependency and the page-rule test. A target that names a directory, or is not there, is a `404` rather than a read of the directory. Its module split is described in [web/ui.md](web/ui.md).
+`web/` is served from the directory resolved at runtime. Its scripts are grouped by responsibility, not by module system; `web/index.html` is the load order. [web/ui.md](web/ui.md) owns that split.
 
-## The modules
+## Module edges
 
-The build is static libraries, one per module, each linking only the ones its table row names. The table is the whole build's shape, read as edges rather than as a picture:
-
-| Module | Links | Holds |
+| Module | Links | Owns |
 |---|---|---|
-| `pu_core` | nothing (the bottom) | logging, platform, the process runner, the HTTP client, the event parser, the lowest error categories |
-| `pu_llm` | `pu_core` | the providers, their protocols, the vendor table, the endpoint |
-| `pu_config` | `pu_llm` | what `agents.json` says: the agent table, the summary, the servers a turn may reach |
-| `pu_session` | `pu_config` | the conversation graph, usage, the pager |
-| `pu_mcp` | `pu_core`, `pu_config` | integration: MCP servers over stdio and HTTP |
-| `pu_tools` | `pu_session` | integration: the tools the model invokes |
-| `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | the executor, the command router, the toolbox assembly |
-| `pu_serve` | `pu_runtime` | the page and the API a browser talks to |
-| `pu_cli` | `pu_serve` | the commands, their flags, their output |
+| `pu_core` | nothing | base services and the lowest error categories |
+| `pu_llm` | `pu_core` | providers and protocols |
+| `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
+| `pu_product_registry` | all products, `pu_llm` | the product vocabulary, the explicit product list and route readers |
+| `pu_config` | `pu_product_registry` | agent table, setup, resolved bindings and the pager budget |
+| `pu_session` | `pu_config` | conversation, usage and receipt provenance |
+| `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
+| `pu_tools` | `pu_session` | built-in tools, policy and the pager their results are read through |
+| `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
+| `pu_serve` | `pu_runtime` | Web API and page serving |
+| `pu_cli` | `pu_serve` | human-facing commands and output |
 
-`pu_cli` is the one top layer, and the `pu` executable is its only entry point: there is no second binary that reaches a layer below it. `probe` and `models` read a provider without a session — one capture and two reports from the probe, one catalogue and the entry it would write from the models layer — and live in `pu_cli` because that is what removes a second entry point without moving their code to a layer that would have to know about a turn.
+`pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 
-`pu_core` holds only what has no dependencies of its own. Its headers may still name the module that owns the concept, and it compiles the error categories of the lower layers that raise them: `config::errc` is raised in `llm` (a vendor refusing an endpoint the configuration described), so its category lives in `core`. A file in the bottom is linked by everything above, so a formatter for `pu sse`'s output belongs in `pu_cli` rather than at the bottom — the bottom would give `pu_llm` a formatting it has no use for.
+A record belongs to the layer that parses it. `McpServerConfig` and `SecurityPolicy` therefore live in `config/`, while `mcp/` and `tools/` read them; reversing that edge creates a cycle.
 
-### Adding a module
+## Product, route and protocol
 
-A module that talks to an external system — `mcp` today, `oidc` when it arrives — is a directory beside the other integrations, an `add_library` block in `CMakeLists.txt`, and a consumer in `runtime`. Nothing else moves: the sources are listed by hand in that block, the public headers go in `include/pu/<module>/`, the error category it raises compiles into the lowest module that raises it, and the dependency edge names only what the module actually reads.
+A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol.
 
-## Dependency direction
+`include/pu/products/product.hpp` owns the public vocabulary:
 
-Includes point one way: `core/` is a leaf, `config/` and `llm/` build on it, and `mcp/`, `tools/`, `session/`, and the orchestration headers build on those. No directory includes one that sits above it, and `config/` in particular never reaches `mcp/`.
+- `ProductId` names the products this build carries.
+- `Product` holds identity, its key environment and its `routes`.
+- `RouteSpec` holds the protocol, default address, route adapter factory, key requirement, reasoning control, usage shape and billing.
+- `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
 
-The rule holds because a record belongs to the layer that *parses* it, not the layer that *uses* it. `config/mcp_server.hpp` and `config/security_policy.hpp` are leaf headers holding plain data — `McpServerConfig` (read from `agents.json`) and `SecurityPolicy` — so `mcp/client.hpp` and `tools/tool.hpp` include them rather than the reverse. Before the split both were declared next to their consumers, which made `tools/` depend on `config/` depending on `mcp/`: a cycle that pulled the whole transport layer into any header naming a `Tool`.
+The protocol owns the path, provider, request body, stream framing, tool shape and attachment encoding. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them.
 
-### Delegation
+A product route owns the facts that belong to one product speaking one protocol. Its `RouteAdapter` reads the catalogue, supplies headers, maps canonical reasoning values to native words, classifies native business codes and performs product-specific request rewrites. The adapter lives under `src/products/<product>/`; shared adapter construction lives in `src/products/support.hpp`. The catalogue endpoint is a product fact, so the route chooses its reader rather than inheriting one from the protocol.
 
-`ask_dir` asks through `ToolContext::delegate`, a callback supplied by `Executor` and bound to `Runtime::Delegate`. The tool states a question; the layer that can answer one supplies the answer. No implementation-only header declared by a lower layer is implemented by a higher layer.
+Canonical user values live in `include/pu/products/reasoning.hpp`. A normalized model profile lives in `include/pu/products/profile.hpp`. The runtime, session, CLI and Web API speak those values; native reasoning words stay inside a product adapter.
 
-## Gates, protocols and providers
+A product's listed routes are the support matrix. `products::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
 
-Three facts about a vendor that look alike are three different things: a **protocol** is *how to talk*, a **vendor** is *which product*, and a connection is *where*.
+## Usage and billing
 
-`model/vendor.hpp` holds the middle one: `VendorId` names the vendors a build carries, `Vendor` is `{id, name, api_key_env, key_required, prefixes_agent_name, billing, protocols}`, and `Vendors()` / `FindVendor()` / `VendorForId()` answer from one explicit table. A fourth kind of fact sits inside the first: a product may answer more than one **protocol**, so `protocols` is an array of `RouteSpec` — a protocol, its default address, the catalogue it answers with, and the product facts that ride a specific route: `billing`, `transcription_path`, `attachments`, and the two halves of a client fingerprint it may have to send, `static_headers` and `per_turn_headers`. The path it is reached at, the provider that answers it and the probe body it takes are the protocol's, and a route reads them from the protocol rather than copying them: a route that copied them could disagree with the protocol it names. Every vendor lives in `src/llm/vendor_table.cpp` with its neighbours: a vendor is mostly a table row plus the mapping from the endpoint config to its protocol's config, and those mappings are only readable as a set — side by side, a field one vendor fills and another drops is visible, and in one file per vendor it is not. The makers share `FillProtocolConfig`, which is why the Ollama mapping cannot drift from the OpenAI one. The rows that take everything their protocol offers are written through `ListedRoute`, which spells the catalogue out once, so a maker added to `RouteSpec` reaches every such row rather than the ones a tired hand remembered. The three that differ — `openai` with its second route, `tencent` with three protocols and its own makers, `llamacpp` with a transcription path — stay written out where the difference is.
+`products::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
 
-A row lists what is unusual, not what is permitted: `model::EffectiveRoute` answers for a protocol a product never listed by assembling one from the protocol table and caching it, so the only question left is whether the product can speak it at all — `NeedsProductStyling`, which is true for a product whose requests must carry `static_headers` or `per_turn_headers` and which lists no route for the protocol asked for. That is the one `protocol` an endpoint may not name, and it is refused at load rather than fallen back from.
+`products::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
 
-The table and the readers live in one library. `src/llm/model/` holds the endpoint, the vendor and the route; `src/llm/` holds the providers and the rows that name them. The rows need the factories and the factories need the endpoint, so the two directories are one layer and `pu_llm` is the target that holds both. A program reads the table without installing anything: `model::Vendors()` answers from the one table there is.
-
-Billing follows the same split. What a call costs is read in the protocol layer, through `ResponseShape`: one vendor names the field `credit`, another names nothing at all, and the difference never leaves `TokenUsage::credit`. The upper layers never branch on which vendor is in use — there is no `if (cfg.vendor == kTencent)` in the code above the protocol, and a turn's usage is the sum over every round its tool loop ran, accumulated in the executor.
-
-`agents.json` names a vendor through `vendor`, and a missing or unknown name is refused rather than defaulted, so an endpoint never reaches an address its author did not choose. The field is what a stored config carries, and one parser resolves the name.
-
-A protocol stays what it was — the implementation of how a vendor talks. `openai` and `ollama` each keep their protocol and provider in one class; a change to the SSE parse and a change to a vendor's headers are therefore separate facts, one in the protocol and one in the route table. `anthropic` is a third protocol rather than a variant of `openai`: the text arrives as a list of content blocks rather than one string, the frame type is named by the SSE `event:` field rather than a field inside the JSON, the system prompt is a request field rather than a message, and the key travels in `x-api-key` rather than a bearer. `AnthropicProvider` is therefore the one place in the layer where two representations of a message meet, and it is the file to read first when that translation goes wrong. A product that offers more than one protocol is the `protocols` array above rather than a layer between the vendor and the protocol: `tencent` answers `chat` at `/v2` and `messages` at `/v1`, and `openai` answers `chat` and `responses`, with the endpoint's `protocol` choosing which. The first route is the default the wizard writes into `protocol`; a runtime endpoint always names one. [providers.md](providers.md) is the per-field table.
-
-## Adding one
+## Adding code
 
 | What | Where it lands |
 |---|---|
-| A new vendor | A row in `src/llm/vendor_table.cpp`; a product that speaks an existing protocol needs no new class. The recipe in full is under [Gates, protocols and providers](#gates-protocols-and-providers) below. |
-| A new module directory | A directory under `src/`, an `add_library` block in `CMakeLists.txt` naming its sources and the edges it reads, and `include/pu/<module>/` beside it. The recipe in full is under [Adding a module](#adding-a-module). |
-| A new file in an existing module | That module's directory, and a line for the file in the module's `add_library` source list. |
+| A product | `src/products/<product>/`, its own `CMakeLists.txt` and static library, and one registry entry |
+| A protocol | `src/llm/protocols/`, one `ProtocolSpec` row, and a provider only if its parser differs |
+| A file in a module | that module's directory and its hand-written CMake source list |
+| A public value type | `include/pu/<module>/`; implementation-only details stay under `src/<module>/` |
+| A new integration | a module beside `tools/` or `mcp/`, with one dependency edge from `runtime/` |
+
+The detailed wire differences and onboarding steps are in [providers.md](providers.md).

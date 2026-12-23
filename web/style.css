@@ -722,7 +722,7 @@ main {
   user-select: none;
 }
 
-#status-vendor { max-width: 140px; }
+#status-product { max-width: 140px; }
 #status-model { max-width: 180px; }
 #status-tools { max-width: 120px; }
 
@@ -829,13 +829,13 @@ main {
 #settings-reset:hover { color: var(--ink); }
 #settings-reset:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.vendor-actions {
+.product-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
 }
-.vendor-button {
+.product-button {
   background: transparent;
   color: var(--ink-light);
   border: 1px solid var(--border);
@@ -847,13 +847,13 @@ main {
   cursor: pointer;
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.vendor-button:hover { color: var(--ink); border-color: var(--ink-light); }
-.vendor-button-primary {
+.product-button:hover { color: var(--ink); border-color: var(--ink-light); }
+.product-button-primary {
   background: var(--accent);
   color: var(--paper);
   border-color: var(--accent);
 }
-.vendor-button-primary:hover {
+.product-button-primary:hover {
   background: color-mix(in srgb, var(--accent) 82%, #000);
   border-color: color-mix(in srgb, var(--accent) 82%, #000);
   color: var(--paper);
@@ -1055,7 +1055,7 @@ dialog:not([open]) { display: none; }
 .config-section { display: flex; flex-direction: column; gap: 8px; }
 #config-dialog .tool-list li { font-size: 12px; }
 
-.endpoint-error {
+.model-binding-error {
   font-size: 12px;
   color: var(--warn);
   line-height: 1.4;

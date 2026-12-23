@@ -7,28 +7,29 @@ PU.announce = showNotice;
 PU.composer.messagesEl = document.getElementById("messages");
 PU.composer.inputEl = document.getElementById("input");
 PU.composer.sendBtn = document.getElementById("send");
-PU.composer.vendorSelect = document.getElementById("vendor-select");
+PU.composer.productSelect = document.getElementById("product-select");
 PU.composer.protocolSelect = document.getElementById("protocol-select");
-PU.composer.addressInput = document.getElementById("endpoint-address");
+PU.composer.addressInput = document.getElementById("model-binding-address");
 PU.composer.settingsRows = document.getElementById("settings-rows");
 PU.composer.settingsReset = document.getElementById("settings-reset");
 
 PU.composer.settingsReset.addEventListener("click", resetSettings);
-const followVendor = () => {
-  const vendor = PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "";
-  if (!vendor) return;
-  PU.protocolShown = vendorDefaultProtocol(vendor);
-  renderProtocolChoices(vendor, PU.protocolShown);
+const followProduct = () => {
+  const product = PU.composer.productSelect ? PU.composer.productSelect.value : "";
+  if (!product) return;
+  PU.protocolShown = productDefaultProtocol(product);
+  renderProtocolChoices(product, PU.protocolShown);
   followProtocol();
 };
-PU.composer.vendorSelect.addEventListener("change", followVendor);
+PU.composer.productSelect.addEventListener("change", followProduct);
 
 const followProtocol = () => {
-  const vendor = PU.composer.vendorSelect ? PU.composer.vendorSelect.value : "";
+  const product = PU.composer.productSelect ? PU.composer.productSelect.value : "";
   const protocol = PU.composer.protocolSelect ? PU.composer.protocolSelect.value : "";
   PU.protocolShown = protocol;
-  if (PU.composer.addressInput) PU.composer.addressInput.value = routeAddress(vendor, protocol);
-  loadModelsFor(vendor, protocol);
+  if (PU.composer.addressInput) PU.composer.addressInput.value = routeAddress(product, protocol);
+  renderReasoningChoices();
+  loadModelsFor(product, protocol);
 };
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);
 PU.composer.sendBtn.addEventListener("click", sendMessage);

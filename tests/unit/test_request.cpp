@@ -3,7 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/process.hpp"
-#include "pu/paging/paging.hpp"
+#include "pu/session/origin.hpp"
+#include "tools/paging.hpp"
 #include "pu/session/request.hpp"
 
 #include <boost/json.hpp>
@@ -72,27 +73,26 @@ void AssertPairsIntact(const std::vector<ChatMessage>& messages) {
 
 }  // namespace
 
-TEST_CASE("The system inputs come before the stored turns", "[request]") {
+TEST_CASE("The system prompt comes before the stored turns", "[request]") {
   session::MessageGraph graph;
   AppendUser(graph, "hello");
   graph.AppendAfterLeaf(Assistant("hi"));
 
   session::RequestInputs inputs;
   inputs.system_prompt = "be brief";
-  inputs.environment = "=== Environment ===";
 
   const std::vector<ChatMessage> messages = session::BuildRequestPath(graph, inputs);
 
   REQUIRE(messages.size() == 3);
   REQUIRE(messages[0].role == "system");
-  REQUIRE(messages[0].Text() == "be brief\n\n=== Environment ===");
+  REQUIRE(messages[0].Text() == "be brief");
   REQUIRE(messages[1].role == "user");
   REQUIRE(messages[1].Text() == "hello");
   REQUIRE(messages[2].role == "assistant");
   REQUIRE(messages[2].Text() == "hi");
 }
 
-TEST_CASE("Each system input is optional", "[request]") {
+TEST_CASE("The system prompt is optional", "[request]") {
   session::MessageGraph graph;
   AppendUser(graph, "hello");
 
@@ -101,12 +101,6 @@ TEST_CASE("Each system input is optional", "[request]") {
   auto messages = session::BuildRequestPath(graph, prompt_only);
   REQUIRE(messages.size() == 2);
   REQUIRE(messages[0].Text() == "be brief");
-
-  session::RequestInputs environment_only;
-  environment_only.environment = "=== Environment ===";
-  messages = session::BuildRequestPath(graph, environment_only);
-  REQUIRE(messages.size() == 2);
-  REQUIRE(messages[0].Text() == "=== Environment ===");
 
   messages = session::BuildRequestPath(graph, session::RequestInputs{});
   REQUIRE(messages.size() == 1);
@@ -224,15 +218,15 @@ std::string PageJson(const std::string& source, const std::string& buffer,
   extent.bytes = text.size();
   extent.retained = 3;
 
-  const paging::Buffer run(buffer, source, verdict, text, extent, rank);
-  const paging::Page page{text, 1, 3, std::nullopt, std::nullopt};
+  const tools::Buffer run(buffer, source, verdict, text, extent, rank);
+  const tools::Page page{text, 1, 3, std::nullopt, std::nullopt};
 
   boost::json::object result{{"success", true},
                              {"blocked", false},
                              {"output", text},
                              {"error", ""},
                              {"exit_code", 0}};
-  for (const auto& field : paging::Envelope(run, page)) result[field.key()] = field.value();
+  for (const auto& field : tools::Envelope(run, page)) result[field.key()] = field.value();
   return boost::json::serialize(result);
 }
 
@@ -242,7 +236,7 @@ void AppendPage(session::MessageGraph& graph, const std::string& source, const s
   receipt.tool_call_id = "call";
   receipt.tool_name = "execute_bash";
   receipt.content = TextContent(PageJson(source, buffer, text, rank));
-  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+  receipt.origin = session::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -316,7 +310,7 @@ TEST_CASE("A page read after a newer run is not replaced", "[request]") {
 
 TEST_CASE("A tombstone keeps the verdict and drops the way to ask for more", "[request]") {
   const std::string page = PageJson("s1", "o1", "line 1 of run one\nline 2\nline 3\n", 1);
-  const std::string tombstone = paging::TombstonedReceipt(page);
+  const std::string tombstone = session::TombstonedReceipt(page);
 
   const boost::json::value kept = boost::json::parse(tombstone);
   REQUIRE(boost::json::value_to<bool>(kept.at("success")));
@@ -326,17 +320,17 @@ TEST_CASE("A tombstone keeps the verdict and drops the way to ask for more", "[r
   REQUIRE(!kept.as_object().contains("page"));
   REQUIRE(!kept.as_object().contains("output"));
   REQUIRE(boost::json::value_to<std::string>(kept.at("elided")) == "tombstone");
-  REQUIRE(paging::OriginOf(tombstone).has_value());
+  REQUIRE(session::OriginOf(tombstone).has_value());
   REQUIRE(tombstone.size() < page.size());
 }
 
 TEST_CASE("A tombstone of something that is not an envelope is left alone", "[request]") {
   for (const std::string& body : {std::string("plain text"), std::string(""),
                                   std::string("[]")}) {
-    REQUIRE(paging::TombstonedReceipt(body) == body);
+    REQUIRE(session::TombstonedReceipt(body) == body);
   }
   const boost::json::value refusal =
-      boost::json::parse(paging::TombstonedReceipt(R"({"success":false,"refusal":"no"})"));
+      boost::json::parse(session::TombstonedReceipt(R"({"success":false,"refusal":"no"})"));
   REQUIRE(boost::json::value_to<std::string>(refusal.at("refusal")) == "no");
   REQUIRE(!boost::json::value_to<bool>(refusal.at("success")));
 }
@@ -355,7 +349,7 @@ void AppendCallAndReceipt(session::MessageGraph& graph, int n, const std::string
   receipt.tool_call_id = id;
   receipt.tool_name = "execute_bash";
   receipt.content = TextContent(PageJson(source, buffer, output, static_cast<std::size_t>(n)));
-  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+  receipt.origin = session::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -371,7 +365,7 @@ void AppendSupersedingRun(session::MessageGraph& graph, const std::string& sourc
   receipt.tool_name = "execute_bash";
   receipt.content = TextContent(
       PageJson(source, "b" + std::to_string(n), output, static_cast<std::size_t>(n)));
-  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+  receipt.origin = session::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 
@@ -495,7 +489,7 @@ void AppendAnswer(session::MessageGraph& graph, const std::string& source, const
   receipt.tool_call_id = id;
   receipt.tool_name = "ask_dir";
   receipt.content = TextContent(AnswerJson(source, buffer, text, rank));
-  receipt.origin = paging::OriginOf(JoinedText(receipt.content));
+  receipt.origin = session::OriginOf(JoinedText(receipt.content));
   graph.AppendAfterLeaf(std::move(receipt));
 }
 

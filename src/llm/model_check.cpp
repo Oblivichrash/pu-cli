@@ -4,7 +4,8 @@
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/endpoint.hpp"
+#include "pu/products/profile.hpp"
+#include "pu/products/model_binding.hpp"
 
 #include <boost/json.hpp>
 
@@ -20,27 +21,22 @@ ChatRequest ProbeRequest(std::span<const ChatMessage> history) {
   return request;
 }
 
-bool SendsNoLevel(const std::string& level) {
-  return level == "none" || level == "auto";
-}
-
-std::string MissingLevelReason(const model::ModelEntry& entry, const std::string& level) {
-  std::string reason =
-      level == "none"
-          ? "this model is answered only with a reasoning level and this endpoint turns "
-            "reasoning off; name one of the levels the model lists"
-          : "this model is answered only with a reasoning level and this endpoint names "
-            "none; name one of the levels the model lists";
-  if (!entry.caps.efforts.empty()) {
-    reason += " (" + text::Join(entry.caps.efforts) + ")";
+std::string MissingLevelReason(const products::ModelProfile& profile) {
+  std::string reason = "this model is answered only with a reasoning effort";
+  if (profile.reasoning && !profile.reasoning->levels.empty()) {
+    std::vector<std::string> levels;
+    for (products::ReasoningEffort effort : profile.reasoning->levels) {
+      levels.emplace_back(products::ReasoningEffortName(effort));
+    }
+    reason += " (" + text::Join(levels) + ")";
   }
   return reason;
 }
 
 }  // namespace
 
-std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
-                                     const std::vector<model::ModelEntry>& models,
+std::vector<ModelCheck> VerifyModels(const products::ModelBinding& cfg,
+                                     const std::vector<products::ModelEntry>& models,
                                      std::shared_ptr<http::HttpClient> http) {
   std::vector<ModelCheck> checks;
   checks.reserve(models.size());
@@ -50,22 +46,30 @@ std::vector<ModelCheck> VerifyModels(const model::Endpoint& cfg,
   ping.SetText("ping");
   const std::span<const ChatMessage> history(&ping, 1);
 
-  for (const model::ModelEntry& entry : models) {
+  for (const products::ModelEntry& entry : models) {
     ModelCheck check;
     check.model = entry.id;
 
-    if (entry.caps.only_reasoning && SendsNoLevel(cfg.Thinking())) {
-      check.detail = MissingLevelReason(entry, cfg.Thinking());
+    const products::ModelProfile profile = products::ProfileOf(entry);
+    if (profile.reasoning && profile.reasoning->requires_level &&
+        !cfg.reasoning.effort) {
+      check.detail = MissingLevelReason(profile);
+      checks.push_back(std::move(check));
+      continue;
+    }
+    if (profile.reasoning && cfg.reasoning.effort == products::ReasoningEffort::kOff &&
+        !profile.reasoning->can_disable) {
+      check.detail = "this model does not allow reasoning to be turned off";
       checks.push_back(std::move(check));
       continue;
     }
 
-    model::Endpoint probe = cfg;
+    products::ModelBinding probe = cfg;
     probe.model = entry.id;
     probe.max_tokens = kProbeMaxTokens;
 
     try {
-      std::unique_ptr<LLMProvider> provider = llm::CreateEndpoint(probe, http);
+      std::unique_ptr<LLMProvider> provider = llm::CreateProvider(probe, http, profile);
       provider->Chat(ProbeRequest(history));
       check.answered = true;
     } catch (const std::exception& e) {

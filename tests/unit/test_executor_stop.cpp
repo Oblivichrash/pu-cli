@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/message.hpp"
-#include "pu/tools/tool.hpp"
+#include "tools/tool.hpp"
+#include "tools/toolbox.hpp"
 #include "pu/core/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,14 +15,14 @@
 #include <utility>
 #include <vector>
 
-#include "pu/core/cancel.hpp"
+#include "pu/core/cancellation.hpp"
 
 
 using namespace pu;
 
 namespace {
 
-class EndlessLLM : public LLMProvider {
+class EndlessLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ++rounds;
@@ -87,7 +89,7 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
 
 TEST_CASE("A stop read before a tool call keeps the rest of that round's calls from running",
           "[executor][stop]") {
-  class ThreeCallLLM : public LLMProvider {
+  class ThreeCallLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& /*request*/) override {
       ++rounds;
@@ -127,20 +129,20 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
 
 TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in order",
           "[executor][stop][replay]") {
-  class StreamingLLM : public LLMProvider {
+  class StreamingLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       request.on_output(ReasoningOutputEvent("first thought", true));
       request.on_output(ReasoningOutputEvent(" second thought", true));
       request.on_output(TextOutputEvent("partial answer", true));
-      cancel_->store(true, std::memory_order_release);
+      cancel_src_.Request();
       throw std::system_error{core::errc::cancelled};
     }
 
-    explicit StreamingLLM(CancelToken cancel) : cancel_(std::move(cancel)) {}
+    explicit StreamingLLM(CancellationSource cancel) : cancel_src_(std::move(cancel)) {}
 
    private:
-    CancelToken cancel_;
+    CancellationSource cancel_src_;
   };
 
   Toolbox toolbox;
@@ -148,8 +150,8 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   config::SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
-  auto cancel = std::make_shared<std::atomic<bool>>(false);
-  StreamingLLM model(cancel);
+  auto cancel = CancellationSource{};
+  StreamingLLM model(std::move(cancel));
   std::string streamed;
 
   Conversation ws;
@@ -179,7 +181,7 @@ TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
   auto* counted = tracking.get();
   toolbox.RegisterTool(std::move(tracking));
 
-  class OneCallLLM : public LLMProvider {
+  class OneCallLLM : public pu::tests::SyncLLM {
    public:
     ChatResult Chat(const ChatRequest& request) override {
       ++rounds;

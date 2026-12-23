@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/runtime/executor.hpp"
+#include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/session.hpp"
-#include "pu/tools/bash.hpp"
-#include "pu/paging/paging.hpp"
+#include "tools/bash.hpp"
+#include "tools/paging.hpp"
+#include "tools/toolbox.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,12 +18,12 @@ using namespace pu;
 
 namespace {
 
-paging::Pager& Store() {
-  static paging::Pager pager;
+tools::Pager& Store() {
+  static tools::Pager pager;
   return pager;
 }
 
-class OneShotLLM : public LLMProvider {
+class OneShotLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
     ChatResult r;

@@ -68,16 +68,16 @@ std::string ReadTranscript(const std::string& body) {
 
 }  // namespace
 
-std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
+std::string Transcribe(const products::ModelBinding& cfg, pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language) {
   const bool dedicated = cfg.transcription_address.has_value();
   const std::string address = cfg.TranscriptionHost();
 
   std::string_view route = cfg.transcription_path;
-  if (route.empty() && !dedicated) route = model::VendorTranscriptionPath(cfg.vendor);
+  if (route.empty() && !dedicated) route = products::ProductTranscriptionPath(cfg.product);
   if (route.empty()) {
-    throw std::system_error{errc::not_supported, "the vendor " + std::string(model::VendorName(cfg.vendor)) +
+    throw std::system_error{errc::not_supported, "the product " + std::string(products::ProductName(cfg.product)) +
                                           " has no transcription route"};
   }
   if (audio.empty()) return {};
@@ -101,7 +101,7 @@ std::string Transcribe(const model::Endpoint& cfg, pu::http::HttpClient& http,
                         answer.append(data, total);
                         return total;
                       },
-                      nullptr);
+                      CancellationToken::None());
 
   if (status == 501) {
     throw std::system_error{errc::not_supported,

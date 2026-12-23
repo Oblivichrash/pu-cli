@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/mcp/client.hpp"
+#include "mcp/client.hpp"
 #include "mcp/stdio_transport.hpp"
 #include "tests/mocks/stdio_echo_server.hpp"
 

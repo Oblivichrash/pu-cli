@@ -13,11 +13,12 @@
 
 
 #include "pu/llm/llm_provider.hpp"
-#include "llm/request_style.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_listing.hpp"
-#include "pu/model/endpoint.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/llm/route_adapter.hpp"
+#include "pu/products/model_binding.hpp"
+#include "pu/products/product.hpp"
 
 namespace pu::http {
 class HttpClient;
@@ -45,17 +46,15 @@ struct ProtocolCapabilities {
 };
 
 struct ProtocolSpec {
-  model::Protocol protocol;
+  products::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
-  model::AttachmentFormat attachments;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
-  std::string (*probe_body)(const model::Endpoint&, std::string_view prompt);
-  std::unique_ptr<LLMProvider> (*make_provider)(const model::Endpoint&,
-                                                std::shared_ptr<http::HttpClient>);
-  std::unique_ptr<ModelLister> (*make_listing)();
-  std::vector<std::string> (*listing_headers)();
+  std::string (*probe_body)(const products::ModelBinding&, std::string_view prompt);
+  std::unique_ptr<LLMProvider> (*make_provider)(const products::ModelBinding&,
+                                                std::shared_ptr<http::HttpClient>,
+                                                ProviderContext);
 };
 
 const ProtocolSpec& ChatCompletionsSpec();
@@ -65,39 +64,35 @@ const ProtocolSpec& ResponsesSpec();
 
 std::span<const ProtocolSpec> ProtocolSpecs();
 
+inline const ProtocolSpec& ProtocolSpecFor(products::Protocol protocol) {
+  return ProtocolSpecs()[static_cast<std::size_t>(protocol)];
+}
+
 // The shape a route speaks: the path it is reached at, the provider it is
 // answered by, the probe body it takes and the attachments it carries are the
 // protocol's, and a route that copied them could disagree with it.
-inline const ProtocolSpec& ShapeOf(const model::RouteSpec& route) {
+inline const ProtocolSpec& ShapeOf(const products::RouteSpec& route) {
   return ProtocolSpecs()[static_cast<std::size_t>(route.protocol)];
+}
+
+inline bool SupportsServerState(const products::RouteSpec& route) {
+  return route.server_state.value_or(
+      ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].capabilities.server_state);
 }
 
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
-inline llm::RequestStyle RequestStyleFor(const model::Endpoint& cfg) {
-  const model::RouteSpec& route = cfg.Route();
-  llm::RequestStyle style;
-  for (const std::string_view line : route.static_headers) style.static_headers.emplace_back(line);
-  style.turn_headers = route.per_turn_headers;
-  style.conversation_id = uuid::Generate();
-  return style;
-}
-
 template <typename Config>
-void FillProtocolConfig(Config& protocol, const model::Endpoint& cfg) {
+void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
+                        const ProviderContext& context) {
+  protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
-  protocol.endpoint_path = ShapeOf(cfg.Route()).endpoint_path;
-  protocol.request_style = RequestStyleFor(cfg);
+  protocol.request_style = context.route->MakeRequestStyle(uuid::Generate());
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;
   protocol.api_key = cfg.api_key.value_or("");
-  if constexpr (requires { protocol.thinking; }) {
-    protocol.thinking = cfg.Thinking();
-  }
-  if constexpr (requires { protocol.thinking_budget; }) {
-    protocol.thinking_budget = cfg.ThinkingBudget();
-  }
+  protocol.reasoning = context.reasoning;
   protocol.top_p = cfg.top_p;
   protocol.stop = cfg.stop;
 }

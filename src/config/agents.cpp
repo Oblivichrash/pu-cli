@@ -3,13 +3,14 @@
 #include "pu/core/error.hpp"
 #include <system_error>
 #include "pu/config/agents.hpp"
+#include "config/agent_reader.hpp"
 
 
 #include "pu/core/json.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/core/text.hpp"
-#include "pu/model/vendor.hpp"
+#include "pu/products/product.hpp"
 
 #include "config/os_reason.hpp"
 
@@ -22,8 +23,6 @@
 #include <fstream>
 #include <iostream>
 #include <ranges>
-#include <regex>
-#include <set>
 #include <sstream>
 
 #ifdef _WIN32
@@ -38,243 +37,9 @@ namespace pu::config {
 
 namespace {
 
-const std::set<std::string> kAgentKeys{"name",          "description", "endpoint",
-                                       "security",      "paging",      "mcp_servers",
-                                       "delegates",     "tools",       "system_prompt",
-                                       "persona",       "serve"};
-const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
-                                          "forbidden_patterns", "approval_patterns"};
-const std::set<std::string> kPagingKeys{"page_lines",
-                                        "max_lines",
-                                        "page_bytes",
-                                        "capture_bytes",
-                                        "retain_bytes",
-                                        "retain_buffers",
-                                        "retain_payload_bytes",
-                                        "max_payload_bytes",
-                                        "max_image_bytes",
-                                        "max_audio_bytes"};
-const std::set<std::string> kMcpServerKeys{"name", "command", "args", "url", "headers",
-                                           "timeout_ms"};
-
-void RequireKnownKeys(const boost::json::object& object, const std::set<std::string>& known,
-                      const std::string& where) {
-  for (const auto& [key, value] : object) {
-    (void)value;
-    if (known.count(std::string(key)) == 0) {
-      throw std::system_error{config::errc::invalid_config,
-                              "'" + std::string(key) + "' in " + where +
-                                  " is not read by this build"};
-    }
-  }
-}
-
-std::string ExpandEnvVars(const std::string& input) {
-  static const std::regex env_re(R"(\$\{([^}]+)\})");
-  std::string result = input;
-  std::smatch match;
-  while (std::regex_search(result, match, env_re)) {
-    const char* env_val = std::getenv(match[1].str().c_str());
-    std::string replacement = env_val ? env_val : "";
-    if (!env_val) spdlog::warn("Environment variable not set: {}", match[1].str());
-    result.replace(match.position(0), match.length(0), replacement);
-  }
-  return result;
-}
-
-std::vector<std::string> StringList(const json::value& j, boost::json::string_view key) {
-  std::vector<std::string> entries;
-  for (const auto& item : json::ValueOrDefault<boost::json::array>(j, key, {})) {
-    if (item.is_string()) entries.push_back(boost::json::value_to<std::string>(item));
-  }
-  return entries;
-}
-
-SecurityPolicy ParseSecurityPolicy(const json::value& j) {
-  RequireKnownKeys(j.as_object(), kSecurityKeys, "security");
-  SecurityPolicy policy;
-  policy.sandbox_root = json::ValueOrDefault<std::string>(j, "sandbox_root", policy.sandbox_root);
-  policy.max_command_length =
-      json::ValueOrDefault<std::size_t>(j, "max_command_length", policy.max_command_length);
-  policy.forbidden_patterns = StringList(j, "forbidden_patterns");
-  policy.approval_patterns = StringList(j, "approval_patterns");
-  return policy;
-}
-
-paging::Budget ParsePaging(const json::value& j) {
-  RequireKnownKeys(j.as_object(), kPagingKeys, "paging");
-  paging::Budget budget;
-  budget.page_lines = json::ValueOrDefault<std::size_t>(j, "page_lines", budget.page_lines);
-  budget.max_lines = json::ValueOrDefault<std::size_t>(j, "max_lines", budget.max_lines);
-  budget.page_bytes = json::ValueOrDefault<std::size_t>(j, "page_bytes", budget.page_bytes);
-  budget.capture_bytes = json::ValueOrDefault<std::size_t>(j, "capture_bytes", budget.capture_bytes);
-  budget.retain_bytes = json::ValueOrDefault<std::size_t>(j, "retain_bytes", budget.retain_bytes);
-  budget.retain_buffers =
-      json::ValueOrDefault<std::size_t>(j, "retain_buffers", budget.retain_buffers);
-  budget.retain_payload_bytes = json::ValueOrDefault<std::size_t>(
-      j, "retain_payload_bytes", budget.retain_payload_bytes);
-  budget.max_payload_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_payload_bytes", budget.max_payload_bytes);
-  budget.max_image_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_image_bytes", budget.max_image_bytes);
-  budget.max_audio_bytes =
-      json::ValueOrDefault<std::size_t>(j, "max_audio_bytes", budget.max_audio_bytes);
-
-  budget.page_lines = std::max<std::size_t>(1, budget.page_lines);
-  budget.max_lines = std::max(budget.page_lines, budget.max_lines);
-  budget.page_bytes = std::max<std::size_t>(1024, budget.page_bytes);
-  budget.capture_bytes = std::max<std::size_t>(1024, budget.capture_bytes);
-  budget.retain_bytes = std::max<std::size_t>(1024, budget.retain_bytes);
-  budget.retain_buffers = std::max<std::size_t>(1, budget.retain_buffers);
-  budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
-  budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
-  budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
-  budget.max_audio_bytes = std::max<std::size_t>(1024, budget.max_audio_bytes);
-  return budget;
-}
-
-model::Endpoint ParseEndpoint(const json::value& j) {
-  model::Endpoint cfg;
-  model::ReadEndpointFields(cfg, j);
-  cfg.address = ExpandEnvVars(cfg.address);
-  cfg.model = ExpandEnvVars(cfg.model);
-  cfg.api_key = model::ApiKeyFromEnvironment(cfg.vendor);
-  if (json::HasKey(j, "system_prompt"))
-    cfg.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
-  if (cfg.transcription_address) cfg.transcription_address = ExpandEnvVars(*cfg.transcription_address);
-  cfg.transcription_path = ExpandEnvVars(cfg.transcription_path);
-  if (cfg.transcription_api_key)
-    cfg.transcription_api_key = ExpandEnvVars(*cfg.transcription_api_key);
-  if (cfg.speech_address) cfg.speech_address = ExpandEnvVars(*cfg.speech_address);
-  if (cfg.speech_voice) cfg.speech_voice = ExpandEnvVars(*cfg.speech_voice);
-  return cfg;
-}
-
-std::vector<McpServerConfig> ParseMcpServers(const json::value& j) {
-  std::vector<McpServerConfig> servers;
-  if (!j.is_array()) return servers;
-  for (std::size_t i = 0; i < j.as_array().size(); ++i) {
-    const auto& item = j.as_array()[i];
-    if (!item.is_object())
-      throw std::system_error{config::errc::invalid_config,
-                              "mcp_servers[" + std::to_string(i) + "] must be an object"};
-    RequireKnownKeys(item.as_object(), kMcpServerKeys,
-                     "mcp_servers[" + std::to_string(i) + "]");
-    McpServerConfig srv;
-    srv.name = json::ValueOrDefault<std::string>(item, "name", "");
-    srv.command = json::ValueOrDefault<std::string>(item, "command", "");
-    if (json::HasKey(item, "args") && item.at("args").is_array()) {
-      for (const auto& a : item.at("args").as_array())
-        if (a.is_string()) srv.args.push_back(boost::json::value_to<std::string>(a));
-    }
-    if (json::HasKey(item, "url") && item.at("url").is_string())
-      srv.url = ExpandEnvVars(boost::json::value_to<std::string>(item.at("url")));
-    if (json::HasKey(item, "headers") && item.at("headers").is_object()) {
-      for (const auto& kv : item.at("headers").as_object()) {
-        if (kv.value().is_string())
-          srv.headers[std::string(kv.key())] =
-              ExpandEnvVars(boost::json::value_to<std::string>(kv.value()));
-      }
-    }
-    srv.timeout_ms = json::ValueOrDefault<int>(item, "timeout_ms", srv.timeout_ms);
-    if (srv.timeout_ms <= 0) {
-      spdlog::warn("MCP server '{}' asked for timeout_ms={}; using the default", srv.name,
-                   srv.timeout_ms);
-      srv.timeout_ms = config::McpServerConfig{}.timeout_ms;
-    }
-
-    if (!srv.name.empty() && (!srv.command.empty() || !srv.url.empty()))
-      servers.push_back(std::move(srv));
-    else
-      spdlog::warn("Skipping MCP server entry with missing name, command, or url");
-  }
-  return servers;
-}
-
-AgentEntry ParseAgentEntry(const json::value& j) {
-  if (!j.is_object())
-    throw std::system_error{config::errc::invalid_config, "an agent file must be a JSON object"};
-  RequireKnownKeys(j.as_object(), kAgentKeys, "agent");
-  AgentEntry entry;
-  entry.name = json::ValueOrDefault<std::string>(j, "name", "");
-  entry.description = json::ValueOrDefault<std::string>(j, "description", "");
-  if (!json::HasKey(j, "endpoint") || !j.at("endpoint").is_object())
-    throw std::system_error{config::errc::invalid_config, "Missing endpoint: an agent file describes one agent's endpoint"};
-  entry.endpoint = ParseEndpoint(j.at("endpoint"));
-  if (entry.endpoint.address.empty())
-    entry.endpoint.address = model::DefaultAddressFor(entry.endpoint.vendor, entry.endpoint.protocol);
-  if (entry.endpoint.model.empty()) throw std::system_error{config::errc::invalid_config, "Missing model in endpoint"};
-  if (json::HasKey(j, "system_prompt")) {
-    if (!j.at("system_prompt").is_string())
-      throw std::system_error{config::errc::invalid_config, "system_prompt must be a string"};
-    if (entry.endpoint.system_prompt)
-      throw std::system_error{config::errc::invalid_config,
-                              "the agent names both system_prompt and endpoint.system_prompt; keep one"};
-    entry.endpoint.system_prompt = ExpandEnvVars(boost::json::value_to<std::string>(j.at("system_prompt")));
-  }
-
-  if (json::HasKey(j, "security")) {
-    if (!j.at("security").is_object())
-      throw std::system_error{config::errc::invalid_config, "security must be an object"};
-    entry.security = ParseSecurityPolicy(j.at("security"));
-  }
-  if (json::HasKey(j, "paging")) {
-    if (!j.at("paging").is_object())
-      throw std::system_error{config::errc::invalid_config, "paging must be an object"};
-    entry.paging = ParsePaging(j.at("paging"));
-  }
-  if (json::HasKey(j, "mcp_servers")) {
-    if (!j.at("mcp_servers").is_array())
-      throw std::system_error{config::errc::invalid_config, "mcp_servers must be an array"};
-    entry.mcp_servers = ParseMcpServers(j.at("mcp_servers"));
-  }
-
-  if (json::HasKey(j, "delegates")) {
-    const json::value& list = j.at("delegates");
-    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
-    for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "delegates must be an array of agent names"};
-      entry.delegates.push_back(boost::json::value_to<std::string>(item));
-    }
-  }
-
-  if (json::HasKey(j, "tools")) {
-    const json::value& list = j.at("tools");
-    if (!list.is_array()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
-    const auto& known = BuiltinToolNames();
-    for (const auto& item : list.as_array()) {
-      if (!item.is_string()) throw std::system_error{config::errc::invalid_config, "tools must be an array of tool names"};
-      const std::string name = boost::json::value_to<std::string>(item);
-      // An mcp name is checked by shape only: the server connects after the file is read, and
-      // a tool it never serves simply registers nothing. mcp.<server> takes a whole server,
-      // mcp.<server>.<tool> takes one tool of it.
-      if (name.rfind("mcp.", 0) == 0) {
-        const std::string rest = name.substr(4);
-        if (rest.empty() || rest.front() == '.' || rest.back() == '.') {
-          throw std::system_error{
-              config::errc::invalid_config,
-              "tools name '" + name + "' is not a builtin tool or an mcp.<server>[.<tool>] name"};
-        }
-      } else if (std::find(known.begin(), known.end(), name) == known.end()) {
-        std::string listed;
-        for (const std::string& tool : known) listed += (listed.empty() ? "" : ", ") + tool;
-        throw std::system_error{config::errc::invalid_config, "tools names '" + name + "', which is not a builtin tool (" +
-                               listed + ")"};
-      }
-      entry.tools.push_back(name);
-    }
-  }
-
-  return entry;
-}
-
-}  // unnamed namespace
-
-namespace {
-
-std::string AgentNameFor(const model::ModelEntry& model, const std::string& vendor) {
-  const std::optional<model::VendorId> id = model::ParseVendorId(vendor);
-  if (id && model::VendorPrefixesAgentName(*id)) return vendor + "-" + model.id;
+std::string AgentNameFor(const products::ModelEntry& model, const std::string& product) {
+  const std::optional<products::ProductId> id = products::ParseProductId(product);
+  if (id && products::ProductPrefixesAgentName(*id)) return product + "-" + model.id;
   return model.id;
 }
 
@@ -286,32 +51,36 @@ std::string StringMember(const boost::json::object& object, const char* key) {
 
 }  // unnamed namespace
 
-std::string FormatAgentEntry(const model::ModelEntry& model, const boost::json::value& source) {
+std::string FormatAgentEntry(const products::ModelEntry& model, const boost::json::value& source) {
   const boost::json::object* src = source.if_object();
   if (src == nullptr) throw std::system_error{config::errc::invalid_config, "Cannot render an entry from something that is not an object"};
 
   const boost::json::object* endpoint = nullptr;
-  if (const auto it = src->find("endpoint"); it != src->end()) endpoint = it->value().if_object();
+  if (const auto it = src->find("model_binding"); it != src->end()) endpoint = it->value().if_object();
   if (endpoint == nullptr)
     throw std::system_error{config::errc::invalid_config, "The agent this command runs as carries no endpoint to copy"};
 
-  const std::string vendor = StringMember(*endpoint, "vendor");
+  const std::string product = StringMember(*endpoint, "product");
 
   boost::json::object entry;
-  entry["name"] = AgentNameFor(model, vendor);
+  entry["name"] = AgentNameFor(model, product);
 
-  std::string description = model.id + " via " + vendor;
+  std::string description = model.id + " via " + product;
   if (!model.caps.credits.empty()) description += ", " + model.caps.credits;
   entry["description"] = std::move(description);
 
   boost::json::object copied = *endpoint;
   copied.erase("api_key");
   copied["model"] = model.id;
-  if (model.caps.only_reasoning && !model.caps.efforts.empty()) {
-    const std::string named = StringMember(copied, "thinking");
-    if (named.empty() || named == "auto") copied["thinking"] = model.caps.efforts.back();
+  if (model.caps.reasoning && model.caps.reasoning->requires_level &&
+      !model.caps.reasoning->levels.empty()) {
+    const std::string named = StringMember(copied, "reasoning_effort");
+    if (named.empty()) {
+      copied["reasoning_effort"] =
+          std::string(products::ReasoningEffortName(model.caps.reasoning->levels.back()));
+    }
   }
-  entry["endpoint"] = std::move(copied);
+  entry["model_binding"] = std::move(copied);
 
   for (const char* key : {"security", "mcp_servers"}) {
     if (const auto it = src->find(key); it != src->end()) entry[key] = it->value();
@@ -432,8 +201,10 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
     if (!::DeleteFileW(std::filesystem::path(path).wstring().c_str()) ||
         !::MoveFileW(std::filesystem::path(staged).wstring().c_str(),
                      std::filesystem::path(path).wstring().c_str())) {
+      const std::error_code reason(::GetLastError(), std::system_category());
       std::filesystem::remove(staged, ignored);
-      throw std::system_error{config::errc::invalid_config, "cannot replace " + path};
+      throw std::system_error{config::errc::invalid_config,
+                              "cannot replace " + path + ": " + reason.message()};
     }
   }
 #else
@@ -446,7 +217,7 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
 #endif
 }
 
-void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& update) {
+void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update) {
   ConfigLock lock(config_path);
   std::string original;
   {
@@ -459,10 +230,10 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
   json::value& root = *parsed;
   if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
-  if (!json::HasKey(root, "endpoint") || !root.at("endpoint").is_object())
+  if (!json::HasKey(root, "model_binding") || !root.at("model_binding").is_object())
     throw std::system_error{config::errc::invalid_config, config_path + " has no endpoint to change"};
-  boost::json::object& endpoint = root.at("endpoint").as_object();
-  endpoint["vendor"] = update.vendor;
+  boost::json::object& endpoint = root.at("model_binding").as_object();
+  endpoint["product"] = update.product;
   endpoint["model"] = update.model;
   endpoint["protocol"] = update.protocol;
   if (update.address.empty()) {
@@ -471,15 +242,16 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
     endpoint["address"] = update.address;
   }
   endpoint["temperature"] = update.temperature;
-  if (update.thinking.empty() || update.thinking == "auto") {
-    endpoint.erase("thinking");
+  if (update.reasoning_effort) {
+    endpoint["reasoning_effort"] =
+        std::string(products::ReasoningEffortName(*update.reasoning_effort));
   } else {
-    endpoint["thinking"] = update.thinking;
+    endpoint.erase("reasoning_effort");
   }
-  if (update.thinking_budget) {
-    endpoint["thinking_budget"] = *update.thinking_budget;
+  if (update.reasoning_budget) {
+    endpoint["reasoning_budget"] = *update.reasoning_budget;
   } else {
-    endpoint.erase("thinking_budget");
+    endpoint.erase("reasoning_budget");
   }
   if (update.max_tokens) {
     endpoint["max_tokens"] = *update.max_tokens;
@@ -490,6 +262,16 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
     endpoint["top_p"] = *update.top_p;
   } else {
     endpoint.erase("top_p");
+  }
+  if (update.frequency_penalty) {
+    endpoint["frequency_penalty"] = *update.frequency_penalty;
+  } else {
+    endpoint.erase("frequency_penalty");
+  }
+  if (update.presence_penalty) {
+    endpoint["presence_penalty"] = *update.presence_penalty;
+  } else {
+    endpoint.erase("presence_penalty");
   }
   if (update.seed) {
     endpoint["seed"] = *update.seed;
@@ -515,7 +297,7 @@ void UpdateAgentEndpoint(const std::string& config_path, const EndpointUpdate& u
   const std::string text = boost::json::serialize(root);
   std::optional<json::value> written = json::TryParse(text);
   if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
-  ParseAgentEntry(*written);
+  ReadAgentEntry(*written);
 
   ReplaceFileText(config_path, text);
 }
@@ -541,7 +323,7 @@ std::optional<ServeOptions> FindServeOptions() {
 
   ServeOptions options;
   if (json::HasKey(serve, "bind") && serve.at("bind").is_string()) {
-    options.bind = ExpandEnvVars(boost::json::value_to<std::string>(serve.at("bind")));
+    options.bind = ExpandEnvironment(boost::json::value_to<std::string>(serve.at("bind")));
     if (options.bind->empty()) options.bind = std::nullopt;
   }
   if (json::HasKey(serve, "port")) {
@@ -626,38 +408,6 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
   return std::move(*parsed);
 }
 
-void ApplyPersona(AgentEntry& entry, const json::value& table,
-                  const std::filesystem::path& table_dir) {
-  const bool names_file = json::HasKey(table, "persona");
-  const bool inline_prompt = json::HasKey(table, "endpoint") &&
-                             json::HasKey(table.at("endpoint"), "system_prompt");
-  if (!names_file) return;
-  if (!table.at("persona").is_string() || table.at("persona").get_string().empty()) {
-    throw std::system_error{config::errc::invalid_config, "persona must be a path, in the table of " + entry.name};
-  }
-  if (inline_prompt) {
-    throw std::system_error{config::errc::invalid_config, "the table of " + entry.name +
-                           " names both persona and endpoint.system_prompt; keep one"};
-  }
-
-  const std::filesystem::path declared(boost::json::value_to<std::string>(table.at("persona")));
-  const std::filesystem::path path = declared.is_absolute() ? declared : table_dir / declared;
-
-  std::ifstream file(path, std::ios::binary);
-  if (!file.is_open()) {
-    throw std::system_error{config::errc::invalid_config, "persona file not found for " +
-                                entry.name + ": " + path.string() + OsReason()};
-  }
-  std::ostringstream text;
-  text << file.rdbuf();
-  std::string prompt = text.str();
-  while (!prompt.empty() && (prompt.back() == '\n' || prompt.back() == '\r')) prompt.pop_back();
-  if (prompt.empty()) {
-    throw std::system_error{config::errc::invalid_config, "persona file for " + entry.name + " is empty: " + path.string()};
-  }
-  entry.endpoint.system_prompt = ExpandEnvVars(prompt);
-}
-
 const std::vector<std::string>& BuiltinToolNames() {
   static const std::vector<std::string> names{"bash", "write_file", "read_file", "ask_dir"};
   return names;
@@ -675,16 +425,25 @@ bool EnablesTool(const AgentEntry& agent, const std::string& name) {
   return false;
 }
 
+std::string ComposeSystemPrompt(const AgentEntry& agent) {
+  std::string prompt = agent.model_binding.system_prompt.value_or("");
+  std::string identity;
+  if (!agent.name.empty()) identity += "Agent: " + agent.name + "\n";
+  if (!agent.description.empty()) identity += "Role: " + agent.description + "\n";
+  if (identity.empty()) return prompt;
+  if (!prompt.empty()) prompt += "\n\n";
+  return prompt + "=== Identity ===\n" + identity;
+}
+
 AgentEntry LoadAgentConfig(const std::string& config_path) {
   const json::value j = ReadJsonFile(config_path);
-  AgentEntry entry = ParseAgentEntry(j);
+  AgentEntry entry = ReadAgentEntry(j);
   if (entry.name.empty()) {
     throw std::system_error{config::errc::invalid_config, config_path +
                            " describes one agent, so it must name itself: add a \"name\" field"};
   }
   const std::filesystem::path dir = std::filesystem::path(config_path).parent_path();
   entry.source_dir = dir;
-  ApplyPersona(entry, j, dir);
   for (config::McpServerConfig& server : entry.mcp_servers) {
     server.command = ResolveAgainst(dir, server.command);
     for (std::string& arg : server.args) arg = ResolveAgainst(dir, arg);
