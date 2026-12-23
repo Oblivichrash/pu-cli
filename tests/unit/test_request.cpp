@@ -219,7 +219,7 @@ std::string PageJson(const std::string& source, const std::string& buffer,
   extent.retained = 3;
 
   const tools::Buffer run(buffer, source, verdict, text, extent, rank);
-  const tools::Page page{text, 1, 3, std::nullopt, std::nullopt};
+  const tools::Page page{text, 1, 3, false, std::nullopt, std::nullopt};
 
   boost::json::object result{{"success", true},
                              {"blocked", false},
