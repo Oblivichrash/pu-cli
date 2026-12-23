@@ -10,6 +10,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/llm/field_capture.hpp"
+#include "pu/products/listing_probe.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -136,7 +137,7 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
         ]})"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.parsed);
@@ -155,7 +156,7 @@ TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]")
         200, R"({"data":[{"id":"m","reasoning_effort_levels":["low","high"]}]})"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.shape_fields_absent.empty());
@@ -168,7 +169,7 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
     return pu::http::Response{200, "<html>not json</html>"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(report.parsed);
@@ -192,8 +193,8 @@ TEST_CASE("[probe] both report types answer success by whether the answer parsed
   const llm::FieldCapture capture = llm::CaptureFields(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
-  const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+  const products::ListingReport listing =
+      products::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(capture.stream_parsed);
   REQUIRE(capture.Succeeded());
@@ -215,8 +216,8 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   const llm::FieldCapture capture = llm::CaptureFields(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
-  const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+  const products::ListingReport listing =
+      products::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());

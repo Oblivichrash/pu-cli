@@ -10,11 +10,11 @@
 
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/products/profile.hpp"
 #include "pu/products/reasoning.hpp"
 
-namespace pu::llm {
+namespace pu::products {
 
 class RouteAdapter {
  public:
@@ -22,26 +22,26 @@ class RouteAdapter {
 
   virtual std::unique_ptr<ModelLister> MakeListing() const = 0;
   virtual std::vector<std::string> ListingHeaders() const { return {}; }
-  virtual RequestStyle MakeRequestStyle(std::string_view conversation_id) const {
+  virtual llm::RequestStyle MakeRequestStyle(std::string_view conversation_id) const {
     (void)conversation_id;
     return {};
   }
 
-  virtual std::vector<products::ReasoningEffort> FallbackEfforts() const { return {}; }
-  virtual products::NativeReasoning ResolveReasoning(
-      const products::ReasoningOptions& requested,
-      const products::ModelProfile& profile) const = 0;
+  virtual std::vector<ReasoningEffort> FallbackEfforts() const { return {}; }
+  virtual NativeReasoning ResolveReasoning(
+      const ReasoningOptions& requested,
+      const ModelProfile& profile) const = 0;
 
   virtual void AdaptWireRequest(boost::json::value& body) const { (void)body; }
-  virtual errc ClassifyError(std::string_view native_code) const {
+  virtual llm::errc ClassifyError(std::string_view native_code) const {
     (void)native_code;
-    return errc{};
+    return llm::errc{};
   }
 };
 
 struct ProviderContext {
   std::shared_ptr<RouteAdapter> route;
-  products::NativeReasoning reasoning;
+  NativeReasoning reasoning;
 };
 
-}  // namespace pu::llm
+}  // namespace pu::products

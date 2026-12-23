@@ -17,9 +17,9 @@ Where a file belongs and which direction its dependencies may point. [configurat
 ```text
 src/
 ├── core/       # logging, platform, process, HTTP, SSE, retry, base errors
-├── llm/        # providers and wire protocols
+├── llm/        # providers, wire protocols and wire-frame capture
 │   └── protocols/    # one directory per wire protocol
-├── products/   # the product vocabulary, one library per product, and the registry
+├── products/   # product vocabulary, catalogue readers and route adapters
 ├── config/     # agents.json, setup, resolved bindings and the pager budget
 ├── session/    # conversation graph, usage and receipt provenance
 ├── tools/      # tools the model invokes, and the pager their results are read through

@@ -17,7 +17,7 @@
 #include <tuple>
 #include <vector>
 
-namespace pu::llm {
+namespace pu::products {
 
 struct CatalogueKey {
   std::string product;
@@ -33,7 +33,7 @@ struct CatalogueKey {
 class CatalogueCache {
  public:
   struct Entry {
-    std::vector<products::ModelEntry> models;
+    std::vector<ModelEntry> models;
     std::chrono::steady_clock::time_point read_at;
     bool failed = false;
   };
@@ -56,7 +56,7 @@ class CatalogueCache {
     return it->second;
   }
 
-  void Store(const CatalogueKey& key, std::vector<products::ModelEntry> models) {
+  void Store(const CatalogueKey& key, std::vector<ModelEntry> models) {
     const std::lock_guard<std::mutex> lock(mutex_);
     entries_[key] = Entry{std::move(models), std::chrono::steady_clock::now(), false};
   }
@@ -83,4 +83,4 @@ class CatalogueCache {
 // Test seam: empties the process-wide catalogue cache.
 void ResetCatalogueCache();
 
-}  // namespace pu::llm
+}  // namespace pu::products

@@ -94,6 +94,8 @@ function modelCapabilityNames(caps) {
   const offered = [];
   if (caps.tools) offered.push("tools");
   if (caps.images) offered.push("images");
+  if (caps.structured_output) offered.push("structured output");
+  if (caps.thinking) offered.push("thinking");
   if (caps.reasoning) {
     const levels = Array.isArray(caps.efforts) ? caps.efforts : [];
     offered.push(levels.length > 0 ? `reasoning (${levels.join(", ")})` : "reasoning");

@@ -5,7 +5,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/request_style.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <memory>
@@ -32,7 +32,7 @@ class ResponsesProvider : public StreamingProvider {
     products::NativeReasoning reasoning;
     llm::RequestStyle request_style;
     products::Billing billing;
-    std::shared_ptr<llm::RouteAdapter> route;
+    std::shared_ptr<products::RouteAdapter> route;
   };
 
   explicit ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

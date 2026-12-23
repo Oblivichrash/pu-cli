@@ -8,7 +8,7 @@ This note names the owner of each model or route fact. It changes no runtime beh
 |---|---|---|
 | Path, body, stream framing, tool shape and attachment encoding | Protocol | `ProtocolSpec`, `src/llm/protocols/` |
 | Default address, catalogue, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing field/unit | Product route | `RouteAdapter`, `src/products/` |
-| Tools, images, reasoning, supported canonical efforts and context window | Model catalogue | `Capabilities`, `ModelProfile`, `/api/catalogue` |
+| Tools, images, structured output, thinking, reasoning, supported canonical efforts, context window and supported endpoints | Model catalogue | `Capabilities`, `ModelProfile`, `/api/catalogue` |
 | A sampling key the model fixes | The model's refusal at runtime | [sampling-refusal.md](sampling-refusal.md) |
 | Canonical reasoning values | Shared domain | `products::ReasoningEffort`, [reasoning-effort.md](reasoning-effort.md) |
 | Counts and cost of one completed call | The protocol and route that read the reply | `TokenUsage` |
@@ -36,6 +36,7 @@ Probed findings that drift belong in a `*-fieldnotes.md` beside the contract. Th
 ## Adding a fact
 
 - A new wire field belongs to the protocol that carries it.
+- A catalogue reader, listing probe or route adapter belongs to `products/`, because the catalogue endpoint is a product fact.
 - A new address, header, catalogue, request rewrite, usage alias or billing field belongs to a product route.
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.

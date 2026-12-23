@@ -75,9 +75,9 @@ llm::errc BusinessKind(std::string_view code) {
   return llm::errc{};
 }
 
-class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
+class WorkBuddyRouteAdapter final : public products::RouteAdapter {
  public:
-  std::unique_ptr<llm::ModelLister> MakeListing() const override {
+  std::unique_ptr<products::ModelLister> MakeListing() const override {
     return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
   }
 
@@ -118,7 +118,7 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
   }
 };
 
-std::shared_ptr<llm::RouteAdapter> MakeWorkBuddyRoute() {
+std::shared_ptr<products::RouteAdapter> MakeWorkBuddyRoute() {
   return std::make_shared<WorkBuddyRouteAdapter>();
 }
 

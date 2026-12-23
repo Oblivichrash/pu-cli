@@ -8,6 +8,7 @@
 
 #include "pu/core/text.hpp"
 #include "pu/llm/field_capture.hpp"
+#include "pu/products/listing_probe.hpp"
 
 namespace pu::cli {
 
@@ -19,8 +20,8 @@ int RunProbe(const ProbeOptions& options, const products::ModelBinding& endpoint
   }
 
   if (options.listing) {
-    const llm::ListingReport report = llm::ProbeListing(endpoint, http);
-    std::cout << "\n" << llm::FormatListingReport(report) << "\n";
+    const products::ListingReport report = products::ProbeListing(endpoint, http);
+    std::cout << "\n" << products::FormatListingReport(report) << "\n";
     return report.Succeeded() ? 0 : 2;
   }
 

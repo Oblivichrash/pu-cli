@@ -8,7 +8,7 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/products/product.hpp"
 
@@ -183,7 +183,7 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
       std::cerr << "  " << std::setw(static_cast<int>(number_width)) << (i + 1) << ") "
                 << std::left << std::setw(static_cast<int>(id_width)) << listed[i].id
                 << std::right << "  ";
-      const std::string caps = llm::CapabilityLine(listed[i].caps);
+      const std::string caps = products::CapabilityLine(listed[i].caps);
       std::cerr << (caps.empty() ? std::string("(nothing stated)") : caps) << "\n";
       if (!listed[i].summary.empty()) std::cerr << "      " << listed[i].summary << "\n";
     }

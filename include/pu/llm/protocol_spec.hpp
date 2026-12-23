@@ -15,8 +15,8 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/llm/model_listing.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/model_listing.hpp"
+#include "pu/products/route_adapter.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 
@@ -54,7 +54,7 @@ struct ProtocolSpec {
   std::string (*probe_body)(const products::ModelBinding&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const products::ModelBinding&,
                                                 std::shared_ptr<http::HttpClient>,
-                                                ProviderContext);
+                                                products::ProviderContext);
 };
 
 const ProtocolSpec& ChatCompletionsSpec();
@@ -85,7 +85,7 @@ boost::json::value ProbeMessages(std::string_view prompt);
 
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
-                        const ProviderContext& context) {
+                        const products::ProviderContext& context) {
   protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
   protocol.request_style = context.route->MakeRequestStyle(uuid::Generate());

@@ -4,7 +4,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/products/product.hpp"
 #include "pu/llm/request_style.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 
 #include <map>
@@ -50,7 +50,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     llm::ResponseShape shape;
     products::UsageShape usage_shape;
     products::Billing billing;
-    std::shared_ptr<llm::RouteAdapter> route;
+    std::shared_ptr<products::RouteAdapter> route;
   };
 
   explicit ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http);

@@ -20,7 +20,7 @@ namespace http {
 class HttpClient;
 }
 
-namespace llm {
+namespace products {
 class RouteAdapter;
 }
 
@@ -72,7 +72,7 @@ std::optional<Protocol> ParseProtocol(std::string_view name);
 
 std::string_view ProtocolNamesList();
 
-using RouteAdapterFactory = std::shared_ptr<llm::RouteAdapter> (*)();
+using RouteAdapterFactory = std::shared_ptr<RouteAdapter> (*)();
 
 struct RouteSpec {
   Protocol protocol;
@@ -125,6 +125,6 @@ const RouteSpec& RouteSpecFor(ProductId id, std::optional<Protocol> protocol);
 inline const RouteSpec& DefaultRoute(ProductId id) { return RouteSpecFor(id, std::nullopt); }
 
 bool CarriesProtocol(ProductId id, Protocol protocol);
-std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
+std::shared_ptr<RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
 
 }  // namespace pu::products

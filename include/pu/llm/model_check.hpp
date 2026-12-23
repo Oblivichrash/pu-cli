@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "pu/core/http_client.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 namespace pu::llm {
 

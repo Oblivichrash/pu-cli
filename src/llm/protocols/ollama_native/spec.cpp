@@ -17,7 +17,7 @@ constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
-                                              ProviderContext context) {
+                                              products::ProviderContext context) {
   OllamaNativeProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
   protocol.seed = cfg.seed;

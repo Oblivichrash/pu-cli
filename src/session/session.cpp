@@ -13,7 +13,7 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/route_adapter.hpp"
 #include "pu/llm/streaming_provider.hpp"
 #include "pu/core/uuid.hpp"
 #include "pu/session/origin.hpp"

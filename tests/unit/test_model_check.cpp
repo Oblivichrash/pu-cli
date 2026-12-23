@@ -173,7 +173,7 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
   const std::vector<products::ModelEntry> models = EntriesOf({"alpha", "the-active-model", "beta"});
 
   const std::string rendered =
-      llm::FormatModelList(models, "openai", "https://example.invalid/v1", "the-active-model");
+      products::FormatModelList(models, "openai", "https://example.invalid/v1", "the-active-model");
 
   REQUIRE(rendered.find("3 model(s) reported by openai at https://example.invalid/v1") !=
           std::string::npos);
@@ -184,7 +184,7 @@ TEST_CASE("[model_check] the listing is rendered the one way, whichever command 
 TEST_CASE("[model_check] a model outside the listing is still named as the active one",
           "[model_check]") {
   const std::string rendered =
-      llm::FormatModelList(EntriesOf({"alpha", "beta"}), "workbuddy", "https://x.invalid/v2",
+      products::FormatModelList(EntriesOf({"alpha", "beta"}), "workbuddy", "https://x.invalid/v2",
                            "not-listed");
 
   REQUIRE(rendered.find("2 model(s) reported by workbuddy") != std::string::npos);
@@ -197,7 +197,7 @@ TEST_CASE("[model_check] a listing carrying a price says so beside the model", "
   models[0].caps.credits = "x0.06 credits";
 
   const std::string rendered =
-      llm::FormatModelList(models, "workbuddy", "https://x.invalid/v2", "cheap");
+      products::FormatModelList(models, "workbuddy", "https://x.invalid/v2", "cheap");
 
   REQUIRE(rendered.find("cheap (active)  x0.06 credits") != std::string::npos);
 }
@@ -205,7 +205,7 @@ TEST_CASE("[model_check] a listing carrying a price says so beside the model", "
 TEST_CASE("[model_check] a listing that names no model says so rather than heading nothing",
           "[model_check]") {
   const std::string rendered =
-      llm::FormatModelList({}, "ollama", "http://127.0.0.1:1", "whatever");
+      products::FormatModelList({}, "ollama", "http://127.0.0.1:1", "whatever");
 
   REQUIRE(rendered == "No models reported by ollama at http://127.0.0.1:1");
 }

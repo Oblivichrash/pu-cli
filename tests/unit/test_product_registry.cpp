@@ -3,7 +3,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/route_adapter.hpp"
 
 #include <set>
 #include <string>
@@ -72,7 +72,7 @@ TEST_CASE("Every product route owns an adapter that matches its reasoning contro
   for (const products::Product& product : products::Products()) {
     for (const products::RouteSpec& route : product.routes) {
       REQUIRE(route.make_adapter != nullptr);
-      const std::shared_ptr<llm::RouteAdapter> adapter =
+      const std::shared_ptr<products::RouteAdapter> adapter =
           products::RouteAdapterFor(product.id, route.protocol);
       REQUIRE(adapter != nullptr);
       if (route.reasoning_control == products::ReasoningControl::kEffort) {

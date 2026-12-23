@@ -24,6 +24,17 @@ The request answered `200` with an OpenAI-compatible list:
 
 This is the catalogue the current `nim` product reads.
 
+Measured again 2026-12-23 with `curl -4`. The hosted `/v1/models` answered `200` with 33 models and a wider field union than the 2026-12-17 sample: `context_window`, `created`, `id`, `model_type`, `object`, `owned_by`, `supported_endpoints`, `supports_structured_output`, `supports_thinking` and `supports_tools`. Sparse examples:
+
+```json
+{"context_window": 1048576, "created": 735790403, "id": "moonshotai/kimi-k3.1-pro", "model_type": "vlm", "object": "model", "owned_by": "moonshotai", "supports_structured_output": true, "supports_thinking": true, "supports_tools": true}
+{"created": 735790403, "id": "nvidia/nemotron-3.5-decision-8b", "object": "model", "owned_by": "nvidia", "supported_endpoints": ["/v1/decisions", "/v1/systemone"]}
+```
+
+`context_window` appeared on 2 of 33 entries, so it stays a model-specific fact rather than a universal NIM field. The `nim` catalogue reader now projects `supports_structured_output`, `supports_thinking`, `supported_endpoints` and `context_window`, and drops entries whose `model_type` is `embedding`, `ranking` or `ranking-vlm`, or whose `supported_endpoints` contain `/v1/decisions` or `/v1/systemone`.
+
+The hosted `integrate.api.nvidia.com/v1` is a serving plane only. `/v1/metadata`, `/v1/version`, `/v1/health/ready`, `/v1/health/live`, `/v1/license`, `/v1/manifest`, `/v1/rerank`, `/v1/moderations`, `/v1/messages/count_tokens` and `/tokenize` all answered `404`; `/v1/embeddings` was EOL/404 for the account, and `/v1/decisions` and `/v1/systemone` were degraded or rejected.
+
 ## NIM registry service
 
 The registry-shaped path answers on `api.ngc.nvidia.com`, not on the hosted API host:

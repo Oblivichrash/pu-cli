@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/workbuddy/catalog.hpp"
 
-#include "llm/listing_support.hpp"
+#include "products/listing_support.hpp"
 #include "products/support.hpp"
 
 #include <boost/json.hpp>
@@ -13,13 +13,13 @@
 namespace pu::products {
 namespace {
 
-using llm::ArrayAt;
-using llm::Field;
-using llm::FillDisplay;
-using llm::ReadStrings;
-using llm::StringField;
-using llm::TopLevelKeys;
-using llm::UnreadKeys;
+using products::ArrayAt;
+using products::Field;
+using products::FillDisplay;
+using products::ReadStrings;
+using products::StringField;
+using products::TopLevelKeys;
+using products::UnreadKeys;
 
 const products::CatalogShape& WorkBuddyCatalogShape() {
   static const products::CatalogShape shape = {
@@ -93,7 +93,7 @@ std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value&
       const std::string id = StringField(fields, "id");
       if (id.empty()) continue;
       listed.push_back(id);
-      products::Capabilities caps = llm::ReadCapabilities(fields, shape, WorkBuddyEffortDialect());
+      products::Capabilities caps = products::ReadCapabilities(fields, shape, WorkBuddyEffortDialect());
       ApplyWorkBuddyReasoning(fields, caps);
       products::ModelEntry model{id, std::move(caps), {}, {}, item};
       FillDisplay(shape, model);
@@ -118,7 +118,7 @@ std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value&
   }
   const std::vector<std::string> unread = UnreadKeys(shape, models);
   if (!unread.empty()) {
-    spdlog::debug("catalogue fields nothing reads at {}: {}", url, llm::JoinKeys(unread));
+    spdlog::debug("catalogue fields nothing reads at {}: {}", url, products::JoinKeys(unread));
   }
   return models;
 }
@@ -136,7 +136,7 @@ std::vector<products::ModelEntry> WorkBuddyModelLister::ListModels(const std::st
                                                               const std::string& api_key,
                                                               http::HttpClient& http) const {
   const std::string url = WorkBuddyCatalogUrl(address);
-  return ReadWorkBuddyCatalog(llm::FetchListing(url, api_key, headers_, http), url);
+  return ReadWorkBuddyCatalog(products::FetchListing(url, api_key, headers_, http), url);
 }
 
 }  // namespace pu::products

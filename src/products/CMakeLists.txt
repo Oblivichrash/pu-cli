@@ -12,6 +12,9 @@ add_subdirectory(llamacpp)
 add_subdirectory(anthropic)
 
 add_library(pu_product_registry STATIC
+    catalogue_cache.cpp
+    listing_probe.cpp
+    model_listing.cpp
     registry.cpp
     model_binding.cpp
     product.cpp

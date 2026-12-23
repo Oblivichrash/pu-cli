@@ -2,7 +2,7 @@
 #pragma once
 
 #include "pu/core/http_client.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 #include <string>
 #include <vector>
@@ -18,7 +18,7 @@ inline std::string WorkBuddyCatalogUrl(const std::string& address) {
   return origin + "/v3/config";
 }
 
-class WorkBuddyModelLister final : public llm::ModelLister {
+class WorkBuddyModelLister final : public products::ModelLister {
  public:
   explicit WorkBuddyModelLister(std::vector<std::string> headers = {});
 
