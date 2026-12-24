@@ -12,12 +12,7 @@
 
 namespace pu::products {
 
-enum class CatalogueKind {
-  kOpenAICompatible,
-  kOllamaNative,
-  kMessages,
-  kNim,
-};
+using ModelListerFactory = std::unique_ptr<products::ModelLister> (*)(products::ReasoningDialect);
 
 
 inline products::ReasoningDialect WorkBuddyEffortDialect() {
@@ -41,22 +36,26 @@ inline products::ReasoningDialect BudgetDialect() {
   return dialect;
 }
 
+inline std::unique_ptr<products::ModelLister> MakeOpenAICompatibleLister(products::ReasoningDialect d) {
+  return std::make_unique<products::OpenAICompatibleModelLister>(std::move(d));
+}
+inline std::unique_ptr<products::ModelLister> MakeOllamaNativeLister(products::ReasoningDialect d) {
+  return std::make_unique<products::OllamaNativeModelLister>(std::move(d));
+}
+inline std::unique_ptr<products::ModelLister> MakeMessagesLister(products::ReasoningDialect d) {
+  return std::make_unique<products::MessagesModelLister>(std::move(d));
+}
+inline std::unique_ptr<products::ModelLister> MakeNimLister(products::ReasoningDialect d) {
+  return std::make_unique<products::NimModelLister>(std::move(d));
+}
+
 class StandardRouteAdapter final : public products::RouteAdapter {
  public:
-  StandardRouteAdapter(CatalogueKind catalogue, products::ReasoningDialect dialect)
-      : catalogue_(catalogue), dialect_(std::move(dialect)) {}
+  StandardRouteAdapter(ModelListerFactory make_listing, products::ReasoningDialect dialect)
+      : make_listing_(make_listing), dialect_(std::move(dialect)) {}
 
   std::unique_ptr<products::ModelLister> MakeListing() const override {
-    switch (catalogue_) {
-      case CatalogueKind::kOpenAICompatible:
-        return std::make_unique<products::OpenAICompatibleModelLister>(dialect_);
-      case CatalogueKind::kOllamaNative:
-        return std::make_unique<products::OllamaNativeModelLister>(dialect_);
-      case CatalogueKind::kMessages:
-        return std::make_unique<products::MessagesModelLister>(dialect_);
-      case CatalogueKind::kNim:
-        return std::make_unique<products::NimModelLister>(dialect_);
-    }
+    if (make_listing_) return make_listing_(dialect_);
     return {};
   }
 
@@ -77,42 +76,42 @@ class StandardRouteAdapter final : public products::RouteAdapter {
   }
 
  private:
-  CatalogueKind catalogue_;
+  ModelListerFactory make_listing_;
   products::ReasoningDialect dialect_;
 };
 
 inline std::shared_ptr<products::RouteAdapter> MakeOpenAiRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+  return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
                                                 products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeDeepSeekRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+  return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
                                                 products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeNimRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kNim,
+  return std::make_shared<StandardRouteAdapter>(&MakeNimLister,
                                                 products::NoneEffortDialect(false));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeLlamaCppRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+  return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
                                                 products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeOllamaNativeRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOllamaNative,
+  return std::make_shared<StandardRouteAdapter>(&MakeOllamaNativeLister,
                                                 products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeOllamaCloudRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kOpenAICompatible,
+  return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
                                                 products::NoneEffortDialect(true));
 }
 
 inline std::shared_ptr<products::RouteAdapter> MakeAnthropicRoute() {
-  return std::make_shared<StandardRouteAdapter>(CatalogueKind::kMessages, BudgetDialect());
+  return std::make_shared<StandardRouteAdapter>(&MakeMessagesLister, BudgetDialect());
 }
 
 inline products::RouteSpec ListedRoute(products::Protocol protocol,
