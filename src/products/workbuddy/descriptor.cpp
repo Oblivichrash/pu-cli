@@ -2,6 +2,7 @@
 #include "products/support.hpp"
 
 #include "pu/core/uuid.hpp"
+#include "products/catalogue.hpp"
 #include "products/workbuddy/catalog.hpp"
 #include "products/workbuddy/payload.hpp"
 
@@ -78,7 +79,7 @@ llm::errc BusinessKind(std::string_view code) {
 class WorkBuddyRouteAdapter final : public products::RouteAdapter {
  public:
   std::unique_ptr<products::ModelLister> MakeListing() const override {
-    return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
+    return products::MakeWorkBuddyLister(ListingHeaders());
   }
 
   std::vector<std::string> ListingHeaders() const override {

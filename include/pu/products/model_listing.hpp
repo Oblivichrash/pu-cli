@@ -35,6 +35,7 @@ struct ModelEntry {
   boost::json::value raw = nullptr;
 };
 
+// Internal catalogue shape: describes how one product's model listing is parsed.
 struct CatalogShape {
   std::string path{};
   std::string container;
@@ -71,12 +72,8 @@ class ModelLister {
   virtual ~ModelLister() = default;
 
   virtual std::vector<ModelEntry> ListModels(const std::string& address,
-                                                    const std::string& api_key,
-                                       http::HttpClient& http) const = 0;
-
-  virtual std::optional<ListingTarget> Target(const std::string& /*address*/) const {
-    return std::nullopt;
-  }
+                                             const std::string& api_key,
+                                             http::HttpClient& http) const = 0;
 };
 
 enum class ListingDetail { kIds, kCaps };
@@ -88,68 +85,6 @@ std::string FormatModelList(const std::vector<ModelEntry>& models,
                             ListingDetail detail = ListingDetail::kIds);
 
 std::string CapabilityLine(const Capabilities& caps);
-
-class OllamaNativeModelLister final : public ModelLister {
- public:
-  explicit OllamaNativeModelLister(
-      ReasoningDialect dialect = NoneEffortDialect(true))
-      : dialect_(std::move(dialect)) {}
-
-  std::vector<ModelEntry> ListModels(const std::string& address, const std::string& api_key,
-                                  http::HttpClient& http) const override;
-
-  std::optional<ListingTarget> Target(const std::string& address) const override;
-
- private:
-  ReasoningDialect dialect_;
-};
-
-class OpenAICompatibleModelLister final : public ModelLister {
- public:
-  explicit OpenAICompatibleModelLister(
-      ReasoningDialect dialect = NoneEffortDialect(true))
-      : dialect_(std::move(dialect)) {}
-
-  std::vector<ModelEntry> ListModels(const std::string& address, const std::string& api_key,
-                                  http::HttpClient& http) const override;
-
-  std::optional<ListingTarget> Target(const std::string& address) const override;
-
- private:
-  ReasoningDialect dialect_;
-};
-
-class MessagesModelLister final : public ModelLister {
- public:
-  explicit MessagesModelLister(
-      ReasoningDialect dialect = NoneEffortDialect(true))
-      : dialect_(std::move(dialect)) {}
-
-  std::vector<ModelEntry> ListModels(const std::string& address, const std::string& api_key,
-                                  http::HttpClient& http) const override;
-
-  std::optional<ListingTarget> Target(const std::string& address) const override;
-
- private:
-  ReasoningDialect dialect_;
-};
-
-class NimModelLister final : public ModelLister {
- public:
-  explicit NimModelLister(
-      ReasoningDialect dialect = NoneEffortDialect(false))
-      : dialect_(std::move(dialect)) {}
-
-  std::vector<ModelEntry> ListModels(const std::string& address, const std::string& api_key,
-                                  http::HttpClient& http) const override;
-
-  std::optional<ListingTarget> Target(const std::string& address) const override;
-
- private:
-  ReasoningDialect dialect_;
-};
-
-std::optional<ListingTarget> ListingTargetForProduct(const ModelBinding& endpoint);
 
 std::vector<std::string> UnreadCatalogueKeys(const ModelBinding& endpoint,
                                              const std::vector<ModelEntry>& models);

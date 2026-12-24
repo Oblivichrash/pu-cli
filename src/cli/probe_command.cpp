@@ -8,7 +8,7 @@
 
 #include "pu/core/text.hpp"
 #include "pu/llm/field_capture.hpp"
-#include "pu/products/listing_probe.hpp"
+#include "products/listing_probe.hpp"
 
 namespace pu::cli {
 

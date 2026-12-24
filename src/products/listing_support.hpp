@@ -2,7 +2,7 @@
 #pragma once
 
 // Listing helpers shared by the product-side listers and catalogue readers.
-// Not a public header; include "pu/products/model_listing.hpp" for the lister classes.
+// Not a public header; include "products/catalogue.hpp" for the lister classes.
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"

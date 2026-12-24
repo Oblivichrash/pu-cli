@@ -36,18 +36,10 @@ inline products::ReasoningDialect BudgetDialect() {
   return dialect;
 }
 
-inline std::unique_ptr<products::ModelLister> MakeOpenAICompatibleLister(products::ReasoningDialect d) {
-  return std::make_unique<products::OpenAICompatibleModelLister>(std::move(d));
-}
-inline std::unique_ptr<products::ModelLister> MakeOllamaNativeLister(products::ReasoningDialect d) {
-  return std::make_unique<products::OllamaNativeModelLister>(std::move(d));
-}
-inline std::unique_ptr<products::ModelLister> MakeMessagesLister(products::ReasoningDialect d) {
-  return std::make_unique<products::MessagesModelLister>(std::move(d));
-}
-inline std::unique_ptr<products::ModelLister> MakeNimLister(products::ReasoningDialect d) {
-  return std::make_unique<products::NimModelLister>(std::move(d));
-}
+std::unique_ptr<products::ModelLister> MakeOpenAICompatibleLister(products::ReasoningDialect d);
+std::unique_ptr<products::ModelLister> MakeOllamaNativeLister(products::ReasoningDialect d);
+std::unique_ptr<products::ModelLister> MakeMessagesLister(products::ReasoningDialect d);
+std::unique_ptr<products::ModelLister> MakeNimLister(products::ReasoningDialect d);
 
 class StandardRouteAdapter final : public products::RouteAdapter {
  public:

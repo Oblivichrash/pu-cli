@@ -2,6 +2,7 @@
 #include "products/workbuddy/catalog.hpp"
 
 #include "products/listing_support.hpp"
+#include "products/catalogue.hpp"
 #include "products/support.hpp"
 
 #include <boost/json.hpp>
@@ -20,21 +21,6 @@ using products::ReadStrings;
 using products::StringField;
 using products::TopLevelKeys;
 using products::UnreadKeys;
-
-const products::CatalogShape& WorkBuddyCatalogShape() {
-  static const products::CatalogShape shape = {
-      .container = "agents",
-      .id_key = "models",
-      .nested = "models",
-      .supports_tools = "supportsToolCall",
-      .supports_images = "supportsImages",
-      .supports_reasoning = "supportsReasoning",
-      .only_reasoning = "onlyReasoning",
-      .max_input_tokens = "maxInputTokens",
-      .credits = "credits",
-  };
-  return shape;
-}
 
 void ApplyWorkBuddyReasoning(const boost::json::object& fields, products::Capabilities& caps) {
   const products::ReasoningDialect dialect = WorkBuddyEffortDialect();
@@ -65,6 +51,7 @@ void ApplyWorkBuddyReasoning(const boost::json::object& fields, products::Capabi
   caps.reasoning = std::move(support);
   if (caps.supports_images.value_or(false)) caps.modalities_input = {"text", "image"};
 }
+
 
 std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value& parsed,
                                                   const std::string& url) {
@@ -125,18 +112,19 @@ std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value&
 
 }  // namespace
 
-WorkBuddyModelLister::WorkBuddyModelLister(std::vector<std::string> headers)
-    : headers_(std::move(headers)) {}
-
-std::optional<products::ListingTarget> WorkBuddyModelLister::Target(const std::string& address) const {
-  return products::ListingTarget{WorkBuddyCatalogUrl(address), WorkBuddyCatalogShape()};
-}
-
-std::vector<products::ModelEntry> WorkBuddyModelLister::ListModels(const std::string& address,
-                                                              const std::string& api_key,
-                                                              http::HttpClient& http) const {
-  const std::string url = WorkBuddyCatalogUrl(address);
-  return ReadWorkBuddyCatalog(products::FetchListing(url, api_key, headers_, http), url);
+std::unique_ptr<products::ModelLister> MakeWorkBuddyLister(
+    std::vector<std::string> headers) {
+  return std::make_unique<ShapeModelLister>(ShapeModelLister::Options{
+      .shape = WorkBuddyCatalogShape(),
+      .dialect = WorkBuddyEffortDialect(),
+      .url = [](const std::string& address) { return WorkBuddyCatalogUrl(address); },
+      .headers = [headers = std::move(headers)](const std::string&) { return headers; },
+      .bearer = true,
+      .parser = [](const boost::json::value& parsed, const std::string& url,
+                   const CatalogShape&, const ReasoningDialect&) {
+        return ReadWorkBuddyCatalog(parsed, url);
+      },
+  });
 }
 
 }  // namespace pu::products

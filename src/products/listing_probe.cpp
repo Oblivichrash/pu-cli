@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/products/listing_probe.hpp"
+#include "products/listing_probe.hpp"
 
+#include "products/catalogue.hpp"
 #include "pu/core/json.hpp"
-#include "pu/products/model_listing.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
 

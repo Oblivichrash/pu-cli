@@ -10,7 +10,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/llm/field_capture.hpp"
-#include "pu/products/listing_probe.hpp"
+#include "products/listing_probe.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 

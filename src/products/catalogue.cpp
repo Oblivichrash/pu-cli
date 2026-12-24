@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/products/model_listing.hpp"
+#include "products/catalogue.hpp"
 
 #include "llm/protocols/messages/provider.hpp"
 #include "products/listing_support.hpp"
@@ -12,7 +12,34 @@ namespace pu::products {
 
 namespace {
 
-const CatalogShape& OllamaShape() {
+std::string AppendPath(const std::string& address, const CatalogShape& shape) {
+  return address + shape.path;
+}
+
+std::vector<std::string> MessagesListingHeaders(const std::string& api_key) {
+  std::vector<std::string> headers;
+  if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
+  headers.push_back(std::string("anthropic-version: ") + MessagesProvider::kApiVersion);
+  return headers;
+}
+
+ShapeModelLister::Options StockOptions(const CatalogShape& shape,
+                                       ReasoningDialect dialect,
+                                       ShapeModelLister::HeadersBuilder headers = {},
+                                       bool bearer = true) {
+  return ShapeModelLister::Options{
+      .shape = shape,
+      .dialect = std::move(dialect),
+      .url = [&shape](const std::string& address) { return AppendPath(address, shape); },
+      .headers = std::move(headers),
+      .bearer = bearer,
+      .parser = {},
+  };
+}
+
+}  // namespace
+
+const CatalogShape& OllamaCatalogShape() {
   static const CatalogShape shape = {
       .path = "/api/tags",
       .container = "models",
@@ -51,53 +78,67 @@ const CatalogShape& NimCatalogShape() {
   return shape;
 }
 
-}  // namespace
-
-std::optional<ListingTarget> OllamaNativeModelLister::Target(const std::string& address) const {
-  return ListingTarget{address + OllamaShape().path, OllamaShape()};
+std::string WorkBuddyCatalogUrl(const std::string& address) {
+  constexpr std::string_view kVersionSegment = "/v2";
+  std::string origin = address;
+  if (origin.ends_with(kVersionSegment)) {
+    origin.resize(origin.size() - kVersionSegment.size());
+  }
+  return origin + "/v3/config";
 }
 
-std::optional<ListingTarget> OpenAICompatibleModelLister::Target(const std::string& address) const {
-  return ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
+const CatalogShape& WorkBuddyCatalogShape() {
+  static const CatalogShape shape = {
+      .container = "agents",
+      .id_key = "models",
+      .nested = "models",
+      .supports_tools = "supportsToolCall",
+      .supports_images = "supportsImages",
+      .supports_reasoning = "supportsReasoning",
+      .only_reasoning = "onlyReasoning",
+      .max_input_tokens = "maxInputTokens",
+      .credits = "credits",
+  };
+  return shape;
 }
 
-std::optional<ListingTarget> MessagesModelLister::Target(const std::string& address) const {
-  return ListingTarget{address + CompatibleCatalogShape().path, CompatibleCatalogShape()};
+std::optional<ListingTarget> ShapeModelLister::Target(const std::string& address) const {
+  const std::string url = options_.url ? options_.url(address) : address + options_.shape.path;
+  return ListingTarget{url, options_.shape};
 }
 
-std::optional<ListingTarget> NimModelLister::Target(const std::string& address) const {
-  return ListingTarget{address + NimCatalogShape().path, NimCatalogShape()};
+std::vector<ModelEntry> ShapeModelLister::ListModels(const std::string& address,
+                                                     const std::string& api_key,
+                                                     http::HttpClient& http) const {
+  const ListingTarget target = *Target(address);
+  std::vector<std::string> headers =
+      options_.headers ? options_.headers(api_key) : std::vector<std::string>{};
+  const boost::json::value parsed =
+      FetchListing(target.url, api_key, headers, http, options_.bearer);
+  if (options_.parser) {
+    return options_.parser(parsed, target.url, target.shape, options_.dialect);
+  }
+  return ReadFlat(parsed, target.shape, options_.dialect, target.url);
 }
 
-std::vector<ModelEntry> OllamaNativeModelLister::ListModels(const std::string& address,
-                                                      const std::string& api_key,
-                                         http::HttpClient& http) const {
-  const std::string url = address + OllamaShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), OllamaShape(), dialect_, url);
+std::unique_ptr<ModelLister> MakeOllamaNativeLister(ReasoningDialect dialect) {
+  return std::make_unique<ShapeModelLister>(
+      StockOptions(OllamaCatalogShape(), std::move(dialect)));
 }
 
-std::vector<ModelEntry> OpenAICompatibleModelLister::ListModels(const std::string& address,
-                                                      const std::string& api_key,
-                                         http::HttpClient& http) const {
-  const std::string url = address + CompatibleCatalogShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), CompatibleCatalogShape(), dialect_, url);
+std::unique_ptr<ModelLister> MakeOpenAICompatibleLister(ReasoningDialect dialect) {
+  return std::make_unique<ShapeModelLister>(
+      StockOptions(CompatibleCatalogShape(), std::move(dialect)));
 }
 
-std::vector<ModelEntry> MessagesModelLister::ListModels(const std::string& address,
-                                                         const std::string& api_key,
-                                    http::HttpClient& http) const {
-  const std::string url = address + CompatibleCatalogShape().path;
-  std::vector<std::string> headers;
-  if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
-  headers.push_back(std::string("anthropic-version: ") + MessagesProvider::kApiVersion);
-  return ReadFlat(FetchListing(url, api_key, headers, http, false), CompatibleCatalogShape(), dialect_, url);
+std::unique_ptr<ModelLister> MakeMessagesLister(ReasoningDialect dialect) {
+  return std::make_unique<ShapeModelLister>(StockOptions(
+      CompatibleCatalogShape(), std::move(dialect), &MessagesListingHeaders, false));
 }
 
-std::vector<ModelEntry> NimModelLister::ListModels(const std::string& address,
-                                                         const std::string& api_key,
-                                    http::HttpClient& http) const {
-  const std::string url = address + NimCatalogShape().path;
-  return ReadFlat(FetchListing(url, api_key, {}, http), NimCatalogShape(), dialect_, url);
+std::unique_ptr<ModelLister> MakeNimLister(ReasoningDialect dialect) {
+  return std::make_unique<ShapeModelLister>(
+      StockOptions(NimCatalogShape(), std::move(dialect)));
 }
 
 std::optional<ListingTarget> ListingTargetForProduct(const ModelBinding& endpoint) {
@@ -105,8 +146,9 @@ std::optional<ListingTarget> ListingTargetForProduct(const ModelBinding& endpoin
   if (route.make_adapter == nullptr) return std::nullopt;
   const std::shared_ptr<RouteAdapter> adapter = route.make_adapter();
   const std::unique_ptr<ModelLister> lister = adapter->MakeListing();
-  if (!lister) return std::nullopt;
-  return lister->Target(endpoint.address);
+  const auto* target = dynamic_cast<const CatalogueTargetProvider*>(lister.get());
+  if (target == nullptr) return std::nullopt;
+  return target->Target(endpoint.address);
 }
 
 std::vector<std::string> UnreadCatalogueKeys(const ModelBinding& endpoint,
@@ -115,7 +157,6 @@ std::vector<std::string> UnreadCatalogueKeys(const ModelBinding& endpoint,
   if (!target) return {};
   return UnreadKeys(target->shape, models);
 }
-
 
 std::string CapabilityLine(const Capabilities& caps) {
   std::ostringstream line;

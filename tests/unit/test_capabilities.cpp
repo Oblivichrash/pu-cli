@@ -5,8 +5,9 @@
 #include <vector>
 
 #include "pu/llm/model_factory.hpp"
-#include "pu/products/model_listing.hpp"
+#include "products/catalogue.hpp"
 #include "pu/products/profile.hpp"
+#include "products/support.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -20,9 +21,8 @@ TEST_CASE("[capabilities] a listing naming only an id reports no capability",
     return pu::http::Response{200, std::string("{\"data\":[{\"id\":\"plain\"},{\"id\":\"other\"}]}")};
   };
 
-  const products::OpenAICompatibleModelLister lister;
   const std::vector<products::ModelEntry> models =
-      lister.ListModels("https://x.example/v1", "", *mock);
+      MakeOpenAICompatibleLister(products::NoneEffortDialect(true))->ListModels("https://x.example/v1", "", *mock);
 
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].id == "plain");
@@ -38,9 +38,8 @@ TEST_CASE("[capabilities] an ollama name is the id and carries no capability",
     return pu::http::Response{200, std::string("{\"models\":[{\"name\":\"gpt-oss:20b\"}]}")};
   };
 
-  const products::OllamaNativeModelLister lister;
   const std::vector<products::ModelEntry> models =
-      lister.ListModels("http://localhost:11434", "", *mock);
+      MakeOllamaNativeLister(products::NoneEffortDialect(true))->ListModels("http://localhost:11434", "", *mock);
 
   REQUIRE(models.size() == 1);
   REQUIRE(models[0].id == "gpt-oss:20b");
