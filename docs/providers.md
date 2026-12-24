@@ -95,7 +95,7 @@ Usage has two owners:
 
 A count the endpoint does not report stays `0`. In particular, `total_tokens` is never summed from the other counts, and cache-miss tokens are not inferred.
 
-Billing is a product fact. `RouteSpec::billing` names the field inside the usage object and its unit; WorkBuddy reports `credit` in `credits`, while a product that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
+Billing is a product fact. `Product::billing` names the field inside the usage object and its unit; WorkBuddy reports `credit` in `credits`, while a product that reports no price leaves the cost absent. Every route of a product shares the same billing. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit product-owned policy.
 
 ## Product request rewrites
 

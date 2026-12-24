@@ -66,7 +66,7 @@ A **product** is an API offering, a **protocol** is a wire format, and a **route
 
 - `ProductId` names the products this build carries.
 - `Product` holds identity, its key environment and its `routes`.
-- `RouteSpec` holds the protocol, default address, route adapter factory, key requirement, reasoning control, usage shape and billing.
+- `RouteSpec` holds the protocol, default address, route adapter factory, key requirement, reasoning control and usage shape. `Product` holds billing.
 - `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
 
 The protocol owns the path, provider, request body, stream framing, tool shape and attachment encoding. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them.
@@ -81,7 +81,7 @@ The same split governs changes:
 
 - A new wire field belongs to the protocol that carries it.
 - A catalogue reader, listing probe or route adapter belongs to `products/`, because the catalogue endpoint is a product fact.
-- A new address, header, catalogue, request rewrite, usage alias or billing field belongs to a product route.
+- A new address, header, catalogue, request rewrite or usage alias belongs to a product route. Billing belongs to the product.
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
 - A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.
@@ -91,7 +91,7 @@ The same split governs changes:
 
 `products::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
 
-`products::Billing` belongs to the route. It names a reported cost field and its unit. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
+`products::Billing` belongs to the product. It names a reported cost field and its unit. Every route of a product shares the same billing. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
 
 ## Adding code
 
