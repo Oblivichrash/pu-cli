@@ -535,6 +535,31 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
 
     const products::ModelBinding endpoint = CurrentModelBinding();
     const products::ModelProfile profile = CurrentProfile();
+
+    // Admission: if the catalogue advertised supported_endpoints, the model may
+    // only be used on routes it declares. Absent (unknown) is not a refusal.
+    const std::string endpoint_path =
+        std::string(llm::ProtocolSpecFor(endpoint.protocol).endpoint_path);
+    if (!profile.supported_endpoints.empty() &&
+        std::none_of(profile.supported_endpoints.begin(), profile.supported_endpoints.end(),
+                     [&endpoint_path](const std::string& ep) {
+                       if (ep == endpoint_path) return true;
+                       if (ep == "/v1" + endpoint_path) return true;
+                       if (ep.size() > endpoint_path.size() &&
+                           ep.compare(ep.size() - endpoint_path.size(), endpoint_path.size(),
+                                      endpoint_path) == 0) {
+                         return true;
+                       }
+                       return false;
+                     })) {
+      result.has_error = true;
+      result.error_message = "model '" + endpoint.model + "' does not advertise the " +
+                             std::string(products::ProtocolName(endpoint.protocol)) +
+                             " endpoint (" + endpoint_path +
+                             ") in the catalogue's supported_endpoints";
+      co_return result;
+    }
+
     const std::string conversation_id = session->ConversationIdFor(endpoint);
     auto provider = session->CreateProvider(endpoint, impl_->http_client, conversation_id, profile);
     Continuation* continuation = nullptr;

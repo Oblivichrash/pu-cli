@@ -8,6 +8,7 @@ ModelProfile ProfileOf(const ModelEntry& entry) {
   profile.images = entry.caps.supports_images;
   profile.max_input_tokens = entry.caps.max_input_tokens;
   profile.reasoning = entry.caps.reasoning;
+  profile.supported_endpoints = entry.caps.supported_endpoints;
   return profile;
 }
 

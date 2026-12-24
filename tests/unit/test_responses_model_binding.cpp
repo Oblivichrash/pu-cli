@@ -187,6 +187,19 @@ TEST_CASE("ResponsesProvider sends a response schema as text.format", "[response
   REQUIRE(format.at("schema").at("type") == "object");
 }
 
+TEST_CASE("ResponsesProvider sends temperature in the request body", "[responses]") {
+  ResponsesProvider::Config config = RemoteConfig();
+  config.temperature = 0.3f;
+  Harness harness(config);
+  harness.Send();
+
+  const auto body = harness.Body();
+  REQUIRE(body.as_object().contains("temperature"));
+  REQUIRE(body.at("temperature").is_double());
+  const double sent = body.at("temperature").as_double();
+  REQUIRE(std::abs(sent - 0.3) < 0.01);
+}
+
 TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {

@@ -6,6 +6,7 @@
 
 #include "pu/llm/model_factory.hpp"
 #include "pu/products/model_listing.hpp"
+#include "pu/products/profile.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -93,4 +94,25 @@ TEST_CASE("[capabilities] nim capability rendering reports the hosted fields", "
   REQUIRE(rendered.find("structured") != std::string::npos);
   REQUIRE(rendered.find("thinking") != std::string::npos);
   REQUIRE(rendered.find("max-in=1048576") != std::string::npos);
+}
+
+TEST_CASE("[capabilities] ProfileOf carries supported_endpoints for admission", "[capabilities]") {
+  products::ModelEntry entry;
+  entry.id = "moonshotai/kimi-k3.1-pro";
+  entry.caps.supported_endpoints = {"/v1/chat/completions", "/v1/responses"};
+  entry.caps.supports_tools = true;
+
+  const products::ModelProfile profile = products::ProfileOf(entry);
+  REQUIRE(profile.supported_endpoints ==
+          std::vector<std::string>{"/v1/chat/completions", "/v1/responses"});
+  REQUIRE(profile.images == std::nullopt);
+  REQUIRE(profile.max_input_tokens == std::nullopt);
+}
+
+TEST_CASE("[capabilities] ProfileOf leaves supported_endpoints absent when unset", "[capabilities]") {
+  products::ModelEntry entry;
+  entry.id = "plain/chat";
+
+  const products::ModelProfile profile = products::ProfileOf(entry);
+  REQUIRE(profile.supported_endpoints.empty());
 }

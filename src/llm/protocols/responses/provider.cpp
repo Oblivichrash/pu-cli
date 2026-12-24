@@ -104,6 +104,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
     req.as_object()["previous_response_id"] = *request.previous_response_id;
   }
 
+  req.as_object()["temperature"] = config_.temperature;
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {

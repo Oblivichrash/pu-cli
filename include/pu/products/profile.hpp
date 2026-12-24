@@ -12,6 +12,7 @@ struct ModelProfile {
   std::optional<bool> images;
   std::optional<int> max_input_tokens;
   std::optional<ReasoningSupport> reasoning;
+  std::vector<std::string> supported_endpoints;
 };
 
 ModelProfile ProfileOf(const ModelEntry& entry);
