@@ -2,7 +2,7 @@
 #include "pu/core/retry.hpp"
 
 #include "pu/core/error.hpp"
-#include "pu/core/upstream_failure.hpp"
+#include "core/upstream_failure.hpp"
 #include "pu/llm/error.hpp"
 
 #include <algorithm>

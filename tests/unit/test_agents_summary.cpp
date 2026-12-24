@@ -8,7 +8,7 @@
 #include <string>
 
 #include "pu/config/agent_manager.hpp"
-#include "pu/config/agent_summary.hpp"
+#include "config/agent_summary.hpp"
 #include "pu/core/json.hpp"
 
 namespace {

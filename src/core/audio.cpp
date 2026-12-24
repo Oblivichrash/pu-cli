@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/audio.hpp"
+#include "core/audio.hpp"
 
 #include <cstddef>
 #include <cstdint>

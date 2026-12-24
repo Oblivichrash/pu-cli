@@ -3,7 +3,7 @@
 #include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/llm/transcribe.hpp"
+#include "llm/transcribe.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 

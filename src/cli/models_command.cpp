@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/llm/model_check.hpp"
+#include "llm/model_check.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/products/model_listing.hpp"
 

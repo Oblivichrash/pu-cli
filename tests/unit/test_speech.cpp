@@ -3,7 +3,7 @@
 #include <functional>
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/llm/speech.hpp"
+#include "llm/speech.hpp"
 #include "pu/products/model_binding.hpp"
 
 #include <string>

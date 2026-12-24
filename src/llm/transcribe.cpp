@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/transcribe.hpp"
+#include "llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"

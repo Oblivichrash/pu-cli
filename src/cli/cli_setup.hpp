@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <optional>
 
-#include "pu/config/agent_setup.hpp"
+#include "config/agent_setup.hpp"
 
 namespace pu::cli {
 

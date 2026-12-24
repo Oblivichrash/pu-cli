@@ -7,7 +7,7 @@
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/core/status_error.hpp"
+#include "core/status_error.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
 

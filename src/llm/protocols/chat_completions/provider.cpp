@@ -10,7 +10,7 @@
 #include "pu/core/platform.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/status_error.hpp"
+#include "core/status_error.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>

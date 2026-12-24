@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/llm/model_check.hpp"
+#include "llm/model_check.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/products/model_binding.hpp"
 

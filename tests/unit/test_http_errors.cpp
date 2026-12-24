@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/error.hpp"
 #include "pu/llm/error.hpp"
-#include "pu/core/http_error.hpp"
+#include "core/http_error.hpp"
 #include "pu/session/error.hpp"
 #include "serve/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/beast_http_client.hpp"
-#include "pu/core/status_error.hpp"
+#include "core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>

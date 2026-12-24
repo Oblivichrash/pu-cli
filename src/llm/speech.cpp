@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "pu/llm/speech.hpp"
+#include "llm/speech.hpp"
 
 #include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"

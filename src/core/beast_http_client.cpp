@@ -2,11 +2,11 @@
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/json.hpp"
 #include "pu/core/platform.hpp"
-#include "pu/core/status_error.hpp"
+#include "core/status_error.hpp"
 #include "pu/core/text.hpp"
 #include "core/url.hpp"
-#include "pu/core/upstream_failure.hpp"
-#include "pu/core/http_error.hpp"
+#include "core/upstream_failure.hpp"
+#include "core/http_error.hpp"
 #include "pu/core/error.hpp"
 #include <system_error>
 

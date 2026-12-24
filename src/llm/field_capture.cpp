@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/field_capture.hpp"
+#include "llm/field_capture.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/sse_parser.hpp"

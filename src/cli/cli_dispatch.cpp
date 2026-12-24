@@ -4,7 +4,7 @@
 
 #include "cli/cli_setup.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/config/agent_setup.hpp"
+#include "config/agent_setup.hpp"
 #include "pu/core/logging.hpp"
 #include "pu/core/beast_http_client.hpp"
 #include "pu/core/platform.hpp"

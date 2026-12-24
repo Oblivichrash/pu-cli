@@ -3,7 +3,7 @@
 #include "pu/session/session.hpp"
 
 #include "pu/core/text.hpp"
-#include "pu/config/agent_summary.hpp"
+#include "config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/products/model_binding.hpp"

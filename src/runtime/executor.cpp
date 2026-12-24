@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
 #include "pu/core/error.hpp"
-#include "pu/core/http_error.hpp"
+#include "core/http_error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/runtime/executor.hpp"
 

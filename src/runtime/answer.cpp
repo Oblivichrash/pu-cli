@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/runtime/answer.hpp"
+#include "runtime/answer.hpp"
 
 #include <ostream>
 #include <string>

@@ -13,7 +13,7 @@
 #include "pu/products/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/products/route_adapter.hpp"
-#include "pu/llm/transcribe.hpp"
+#include "llm/transcribe.hpp"
 #include "pu/products/profile.hpp"
 
 #include <algorithm>
