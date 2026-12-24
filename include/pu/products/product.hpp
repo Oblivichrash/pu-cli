@@ -97,7 +97,6 @@ struct RouteSpec {
   std::string_view default_address;
   RouteAdapterFactory make_adapter = nullptr;
   std::string_view transcription_path;
-  Billing billing{};
   KeyRequirement key_requirement = KeyRequirement::kRequired;
   ReasoningControl reasoning_control = ReasoningControl::kNone;
   UsageShape usage_shape{};

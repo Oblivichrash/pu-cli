@@ -22,7 +22,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
   FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
-  protocol.billing = cfg.Route().billing;
+  protocol.billing = products::ProductBilling(cfg.product);
   protocol.route = context.route;
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }

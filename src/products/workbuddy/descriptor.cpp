@@ -135,7 +135,6 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
         .default_address = "https://www.workbuddy.cn/v2",
         .make_adapter = &MakeWorkBuddyRoute,
         .transcription_path = {},
-        .billing = {products::BillingKind::kReported, "credit", "credits"},
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = std::nullopt,
@@ -145,9 +144,13 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
 }  // namespace
 
 std::span<const products::Product> WorkBuddyRows() {
-  static const products::Product product = MakeProduct(
-      products::ProductId::kWorkBuddy, "workbuddy", "TENCENT_API_KEY", kRoutes,
-      /*prefixes_agent_name=*/true);
+  static const products::Product product = [] {
+    products::Product p = MakeProduct(
+        products::ProductId::kWorkBuddy, "workbuddy", "TENCENT_API_KEY", kRoutes,
+        /*prefixes_agent_name=*/true);
+    p.billing = {products::BillingKind::kReported, "credit", "credits"};
+    return p;
+  }();
   return {&product, 1};
 }
 

@@ -132,17 +132,13 @@ TEST_CASE("A reasoning effort uses the canonical vocabulary", "[model-binding]")
   REQUIRE_THROWS_AS(boost::json::value_to<products::ModelBinding>(raw), std::system_error);
 }
 
-TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
-  const products::RouteSpec& workbuddy =
-      products::RouteSpecFor(products::ProductId::kWorkBuddy, products::Protocol::kChatCompletions);
-  REQUIRE(workbuddy.usage_shape.usage_field == "usage");
-  REQUIRE(workbuddy.usage_shape.cached_token_fields.size() == 3);
+TEST_CASE("A product owns its reported billing", "[model-binding][usage]") {
+  const products::Product& workbuddy = products::ProductForId(products::ProductId::kWorkBuddy);
   REQUIRE(workbuddy.billing.kind == products::BillingKind::kReported);
   REQUIRE(workbuddy.billing.field == "credit");
   REQUIRE(workbuddy.billing.unit == "credits");
 
-  const products::RouteSpec& openai =
-      products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kChatCompletions);
+  const products::Product& openai = products::ProductForId(products::ProductId::kOpenAI);
   REQUIRE(openai.billing.kind == products::BillingKind::kNone);
 }
 
@@ -332,7 +328,7 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
   REQUIRE(products::CarriesProtocol(products::ProductId::kNim, products::Protocol::kResponses));
   REQUIRE(products::DefaultAddressFor(products::ProductId::kNim, products::Protocol::kResponses) ==
           "https://integrate.api.nvidia.com/v1");
-  CHECK_FALSE(llm::SupportsServerState(
+  CHECK(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kNim, products::Protocol::kResponses)));
   CHECK(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kResponses)));

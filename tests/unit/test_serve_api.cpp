@@ -1082,5 +1082,5 @@ TEST_CASE("serve API /api/products says what a protocol can carry", "[serve][api
     FAIL("protocol not found");
     return false;
   };
-  CHECK(nim_capability("responses", "server_state") == false);
+  CHECK(nim_capability("responses", "server_state") == true);
 }

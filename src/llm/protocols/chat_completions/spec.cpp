@@ -43,7 +43,7 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   protocol.presence_penalty = cfg.presence_penalty;
   protocol.seed = cfg.seed;
   protocol.usage_shape = route.usage_shape;
-  protocol.billing = route.billing;
+  protocol.billing = products::ProductBilling(cfg.product);
   protocol.route = context.route;
   return protocol;
 }
