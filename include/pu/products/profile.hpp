@@ -10,7 +10,7 @@
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/content.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/products/listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"
 
 namespace pu::products {

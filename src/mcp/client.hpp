@@ -10,7 +10,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/config/mcp_server.hpp"
+#include "pu/config/agents.hpp"
 #include "pu/core/tool_types.hpp"
 
 namespace pu::mcp {

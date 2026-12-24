@@ -9,6 +9,7 @@
 #include "pu/core/text.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/products/model_listing.hpp"
+#include "pu/products/reasoning.hpp"
 
 #include <boost/json.hpp>
 

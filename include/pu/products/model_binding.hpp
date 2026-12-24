@@ -9,7 +9,7 @@
 #include <boost/json.hpp>
 
 #include "pu/products/product.hpp"
-#include "pu/products/listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 
 namespace pu::products {

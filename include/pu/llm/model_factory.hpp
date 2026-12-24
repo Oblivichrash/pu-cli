@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
-#include "pu/products/listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/products/profile.hpp"
 
 namespace pu {

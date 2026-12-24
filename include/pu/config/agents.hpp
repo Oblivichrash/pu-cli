@@ -3,17 +3,26 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
-#include "pu/config/mcp_server.hpp"
 #include "pu/config/budget.hpp"
 #include "pu/config/security_policy.hpp"
 
 namespace pu::config {
+
+struct McpServerConfig {
+  std::string name;
+  std::string command;
+  std::vector<std::string> args;
+  std::string url;
+  std::map<std::string, std::string> headers;
+  int timeout_ms = 5000;
+};
 
 struct AgentEntry {
   std::string name;
