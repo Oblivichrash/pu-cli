@@ -10,7 +10,7 @@
 
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/products/route_adapter.hpp"

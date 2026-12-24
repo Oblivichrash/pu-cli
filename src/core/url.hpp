@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include <system_error>
 #include <algorithm>
 #include <cctype>

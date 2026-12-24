@@ -19,7 +19,7 @@
 #include <thread>
 #include <utility>
 
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::serve {

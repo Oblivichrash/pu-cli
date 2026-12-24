@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/sse_parser.hpp"
+#include "core/sse_parser.hpp"
 #include "cli/options.hpp"
 
 #include <span>

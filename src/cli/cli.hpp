@@ -4,7 +4,7 @@
 #include <boost/program_options.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/sse_parser.hpp"
+#include "core/sse_parser.hpp"
 #include "cli/models_command.hpp"
 #include "cli/probe_command.hpp"
 #include "cli/sse_command.hpp"

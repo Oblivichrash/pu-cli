@@ -3,7 +3,7 @@
 #include "pu/core/retry.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"

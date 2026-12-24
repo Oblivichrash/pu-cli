@@ -5,8 +5,8 @@
 #include "pu/config/agents.hpp"
 #include "config/agent_setup.hpp"
 
-#include "pu/core/beast_http_client.hpp"
-#include "pu/core/platform.hpp"
+#include "core/beast_http_client.hpp"
+#include "core/platform.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"

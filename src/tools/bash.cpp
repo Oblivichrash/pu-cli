@@ -3,8 +3,8 @@
 #include "tools/bash.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/platform.hpp"
-#include "pu/core/process.hpp"
+#include "core/platform.hpp"
+#include "core/process.hpp"
 #include "tools/policy.hpp"
 
 #include <algorithm>

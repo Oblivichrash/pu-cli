@@ -12,7 +12,7 @@
 
 
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 namespace pu::session {
 

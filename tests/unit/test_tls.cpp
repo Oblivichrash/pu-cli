@@ -13,7 +13,7 @@
 #include <string>
 #include <thread>
 
-#include "pu/core/beast_http_client.hpp"
+#include "core/beast_http_client.hpp"
 
 namespace beast = boost::beast;
 namespace net = boost::asio;

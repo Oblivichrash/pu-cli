@@ -13,7 +13,7 @@
 
 #include "cli/cli.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/core/logging.hpp"
+#include "core/logging.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"

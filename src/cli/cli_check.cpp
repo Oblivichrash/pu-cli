@@ -19,7 +19,7 @@
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "core/workspace_path.hpp"
 #include "tools/paging.hpp"
 #include "tools/ask_dir_tool.hpp"

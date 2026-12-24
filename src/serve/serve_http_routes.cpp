@@ -29,7 +29,7 @@
 #endif
 
 #include "pu/config/agents.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/session/message.hpp"
 
 #include "pu/core/json.hpp"

@@ -3,7 +3,7 @@
 #include "serve/error.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "mcp/error.hpp"
 #include "pu/session/error.hpp"

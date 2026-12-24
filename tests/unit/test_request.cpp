@@ -2,7 +2,7 @@
 #include "pu/llm/projection.hpp"
 #include <catch2/catch_test_macros.hpp>
 
-#include "pu/core/process.hpp"
+#include "core/process.hpp"
 #include "pu/session/origin.hpp"
 #include "tools/paging.hpp"
 #include "pu/session/request.hpp"

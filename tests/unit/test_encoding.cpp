@@ -4,9 +4,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/core/cancellation.hpp"
-#include "pu/core/platform.hpp"
-#include "pu/core/process.hpp"
-#include "pu/core/text.hpp"
+#include "core/platform.hpp"
+#include "core/process.hpp"
+#include "core/text.hpp"
 #include "mcp/stdio_transport.hpp"
 #include "tools/tool.hpp"
 

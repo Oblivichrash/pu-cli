@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 

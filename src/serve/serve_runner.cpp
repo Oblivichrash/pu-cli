@@ -15,7 +15,7 @@
 #include <utility>
 #include <variant>
 
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::serve::detail {

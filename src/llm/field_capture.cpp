@@ -2,7 +2,7 @@
 #include "llm/field_capture.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/sse_parser.hpp"
+#include "core/sse_parser.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/protocol_spec.hpp"

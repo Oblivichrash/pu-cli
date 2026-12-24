@@ -2,10 +2,10 @@
 
 #include "llm/speech.hpp"
 
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/products/model_binding.hpp"
 

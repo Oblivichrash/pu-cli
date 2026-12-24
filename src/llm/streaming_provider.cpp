@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "llm/streaming_provider.hpp"
 #include "core/status_error.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/sse_parser.hpp"
-#include "pu/core/platform.hpp"
-#include "pu/core/text.hpp"
+#include "core/sse_parser.hpp"
+#include "core/platform.hpp"
+#include "core/text.hpp"
 
 #include <spdlog/spdlog.h>
 

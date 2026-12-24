@@ -6,7 +6,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"

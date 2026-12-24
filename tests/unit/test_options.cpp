@@ -4,7 +4,7 @@
 #include "pu/runtime/runtime.hpp"
 #include "cli/cli.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 
 #include <boost/program_options.hpp>
 

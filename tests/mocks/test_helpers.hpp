@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/logging.hpp"
+#include "core/logging.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/session/session.hpp"
 

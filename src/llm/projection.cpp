@@ -4,7 +4,7 @@
 #include "pu/llm/projection.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/protocol_spec.hpp"
 

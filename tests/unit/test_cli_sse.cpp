@@ -9,7 +9,7 @@
 
 #include "cli/cli.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/sse_parser.hpp"
+#include "core/sse_parser.hpp"
 
 namespace {
 

@@ -4,7 +4,7 @@
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/products/model_binding.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 #include <array>
 #include <cstdlib>

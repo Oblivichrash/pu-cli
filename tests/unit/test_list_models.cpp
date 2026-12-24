@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <functional>
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
 

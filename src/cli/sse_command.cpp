@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "pu/core/http_client.hpp"
-#include "pu/core/platform.hpp"
-#include "pu/core/text.hpp"
+#include "core/platform.hpp"
+#include "core/text.hpp"
 
 #include <array>
 #include <iostream>

@@ -15,7 +15,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/products/model_binding.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "llm/model_check.hpp"
 #include "pu/products/model_listing.hpp"

@@ -3,8 +3,8 @@
 #include "tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/process.hpp"
-#include "pu/core/text.hpp"
+#include "core/process.hpp"
+#include "core/text.hpp"
 #include "tools/paging.hpp"
 
 #include <boost/json.hpp>

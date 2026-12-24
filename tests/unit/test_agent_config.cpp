@@ -7,7 +7,7 @@
 #include "tests/mocks/test_helpers.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/logging.hpp"
+#include "core/logging.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/config/error.hpp"

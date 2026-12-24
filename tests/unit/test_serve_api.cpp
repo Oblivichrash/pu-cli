@@ -5,7 +5,7 @@
 #include "cli/cli.hpp"
 #include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/session/session.hpp"
 #include "tests/mocks/serve_harness.hpp"
 #include "tests/mocks/test_helpers.hpp"
