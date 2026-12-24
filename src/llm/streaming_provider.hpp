@@ -59,14 +59,16 @@ class StreamingProvider : public LLMProvider {
  public:
   virtual std::vector<std::string> Headers() const;
 
-  void SetPayloadLookup(llm::PayloadLookup lookup) { payload_lookup_ = std::move(lookup); }
+  void SetPayloadLookup(llm::PayloadLookup lookup) override {
+    payload_lookup_ = std::move(lookup);
+  }
   const llm::PayloadLookup& PayloadForTurn() const { return payload_lookup_; }
 
-  void SetConversationId(std::string conversation_id) {
+  void SetConversationId(std::string conversation_id) override {
     request_style_.conversation_id = std::move(conversation_id);
   }
 
-  void SetRetryPolicy(core::RetryPolicy policy) { retry_ = policy; }
+  void SetRetryPolicy(core::RetryPolicy policy) override { retry_ = policy; }
   const core::RetryPolicy& RetryPolicyForTurn() const { return retry_; }
 
   // `starts_block` marks a boundary the provider reported itself (for example

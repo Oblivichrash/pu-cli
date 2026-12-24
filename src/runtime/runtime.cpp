@@ -29,7 +29,6 @@
 #include "pu/session/session.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
-#include "pu/llm/streaming_provider.hpp"
 #include "mcp/client.hpp"
 #include "tools/bash.hpp"
 #include "tools/paging.hpp"
@@ -578,12 +577,10 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     if (llm::SupportsServerState(endpoint.Route())) {
       continuation = &session->ContinuationState();
     }
-    if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
-      streaming->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
-        const auto buffer = impl_->pager.FindPayload(block.source);
-        return buffer ? buffer->payload() : std::string{};
-      });
-    }
+    provider->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
+      const auto buffer = impl_->pager.FindPayload(block.source);
+      return buffer ? buffer->payload() : std::string{};
+    });
     impl_->executor->SetModelProfile(profile);
     Executor::Turn turn = Executor::Turn::For(*provider, impl_->toolbox);
     turn.output_callback = output_callback;

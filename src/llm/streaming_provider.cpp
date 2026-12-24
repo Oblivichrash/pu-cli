@@ -3,7 +3,7 @@
 #include "pu/core/error.hpp"
 #include "pu/core/retry.hpp"
 #include <system_error>
-#include "pu/llm/streaming_provider.hpp"
+#include "llm/streaming_provider.hpp"
 #include "pu/core/status_error.hpp"
 
 #include "pu/core/json.hpp"
