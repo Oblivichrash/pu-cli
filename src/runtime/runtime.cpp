@@ -560,6 +560,18 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       co_return result;
     }
 
+    // Capability admission: refuse up front when the configured turn needs a
+    // capability the model does not advertise. Absent (unknown) is not a refusal.
+    const products::CapabilityRefusal capability_refusal =
+        products::RefuseUnsupportedCapabilities(profile, impl_->toolbox.ToolDefinitions(),
+                                                endpoint.response_schema,
+                                                endpoint.reasoning.effort, carried);
+    if (capability_refusal.refused) {
+      result.has_error = true;
+      result.error_message = "model '" + endpoint.model + "' " + capability_refusal.message;
+      co_return result;
+    }
+
     const std::string conversation_id = session->ConversationIdFor(endpoint);
     auto provider = session->CreateProvider(endpoint, impl_->http_client, conversation_id, profile);
     Continuation* continuation = nullptr;

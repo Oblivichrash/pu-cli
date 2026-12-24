@@ -116,3 +116,84 @@ TEST_CASE("[capabilities] ProfileOf leaves supported_endpoints absent when unset
   const products::ModelProfile profile = products::ProfileOf(entry);
   REQUIRE(profile.supported_endpoints.empty());
 }
+
+TEST_CASE("[capabilities] ProfileOf carries tool and thinking flags", "[capabilities]") {
+  products::ModelEntry entry;
+  entry.id = "moonshotai/kimi-k3.1-pro";
+  entry.caps.supports_tools = true;
+  entry.caps.supports_structured_output = true;
+  entry.caps.supports_thinking = true;
+
+  const products::ModelProfile profile = products::ProfileOf(entry);
+  REQUIRE(profile.supports_tools == true);
+  REQUIRE(profile.supports_structured_output == true);
+  REQUIRE(profile.supports_thinking == true);
+}
+
+TEST_CASE("[capabilities] ProfileOf leaves tool and thinking flags absent when unset", "[capabilities]") {
+  products::ModelEntry entry;
+  entry.id = "plain/chat";
+
+  const products::ModelProfile profile = products::ProfileOf(entry);
+  REQUIRE_FALSE(profile.supports_tools.has_value());
+  REQUIRE_FALSE(profile.supports_structured_output.has_value());
+  REQUIRE_FALSE(profile.supports_thinking.has_value());
+}
+
+TEST_CASE("[capabilities] refusal flags tool calls when model lacks supports_tools", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supports_tools = false;
+
+  pu::ToolDefinition tool;
+  tool.name = "read_file";
+  const products::CapabilityRefusal refusal =
+      products::RefuseUnsupportedCapabilities(profile, {tool}, std::nullopt, std::nullopt, {});
+  REQUIRE(refusal.refused);
+  REQUIRE(refusal.message.find("tool calls") != std::string::npos);
+}
+
+TEST_CASE("[capabilities] refusal allows tool calls when supports_tools is unknown", "[capabilities]") {
+  products::ModelProfile profile;
+
+  pu::ToolDefinition tool;
+  tool.name = "read_file";
+  const products::CapabilityRefusal refusal =
+      products::RefuseUnsupportedCapabilities(profile, {tool}, std::nullopt, std::nullopt, {});
+  REQUIRE_FALSE(refusal.refused);
+}
+
+TEST_CASE("[capabilities] refusal flags structured output when model lacks it", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supports_structured_output = false;
+
+  const products::CapabilityRefusal refusal =
+      products::RefuseUnsupportedCapabilities(profile, {}, boost::json::object{{"type", "object"}},
+                                              std::nullopt, {});
+  REQUIRE(refusal.refused);
+  REQUIRE(refusal.message.find("structured output") != std::string::npos);
+}
+
+TEST_CASE("[capabilities] refusal flags reasoning when model lacks it", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supports_thinking = false;
+
+  const products::CapabilityRefusal refusal =
+      products::RefuseUnsupportedCapabilities(profile, {}, std::nullopt,
+                                              products::ReasoningEffort::kMedium, {});
+  REQUIRE(refusal.refused);
+  REQUIRE(refusal.message.find("reasoning") != std::string::npos);
+}
+
+TEST_CASE("[capabilities] refusal flags image input when model lacks it", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.images = false;
+
+  pu::ContentBlock block;
+  block.kind = pu::BlockKind::kImage;
+  block.media_type = "image/png";
+  block.name = "photo.png";
+  const products::CapabilityRefusal refusal =
+      products::RefuseUnsupportedCapabilities(profile, {}, std::nullopt, std::nullopt, {block});
+  REQUIRE(refusal.refused);
+  REQUIRE(refusal.message.find("image input") != std::string::npos);
+}
