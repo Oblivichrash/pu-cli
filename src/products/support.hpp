@@ -67,17 +67,18 @@ class StandardRouteAdapter final : public products::RouteAdapter {
     return products::ResolveReasoning(dialect_, requested, profile.reasoning);
   }
 
+  // Product billing hook: returns the provider-reported cost, or nullopt.
+  std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const override {
+    if (usage.cost) return usage.cost;
+    return std::nullopt;
+  }
+
  private:
   ModelListerFactory make_listing_;
   products::ReasoningDialect dialect_;
 };
 
 inline std::shared_ptr<products::RouteAdapter> MakeOpenAiRoute() {
-  return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
-                                                products::NoneEffortDialect(true));
-}
-
-inline std::shared_ptr<products::RouteAdapter> MakeDeepSeekRoute() {
   return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,
                                                 products::NoneEffortDialect(true));
 }

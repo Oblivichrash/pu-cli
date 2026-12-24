@@ -8,8 +8,10 @@
 
 #include <boost/json.hpp>
 
-#include "pu/llm/request_style.hpp"
+#include "pu/core/tool_types.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/llm/llm_types.hpp"
+#include "pu/llm/request_style.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/profile.hpp"
 #include "pu/products/reasoning.hpp"
@@ -36,6 +38,11 @@ class RouteAdapter {
   virtual llm::errc ClassifyError(std::string_view native_code) const {
     (void)native_code;
     return llm::errc{};
+  }
+  // Product-specific pricing. Returns nullopt when this route does not price turns.
+  virtual std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const {
+    (void)usage;
+    return std::nullopt;
   }
 };
 
