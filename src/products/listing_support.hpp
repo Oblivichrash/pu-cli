@@ -7,6 +7,7 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
+#include "pu/llm/auth.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"
@@ -253,9 +254,11 @@ inline std::vector<ModelEntry> ReadFlat(const boost::json::value& parsed,
 
 inline boost::json::value FetchListing(std::string_view url, const std::string& api_key,
                                        const std::vector<std::string>& headers,
-                                       http::HttpClient& http, bool bearer = true) {
+                                       http::HttpClient& http,
+                                       const llm::AuthSpec& auth = llm::BearerAuth()) {
   std::vector<std::string> all = headers;
-  if (!api_key.empty() && bearer) all.push_back(http::BearerHeader(api_key));
+  const std::vector<std::string> auth_headers = llm::AuthHeaders(auth, api_key);
+  all.insert(all.end(), auth_headers.begin(), auth_headers.end());
   return ParseListing(std::string(url), http, all);
 }
 

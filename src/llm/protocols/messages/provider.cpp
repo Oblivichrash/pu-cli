@@ -103,17 +103,8 @@ boost::json::value ProjectMessage(const ChatMessage& message, const llm::Payload
 }  // namespace
 
 MessagesProvider::MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
-
-std::vector<std::string> MessagesProvider::Headers() const {
-  std::vector<std::string> headers = {"Content-Type: application/json"};
-  if (!config_.api_key.empty()) headers.push_back("x-api-key: " + config_.api_key);
-  headers.push_back(std::string("anthropic-version: ") + kApiVersion);
-  const std::vector<std::string> extra = StyleHeaders();
-  headers.insert(headers.end(), extra.begin(), extra.end());
-  return headers;
-}
 
 std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   const std::span<const ChatMessage> history = request.history;

@@ -56,13 +56,13 @@ A record belongs to the layer that parses it: `McpServerConfig` and `SecurityPol
 
 A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol. `include/pu/products/product.hpp` owns `ProductId`, `Product` (identity, key environment, routes, billing), `RouteSpec` (protocol, default address, adapter factory, key requirement, reasoning control, usage shape) and `Products()`/`FindProduct()`/`ProductForId()`.
 
-`ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream framing, tool shape, attachment encoding). `RouteAdapter` under `src/products/<product>/` owns catalogue reading, headers, native reasoning vocabulary, native business-code classification and product request rewrites; shared construction is in `src/products/support.hpp`. Canonical user values live in `include/pu/products/reasoning.hpp` and normalized model profiles in `include/pu/products/profile.hpp`; native reasoning words stay inside adapters. A product's listed routes are the support matrix enforced by `products::RouteSpecFor`.
+`ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream framing, tool shape, attachment encoding, auth scheme). `RouteSpec` may override a route's auth when an upstream endpoint differs from its protocol; `ListingTarget` owns the auth of a catalogue endpoint. `RouteAdapter` under `src/products/<product>/` owns catalogue reading, headers, native reasoning vocabulary, native business-code classification and product request rewrites; shared construction is in `src/products/support.hpp`. Canonical user values live in `include/pu/products/reasoning.hpp` and normalized model profiles in `include/pu/products/profile.hpp`; native reasoning words stay inside adapters. A product's listed routes are the support matrix enforced by `products::RouteSpecFor`.
 
 The same split governs changes:
 
 - A new wire field belongs to the protocol that carries it.
 - A catalogue reader, listing probe or route adapter belongs to `products/`, because the catalogue endpoint is a product fact.
-- A new address, header, catalogue, request rewrite or usage alias belongs to a product route. Billing belongs to the product.
+- A new auth scheme belongs to the protocol that carries it; a route-specific override or a catalogue endpoint's auth belongs to the product route. A new address, header, catalogue, request rewrite or usage alias belongs to a product route. Billing belongs to the product.
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
 - A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.

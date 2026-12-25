@@ -39,6 +39,7 @@ const ProtocolSpec& OllamaNativeSpec() {
       .protocol = products::Protocol::kOllamaNative,
       .name = "ollama-native",
       .endpoint_path = "/api/chat",
+      .auth = BearerAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

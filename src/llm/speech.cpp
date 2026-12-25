@@ -7,6 +7,7 @@
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include "pu/products/model_binding.hpp"
 
 #include <boost/json.hpp>
@@ -36,10 +37,9 @@ std::string Speak(const products::ModelBinding& cfg, pu::http::HttpClient& http,
   std::vector<std::string> headers{
       "Content-Type: application/json",
   };
-  const std::string key = cfg.api_key.value_or("");
-  if (const std::string bearer = http::BearerHeader(key); !bearer.empty()) {
-    headers.push_back(bearer);
-  }
+  const std::vector<std::string> auth_headers =
+      AuthHeaders(BearerAuth(), cfg.api_key.value_or(""));
+  headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
 
   std::string wav;
   const unsigned status =

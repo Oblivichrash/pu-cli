@@ -32,7 +32,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
 }  // namespace
 
 OllamaNativeProvider::OllamaNativeProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
 
 std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const {

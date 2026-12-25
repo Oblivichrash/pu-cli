@@ -32,6 +32,10 @@ const char* kOpenAIStream =
 const char* kOllamaStream =
     "{\"model\":\"the-model\",\"message\":{\"role\":\"assistant\",\"content\":\"pong\"}}\n";
 
+bool HasHeader(const std::vector<std::string>& headers, const std::string& wanted) {
+  return std::find(headers.begin(), headers.end(), wanted) != headers.end();
+}
+
 }  // namespace
 
 TEST_CASE("[probe] an openai stream names its fields at each level", "[probe]") {
@@ -221,6 +225,39 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());
+}
+
+TEST_CASE("[probe] probe headers use the route's auth scheme", "[probe]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               std::function<size_t(char*, size_t)> cb) {
+    const std::string frame =
+        "event: message_stop\n"
+        "data: {\"type\":\"message_stop\"}\n\n";
+    std::string copy = frame;
+    cb(copy.data(), copy.size());
+  };
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[]})"};
+  };
+
+  const products::ModelBinding messages =
+      ModelBindingOnProtocol(products::ProductId::kAnthropic, products::Protocol::kMessages,
+                             "https://x.example/v1", "test-key");
+  const llm::FieldCapture capture = llm::CaptureFields(messages, *mock, "pong", std::nullopt);
+  REQUIRE(capture.Succeeded());
+  REQUIRE(mock->last_url == "https://x.example/v1/messages");
+  REQUIRE(HasHeader(mock->last_headers, "x-api-key: test-key"));
+  REQUIRE(HasHeader(mock->last_headers, "anthropic-version: 2023-06-01"));
+  REQUIRE_FALSE(HasHeader(mock->last_headers, "Authorization: Bearer test-key"));
+
+  const products::ListingReport listing = products::ProbeListing(messages, *mock);
+  REQUIRE(listing.Succeeded());
+  REQUIRE(mock->last_url == "https://x.example/v1/models");
+  REQUIRE(HasHeader(mock->last_headers, "x-api-key: test-key"));
+  REQUIRE(HasHeader(mock->last_headers, "anthropic-version: 2023-06-01"));
+  REQUIRE_FALSE(HasHeader(mock->last_headers, "Authorization: Bearer test-key"));
 }
 
 TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {

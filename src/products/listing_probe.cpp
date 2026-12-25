@@ -16,14 +16,19 @@ namespace pu::products {
 namespace {
 
 std::vector<std::string> ListingProbeHeaders(const ModelBinding& endpoint) {
-  std::vector<std::string> headers = RouteAdapterFor(endpoint.product, endpoint.protocol)->ListingHeaders();
+  std::vector<std::string> headers =
+      RouteAdapterFor(endpoint.product, endpoint.protocol)->ListingHeaders();
+  const llm::AuthSpec auth = ListingTargetForProduct(endpoint)
+                                 .transform([](const ListingTarget& t) { return t.auth; })
+                                 .value_or(llm::BearerAuth());
+  const std::vector<std::string> auth_headers =
+      llm::AuthHeaders(auth, endpoint.api_key.value_or(""));
+  headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
   if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
         return h.rfind("Content-Type:", 0) == 0;
       })) {
     headers.push_back("Content-Type: application/json");
   }
-  const std::string bearer = http::BearerHeader(endpoint.api_key.value_or(""));
-  if (!bearer.empty()) headers.push_back(bearer);
   return headers;
 }
 

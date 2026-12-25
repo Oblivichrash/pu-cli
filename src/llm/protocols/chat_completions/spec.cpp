@@ -61,6 +61,7 @@ const ProtocolSpec& ChatCompletionsSpec() {
       .protocol = products::Protocol::kChatCompletions,
       .name = "chat-completions",
       .endpoint_path = "/chat/completions",
+      .auth = BearerAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

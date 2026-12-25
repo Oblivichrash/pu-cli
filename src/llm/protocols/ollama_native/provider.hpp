@@ -23,6 +23,7 @@ class OllamaNativeProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::AuthSpec auth;
     llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
     products::NativeReasoning reasoning;

@@ -118,6 +118,7 @@ inline products::RouteSpec ListedRoute(products::Protocol protocol,
       .key_requirement = key_requirement,
       .reasoning_control = reasoning_control,
       .server_state = std::nullopt,
+      .auth = std::nullopt,
   };
 }
 

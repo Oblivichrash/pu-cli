@@ -38,6 +38,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::AuthSpec auth;
     std::optional<int> max_tokens;
     std::optional<float> top_p;
     std::optional<float> frequency_penalty;

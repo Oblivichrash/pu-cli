@@ -27,7 +27,7 @@ std::unique_ptr<products::ModelLister> MakeDeepSeekMessagesLister(
         return origin + "/v1/models";
       },
       .headers = {},
-      .bearer = true,
+      .auth = llm::BearerAuth(),
       .parser = {},
   });
 }
@@ -91,6 +91,7 @@ const std::array<products::RouteSpec, 3> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = false,
+        .auth = std::nullopt,
     },
     {
         .protocol = products::Protocol::kMessages,
@@ -100,6 +101,7 @@ const std::array<products::RouteSpec, 3> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kBudget,
         .server_state = std::nullopt,
+        .auth = std::nullopt,
     },
 }};
 

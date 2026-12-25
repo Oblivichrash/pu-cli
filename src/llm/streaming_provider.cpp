@@ -74,10 +74,11 @@ std::string WithoutKeys(const std::string& body, const std::vector<std::string>&
 StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
-                                     llm::RequestStyle request_style)
+                                     llm::RequestStyle request_style, llm::AuthSpec auth)
     : address_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
+      auth_(std::move(auth)),
       request_style_(std::move(request_style)),
       http_(std::move(http)) {}
 
@@ -87,8 +88,8 @@ std::vector<std::string> StreamingProvider::StyleHeaders() const {
 
 std::vector<std::string> StreamingProvider::Headers() const {
   std::vector<std::string> headers = {"Content-Type: application/json"};
-  const std::string bearer = http::BearerHeader(api_key_);
-  if (!bearer.empty()) headers.push_back(bearer);
+  const std::vector<std::string> auth_headers = llm::AuthHeaders(auth_, api_key_);
+  headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
   const std::vector<std::string> extra = StyleHeaders();
   headers.insert(headers.end(), extra.begin(), extra.end());
   return headers;

@@ -46,6 +46,7 @@ const std::array<products::RouteSpec, 3> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = false,
+        .auth = std::nullopt,
     },
     {
         .protocol = products::Protocol::kMessages,
@@ -55,6 +56,7 @@ const std::array<products::RouteSpec, 3> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kNone,
         .server_state = std::nullopt,
+        .auth = std::nullopt,
     },
 }};
 

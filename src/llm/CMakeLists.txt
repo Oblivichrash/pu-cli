@@ -1,4 +1,5 @@
 add_library(pu_llm STATIC
+    auth.cpp
     content.cpp
     error.cpp
     field_capture.cpp

@@ -12,6 +12,7 @@
 #include <vector>
 
 
+#include "pu/llm/auth.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -49,6 +50,7 @@ struct ProtocolSpec {
   products::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
+  AuthSpec auth;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
   std::string (*probe_body)(const products::ModelBinding&, std::string_view prompt);
@@ -80,6 +82,14 @@ inline bool SupportsServerState(const products::RouteSpec& route) {
       ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].capabilities.server_state);
 }
 
+inline AuthSpec AuthFor(const products::RouteSpec& route) {
+  return route.auth.value_or(ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].auth);
+}
+
+inline AuthSpec AuthFor(const products::ModelBinding& endpoint) {
+  return AuthFor(endpoint.Route());
+}
+
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
@@ -88,6 +98,7 @@ void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
                         const products::ProviderContext& context) {
   protocol.protocol = cfg.protocol;
   protocol.address = cfg.address;
+  protocol.auth = AuthFor(cfg.Route());
   protocol.request_style = context.route->MakeRequestStyle(uuid::Generate());
   protocol.model = cfg.model;
   protocol.temperature = cfg.temperature;

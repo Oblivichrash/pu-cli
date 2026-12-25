@@ -20,14 +20,10 @@ namespace {
 products::Protocol ProtocolOf(const products::ModelBinding& endpoint) { return endpoint.ProtocolId(); }
 
 std::vector<std::string> ProbeHeaders(const products::ModelBinding& endpoint) {
-  std::vector<std::string> headers;
-  if (std::none_of(headers.begin(), headers.end(), [](const std::string& h) {
-        return h.rfind("Content-Type:", 0) == 0;
-      })) {
-    headers.push_back("Content-Type: application/json");
-  }
-  const std::string bearer = http::BearerHeader(endpoint.api_key.value_or(""));
-  if (!bearer.empty()) headers.push_back(bearer);
+  std::vector<std::string> headers = {"Content-Type: application/json"};
+  const std::vector<std::string> auth_headers =
+      AuthHeaders(AuthFor(endpoint), endpoint.api_key.value_or(""));
+  headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
   return headers;
 }
 

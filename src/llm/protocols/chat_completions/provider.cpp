@@ -73,7 +73,7 @@ namespace llm {
 }  // namespace llm
 
 ChatCompletionsProvider::ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style), config_(config) {}
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth), config_(config) {}
 
 void ChatCompletionsProvider::ResetTurnState() {
   pending_tools_.clear();

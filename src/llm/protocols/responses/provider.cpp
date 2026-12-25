@@ -84,7 +84,7 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
 
 bool ResponsesProvider::RefusesContinuation(const http::StatusError& failure) const {

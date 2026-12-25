@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/catalogue.hpp"
 
-#include "llm/protocols/messages/provider.hpp"
 #include "products/listing_support.hpp"
 #include "pu/products/model_binding.hpp"
+#include "pu/products/route_adapter.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -16,23 +16,15 @@ std::string AppendPath(const std::string& address, const CatalogShape& shape) {
   return address + shape.path;
 }
 
-std::vector<std::string> MessagesListingHeaders(const std::string& api_key) {
-  std::vector<std::string> headers;
-  if (!api_key.empty()) headers.push_back("x-api-key: " + api_key);
-  headers.push_back(std::string("anthropic-version: ") + MessagesProvider::kApiVersion);
-  return headers;
-}
-
 ShapeModelLister::Options StockOptions(const CatalogShape& shape,
                                        ReasoningDialect dialect,
-                                       ShapeModelLister::HeadersBuilder headers = {},
-                                       bool bearer = true) {
+                                       llm::AuthSpec auth = llm::BearerAuth()) {
   return ShapeModelLister::Options{
       .shape = shape,
       .dialect = std::move(dialect),
       .url = [&shape](const std::string& address) { return AppendPath(address, shape); },
-      .headers = std::move(headers),
-      .bearer = bearer,
+      .headers = {},
+      .auth = std::move(auth),
       .parser = {},
   };
 }
@@ -104,7 +96,7 @@ const CatalogShape& WorkBuddyCatalogShape() {
 
 std::optional<ListingTarget> ShapeModelLister::Target(const std::string& address) const {
   const std::string url = options_.url ? options_.url(address) : address + options_.shape.path;
-  return ListingTarget{url, options_.shape};
+  return ListingTarget{url, options_.shape, options_.auth};
 }
 
 std::vector<ModelEntry> ShapeModelLister::ListModels(const std::string& address,
@@ -114,7 +106,7 @@ std::vector<ModelEntry> ShapeModelLister::ListModels(const std::string& address,
   std::vector<std::string> headers =
       options_.headers ? options_.headers(api_key) : std::vector<std::string>{};
   const boost::json::value parsed =
-      FetchListing(target.url, api_key, headers, http, options_.bearer);
+      FetchListing(target.url, api_key, headers, http, target.auth);
   if (options_.parser) {
     return options_.parser(parsed, target.url, target.shape, options_.dialect);
   }
@@ -132,8 +124,8 @@ std::unique_ptr<ModelLister> MakeOpenAICompatibleLister(ReasoningDialect dialect
 }
 
 std::unique_ptr<ModelLister> MakeMessagesLister(ReasoningDialect dialect) {
-  return std::make_unique<ShapeModelLister>(StockOptions(
-      CompatibleCatalogShape(), std::move(dialect), &MessagesListingHeaders, false));
+  return std::make_unique<ShapeModelLister>(
+      StockOptions(CompatibleCatalogShape(), std::move(dialect), llm::AnthropicAuth()));
 }
 
 std::unique_ptr<ModelLister> MakeNimLister(ReasoningDialect dialect) {

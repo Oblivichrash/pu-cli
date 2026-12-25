@@ -22,7 +22,7 @@ A policy that is wrong is visible rather than silent: `pu check` and the load bo
 
 - HTTPS requests verify the certificate chain and the requested hostname, and send SNI for DNS hosts.
 - Plaintext HTTP is accepted only on loopback. A remote `http://` URL is refused at the transport, before any key or prompt is sent.
-- The key is the product's own environment variable. It is sent as `Authorization: Bearer` and is written to no file, the session included.
+- The key is the product's own environment variable. It is sent as `Authorization: Bearer`, or as `x-api-key` with `anthropic-version` on the `messages` protocol, and is written to no file, the session included.
 - `${ENV}` in `agents.json` reads an environment variable at load, so a key can stay out of the file. An unset variable expands to an empty string rather than failing the load, which is worth knowing before it reaches a provider as a blank key — see [configuration.md](configuration.md#agentsjson).
 - No prompt takes a key. `/model-binding` refuses a fourth argument rather than adopt a model binding with a key typed at the chat prompt, because that prompt is echo'd into the scrollback, into the terminal's own history, and into anything that captures a screen. The key is the product's own environment variable, so no file holds one either.
 - A stored session holds the conversation, which is whatever was said to the model. It does not hold the key that was used to reach it.

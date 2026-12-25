@@ -34,7 +34,7 @@ class StreamingProvider : public LLMProvider {
  protected:
   StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,
                     std::shared_ptr<pu::http::HttpClient> http,
-                    llm::RequestStyle request_style = {});
+                    llm::RequestStyle request_style = {}, llm::AuthSpec auth = {});
 
   virtual std::string LogTag() const = 0;
   virtual void ParseData(std::string_view event, std::string_view data,
@@ -122,6 +122,7 @@ class StreamingProvider : public LLMProvider {
   std::string address_;
   std::string endpoint_path_;
   std::string api_key_;
+  llm::AuthSpec auth_;
   llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;

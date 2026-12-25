@@ -18,14 +18,13 @@ namespace pu {
 
 class MessagesProvider : public StreamingProvider {
  public:
-  static constexpr const char* kApiVersion = "2023-06-01";
-
   struct Config {
     products::Protocol protocol = products::Protocol::kMessages;
     std::string address;
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::AuthSpec auth;
     llm::RequestStyle request_style;
     int max_tokens = 8192;
     std::optional<float> top_p;
@@ -39,7 +38,6 @@ class MessagesProvider : public StreamingProvider {
  protected:
   std::string LogTag() const override { return "Anthropic"; }
 
-  std::vector<std::string> Headers() const override;
   std::string BuildRequest(const ChatRequest& request) const override;
   void ParseData(std::string_view event, std::string_view data,
                  const ChatRequest& request) override;

@@ -119,7 +119,7 @@ std::unique_ptr<products::ModelLister> MakeWorkBuddyLister(
       .dialect = WorkBuddyEffortDialect(),
       .url = [](const std::string& address) { return WorkBuddyCatalogUrl(address); },
       .headers = [headers = std::move(headers)](const std::string&) { return headers; },
-      .bearer = true,
+      .auth = llm::BearerAuth(),
       .parser = [](const boost::json::value& parsed, const std::string& url,
                    const CatalogShape&, const ReasoningDialect&) {
         return ReadWorkBuddyCatalog(parsed, url);
