@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/retry.hpp"
 
-#include "pu/core/error.hpp"
-#include "pu/core/upstream_failure.hpp"
-#include "pu/llm/error.hpp"
+#include "core/error.hpp"
+
+#include <boost/beast/core/error.hpp>
 
 #include <algorithm>
 #include <optional>
@@ -48,19 +48,13 @@ std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int 
   return std::chrono::milliseconds{std::min(delay, cap)};
 }
 
-bool IsRetryable(const std::error_code& code) noexcept {
+bool IsTimeout(const std::error_code& code) noexcept {
   return code == errc::timed_out || code == std::errc::timed_out ||
-         code == std::errc::connection_refused || code == std::errc::connection_reset ||
-         code == std::errc::connection_aborted || code == std::errc::host_unreachable ||
-         code == std::errc::network_unreachable || code == std::errc::broken_pipe ||
-         code == std::errc::not_connected || code == llm::errc::provider_unavailable ||
-         code == llm::errc::rate_limited;
+         code == boost::system::error_code(boost::beast::error::timeout);
 }
 
-std::optional<std::chrono::milliseconds> RetryDelayFromContext(const HttpRetryContext& context) {
-  if (auto asked = AskedDelay(context.retry_after)) return asked;
-  if (!context.body.empty()) return pu::llm::ParseUpstreamFailure(context.body).retry_after;
-  return std::nullopt;
+std::optional<std::chrono::milliseconds> AskedRetryDelay(const std::string& retry_after) {
+  return AskedDelay(retry_after);
 }
 
 }  // namespace pu::core

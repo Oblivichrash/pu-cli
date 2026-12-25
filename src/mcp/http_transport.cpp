@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "mcp/http_transport.hpp"
 
-#include "pu/core/beast_http_client.hpp"
+#include "core/beast_http_client.hpp"
 
 #include <spdlog/spdlog.h>
 

@@ -3,7 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "pu/session/message.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 
 #include <set>

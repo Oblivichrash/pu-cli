@@ -29,7 +29,7 @@
 #endif
 
 #include "pu/config/agents.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/session/message.hpp"
 
 #include "pu/core/json.hpp"
@@ -37,8 +37,8 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/llm/speech.hpp"
-#include "pu/llm/transcribe.hpp"
+#include "llm/speech.hpp"
+#include "llm/transcribe.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
 #include "tools/tool.hpp"
@@ -523,7 +523,7 @@ boost::json::value HandleApiProducts(Call&, const boost::json::value&) {
     for (const products::RouteSpec& variant : product.routes) {
       const auto& caps = llm::ProtocolSpecs()[static_cast<std::size_t>(variant.protocol)].capabilities;
       const bool server_state = llm::SupportsServerState(variant);
-      const std::shared_ptr<llm::RouteAdapter> adapter =
+      const std::shared_ptr<products::RouteAdapter> adapter =
           products::RouteAdapterFor(product.id, variant.protocol);
       std::vector<std::string> efforts;
       for (products::ReasoningEffort effort : adapter->FallbackEfforts()) {
@@ -612,6 +612,8 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
         item["capabilities"] = boost::json::object{
             {"tools", optional_bool(entry.caps.supports_tools)},
             {"images", optional_bool(entry.caps.supports_images)},
+            {"structured_output", optional_bool(entry.caps.supports_structured_output)},
+            {"thinking", optional_bool(entry.caps.supports_thinking)},
             {"reasoning", entry.caps.reasoning ? boost::json::value(true) : boost::json::value()},
             {"only_reasoning", only_reasoning},
             {"can_disable_reasoning", can_disable},
@@ -623,6 +625,7 @@ boost::json::value HandleApiCatalogue(Call& call, const boost::json::value&) {
                                     : boost::json::value()},
             {"credits", entry.caps.credits.empty() ? boost::json::value()
                                                    : boost::json::value(entry.caps.credits)},
+            {"supported_endpoints", boost::json::value_from(entry.caps.supported_endpoints)},
         };
         models.emplace_back(std::move(item));
       }

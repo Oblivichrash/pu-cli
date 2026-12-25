@@ -17,14 +17,8 @@ struct RetryPolicy {
 
 std::chrono::milliseconds DelayBeforeNextAttempt(const RetryPolicy& policy, int attempt);
 
-struct HttpRetryContext {
-  std::string retry_after;
-  std::string body;
-  std::string business_code;
-};
+bool IsTimeout(const std::error_code& code) noexcept;
 
-bool IsRetryable(const std::error_code& code) noexcept;
-
-std::optional<std::chrono::milliseconds> RetryDelayFromContext(const HttpRetryContext& context);
+std::optional<std::chrono::milliseconds> AskedRetryDelay(const std::string& retry_after);
 
 }  // namespace pu::core

@@ -5,11 +5,11 @@
 #include <sstream>
 #include <string>
 
-#include "pu/core/error.hpp"
-#include "pu/core/platform.hpp"
+#include "core/error.hpp"
+#include "core/platform.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/products/model_binding.hpp"
-#include "pu/runtime/answer.hpp"
+#include "runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_status.hpp"

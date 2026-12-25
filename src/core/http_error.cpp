@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/http_error.hpp"
+#include "core/http_error.hpp"
 
 #include <string>
 
@@ -49,9 +49,6 @@ class HttpErrorCategory final : public std::error_category {
     }
   }
 
-  std::error_condition default_error_condition(int ev) const noexcept override {
-    return std::error_condition(ev, *this);
-  }
 };
 
 const std::error_category& category() noexcept {

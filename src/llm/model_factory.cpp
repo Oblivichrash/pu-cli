@@ -4,16 +4,16 @@
 #include <system_error>
 #include "pu/llm/model_factory.hpp"
 
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
-#include "llm/catalogue_cache.hpp"
+#include "core/text.hpp"
+#include "products/catalogue_cache.hpp"
 #include "pu/llm/llm_provider.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/llm/protocol_spec.hpp"
-#include "pu/llm/route_adapter.hpp"
-#include "pu/llm/transcribe.hpp"
+#include "pu/products/route_adapter.hpp"
+#include "llm/transcribe.hpp"
 #include "pu/products/profile.hpp"
 
 #include <algorithm>
@@ -38,18 +38,18 @@ void RequireRouteKey(const products::ModelBinding& cfg) {
 
 std::vector<products::ModelEntry> ListModelsWithAdapter(
     const products::ModelBinding& cfg, pu::http::HttpClient& http,
-    const std::shared_ptr<RouteAdapter>& adapter) {
-  const CatalogueKey key{std::string(products::ProductName(cfg.product)), cfg.address,
+    const std::shared_ptr<products::RouteAdapter>& adapter) {
+  const products::CatalogueKey key{std::string(products::ProductName(cfg.product)), cfg.address,
                          cfg.api_key.value_or("")};
-  if (const std::optional<CatalogueCache::Entry> cached =
-          CatalogueCache::Instance().Find(key)) {
+  if (const std::optional<products::CatalogueCache::Entry> cached =
+          products::CatalogueCache::Instance().Find(key)) {
     if (cached->failed) {
       throw std::system_error{core::errc::timed_out,
                               "the catalogue at " + cfg.address + " was just unread"};
     }
     return cached->models;
   }
-  const std::unique_ptr<pu::llm::ModelLister> listing = adapter->MakeListing();
+  const std::unique_ptr<products::ModelLister> listing = adapter->MakeListing();
   if (!listing) {
     throw std::system_error{llm::errc::not_supported,
                             "this route does not publish a model catalogue"};
@@ -57,14 +57,14 @@ std::vector<products::ModelEntry> ListModelsWithAdapter(
   try {
     std::vector<products::ModelEntry> models =
         listing->ListModels(cfg.address, cfg.api_key.value_or(""), http);
-    CatalogueCache::Instance().Store(key, models);
+    products::CatalogueCache::Instance().Store(key, models);
     return models;
   } catch (const std::system_error& e) {
     static const llm::errc kAnswers[] = {llm::errc::bad_response, llm::errc::provider_refused,
                                          llm::errc::not_supported};
     const bool an_answer = std::any_of(std::begin(kAnswers), std::end(kAnswers),
                                        [&](llm::errc kind) { return e.code() == kind; });
-    if (!an_answer) CatalogueCache::Instance().StoreFailure(key);
+    if (!an_answer) products::CatalogueCache::Instance().StoreFailure(key);
     throw;
   }
 }
@@ -76,10 +76,10 @@ std::unique_ptr<pu::LLMProvider> CreateProvider(
     const std::optional<products::ModelProfile>& profile) {
   products::ProductForConfig(cfg);
   RequireRouteKey(cfg);
-  const std::shared_ptr<RouteAdapter> adapter =
+  const std::shared_ptr<products::RouteAdapter> adapter =
       products::RouteAdapterFor(cfg.product, cfg.protocol);
 
-  ProviderContext context;
+  products::ProviderContext context;
   context.route = adapter;
   try {
     context.reasoning = adapter->ResolveReasoning(
@@ -92,7 +92,7 @@ std::unique_ptr<pu::LLMProvider> CreateProvider(
 
 std::vector<products::ModelEntry> ListModels(const products::ModelBinding& cfg, pu::http::HttpClient& http) {
   RequireRouteKey(cfg);
-  const std::shared_ptr<RouteAdapter> adapter =
+  const std::shared_ptr<products::RouteAdapter> adapter =
       products::RouteAdapterFor(cfg.product, cfg.protocol);
   return ListModelsWithAdapter(cfg, http, adapter);
 }

@@ -17,12 +17,12 @@ constexpr ReplyShape kReply{.containers = kContainers, .deepening = "item"};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
-                                              ProviderContext context) {
+                                              products::ProviderContext context) {
   ResponsesProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens;
   protocol.response_schema = cfg.response_schema;
-  protocol.billing = cfg.Route().billing;
+  protocol.billing = products::ProductBilling(cfg.product);
   protocol.route = context.route;
   return std::make_unique<ResponsesProvider>(std::move(protocol), std::move(http));
 }
@@ -49,6 +49,7 @@ const ProtocolSpec& ResponsesSpec() {
       .protocol = products::Protocol::kResponses,
       .name = "responses",
       .endpoint_path = "/responses",
+      .auth = BearerAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

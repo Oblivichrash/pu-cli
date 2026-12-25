@@ -8,9 +8,8 @@
 #include <string_view>
 #include <vector>
 
-#include "pu/products/listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"
-#include "pu/products/usage_shape.hpp"
 
 namespace pu {
 
@@ -20,11 +19,15 @@ namespace http {
 class HttpClient;
 }
 
-namespace llm {
+namespace products {
 class RouteAdapter;
 }
 
 }  // namespace pu
+
+namespace pu::llm {
+struct AuthSpec;
+}
 
 namespace pu::products {
 
@@ -66,24 +69,43 @@ struct Billing {
   std::string_view unit;
 };
 
+struct UsageFieldPath {
+  std::string_view parent{};
+  std::string_view field{};
+};
+
+struct UsageShape {
+  std::string_view usage_field = "usage";
+  std::string_view prompt_tokens_field = "prompt_tokens";
+  std::string_view completion_tokens_field = "completion_tokens";
+  std::string_view total_tokens_field = "total_tokens";
+  std::string_view reasoning_tokens_parent = "completion_tokens_details";
+  std::string_view reasoning_tokens_field = "reasoning_tokens";
+  std::vector<UsageFieldPath> cached_token_fields{
+      {"prompt_tokens_details", "cached_tokens"},
+      {"", "prompt_cache_hit_tokens"},
+      {"", "cached_tokens"},
+  };
+};
+
 std::span<const std::string_view> ProtocolNames();
 std::string_view ProtocolName(Protocol protocol);
 std::optional<Protocol> ParseProtocol(std::string_view name);
 
 std::string_view ProtocolNamesList();
 
-using RouteAdapterFactory = std::shared_ptr<llm::RouteAdapter> (*)();
+using RouteAdapterFactory = std::shared_ptr<RouteAdapter> (*)();
 
 struct RouteSpec {
   Protocol protocol;
   std::string_view default_address;
   RouteAdapterFactory make_adapter = nullptr;
   std::string_view transcription_path;
-  Billing billing{};
   KeyRequirement key_requirement = KeyRequirement::kRequired;
   ReasoningControl reasoning_control = ReasoningControl::kNone;
   UsageShape usage_shape{};
   std::optional<bool> server_state;
+  std::optional<llm::AuthSpec> auth;
 };
 
 std::string DefaultAddressFor(ProductId id, std::optional<Protocol> protocol = std::nullopt);
@@ -125,6 +147,6 @@ const RouteSpec& RouteSpecFor(ProductId id, std::optional<Protocol> protocol);
 inline const RouteSpec& DefaultRoute(ProductId id) { return RouteSpecFor(id, std::nullopt); }
 
 bool CarriesProtocol(ProductId id, Protocol protocol);
-std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
+std::shared_ptr<RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol);
 
 }  // namespace pu::products

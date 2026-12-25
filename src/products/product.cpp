@@ -4,7 +4,7 @@
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/products/model_binding.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -77,8 +77,7 @@ bool RouteKeyRequired(ProductId id, Protocol protocol) {
 bool ProductPrefixesAgentName(ProductId id) { return ProductForId(id).prefixes_agent_name; }
 
 Billing ProductBilling(ProductId id, std::optional<Protocol> protocol) {
-  const RouteSpec& route = RouteSpecFor(id, protocol);
-  if (route.billing.kind != BillingKind::kNone) return route.billing;
+  (void)protocol;
   return ProductForId(id).billing;
 }
 

@@ -5,6 +5,7 @@
 
 #include "tests/mocks/mock_http_client.hpp"
 #include "products/workbuddy/catalog.hpp"
+#include "products/support.hpp"
 
 using namespace pu;
 using namespace pu::tests;
@@ -51,9 +52,9 @@ TEST_CASE("[workbuddy] a catalogue entry carries what the address says about it"
     return pu::http::Response{200, WorkBuddyBody()};
   };
 
-  const products::WorkBuddyModelLister lister;
+  const std::unique_ptr<products::ModelLister> lister = products::MakeWorkBuddyLister({});
   const std::vector<products::ModelEntry> models =
-      lister.ListModels("https://copilot.tencent.com/v2", "k", *mock);
+      lister->ListModels("https://copilot.tencent.com/v2", "k", *mock);
 
   REQUIRE(models.size() == 2);
   REQUIRE(models[0].id == "glm-5.1");

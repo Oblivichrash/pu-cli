@@ -3,7 +3,7 @@
 #pragma once
 
 #include "pu/core/cancellation.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include <boost/asio.hpp>
 #include <system_error>

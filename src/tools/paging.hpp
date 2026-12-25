@@ -12,7 +12,7 @@
 #include <boost/json.hpp>
 
 #include "pu/config/budget.hpp"
-#include "pu/core/process.hpp"
+#include "core/process.hpp"
 
 namespace pu::tools {
 
@@ -91,6 +91,7 @@ struct Page {
   std::string text;
   std::size_t first = 0;  // 1-based against the command's whole output; 0 when empty
   std::size_t last = 0;
+  bool truncated = false;  // current page was cut by max_bytes before running out of lines
   std::optional<Cursor> earlier;
   std::optional<Cursor> later;
 };

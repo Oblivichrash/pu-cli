@@ -2,7 +2,7 @@
 #include "products/support.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/llm/route_adapter.hpp"
+#include "pu/products/route_adapter.hpp"
 
 #include <span>
 #include <string>
@@ -83,7 +83,7 @@ bool CarriesProtocol(ProductId id, Protocol protocol) {
   return false;
 }
 
-std::shared_ptr<llm::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol) {
+std::shared_ptr<products::RouteAdapter> RouteAdapterFor(ProductId id, Protocol protocol) {
   const RouteSpec& route = RouteSpecFor(id, protocol);
   if (route.make_adapter == nullptr) {
     throw std::system_error{config::errc::invalid_config,

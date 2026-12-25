@@ -1,15 +1,15 @@
 add_library(pu_llm STATIC
-    catalogue_cache.cpp
+    auth.cpp
     content.cpp
     error.cpp
     field_capture.cpp
     model_check.cpp
     model_factory.cpp
-    model_listing.cpp
     projection.cpp
     speech.cpp
     streaming_provider.cpp
     transcribe.cpp
+    upstream_failure.cpp
     protocols/chat_completions/provider.cpp
     protocols/chat_completions/spec.cpp
     protocols/messages/provider.cpp

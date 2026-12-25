@@ -2,7 +2,7 @@
 
 
 #include "pu/core/cancellation.hpp"
-#include "pu/core/process.hpp"
+#include "core/process.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -14,8 +14,8 @@
 #include <string>
 #include <utility>
 
-#include "pu/core/platform.hpp"
-#include "pu/core/text.hpp"
+#include "core/platform.hpp"
+#include "core/text.hpp"
 
 #ifdef _WIN32
 #include <windows.h>

@@ -17,7 +17,7 @@ constexpr ReplyShape kReply{.containers = kContainers};
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
-                                              ProviderContext context) {
+                                              products::ProviderContext context) {
   MessagesProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
   protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
@@ -40,6 +40,7 @@ const ProtocolSpec& MessagesSpec() {
       .protocol = products::Protocol::kMessages,
       .name = "messages",
       .endpoint_path = "/messages",
+      .auth = AnthropicAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

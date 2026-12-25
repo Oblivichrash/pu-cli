@@ -60,6 +60,9 @@ struct OutputBlock {
   std::string id;
   Kind kind = Kind::kText;
   std::string text;
+  // The server-side response this block belongs to, when the route carries remote state.
+  // Empty for protocols that do not resume a server response.
+  std::optional<std::string> response_id;
   // Anthropic returns a signature with a reasoning block and requires it back
   // verbatim on later turns. It belongs to this block, not to a parallel list.
   std::string signature;
@@ -139,6 +142,7 @@ inline ToolCall ToolCallFromOutputJson(const boost::json::value& value) {
 inline boost::json::value OutputBlockToJson(const OutputBlock& block) {
   boost::json::object out{{"kind", OutputBlockKindName(block.kind)}};
   if (!block.id.empty()) out["id"] = block.id;
+  if (block.response_id) out["response_id"] = *block.response_id;
   if (block.kind == OutputBlock::Kind::kTool) {
     out["tool"] = ToolCallToOutputJson(block.tool);
     out["status"] = OutputToolStatusName(block.tool_status);
@@ -195,6 +199,8 @@ inline OutputBlock OutputBlockFromJson(const boost::json::value& value) {
   block.id = json::ValueOrDefault<std::string>(value, "id", "");
   block.kind = OutputBlockKindFromName(
       json::ValueOrDefault<std::string>(value, "kind", kOutputTextBlockName));
+  block.response_id = json::ValueOrDefault<std::optional<std::string>>(
+      value, "response_id", std::optional<std::string>{});
   block.text = json::ValueOrDefault<std::string>(value, "text", "");
   block.signature = json::ValueOrDefault<std::string>(value, "signature", "");
   if (block.kind == OutputBlock::Kind::kTool && json::HasKey(value, "tool")) {
@@ -249,6 +255,8 @@ struct OutputEvent {
   std::string text;
   bool starts_block = false;
   std::string signature;
+  // The server-side response this event belongs to, when the route carries remote state.
+  std::optional<std::string> response_id;
 
   ToolCall tool;
   std::string tool_id;
@@ -314,6 +322,9 @@ struct ChatResult {
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+  // Set when a provider refused a previous_response_id handle and replayed the
+  // local history whole. The reply earned that way carries no continuation handle.
+  bool remote_state_refused = false;
 
   // What the provider sent this turn that no parser read, by dotted path with the value it
   // carried (capped). The turn's record keeps it, so a product's new field is data rather

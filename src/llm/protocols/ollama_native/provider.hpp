@@ -3,8 +3,8 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/request_style.hpp"
-#include "pu/llm/route_adapter.hpp"
-#include "pu/llm/streaming_provider.hpp"
+#include "pu/products/route_adapter.hpp"
+#include "llm/streaming_provider.hpp"
 
 #include <memory>
 #include <optional>
@@ -23,6 +23,7 @@ class OllamaNativeProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::AuthSpec auth;
     llm::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
     products::NativeReasoning reasoning;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "llm/catalogue_cache.hpp"
+#include "products/catalogue_cache.hpp"
 
-namespace pu::llm {
+namespace pu::products {
 
 void ResetCatalogueCache() { CatalogueCache::Instance().Clear(); }
 
-}  // namespace pu::llm
+}  // namespace pu::products

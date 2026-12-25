@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/model_check.hpp"
+#include "llm/model_check.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/products/profile.hpp"
 #include "pu/products/model_binding.hpp"
 

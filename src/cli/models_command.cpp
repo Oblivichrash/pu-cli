@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "pu/config/agents.hpp"
-#include "pu/llm/model_check.hpp"
+#include "llm/model_check.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 namespace pu::cli {
 
@@ -45,7 +45,7 @@ int RunModels(const ModelsOptions& options, const products::ModelBinding& endpoi
   }
 
   if (options.shape == ModelShape::kUnread) {
-    const std::vector<std::string> unread = llm::UnreadCatalogueKeys(endpoint, models);
+    const std::vector<std::string> unread = products::UnreadCatalogueKeys(endpoint, models);
     if (unread.empty()) {
       std::cout << "every field the catalogue carries is read\n";
     } else {
@@ -55,11 +55,26 @@ int RunModels(const ModelsOptions& options, const products::ModelBinding& endpoi
     return 0;
   }
 
+  if (options.shape == ModelShape::kDescribe) {
+    const std::optional<products::ModelEntry> entry = products::FindModel(
+        products::ProductName(endpoint.product), endpoint.address,
+        endpoint.api_key.value_or(""), options.model);
+    if (!entry) {
+      std::cerr << "model '" << options.model << "' is not in the cached catalogue for "
+                << products::ProductName(endpoint.product) << " at " << endpoint.address
+                << "\nRun 'pu models --product " << products::ProductName(endpoint.product)
+                << "' to refresh the catalogue.\n";
+      return 1;
+    }
+    std::cout << products::FormatModelEntry(*entry) << "\n";
+    return 0;
+  }
+
   if (!options.verify) {
-    std::cout << llm::FormatModelList(
+    std::cout << products::FormatModelList(
                      models, products::ProductName(endpoint.product), endpoint.address, endpoint.model,
-                     options.shape == ModelShape::kCaps ? llm::ListingDetail::kCaps
-                                                        : llm::ListingDetail::kIds)
+                     options.shape == ModelShape::kCaps ? products::ListingDetail::kCaps
+                                                        : products::ListingDetail::kIds)
               << "\n";
     return 0;
   }

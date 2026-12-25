@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-#include "pu/core/beast_http_client.hpp"
+#include "core/beast_http_client.hpp"
 #include "mcp/transport.hpp"
 
 namespace pu::mcp {

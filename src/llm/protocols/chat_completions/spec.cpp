@@ -33,7 +33,7 @@ std::string ProbeBody(const products::ModelBinding& cfg, std::string_view prompt
 }
 
 pu::ChatCompletionsProvider::Config OpenAIConfig(
-    const products::ModelBinding& cfg, const ProviderContext& context) {
+    const products::ModelBinding& cfg, const products::ProviderContext& context) {
   const products::RouteSpec& route = cfg.Route();
   pu::ChatCompletionsProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
@@ -42,15 +42,16 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   protocol.frequency_penalty = cfg.frequency_penalty;
   protocol.presence_penalty = cfg.presence_penalty;
   protocol.seed = cfg.seed;
+  protocol.top_k = cfg.top_k;
   protocol.usage_shape = route.usage_shape;
-  protocol.billing = route.billing;
+  protocol.billing = products::ProductBilling(cfg.product);
   protocol.route = context.route;
   return protocol;
 }
 
 std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               std::shared_ptr<pu::http::HttpClient> http,
-                                              ProviderContext context) {
+                                              products::ProviderContext context) {
   return std::make_unique<pu::ChatCompletionsProvider>(OpenAIConfig(cfg, context), std::move(http));
 }
 
@@ -61,6 +62,7 @@ const ProtocolSpec& ChatCompletionsSpec() {
       .protocol = products::Protocol::kChatCompletions,
       .name = "chat-completions",
       .endpoint_path = "/chat/completions",
+      .auth = BearerAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

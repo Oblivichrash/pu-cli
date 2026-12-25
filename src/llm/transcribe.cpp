@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/transcribe.hpp"
+#include "llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/llm/protocol_spec.hpp"
 #include <system_error>
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 #include <optional>
 #include <string>
@@ -90,9 +91,8 @@ std::string Transcribe(const products::ModelBinding& cfg, pu::http::HttpClient& 
       "Content-Type: multipart/form-data; boundary=pu-transcribe-boundary",
   };
   const std::string key = cfg.transcription_api_key.value_or(cfg.api_key.value_or(""));
-  if (const std::string bearer = http::BearerHeader(key); !bearer.empty()) {
-    headers.push_back(bearer);
-  }
+  const std::vector<std::string> auth_headers = AuthHeaders(AuthFor(cfg.Route()), key);
+  headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
 
   std::string answer;
   const unsigned status =

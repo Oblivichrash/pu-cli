@@ -9,6 +9,9 @@
 
 #include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/llm/model_factory.hpp"
+#include "core/http_error.hpp"
+#include "products/support.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -49,6 +52,39 @@ TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
   harness.Send();
 
   REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/responses");
+}
+
+TEST_CASE("The DeepSeek responses route posts an effort and no server state",
+          "[product][deepseek][responses]") {
+  auto [http, mock] = tests::MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               std::function<size_t(char*, size_t)> write_cb) {
+    const std::string chunk =
+        "data: " + std::string(
+                       R"({"type":"response.completed","response":{"id":"resp_ds","status":"completed"}})") +
+        "\n\n";
+    write_cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+
+  products::ModelBinding binding;
+  binding.product = products::ProductId::kDeepSeek;
+  binding.protocol = products::Protocol::kResponses;
+  binding.address = "https://api.deepseek.com/v1";
+  binding.model = "deepseek-flash";
+  binding.api_key = "test-key";
+  binding.reasoning.effort = products::ReasoningEffort::kUltra;
+  auto provider = llm::CreateProvider(binding, http);
+
+  ChatMessage message;
+  message.role = "user";
+  message.SetText("Hi");
+  const std::vector<ChatMessage> history{message};
+  provider->Chat(ChatRequest(history, {}));
+
+  REQUIRE(mock->last_url == "https://api.deepseek.com/v1/responses");
+  const boost::json::value body = boost::json::parse(mock->last_body);
+  REQUIRE(body.as_object().at("reasoning").at("effort") == "ultra");
 }
 
 TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",
@@ -187,6 +223,36 @@ TEST_CASE("ResponsesProvider sends a response schema as text.format", "[response
   REQUIRE(format.at("schema").at("type") == "object");
 }
 
+TEST_CASE("ResponsesProvider sends temperature in the request body", "[responses]") {
+  ResponsesProvider::Config config = RemoteConfig();
+  config.temperature = 0.3f;
+  Harness harness(config);
+  harness.Send();
+
+  const auto body = harness.Body();
+  REQUIRE(body.as_object().contains("temperature"));
+  REQUIRE(body.at("temperature").is_double());
+  const double sent = body.at("temperature").as_double();
+  REQUIRE(std::abs(sent - 0.3) < 0.01);
+}
+
+TEST_CASE("ResponsesProvider carries the server response id on emitted blocks", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_text.delta","delta":"OK"})",
+                            R"({"type":"response.completed","response":{"id":"resp_789","status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.response_id == std::optional<std::string>("resp_789"));
+  REQUIRE(result.output_blocks.size() == 1);
+  REQUIRE(result.output_blocks[0].response_id == std::optional<std::string>("resp_789"));
+  const boost::json::value encoded = OutputBlockToJson(result.output_blocks[0]);
+  REQUIRE(encoded.at("response_id") == "resp_789");
+  const OutputBlock decoded = OutputBlockFromJson(encoded);
+  REQUIRE(decoded.response_id == std::optional<std::string>("resp_789"));
+}
+
 TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
@@ -209,6 +275,35 @@ TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   REQUIRE(reasoning.size() == 2);
   CHECK(reasoning[0]->text == "First thought. ");
   CHECK(reasoning[1]->text == "Second thought.");
+}
+
+TEST_CASE("ResponsesProvider emits NIM reasoning_text deltas in order", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.created","response":{"model":"nvidia/nemotron-3.5-super-vl-120b-a12b"}})",
+                            R"({"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[],"status":"in_progress"}})",
+                            R"({"type":"response.content_part.added","part":{"type":"reasoning_text","text":""}})",
+                            R"({"type":"response.reasoning_text.delta","delta":"The "})",
+                            R"({"type":"response.reasoning_text.delta","delta":"user asks 2+2."})",
+                            R"({"type":"response.reasoning_text.done","text":"The user asks 2+2."})",
+                            R"({"type":"response.content_part.done","part":{"type":"reasoning_text","text":"The user asks 2+2."}})",
+                            R"({"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[{"type":"reasoning_text","text":"The user asks 2+2."}],"status":"completed"}})",
+                            R"({"type":"response.output_item.added","item":{"type":"message","id":"msg_1","role":"assistant","status":"in_progress"}})",
+                            R"({"type":"response.content_part.added","part":{"type":"output_text","text":""}})",
+                            R"({"type":"response.output_text.delta","delta":"4"})",
+                            R"({"type":"response.output_text.done","text":"4"})",
+                            R"({"type":"response.content_part.done","part":{"type":"output_text","text":"4"}})",
+                            R"({"type":"response.output_item.done","item":{"type":"message","id":"msg_1","role":"assistant","status":"completed"}})",
+                            R"({"type":"response.completed","response":{"id":"resp_nim","status":"completed","usage":{"input_tokens":20,"output_tokens":8,"total_tokens":28,"output_tokens_details":{"reasoning_tokens":7}}}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.Content() == "4");
+  REQUIRE(result.output_blocks.size() == 2);
+  REQUIRE(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(result.output_blocks[0].text == "The user asks 2+2.");
+  REQUIRE(result.output_blocks[1].kind == OutputBlock::Kind::kText);
+  REQUIRE(result.output_blocks[1].text == "4");
 }
 
 TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable text", "[responses]") {
@@ -273,14 +368,19 @@ TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]"
 }
 
 TEST_CASE("A refused continuation is asked again whole", "[responses]") {
-  Harness harness(RemoteConfig());
+  ResponsesProvider::Config config = RemoteConfig();
+  config.route = products::MakeNimRoute();
+  Harness harness(config);
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
+          throw pu::http::StatusError{http::errc::not_implemented, 501,
+                                      "Validation: `previous_response_id` is not supported.",
+                                      "https://integrate.api.nvidia.com/v1/responses",
+                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -306,11 +406,11 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
   REQUIRE_FALSE(result.response_id.has_value());
 }
 
-TEST_CASE("A 404 on the responses route says what it usually means", "[responses]") {
+TEST_CASE("A 404 on the responses route crosses as the peer raised it", "[responses]") {
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
-    throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
+    throw pu::http::StatusError{http::errc::not_found, 404, "page not found"};
   };
 
   ChatMessage hello;
@@ -322,22 +422,26 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
   try {
     (void)harness->Chat(ChatRequest(history, {}));
     FAIL("a 404 was accepted");
-  } catch (const std::system_error& e) {
-    REQUIRE(std::string(e.what()).find("may not route this model") != std::string::npos);
+  } catch (const pu::http::StatusError& e) {
+    REQUIRE(e.status() == 404);
+    REQUIRE(std::string(e.what()) == "HTTP error 404: page not found: Not Found");
   }
 }
 
 TEST_CASE("A product that refuses continuations stops being offered one", "[responses]") {
-  Harness harness(RemoteConfig());
+  ResponsesProvider::Config config = RemoteConfig();
+  config.route = products::MakeNimRoute();
+  Harness harness(config);
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw std::system_error{
-              pu::llm::errc::provider_refused,
-              "HTTP error 501: Validation: `previous_response_id` is not supported."};
+          throw pu::http::StatusError{http::errc::not_implemented, 501,
+                                      "Validation: `previous_response_id` is not supported.",
+                                      "https://integrate.api.nvidia.com/v1/responses",
+                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
         }
         const std::string chunk =
             "data: " + std::string(

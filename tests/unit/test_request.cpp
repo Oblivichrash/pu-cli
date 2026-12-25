@@ -2,7 +2,7 @@
 #include "pu/llm/projection.hpp"
 #include <catch2/catch_test_macros.hpp>
 
-#include "pu/core/process.hpp"
+#include "core/process.hpp"
 #include "pu/session/origin.hpp"
 #include "tools/paging.hpp"
 #include "pu/session/request.hpp"
@@ -219,7 +219,7 @@ std::string PageJson(const std::string& source, const std::string& buffer,
   extent.retained = 3;
 
   const tools::Buffer run(buffer, source, verdict, text, extent, rank);
-  const tools::Page page{text, 1, 3, std::nullopt, std::nullopt};
+  const tools::Page page{text, 1, 3, false, std::nullopt, std::nullopt};
 
   boost::json::object result{{"success", true},
                              {"blocked", false},
@@ -284,7 +284,7 @@ TEST_CASE("A tool result that is no page is left alone", "[request]") {
   session::MessageGraph graph;
   session::ToolPayload plain;
   plain.tool_call_id = "call";
-  plain.tool_name = "write_file";
+  plain.tool_name = "edit";
   plain.content = TextContent(R"({"success":true,"output":"","error":"","exit_code":0})");
   graph.AppendAfterLeaf(std::move(plain));
   AppendPage(graph, "s1", "o1", "from ls\n", 1);

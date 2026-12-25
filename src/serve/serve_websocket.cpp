@@ -15,11 +15,11 @@
 #include <string_view>
 #include <utility>
 
-#include "pu/core/audio.hpp"
+#include "core/audio.hpp"
 #include "pu/core/json.hpp"
 
 #include "core/url.hpp"
-#include "pu/llm/transcribe.hpp"
+#include "llm/transcribe.hpp"
 
 namespace pu::serve::detail {
 

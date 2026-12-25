@@ -19,14 +19,14 @@
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
-#include "pu/core/workspace_path.hpp"
+#include "core/text.hpp"
+#include "core/workspace_path.hpp"
 #include "tools/paging.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/bash.hpp"
+#include "tools/edit.hpp"
 #include "tools/read_file.hpp"
 #include "tools/toolbox.hpp"
-#include "tools/write_file.hpp"
 
 #include "cli/cli_status.hpp"
 
@@ -71,10 +71,10 @@ std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path
       ResolveWorkspacePath(workspace, entry.security.sandbox_root).string();
   if (config::EnablesTool(entry, "bash"))
     box.RegisterTool(std::make_unique<tools::BashTool>(sandbox, pager));
-  if (config::EnablesTool(entry, "write_file"))
-    box.RegisterTool(std::make_unique<tools::WriteFileTool>());
   if (config::EnablesTool(entry, "read_file"))
     box.RegisterTool(std::make_unique<tools::ReadFileTool>(pager));
+  if (config::EnablesTool(entry, "edit"))
+    box.RegisterTool(std::make_unique<tools::EditTool>());
   if (config::EnablesTool(entry, "ask_dir"))
     box.RegisterTool(std::make_unique<tools::AskDirTool>(workspace, entry.delegates, &pager));
 

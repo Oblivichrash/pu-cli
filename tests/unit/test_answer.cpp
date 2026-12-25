@@ -6,7 +6,7 @@
 #include <sstream>
 #include <string>
 
-#include "pu/runtime/answer.hpp"
+#include "runtime/answer.hpp"
 
 namespace {
 

@@ -9,7 +9,7 @@
 #include <boost/json.hpp>
 
 #include "pu/products/product.hpp"
-#include "pu/products/listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 
 namespace pu::products {
@@ -30,6 +30,7 @@ struct ModelBinding {
   std::optional<float> frequency_penalty;
   std::optional<float> presence_penalty;
   std::optional<int> seed;
+  std::optional<int> top_k;
   std::vector<std::string> stop;
   std::optional<boost::json::value> response_schema;
   std::optional<int> context_window;
@@ -76,6 +77,7 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
   if (cfg.frequency_penalty) j.as_object()["frequency_penalty"] = *cfg.frequency_penalty;
   if (cfg.presence_penalty) j.as_object()["presence_penalty"] = *cfg.presence_penalty;
   if (cfg.seed) j.as_object()["seed"] = *cfg.seed;
+  if (cfg.top_k) j.as_object()["top_k"] = *cfg.top_k;
   if (!cfg.stop.empty()) j.as_object()["stop"] = boost::json::value_from(cfg.stop);
   if (cfg.response_schema) j.as_object()["response_schema"] = *cfg.response_schema;
   if (cfg.context_window) j.as_object()["context_window"] = *cfg.context_window;

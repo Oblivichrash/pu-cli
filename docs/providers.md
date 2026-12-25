@@ -2,32 +2,20 @@
 
 What each endpoint puts on the wire and how its answer is read. [layout.md](layout.md) owns the layer boundaries; this page owns the per-product and per-protocol facts.
 
-## Ownership
-
-- A **protocol** owns the wire: path, request body, stream framing, tool shape and attachment encoding. Shared provider implementations are named after the protocol (`chat-completions`, `messages`, `ollama-native`, `responses`), not after the product that first introduced it.
-- A **product** owns its identity and the routes it speaks.
-- A **route** owns one product's facts on one protocol: default address, catalogue reader, headers, key requirement, reasoning dialect, request rewrite, usage aliases and billing. It does not copy the protocol's path or attachment encoding.
-- A **model catalogue** owns capabilities: tools, images, reasoning, supported canonical efforts and context window.
-
-`products::UsageShape` names usage fields that differ on the same protocol; `products::Billing` names the field and unit of a reported cost. A model id selects a catalogue entry, not a request dialect.
-
-A product route is implemented by a `RouteAdapter`. The adapter reads the product's catalogue, maps canonical reasoning values to native words, supplies product headers, classifies native business codes and performs the small request rewrites that belong to that product. The protocol never branches on a product id.
-
 ## Product routes
 
 | Product | Protocol | Default address | Product facts |
 |---|---|---|---|
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
-| `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and reasoning vocabulary |
-| `nim` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
+| `deepseek` | `chat-completions`, `responses` | `https://api.deepseek.com/v1` | OpenAI-compatible catalogue and reasoning vocabulary |
+| `deepseek` | `messages` | `https://api.deepseek.com/anthropic/v1` | Anthropic framing at `/anthropic/v1/messages` with a reasoning budget; catalogue stays at `/v1/models` |
+| `nim` | `chat-completions`, `responses`, `messages` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; `messages` uses Anthropic framing without a reasoning control |
 | `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
 | `llamacpp` | `chat-completions` | `http://127.0.0.1:9931/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key`, `anthropic-version` and a reasoning token budget |
 
-Every product names an environment variable for its key. The requirement belongs to the route: local Ollama and `llamacpp` do not require one, while hosted Ollama and the other hosted routes do. `pu setup` and `pu check` read the same route table.
-
-A listed route states what the product currently declares and is the support matrix. A model binding that names an undeclared protocol is refused when the configuration is read.
+Every product names a key environment variable; the route decides whether one is required (local Ollama and `llamacpp`: no; hosted Ollama and other hosted routes: yes). `pu setup` and `pu check` read the same route table, and an undeclared product/protocol pair is refused when the configuration is read.
 
 ## Protocol differences
 
@@ -45,9 +33,25 @@ A listed route states what the product currently declares and is the support mat
 | Finish | `done_reason` | `finish_reason` | `stop_reason` |
 | Usage | final `prompt_eval_count` / `eval_count` | `usage` object | `input_tokens` / `output_tokens` |
 
-`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [responses-remote-state.md](design/responses-remote-state.md).
+`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [docs/runtime.md](runtime.md#responses-api-remote-state). Reasoning is read from both `response.reasoning_summary_text.delta` and `response.reasoning_text.delta`.
 
-The canonical reasoning contract and the native vocabulary observations are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
+The canonical reasoning contract and native vocabularies are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
+
+### Hosted NVIDIA routes
+
+All three `nim` routes keep `/v1/models` with Bearer auth as their catalogue. The catalogue reader projects `supports_structured_output`, `supports_thinking`, `supported_endpoints` and `context_window`, and drops `embedding`, `ranking` and `ranking-vlm` types plus entries whose `supported_endpoints` include `/v1/decisions` or `/v1/systemone`. `context_window` is model-specific.
+
+- `chat-completions`: `POST /v1/chat/completions` (default); reasoning streams in `choices[].delta.reasoning_content`.
+- `responses`: `POST /v1/responses`; reasoning streams in `response.reasoning_text.delta` (with `response.reasoning_text.done`), followed by `data: [DONE]` after `response.completed`.
+- `messages`: `POST /v1/messages`, Anthropic framing (`x-api-key`, `anthropic-version`) with no reasoning control. The endpoint validates Anthropic-shaped requests, but catalogue model ids tried with `NVIDIA_API_KEY` return `404 model not found`; the route is a protocol surface without a verified model binding.
+
+The `chat-completions` and `responses` routes map canonical reasoning levels to `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The hosted serving plane exposes no registry, entity or profile service; those describe separate artifacts and must not be merged into `/api/catalogue` without a verified identity mapping. Fields without a consumer stay in `ModelEntry::raw`.
+
+### DeepSeek routes
+
+All three `deepseek` routes read `/v1/models` with Bearer auth as their catalogue. `chat-completions` and `responses` both use `https://api.deepseek.com/v1` and map canonical levels to `none, minimal, low, medium, high, xhigh, ultra, max`; `responses` streams reasoning in `response.reasoning_text.delta` and ignores `previous_response_id`, so the route declares `server_state = false`.
+
+`messages` uses `https://api.deepseek.com/anthropic/v1`, posting to `/anthropic/v1/messages` with `x-api-key` and `anthropic-version`. It carries `thinking.budget_tokens` when a reasoning budget is requested and accepts `thinking.type` `adaptive`, `enabled` and `disabled`.
 
 ## chat-completions protocol field support
 
@@ -97,14 +101,9 @@ A file is therefore sent only by the Anthropic messages protocol. A protocol tha
 
 ## Usage and billing
 
-Usage has two owners:
+Usage has two owners: the protocol reads its own fields (Anthropic `input_tokens` and `cache_read_input_tokens`; Responses `input_tokens_details.cached_tokens`; OpenAI-compatible via `RouteSpec::usage_shape`), and the route names aliases for different shapes. The default OpenAI-compatible shape reads `prompt_tokens`, `completion_tokens`, `total_tokens`, `prompt_tokens_details.cached_tokens`, `prompt_cache_hit_tokens` and top-level `cached_tokens`. An unreported count stays `0`; `total_tokens` is never summed and cache-miss tokens are not inferred.
 
-- The protocol reads its own fields. Anthropic reads `input_tokens` and `cache_read_input_tokens`; Responses reads `input_tokens_details.cached_tokens`; OpenAI-compatible routes use `RouteSpec::usage_shape`.
-- The route names aliases when the same protocol uses different names. The default OpenAI-compatible shape reads `prompt_tokens`, `completion_tokens`, `total_tokens`, `prompt_tokens_details.cached_tokens`, `prompt_cache_hit_tokens` and top-level `cached_tokens`.
-
-A count the endpoint does not report stays `0`. In particular, `total_tokens` is never summed from the other counts, and cache-miss tokens are not inferred.
-
-Billing is a product fact. `RouteSpec::billing` names the field inside the usage object and its unit; WorkBuddy reports `credit` in `credits`, while a product that reports no price leaves the cost absent. This build records a reported amount and unit. It does not convert between units or calculate a price from token counts; a future pricing formula would need an explicit route-owned policy.
+Billing is a product fact: `Product::billing` names a reported field and its unit shared by every route of that product (WorkBuddy reports `credit` in `credits`). No unit conversion or price formula exists.
 
 ## Product request rewrites
 
@@ -112,4 +111,4 @@ A route adapter may rewrite the request after the protocol has encoded it. WorkB
 
 ## Retries and deadlines
 
-A transient provider failure is retried below the turn: the provider call site uses `core::RetryPolicy` (up to three attempts, 500 ms initial delay, 8 s cap, and a two-attempt ceiling for timeouts). A `Retry-After` header or a parsed upstream `retry_after` overrides the backoff. The retry set is `core::timed_out`, common transport conditions, `llm::provider_unavailable` and `llm::rate_limited`. A call that succeeds on a later attempt is a successful turn; only an exhausted retry reaches the provider status. The per-operation HTTP deadlines are in `src/core/beast_http_client.cpp`; the body budget is idle time, not a total-turn timer.
+A transient provider failure is retried below the turn: the provider call site uses `core::RetryPolicy` (up to three attempts, 500 ms initial delay, 8 s cap, and a two-attempt ceiling for timeouts). A `Retry-After` header or a parsed upstream `retry_after` overrides the backoff. The retry set is `core::IsTimeout` — `core::timed_out`, `std::errc::timed_out` and `beast::error::timeout` — common transport conditions, `llm::provider_unavailable` and `llm::rate_limited`. A call that succeeds on a later attempt is a successful turn; only an exhausted retry reaches the provider status. The per-operation HTTP deadlines are in `src/core/beast_http_client.cpp`; the body budget is idle time, not a total-turn timer.

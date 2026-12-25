@@ -13,7 +13,7 @@
 
 namespace pu::cli {
 
-enum class ModelShape { kIds, kCaps, kUnread, kEntry };
+enum class ModelShape { kIds, kCaps, kUnread, kEntry, kDescribe };
 
 struct ModelsOptions {
   std::string product;

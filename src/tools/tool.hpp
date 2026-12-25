@@ -7,7 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/core/tool_types.hpp"
 
 namespace pu {

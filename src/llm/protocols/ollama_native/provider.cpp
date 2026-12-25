@@ -5,10 +5,10 @@
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/projection.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 
 #include "pu/core/json.hpp"
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
@@ -32,7 +32,7 @@ constexpr llm::ProviderCapabilities kCapabilities{
 }  // namespace
 
 OllamaNativeProvider::OllamaNativeProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
 
 std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const {

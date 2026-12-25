@@ -4,10 +4,10 @@
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 
 #include "pu/llm/projection.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 
 #include "pu/core/json.hpp"
 #include "pu/core/status_error.hpp"
@@ -73,7 +73,7 @@ namespace llm {
 }  // namespace llm
 
 ChatCompletionsProvider::ChatCompletionsProvider(const Config& config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style), config_(config) {}
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth), config_(config) {}
 
 void ChatCompletionsProvider::ResetTurnState() {
   pending_tools_.clear();
@@ -141,6 +141,7 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
   if (config_.frequency_penalty) req.as_object()["frequency_penalty"] = *config_.frequency_penalty;
   if (config_.presence_penalty) req.as_object()["presence_penalty"] = *config_.presence_penalty;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
+  if (config_.top_k) req.as_object()["top_k"] = *config_.top_k;
   if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
   if (config_.response_schema) {
     req.as_object()["response_format"] = boost::json::value{

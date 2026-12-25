@@ -17,7 +17,7 @@
 #include <tuple>
 #include <vector>
 
-namespace pu::llm {
+namespace pu::products {
 
 struct CatalogueKey {
   std::string product;
@@ -33,7 +33,7 @@ struct CatalogueKey {
 class CatalogueCache {
  public:
   struct Entry {
-    std::vector<products::ModelEntry> models;
+    std::vector<ModelEntry> models;
     std::chrono::steady_clock::time_point read_at;
     bool failed = false;
   };
@@ -41,6 +41,17 @@ class CatalogueCache {
   static CatalogueCache& Instance() {
     static CatalogueCache cache;
     return cache;
+  }
+
+  // Finds one model by id within a product's cached catalogue, or nothing when
+  // the catalogue is not cached or the model is absent.
+  std::optional<ModelEntry> FindModel(const CatalogueKey& key, std::string_view model_id) {
+    const std::optional<Entry> entry = Find(key);
+    if (!entry) return std::nullopt;
+    for (const ModelEntry& model : entry->models) {
+      if (model.id == model_id) return model;
+    }
+    return std::nullopt;
   }
 
   // A fresh entry, or nothing when the one stored has passed its retention.
@@ -56,7 +67,7 @@ class CatalogueCache {
     return it->second;
   }
 
-  void Store(const CatalogueKey& key, std::vector<products::ModelEntry> models) {
+  void Store(const CatalogueKey& key, std::vector<ModelEntry> models) {
     const std::lock_guard<std::mutex> lock(mutex_);
     entries_[key] = Entry{std::move(models), std::chrono::steady_clock::now(), false};
   }
@@ -83,4 +94,4 @@ class CatalogueCache {
 // Test seam: empties the process-wide catalogue cache.
 void ResetCatalogueCache();
 
-}  // namespace pu::llm
+}  // namespace pu::products

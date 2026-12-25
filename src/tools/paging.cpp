@@ -130,7 +130,10 @@ Page Read(const Buffer& buffer, const Anchor& anchor, std::size_t lines,
     std::size_t fitting = start;
     while (fitting < end) {
       const std::size_t width = buffer.line(fitting).size() + 1;
-      if (bytes + width > max_bytes && fitting > start) break;
+      if (bytes + width > max_bytes && fitting > start) {
+        page.truncated = true;
+        break;
+      }
       bytes += width;
       ++fitting;
     }
@@ -192,12 +195,16 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
   const std::size_t printed = extent.lines;
   const std::size_t kept = extent.retained;
   const std::size_t dropped = printed > kept ? printed - kept : 0;
+  const std::size_t shown = page.first == 0 ? 0 : page.last - page.first + 1;
+  const std::size_t remaining = shown < printed ? printed - page.last : 0;
+
   return boost::json::object{
       {"lines",
        boost::json::object{
            {"first", page.first},
            {"last", page.last},
            {"of", printed},
+           {"remaining", remaining},
        }},
       {"stored",
        boost::json::object{
@@ -209,12 +216,17 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
            {"kept_from", extent.from_end ? "the end" : "the start"},
        }},
       {"read_more",
-       dropped == 0 ? boost::json::value{}
-                    : json::ObjectValue(boost::json::object{
-                          {"how", "read the next page with at=<line number>, or search with "
-                                  "query=<text> to find the lines containing it"},
-                          {"covered", boost::json::object{{"first", page.first}, {"last", page.last}}},
-                      })},
+       (dropped == 0 && remaining == 0) ? boost::json::value{}
+                                        : json::ObjectValue(boost::json::object{
+                                              {"how", "read the next page with at=<line number>, "
+                                                      "or search with query=<text> to find the "
+                                                      "lines containing it"},
+                                              {"covered",
+                                               boost::json::object{{"first", page.first},
+                                                                   {"last", page.last}}},
+                                              {"remaining_lines", remaining},
+                                              {"truncated", page.truncated},
+                                          })},
       {"buffer",
        boost::json::object{
            {"id", buffer.id()},

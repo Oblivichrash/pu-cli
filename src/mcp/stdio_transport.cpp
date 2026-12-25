@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "mcp/stdio_transport.hpp"
 
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 
 #include <spdlog/spdlog.h>
 #include <cstring>

@@ -5,8 +5,8 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/llm/request_style.hpp"
-#include "pu/llm/route_adapter.hpp"
-#include "pu/llm/streaming_provider.hpp"
+#include "pu/products/route_adapter.hpp"
+#include "llm/streaming_provider.hpp"
 
 #include <memory>
 #include <optional>
@@ -25,6 +25,7 @@ class ResponsesProvider : public StreamingProvider {
     std::string model;
     float temperature = 0.7f;
     std::string api_key;
+    llm::AuthSpec auth;
     std::optional<int> max_tokens;
     std::optional<float> top_p;
     std::vector<std::string> stop;
@@ -32,7 +33,7 @@ class ResponsesProvider : public StreamingProvider {
     products::NativeReasoning reasoning;
     llm::RequestStyle request_style;
     products::Billing billing;
-    std::shared_ptr<llm::RouteAdapter> route;
+    std::shared_ptr<products::RouteAdapter> route;
   };
 
   explicit ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);
@@ -46,7 +47,7 @@ class ResponsesProvider : public StreamingProvider {
                  const ChatRequest& request) override;
   void ResetTurnState() override;
   void FinishStream(const ChatRequest& request) override;
-  std::string_view StatusHint(unsigned status) const override;
+  bool RefusesContinuation(const http::StatusError& failure) const override;
 
  private:
   void HandleEvent(const boost::json::value& j, const ChatRequest& request);

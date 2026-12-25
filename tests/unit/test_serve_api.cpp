@@ -5,7 +5,7 @@
 #include "cli/cli.hpp"
 #include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/session/session.hpp"
 #include "tests/mocks/serve_harness.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -471,6 +471,12 @@ TEST_CASE("serve API /api/model-binding refuses a reasoning effort on a messages
                                                                        {"model", "test-model"},
                                                                        {"reasoning_effort", "high"}});
   CHECK(res.status != 200);
+
+  const auto nim = client.PostFull("/api/model-binding", boost::json::object{{"product", "nim"},
+                                                                             {"protocol", "messages"},
+                                                                             {"model", "test-model"},
+                                                                             {"reasoning_effort", "high"}});
+  CHECK(nim.status != 200);
 }
 
 TEST_CASE("serve API /api/model-binding writes a typed address into the agent file", "[serve][api]") {
@@ -591,8 +597,8 @@ TEST_CASE("serve API /api/products lists every product this build carries", "[se
   CHECK(routes.at("ollama").as_array().size() == 2);
   CHECK(routes.at("workbuddy").as_array().size() == 1);
   CHECK(routes.at("openai").as_array().size() == 2);
-  CHECK(routes.at("nim").as_array().size() == 2);
-  CHECK(routes.at("deepseek").as_array().size() == 1);
+  CHECK(routes.at("nim").as_array().size() == 3);
+  CHECK(routes.at("deepseek").as_array().size() == 3);
 }
 
 TEST_CASE("serve API /api/products says what each product's address is",
@@ -1045,7 +1051,11 @@ TEST_CASE("serve API /api/products names the reasoning words a route reads", "[s
         std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max"});
   CHECK(efforts("openai", "chat-completions") ==
         std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"});
+  CHECK(efforts("deepseek", "responses") ==
+        std::vector<std::string>{"off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"});
   CHECK(efforts("anthropic", "messages").empty());
+  CHECK(efforts("nim", "messages").empty());
+  CHECK(efforts("deepseek", "messages").empty());
 }
 
 TEST_CASE("serve API /api/products says what a protocol can carry", "[serve][api]") {
@@ -1083,4 +1093,18 @@ TEST_CASE("serve API /api/products says what a protocol can carry", "[serve][api
     return false;
   };
   CHECK(nim_capability("responses", "server_state") == false);
+
+  const auto& deepseek = routes.at("deepseek").as_array();
+  auto deepseek_capability = [&](std::string_view protocol, std::string_view key) {
+    for (const auto& item : deepseek) {
+      const auto& route = item.as_object();
+      if (boost::json::value_to<std::string>(route.at("protocol")) == protocol) {
+        return route.at("capabilities").at(std::string(key)).as_bool();
+      }
+    }
+    FAIL("protocol not found");
+    return false;
+  };
+  CHECK(deepseek_capability("responses", "server_state") == false);
+  CHECK(deepseek_capability("messages", "server_state") == false);
 }

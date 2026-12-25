@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/workspace_path.hpp"
+#include "core/workspace_path.hpp"
 
 namespace pu {
 

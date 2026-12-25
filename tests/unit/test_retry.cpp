@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "pu/core/retry.hpp"
+#include "llm/upstream_failure.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <boost/beast/core/error.hpp>
 
 #include <cerrno>
 #include <chrono>
@@ -45,15 +48,10 @@ Harness ChatHarness() {
 
 }  // namespace
 
-TEST_CASE("The retry set names the failures worth repeating", "[retry]") {
-  REQUIRE(IsRetryable(make_error_code(core::errc::timed_out)));
-  REQUIRE(IsRetryable(std::error_code(ECONNREFUSED, std::generic_category())));
-  REQUIRE(IsRetryable(make_error_code(llm::errc::provider_unavailable)));
-  REQUIRE(IsRetryable(make_error_code(llm::errc::rate_limited)));
-
-  REQUIRE_FALSE(IsRetryable(make_error_code(llm::errc::provider_refused)));
-  REQUIRE_FALSE(IsRetryable(make_error_code(pu::config::errc::invalid_config)));
-  REQUIRE_FALSE(IsRetryable(make_error_code(core::errc::cancelled)));
+TEST_CASE("The timeout condition is recognized across categories", "[retry]") {
+  REQUIRE(IsTimeout(make_error_code(core::errc::timed_out)));
+  REQUIRE(IsTimeout(boost::system::error_code(boost::beast::error::timeout)));
+  REQUIRE_FALSE(IsTimeout(make_error_code(core::errc::cancelled)));
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {
@@ -70,22 +68,14 @@ TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[
 }
 
 TEST_CASE("A Retry-After the peer named replaces the backoff", "[retry]") {
-  REQUIRE(RetryDelayFromContext(HttpRetryContext{.retry_after = "0", .body = {}, .business_code = {}}) == 0ms);
-  REQUIRE(RetryDelayFromContext(HttpRetryContext{.retry_after = "30", .body = {}, .business_code = {}}) == 30s);
-  REQUIRE(RetryDelayFromContext(HttpRetryContext{.retry_after = "not a wait", .body = {}, .business_code = {}}) ==
-          std::nullopt);
+  REQUIRE(AskedRetryDelay("0") == 0ms);
+  REQUIRE(AskedRetryDelay("30") == 30s);
+  REQUIRE(AskedRetryDelay("not a wait") == std::nullopt);
+  REQUIRE(AskedRetryDelay({}) == std::nullopt);
 }
 
-TEST_CASE("A parsed upstream wait replaces the backoff when no header names one", "[retry]") {
-  REQUIRE(RetryDelayFromContext(HttpRetryContext{
-              .retry_after = {},
-              .body = R"({"code":6002,"retry_after":3})",
-              .business_code = "6002",
-          }) == 3s);
-}
-
-TEST_CASE("A context without a named wait leaves the backoff standing", "[retry]") {
-  REQUIRE(RetryDelayFromContext(HttpRetryContext{}) == std::nullopt);
+TEST_CASE("A parsed upstream wait is read inside the llm layer", "[retry]") {
+  REQUIRE(pu::llm::ParseUpstreamFailure(R"({"code":6002,"retry_after":3})").retry_after == 3s);
 }
 
 TEST_CASE("an async retry policy repeats a transient failure before any stream output", "[retry]") {

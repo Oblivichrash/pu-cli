@@ -28,7 +28,7 @@ TEST_CASE("a delegated directory needs agents.json", "[delegation]") {
   const auto result = runtime.Delegate(request);
 
   REQUIRE(Says(result.error, "no .pu/agents.json"));
-  REQUIRE(Says(result.error, "write_file"));
+  REQUIRE(Says(result.error, "edit"));
 }
 
 TEST_CASE("a named delegate resolves to the child directory that carries it", "[delegation]") {

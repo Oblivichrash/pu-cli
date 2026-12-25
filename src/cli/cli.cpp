@@ -15,11 +15,11 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/products/model_binding.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/runtime/command_router.hpp"
-#include "pu/llm/model_check.hpp"
-#include "pu/llm/model_listing.hpp"
-#include "pu/llm/field_capture.hpp"
+#include "llm/model_check.hpp"
+#include "pu/products/model_listing.hpp"
+#include "llm/field_capture.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "cli/sse_command.hpp"
@@ -123,6 +123,7 @@ CommandLine BuildCommandLine() {
         {"entry", "print an agents.json entry for this model id, ready to paste; implies "
                   "--detail entry",
          cli::Arity::kOne},
+        {"describe", "print every field this build reads for one model id", cli::Arity::kOne},
         {"verify", "ask each listed model for one token and report what answered", cli::Arity::kNone}}},
       {"probe",
        {product_option, model_option,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <functional>
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include <system_error>
 
@@ -14,7 +14,7 @@
 
 #include "pu/products/model_binding.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 #include "cli/models_command.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"

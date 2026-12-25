@@ -13,7 +13,7 @@
 
 #include "cli/cli.hpp"
 #include "pu/config/agents.hpp"
-#include "pu/core/logging.hpp"
+#include "core/logging.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
@@ -132,17 +132,13 @@ TEST_CASE("A reasoning effort uses the canonical vocabulary", "[model-binding]")
   REQUIRE_THROWS_AS(boost::json::value_to<products::ModelBinding>(raw), std::system_error);
 }
 
-TEST_CASE("A route owns its usage aliases and reported billing", "[model-binding][usage]") {
-  const products::RouteSpec& workbuddy =
-      products::RouteSpecFor(products::ProductId::kWorkBuddy, products::Protocol::kChatCompletions);
-  REQUIRE(workbuddy.usage_shape.usage_field == "usage");
-  REQUIRE(workbuddy.usage_shape.cached_token_fields.size() == 3);
+TEST_CASE("A product owns its reported billing", "[model-binding][usage]") {
+  const products::Product& workbuddy = products::ProductForId(products::ProductId::kWorkBuddy);
   REQUIRE(workbuddy.billing.kind == products::BillingKind::kReported);
   REQUIRE(workbuddy.billing.field == "credit");
   REQUIRE(workbuddy.billing.unit == "credits");
 
-  const products::RouteSpec& openai =
-      products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kChatCompletions);
+  const products::Product& openai = products::ProductForId(products::ProductId::kOpenAI);
   REQUIRE(openai.billing.kind == products::BillingKind::kNone);
 }
 
@@ -263,7 +259,7 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-workbuddy-key");
 }
 
-TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
+TEST_CASE("A session this build cannot read is backed up", "[model-binding]") {
   EndpointSourceFixture fixture;
   const fs::path session_path = fixture.root() / ".pu" / "session.json";
   const fs::path backup_path = fixture.root() / ".pu" / "session.json.bak";
@@ -282,7 +278,7 @@ TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
     runtime.Shutdown();
   }
 
-  REQUIRE_FALSE(fs::exists(backup_path));
+  REQUIRE(fs::exists(backup_path));
   REQUIRE_FALSE(fs::exists(session_path));
 }
 
@@ -336,6 +332,14 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
       products::RouteSpecFor(products::ProductId::kNim, products::Protocol::kResponses)));
   CHECK(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kResponses)));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kDeepSeek, products::Protocol::kResponses));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kDeepSeek, products::Protocol::kMessages));
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kDeepSeek, products::Protocol::kResponses) ==
+          "https://api.deepseek.com/v1");
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kDeepSeek, products::Protocol::kMessages) ==
+          "https://api.deepseek.com/anthropic/v1");
+  CHECK_FALSE(llm::SupportsServerState(
+      products::RouteSpecFor(products::ProductId::kDeepSeek, products::Protocol::kResponses)));
 }
 
 TEST_CASE("A product refuses a protocol it does not declare", "[model-binding]") {

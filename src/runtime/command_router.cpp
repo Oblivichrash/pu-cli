@@ -2,12 +2,12 @@
 #include "pu/runtime/command_router.hpp"
 #include "pu/session/session.hpp"
 
-#include "pu/core/text.hpp"
-#include "pu/config/agent_summary.hpp"
+#include "core/text.hpp"
+#include "config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/products/model_binding.hpp"
-#include "pu/llm/model_listing.hpp"
+#include "pu/products/model_listing.hpp"
 
 #include <sstream>
 
@@ -182,7 +182,7 @@ CommandReply CommandRouter::ReportModels(const products::ModelBinding& cfg) {
   try {
     const std::vector<products::ModelEntry> models = llm::ListModels(cfg, runtime_.Http());
     return Replied(
-        llm::FormatModelList(models, products::ProductName(cfg.product), cfg.address, cfg.model));
+        products::FormatModelList(models, products::ProductName(cfg.product), cfg.address, cfg.model));
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }

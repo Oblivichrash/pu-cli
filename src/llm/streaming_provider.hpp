@@ -14,6 +14,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
@@ -33,7 +34,7 @@ class StreamingProvider : public LLMProvider {
  protected:
   StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,
                     std::shared_ptr<pu::http::HttpClient> http,
-                    llm::RequestStyle request_style = {});
+                    llm::RequestStyle request_style = {}, llm::AuthSpec auth = {});
 
   virtual std::string LogTag() const = 0;
   virtual void ParseData(std::string_view event, std::string_view data,
@@ -45,9 +46,9 @@ class StreamingProvider : public LLMProvider {
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
   virtual void StreamSentinel() {}
 
-  virtual std::string_view StatusHint(unsigned status) const {
-    (void)status;
-    return {};
+  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+    (void)failure;
+    return false;
   }
 
  protected:
@@ -59,14 +60,16 @@ class StreamingProvider : public LLMProvider {
  public:
   virtual std::vector<std::string> Headers() const;
 
-  void SetPayloadLookup(llm::PayloadLookup lookup) { payload_lookup_ = std::move(lookup); }
+  void SetPayloadLookup(llm::PayloadLookup lookup) override {
+    payload_lookup_ = std::move(lookup);
+  }
   const llm::PayloadLookup& PayloadForTurn() const { return payload_lookup_; }
 
-  void SetConversationId(std::string conversation_id) {
+  void SetConversationId(std::string conversation_id) override {
     request_style_.conversation_id = std::move(conversation_id);
   }
 
-  void SetRetryPolicy(core::RetryPolicy policy) { retry_ = policy; }
+  void SetRetryPolicy(core::RetryPolicy policy) override { retry_ = policy; }
   const core::RetryPolicy& RetryPolicyForTurn() const { return retry_; }
 
   // `starts_block` marks a boundary the provider reported itself (for example
@@ -95,6 +98,7 @@ class StreamingProvider : public LLMProvider {
     std::string response_model;
     std::optional<TokenUsage> usage;
     std::optional<std::string> response_id;
+    bool remote_state_refused = false;
 
     ChatResult IntoResult() &&;
   };
@@ -118,6 +122,7 @@ class StreamingProvider : public LLMProvider {
   std::string address_;
   std::string endpoint_path_;
   std::string api_key_;
+  llm::AuthSpec auth_;
   llm::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;

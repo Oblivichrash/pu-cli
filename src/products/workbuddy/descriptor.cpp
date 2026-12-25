@@ -2,6 +2,7 @@
 #include "products/support.hpp"
 
 #include "pu/core/uuid.hpp"
+#include "products/catalogue.hpp"
 #include "products/workbuddy/catalog.hpp"
 #include "products/workbuddy/payload.hpp"
 
@@ -75,10 +76,10 @@ llm::errc BusinessKind(std::string_view code) {
   return llm::errc{};
 }
 
-class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
+class WorkBuddyRouteAdapter final : public products::RouteAdapter {
  public:
-  std::unique_ptr<llm::ModelLister> MakeListing() const override {
-    return std::make_unique<WorkBuddyModelLister>(ListingHeaders());
+  std::unique_ptr<products::ModelLister> MakeListing() const override {
+    return products::MakeWorkBuddyLister(ListingHeaders());
   }
 
   std::vector<std::string> ListingHeaders() const override {
@@ -116,9 +117,15 @@ class WorkBuddyRouteAdapter final : public llm::RouteAdapter {
   llm::errc ClassifyError(std::string_view native_code) const override {
     return BusinessKind(native_code);
   }
+
+  // Product billing hook: returns the provider-reported cost, or nullopt.
+  std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const override {
+    if (usage.cost) return usage.cost;
+    return std::nullopt;
+  }
 };
 
-std::shared_ptr<llm::RouteAdapter> MakeWorkBuddyRoute() {
+std::shared_ptr<products::RouteAdapter> MakeWorkBuddyRoute() {
   return std::make_shared<WorkBuddyRouteAdapter>();
 }
 
@@ -128,7 +135,6 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
         .default_address = "https://www.workbuddy.cn/v2",
         .make_adapter = &MakeWorkBuddyRoute,
         .transcription_path = {},
-        .billing = {products::BillingKind::kReported, "credit", "credits"},
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = std::nullopt,
@@ -138,9 +144,13 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
 }  // namespace
 
 std::span<const products::Product> WorkBuddyRows() {
-  static const products::Product product = MakeProduct(
-      products::ProductId::kWorkBuddy, "workbuddy", "TENCENT_API_KEY", kRoutes,
-      /*prefixes_agent_name=*/true);
+  static const products::Product product = [] {
+    products::Product p = MakeProduct(
+        products::ProductId::kWorkBuddy, "workbuddy", "TENCENT_API_KEY", kRoutes,
+        /*prefixes_agent_name=*/true);
+    p.billing = {products::BillingKind::kReported, "credit", "credits"};
+    return p;
+  }();
   return {&product, 1};
 }
 

@@ -6,7 +6,7 @@
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
-#include "llm/catalogue_cache.hpp"
+#include "products/catalogue_cache.hpp"
 
 namespace {
 
@@ -16,7 +16,7 @@ class CatalogueCacheResetter final : public Catch::EventListenerBase {
  public:
   using Catch::EventListenerBase::EventListenerBase;
 
-  void testCaseStarting(const Catch::TestCaseInfo&) override { pu::llm::ResetCatalogueCache(); }
+  void testCaseStarting(const Catch::TestCaseInfo&) override { pu::products::ResetCatalogueCache(); }
 };
 
 }  // namespace
@@ -24,8 +24,8 @@ class CatalogueCacheResetter final : public Catch::EventListenerBase {
 CATCH_REGISTER_LISTENER(CatalogueCacheResetter)
 
 int main(int argc, char* argv[]) {
-  pu::llm::ResetCatalogueCache();
+  pu::products::ResetCatalogueCache();
   const int result = Catch::Session().run(argc, argv);
-  pu::llm::ResetCatalogueCache();
+  pu::products::ResetCatalogueCache();
   return result;
 }

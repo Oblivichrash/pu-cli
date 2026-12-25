@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/uuid.hpp"
-#include "pu/core/logging.hpp"
+#include "core/logging.hpp"
 
 
 #include <spdlog/spdlog.h>

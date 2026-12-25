@@ -5,9 +5,7 @@
 
 namespace pu::http {
 
-// Each HTTP status is its own error code value. No runtime classification needed.
-// The category is the identity; catchers switch on the exact status or use
-// category() for range checks (e.g., all 5xx).
+// HTTP statuses as error codes; the category identifies the wire status.
 enum class errc : int {
   // 1xx Informational
   continue_request = 100,

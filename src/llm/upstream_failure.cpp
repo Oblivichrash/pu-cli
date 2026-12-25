@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/upstream_failure.hpp"
+#include "llm/upstream_failure.hpp"
 
 #include "pu/core/json.hpp"
 

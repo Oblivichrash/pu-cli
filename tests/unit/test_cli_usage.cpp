@@ -10,7 +10,7 @@
 #include <string>
 
 #include "cli/cli.hpp"
-#include "pu/core/platform.hpp"
+#include "core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/serve_harness.hpp"
 

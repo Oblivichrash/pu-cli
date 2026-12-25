@@ -9,7 +9,8 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
-#include "pu/llm/field_capture.hpp"
+#include "llm/field_capture.hpp"
+#include "products/listing_probe.hpp"
 #include "tests/mocks/mock_http_client.hpp"
 #include "tests/mocks/test_helpers.hpp"
 
@@ -30,6 +31,10 @@ const char* kOpenAIStream =
 
 const char* kOllamaStream =
     "{\"model\":\"the-model\",\"message\":{\"role\":\"assistant\",\"content\":\"pong\"}}\n";
+
+bool HasHeader(const std::vector<std::string>& headers, const std::string& wanted) {
+  return std::find(headers.begin(), headers.end(), wanted) != headers.end();
+}
 
 }  // namespace
 
@@ -136,7 +141,7 @@ TEST_CASE("[probe] a listing is walked the way its shape reads it", "[probe]") {
         ]})"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.parsed);
@@ -155,7 +160,7 @@ TEST_CASE("[probe] a listing is asked for the names its shape reads", "[probe]")
         200, R"({"data":[{"id":"m","reasoning_effort_levels":["low","high"]}]})"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(report.shape_fields_absent.empty());
@@ -168,7 +173,7 @@ TEST_CASE("[probe] a listing that is not JSON says so rather than reporting an e
     return pu::http::Response{200, "<html>not json</html>"};
   };
 
-  const llm::ListingReport report = llm::ProbeListing(
+  const products::ListingReport report = products::ProbeListing(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(report.parsed);
@@ -192,8 +197,8 @@ TEST_CASE("[probe] both report types answer success by whether the answer parsed
   const llm::FieldCapture capture = llm::CaptureFields(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
-  const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+  const products::ListingReport listing =
+      products::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE(capture.stream_parsed);
   REQUIRE(capture.Succeeded());
@@ -215,11 +220,44 @@ TEST_CASE("[probe] a report of nothing that parsed is a failure on both paths", 
   const llm::FieldCapture capture = llm::CaptureFields(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock, "hi",
       std::nullopt);
-  const llm::ListingReport listing =
-      llm::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
+  const products::ListingReport listing =
+      products::ProbeListing(ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
 
   REQUIRE_FALSE(capture.Succeeded());
   REQUIRE_FALSE(listing.Succeeded());
+}
+
+TEST_CASE("[probe] probe headers use the route's auth scheme", "[probe]") {
+  auto [http, mock] = MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               std::function<size_t(char*, size_t)> cb) {
+    const std::string frame =
+        "event: message_stop\n"
+        "data: {\"type\":\"message_stop\"}\n\n";
+    std::string copy = frame;
+    cb(copy.data(), copy.size());
+  };
+  mock->simulate_get = [](const std::string&, const std::vector<std::string>&) {
+    return pu::http::Response{200, R"({"data":[]})"};
+  };
+
+  const products::ModelBinding messages =
+      ModelBindingOnProtocol(products::ProductId::kAnthropic, products::Protocol::kMessages,
+                             "https://x.example/v1", "test-key");
+  const llm::FieldCapture capture = llm::CaptureFields(messages, *mock, "pong", std::nullopt);
+  REQUIRE(capture.Succeeded());
+  REQUIRE(mock->last_url == "https://x.example/v1/messages");
+  REQUIRE(HasHeader(mock->last_headers, "x-api-key: test-key"));
+  REQUIRE(HasHeader(mock->last_headers, "anthropic-version: 2023-06-01"));
+  REQUIRE_FALSE(HasHeader(mock->last_headers, "Authorization: Bearer test-key"));
+
+  const products::ListingReport listing = products::ProbeListing(messages, *mock);
+  REQUIRE(listing.Succeeded());
+  REQUIRE(mock->last_url == "https://x.example/v1/models");
+  REQUIRE(HasHeader(mock->last_headers, "x-api-key: test-key"));
+  REQUIRE(HasHeader(mock->last_headers, "anthropic-version: 2023-06-01"));
+  REQUIRE_FALSE(HasHeader(mock->last_headers, "Authorization: Bearer test-key"));
 }
 
 TEST_CASE("[probe] a probe body is what its own protocol sends", "[probe]") {

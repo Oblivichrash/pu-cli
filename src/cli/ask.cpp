@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "pu/core/platform.hpp"
-#include "pu/runtime/answer.hpp"
+#include "core/platform.hpp"
+#include "runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
 
 #include "cli/cli_output.hpp"

@@ -15,26 +15,27 @@
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 #include "pu/core/json.hpp"
-#include "pu/core/workspace_path.hpp"
+#include "core/workspace_path.hpp"
 
 #include "pu/config/agents.hpp"
+#include "pu/products/product.hpp"
+#include "pu/products/route_adapter.hpp"
 #include "tools/ask_dir_tool.hpp"
+#include "tools/edit.hpp"
 #include "tools/read_file.hpp"
-#include "pu/core/logging.hpp"
-#include "pu/core/text.hpp"
+#include "core/logging.hpp"
+#include "core/text.hpp"
 
-#include "pu/core/beast_http_client.hpp"
-#include "pu/core/platform.hpp"
+#include "core/beast_http_client.hpp"
+#include "core/platform.hpp"
 #include "pu/session/session.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
-#include "pu/llm/streaming_provider.hpp"
 #include "mcp/client.hpp"
 #include "tools/bash.hpp"
 #include "tools/paging.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
-#include "tools/write_file.hpp"
 #include "runtime/mcp_tool.hpp"
 
 namespace pu {
@@ -69,14 +70,25 @@ struct Runtime::Impl {
 
 namespace {
 
-void DiscardUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
+void BackupUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
   std::error_code ec;
-  std::filesystem::remove(path, ec);
+  auto backup_path = path;
+  backup_path += ".bak";
+
+  std::filesystem::remove(backup_path, ec);
+  std::error_code rename_ec;
+  std::filesystem::rename(path, backup_path, rename_ec);
+  if (rename_ec) {
+    std::filesystem::remove(path, ec);
+    spdlog::error("failed to back up session.json: {}", rename_ec.message());
+  }
+
   spdlog::error(
       "session.json cannot be loaded by this build, so it is discarded and a fresh conversation starts.\n"
       "  file:    {}\n"
+      "  backup:  {}\n"
       "  reason:  {}",
-      path.string(), reason);
+      path.string(), backup_path.string(), reason);
 }
 
 std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) {
@@ -90,7 +102,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
     try {
       file >> j;
     } catch (const std::exception& e) {
-      DiscardUnreadableSession(path, std::string("body does not parse: ") + e.what());
+      BackupUnreadableSession(path, std::string("body does not parse: ") + e.what());
       return nullptr;
     }
   }
@@ -108,7 +120,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
   } else {
     reason = "history is not node storage";
   }
-  DiscardUnreadableSession(path, reason);
+  BackupUnreadableSession(path, reason);
   return nullptr;
 }
 
@@ -455,6 +467,12 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.reasoning_tokens = result.usage->reasoning_tokens;
     usage.cost = result.usage->cost;
   }
+  if (!usage.cost && result.usage) {
+    if (std::shared_ptr<products::RouteAdapter> adapter =
+            products::RouteAdapterFor(endpoint.product, endpoint.protocol)) {
+      usage.cost = adapter->CalculateCost(*result.usage);
+    }
+  }
   usage.unread = result.unread;
   usage.binding.agent = session.Spec().agent_name;
   usage.binding.product = products::ProductName(endpoint.product);
@@ -535,18 +553,53 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
 
     const products::ModelBinding endpoint = CurrentModelBinding();
     const products::ModelProfile profile = CurrentProfile();
+
+    // Admission: if the catalogue advertised supported_endpoints, the model may
+    // only be used on routes it declares. Absent (unknown) is not a refusal.
+    const std::string endpoint_path =
+        std::string(llm::ProtocolSpecFor(endpoint.protocol).endpoint_path);
+    if (!profile.supported_endpoints.empty() &&
+        std::none_of(profile.supported_endpoints.begin(), profile.supported_endpoints.end(),
+                     [&endpoint_path](const std::string& ep) {
+                       if (ep == endpoint_path) return true;
+                       if (ep == "/v1" + endpoint_path) return true;
+                       if (ep.size() > endpoint_path.size() &&
+                           ep.compare(ep.size() - endpoint_path.size(), endpoint_path.size(),
+                                      endpoint_path) == 0) {
+                         return true;
+                       }
+                       return false;
+                     })) {
+      result.has_error = true;
+      result.error_message = "model '" + endpoint.model + "' does not advertise the " +
+                             std::string(products::ProtocolName(endpoint.protocol)) +
+                             " endpoint (" + endpoint_path +
+                             ") in the catalogue's supported_endpoints";
+      co_return result;
+    }
+
+    // Capability admission: refuse up front when the configured turn needs a
+    // capability the model does not advertise. Absent (unknown) is not a refusal.
+    const products::CapabilityRefusal capability_refusal =
+        products::RefuseUnsupportedCapabilities(profile, impl_->toolbox.ToolDefinitions(),
+                                                endpoint.response_schema,
+                                                endpoint.reasoning.effort, carried);
+    if (capability_refusal.refused) {
+      result.has_error = true;
+      result.error_message = "model '" + endpoint.model + "' " + capability_refusal.message;
+      co_return result;
+    }
+
     const std::string conversation_id = session->ConversationIdFor(endpoint);
     auto provider = session->CreateProvider(endpoint, impl_->http_client, conversation_id, profile);
     Continuation* continuation = nullptr;
     if (llm::SupportsServerState(endpoint.Route())) {
       continuation = &session->ContinuationState();
     }
-    if (auto* streaming = dynamic_cast<StreamingProvider*>(provider.get())) {
-      streaming->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
-        const auto buffer = impl_->pager.FindPayload(block.source);
-        return buffer ? buffer->payload() : std::string{};
-      });
-    }
+    provider->SetPayloadLookup([this](const ContentBlock& block) -> std::string {
+      const auto buffer = impl_->pager.FindPayload(block.source);
+      return buffer ? buffer->payload() : std::string{};
+    });
     impl_->executor->SetModelProfile(profile);
     Executor::Turn turn = Executor::Turn::For(*provider, impl_->toolbox);
     turn.output_callback = output_callback;
@@ -601,7 +654,7 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
   if (!std::filesystem::exists(table, ec)) {
     result.error =
         "'" + target.string() +
-        "' configures no agent: it has no .pu/agents.json. Write one with write_file, in the "
+        "' configures no agent: it has no .pu/agents.json. Write one with edit, in the "
         "shape of this workspace's own .pu/agents.json ({\"name\": \"<name>\", "
         "\"model_binding\": {\"product\": ..., \"model\": ...}}), then ask again.";
     return result;
@@ -713,10 +766,10 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
   }
-  if (config::EnablesTool(agent, "write_file"))
-    impl_->toolbox.RegisterTool(std::make_unique<tools::WriteFileTool>());
   if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
+  if (config::EnablesTool(agent, "edit"))
+    impl_->toolbox.RegisterTool(std::make_unique<tools::EditTool>());
   if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
                                                               &impl_->pager, impl_->turn_cancel));

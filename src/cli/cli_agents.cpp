@@ -10,7 +10,7 @@
 #include <iostream>
 #include <string>
 
-#include "pu/config/agent_summary.hpp"
+#include "config/agent_summary.hpp"
 #include "pu/runtime/runtime.hpp"
 
 namespace pu::cli {

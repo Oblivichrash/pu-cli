@@ -3,10 +3,12 @@
 #include "serve/error.hpp"
 
 #include "pu/config/error.hpp"
-#include "pu/core/error.hpp"
+#include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "mcp/error.hpp"
 #include "pu/session/error.hpp"
+
+#include <boost/beast/core/error.hpp>
 
 #include <string>
 
@@ -81,6 +83,9 @@ unsigned status_for(const std::error_code& code) noexcept {
     if (code == std::errc::connection_refused || code.value() == 111) return 502;
     return 500;
   }
+
+  // A timeout raised by Beast/asio keeps its own code and still means a gateway timeout.
+  if (code == boost::system::error_code(boost::beast::error::timeout)) return 504;
 
   // A foreign category: anything not recognised above is treated as the wire answering.
   return 502;

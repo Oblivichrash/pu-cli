@@ -59,7 +59,7 @@ TEST_CASE("The page says a directory needs its own table before it is asked", "[
   pu::tools::AskDirTool reached(fs::current_path(), Allowed{"reader"});
   pu::tools::AskDirTool alone(fs::current_path(), Allowed{});
 
-  REQUIRE(Says(reached.Description(), "write_file"));
+  REQUIRE(Says(reached.Description(), "edit"));
   REQUIRE(Says(reached.Description(), "refused rather than answered"));
   for (const auto* tool : {&reached, &alone}) {
     const boost::json::value schema = tool->ParametersSchema();
@@ -125,7 +125,7 @@ TEST_CASE("a refused ask_dir says how to recover and adds no spending", "[ask_di
 
   const std::string refused = tool.Execute(Ask("ghost-directory-that-is-not-here", "hi"), ctx);
   REQUIRE(Says(refused, "no .pu/agents.json"));
-  REQUIRE(Says(refused, "write_file"));
+  REQUIRE(Says(refused, "edit"));
   REQUIRE(Says(refused, "then ask again"));
   CHECK(spent.prompt_tokens == 0);
   CHECK(spent.completion_tokens == 0);

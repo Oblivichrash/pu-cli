@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <catch2/catch_test_macros.hpp>
-#include "pu/core/text.hpp"
+#include "core/text.hpp"
 #include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
 #include "pu/core/json.hpp"
@@ -235,7 +235,7 @@ TEST_CASE("A tool result that is no page carries no origin", "[conversation]") {
   Conversation t;
   ChatMessage tool;
   tool.role = "tool";
-  tool.tool_name = "write_file";
+  tool.tool_name = "edit";
   tool.tool_call_id = "call_1";
   tool.SetText(R"({"success":true,"output":"","error":"","exit_code":0})");
   t.Append(tool);

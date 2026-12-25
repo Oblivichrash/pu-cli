@@ -6,8 +6,8 @@
 
 
 #include "pu/core/json.hpp"
-#include "pu/core/platform.hpp"
-#include "pu/core/text.hpp"
+#include "core/platform.hpp"
+#include "core/text.hpp"
 #include "pu/llm/projection.hpp"
 
 #include <spdlog/spdlog.h>
@@ -84,15 +84,11 @@ boost::json::value TextFormat(const boost::json::value& schema) {
 }  // namespace
 
 ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http)
-    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
+    : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
 
-std::string_view ResponsesProvider::StatusHint(unsigned status) const {
-  if (status == 404) {
-    return "the product may not route this model to its responses endpoint; switch the protocol "
-           "or the model";
-  }
-  return {};
+bool ResponsesProvider::RefusesContinuation(const http::StatusError& failure) const {
+  return config_.route && config_.route->RefusesContinuation(failure);
 }
 
 std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
@@ -104,6 +100,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
     req.as_object()["previous_response_id"] = *request.previous_response_id;
   }
 
+  req.as_object()["temperature"] = config_.temperature;
   if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
@@ -193,15 +190,18 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
     HandleOutputItemDone(j);
   } else if (type == "response.output_text.delta") {
     HandleTextDelta(j, request);
+  } else if (type == "response.reasoning_summary_text.delta" ||
+             type == "response.reasoning_text.delta") {
+    const bool starts_block = !reasoning_part_open_;
+    reasoning_part_open_ = true;
+    AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
+  } else if (type == "response.reasoning_summary_part.added" ||
+             type == "response.reasoning_summary_part.done" ||
+             type == "response.reasoning_text.done") {
+    reasoning_part_open_ = false;
   } else if (type.starts_with("response.reasoning")) {
-    if (type == "response.reasoning_summary_text.delta") {
-      const bool starts_block = !reasoning_part_open_;
-      reasoning_part_open_ = true;
-      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
-    } else if (type == "response.reasoning_summary_part.added" ||
-               type == "response.reasoning_summary_part.done") {
-      reasoning_part_open_ = false;
-    }
+    static const std::array<std::string_view, 4> kKnownEventKeys = {"type", "response", "sequence_number", "event_id"};
+    NoteUnreadKeys(j, "event", kKnownEventKeys);
   } else if (type == "response.completed") {
     HandleCompleted(j);
   } else if (type != "response.created" && type != "response.in_progress" &&
@@ -275,6 +275,11 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
       json::ValueOrDefault<std::string>(response, "status", acc_.finish_reason);
   if (json::HasKey(response, "id") && response.at("id").is_string()) {
     acc_.response_id = boost::json::value_to<std::string>(response.at("id"));
+    // Deltas arrived before the completion event named the response, so attach
+    // the handle to the blocks already accumulated for this reply.
+    for (OutputBlock& block : acc_.output_blocks) {
+      if (!block.response_id) block.response_id = acc_.response_id;
+    }
   }
 
   if (json::HasKey(response, "usage") && response.at("usage").is_object()) {
