@@ -30,13 +30,7 @@ src/
 └── main.cpp
 ```
 
-Each module owns a `CMakeLists.txt` beside its sources and lists them by hand; the root CMakeLists only wires the modules together. `products/` keeps one static-library target per product -- isolation between products is a link-time boundary -- while `src/products/registry.cpp` joins them explicitly. Static self-registration is deliberately absent, so product order is readable. The product vocabulary's implementation compiles into the registry target beside it, so `src/products/` is one self-contained module. Files inside a product directory do not repeat `product` in their names: `src/products/support.hpp` holds shared product-descriptor construction, while each product directory owns the facts that are specific to it.
-
-`include/pu/` contains headers another module may include. An implementation-only header stays beside its source under `src/<module>/`; tests include it through the source tree.
-
-Each protocol owns a directory under `src/llm/protocols/` with its provider and specification, and its sources are listed in `src/llm/CMakeLists.txt`. A protocol is not a target: the wire implementations share the base's provider machinery, and splitting them off would add targets without adding a boundary.
-
-`web/` is served from the directory resolved at runtime. Its scripts are grouped by responsibility, not by module system; `web/index.html` is the load order. [web/ui.md](web/ui.md) owns that split.
+Each module has its own `CMakeLists.txt` listing sources by hand; the root CMakeLists wires modules. `products/` has one static library per product (link-time isolation) joined explicitly in `src/products/registry.cpp`, with no static self-registration so product order is readable. `src/products/support.hpp` holds shared descriptor construction; product directories do not repeat `product` in filenames. Public headers live in `include/pu/`; implementation-only headers stay beside their sources. Each protocol owns a directory under `src/llm/protocols/` listed in `src/llm/CMakeLists.txt`, but is not its own target. [web/ui.md](web/ui.md) owns `web/`'s script split and load order (`web/index.html`).
 
 ## Module edges
 
@@ -56,26 +50,13 @@ Each protocol owns a directory under `src/llm/protocols/` with its provider and 
 
 `pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 
-A record belongs to the layer that parses it. `McpServerConfig` and `SecurityPolicy` therefore live in `config/`, while `mcp/` and `tools/` read them; reversing that edge creates a cycle.
+A record belongs to the layer that parses it: `McpServerConfig` and `SecurityPolicy` live in `config/` because `mcp/` and `tools/` read them.
 
 ## Product, route and protocol
 
-A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol.
+A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol. `include/pu/products/product.hpp` owns `ProductId`, `Product` (identity, key environment, routes, billing), `RouteSpec` (protocol, default address, adapter factory, key requirement, reasoning control, usage shape) and `Products()`/`FindProduct()`/`ProductForId()`.
 
-`include/pu/products/product.hpp` owns the public vocabulary:
-
-- `ProductId` names the products this build carries.
-- `Product` holds identity, its key environment and its `routes`.
-- `RouteSpec` holds the protocol, default address, route adapter factory, key requirement, reasoning control and usage shape. `Product` holds billing.
-- `Products()`, `FindProduct()` and `ProductForId()` read the explicit registry.
-
-The protocol owns the path, provider, request body, stream framing, tool shape and attachment encoding. `ProtocolSpec` is the only copy of those protocol-owned facts; a route does not repeat them.
-
-A product route owns the facts that belong to one product speaking one protocol. Its `RouteAdapter` reads the catalogue, supplies headers, maps canonical reasoning values to native words, classifies native business codes and performs product-specific request rewrites. The adapter lives under `src/products/<product>/`; shared adapter construction lives in `src/products/support.hpp`. The catalogue endpoint is a product fact, so the route chooses its reader rather than inheriting one from the protocol.
-
-Canonical user values live in `include/pu/products/reasoning.hpp`. A normalized model profile lives in `include/pu/products/profile.hpp`. The runtime, session, CLI and Web API speak those values; native reasoning words stay inside a product adapter.
-
-A product's listed routes are the support matrix. `products::RouteSpecFor` refuses a protocol the product does not declare; a product that gains a protocol adds that route and its adapter to its descriptor.
+`ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream framing, tool shape, attachment encoding). `RouteAdapter` under `src/products/<product>/` owns catalogue reading, headers, native reasoning vocabulary, native business-code classification and product request rewrites; shared construction is in `src/products/support.hpp`. Canonical user values live in `include/pu/products/reasoning.hpp` and normalized model profiles in `include/pu/products/profile.hpp`; native reasoning words stay inside adapters. A product's listed routes are the support matrix enforced by `products::RouteSpecFor`.
 
 The same split governs changes:
 
@@ -85,13 +66,11 @@ The same split governs changes:
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on it.
 - A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its wire field stays owned by the protocol that sends it; it enters protocol configs and refusal replay only where the protocol carries it.
-- A field observed on one model remains an observation until the same answer recurs across models or routes.
+A model id selects a catalogue entry, not a request dialect: a model served by two protocols keeps each protocol's wire shape. An upstream contract that keys a rule by model id stays with that route as an upstream quirk -- WorkBuddy's token floor in `src/products/workbuddy/payload.cpp` -- rather than becoming a global `gpt_*`, `qwen_*` or `deepseek_*` switch. Discovery metadata such as Hugging Face's `pipeline_tag`, `tags`, `library_name` and `config.architectures` becomes behavior only when a product adapter projects it into `Capabilities` or `CatalogShape` and a consumer acts on it; unknown capabilities stay absent rather than becoming false. Drifting upstream facts belong in `*-fieldnotes.md` beside the contract, not in a model-family table.
 
 ## Usage and billing
 
-`products::UsageShape` belongs to a route when the same protocol uses different usage names. The protocol still owns the parser and the fields that are native to it: Anthropic does not ask an OpenAI-compatible route to interpret `cache_read_input_tokens`, and Responses does not ask it to interpret `input_tokens_details`.
-
-`products::Billing` belongs to the product. It names a reported cost field and its unit. Every route of a product shares the same billing. The upper layers never branch on a product id, and no layer converts between product units or invents a price formula.
+`products::UsageShape` names usage aliases on a route when one protocol uses different names; the protocol owns the parser and its native fields. `products::Billing` belongs to the product (one reported cost field and unit shared by all its routes); upper layers never branch on product id, and no layer converts units or invents a price formula. See [providers.md](providers.md#usage-and-billing) for the field names.
 
 ## Adding code
 
@@ -103,5 +82,4 @@ The same split governs changes:
 | A public value type | `include/pu/<module>/`; implementation-only details stay under `src/<module>/` |
 | A new integration | a module beside `tools/` or `mcp/`, with one dependency edge from `runtime/` |
 
-The detailed wire differences and onboarding steps are in [providers.md](providers.md).
-Which document owns which fact is listed in [CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live).
+Wire differences are in [providers.md](providers.md); document ownership is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live).

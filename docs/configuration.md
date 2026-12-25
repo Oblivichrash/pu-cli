@@ -12,9 +12,7 @@ The file lives in a `.pu/` directory: `./.pu/agents.json` (project) or `~/.pu/ag
 |-------|-------------|
 | `serve` | Optional; `{"bind": ..., "port": ...}` for `pu serve`, used for whichever of the two neither the command line nor the environment names. `bind` is the interface the listener sits on, not an address to dial |
 
-The file describes one agent. The fields below are that agent's, at the top level of the file; `model_binding` is the one that must be there.
-
-**One agent, no table**
+One agent at the top level; `name` and `model_binding` are required (a turn, a session and `/model-binding` all name the agent). `pu setup` writes the same shape:
 
 ```json
 {
@@ -22,10 +20,6 @@ The file describes one agent. The fields below are that agent's, at the top leve
   "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen2.5:0.5b" }
 }
 ```
-
-`name` is required: a turn, a session and a `/model-binding` all name the agent they mean, and a file that does not name itself leaves nothing to name. A file with no `model_binding` is refused with `Missing model_binding`: it describes an agent, and the model binding is the part a turn cannot be sent without.
-
-`pu setup` writes this form, so a workspace configured by hand and one configured by the wizard are the same shape.
 
 **Agent fields**
 
@@ -61,7 +55,7 @@ The file describes one agent. The fields below are that agent's, at the top leve
 | `reasoning_budget` | — | The Anthropic `messages` route's reasoning control: a positive number of tokens sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Naming it on another route, or naming `reasoning_effort` on this one, is refused when the model binding is read |
 | `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the product's own catalogue says, which is where a number to write here comes from |
 
-The key is read from one fixed environment variable per product, named for who issues it — `NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy` — and the file never holds one. A file that names `api_key` is refused, and the refusal names the variable to set. A product that reads a key and has none is refused before the request leaves, by the same name.
+The key comes from one fixed environment variable per product (`NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy`), never from the file: an `api_key` entry is refused with the variable to set, and a missing key is refused before the request leaves.
 
 ### WorkBuddy
 
@@ -78,11 +72,7 @@ WorkBuddy is a direct upstream; its route, catalogue and entrance contract live 
 
 ### Asking a directory that is not an agent of yours
 
-`ask_dir` takes one `ask`: a name from the table's `delegates`, a **directory relative to this one**, or an **absolute path to a directory elsewhere**. The second and third forms reach a `.pu/` this workspace does not own — its own agents table, its own session, its own sandbox — which is what makes them useful for a sub-agent created mid-conversation or a workspace sitting beside this one.
-
-The directory must already carry its own `.pu/agents.json`; nothing creates it. A relative path stays under this workspace's sandbox root; an absolute path reaches outside this tree and is gated only by the target's own `delegation: "open"`. The turn is one hop: the child's toolbox never registers `ask_dir`. A tool that needs approval fails inside a child, because the delegated `Runtime` has no approval gate. Its sandbox is its own, taken from its own table.
-
-The child's `.pu/agents.json` may be written by the conversation that asks it. That is the point of the tool and also what its trust is worth: it is a file for this conversation, not a reviewed policy. It is also not covered by the built-in `agents.json` checks that `pu` runs against the workspace's own table, so a malformed child file fails at the refusal, not at load. See [runtime.md](runtime.md#delegation) for the mechanics and [limitations.md](limitations.md#delegation) for the consequences.
+`ask_dir` takes one `ask`: a name from `delegates`, a directory relative to this workspace (stays under its sandbox root), or an absolute path to another directory (gated only by the target's `delegation: "open"`). The directory must already carry its own `.pu/agents.json`; nothing creates it, and a child file written by the conversation is not covered by the workspace's own `agents.json` checks. The delegated turn is one hop with no approval gate, governed by the child's own file; [runtime.md](runtime.md#delegation) owns the mechanics and [limitations.md](limitations.md#delegation) the consequences.
 
 `address`, `model`, agent-level `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
@@ -109,14 +99,14 @@ Speech input is a route rather than a model property, and this build ships one: 
 | `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
 | `transcription_api_key` | The key the audio server is asked with. Absent means the product's own key |
 
-Speech output is the same shape mirrored, and the route is the OpenAI one rather than a product row: the model binding's `speech_address` (absent means the chat `address`) is asked `POST {address}/audio/speech` with a reply's text and answers wav. `speech_voice` names a voice when the server offers more than one; absent means the server's own default:
+Speech output mirrors this on `POST {address}/audio/speech` (wav):
 
 | Field | Description |
 |-------|-------------|
 | `speech_address` | The server that turns the reply's text into speech. Absent means the chat `address` |
 | `speech_voice` | The voice the server is asked to speak with. Absent means the server's own default |
 
-The recording is posted, turned into text, and dropped: nothing is stored and no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}` like the other addresses; `transcription_model` is a model id and is left as written.
+Recordings are posted, transcribed and dropped; no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}`; `transcription_model` is a model id and is left as written.
 
 ### `security`
 
@@ -141,7 +131,7 @@ What a session keeps of a command's output, and how much of it one page shows. O
 | `retain_buffers` | `8` | Runs kept readable. A cursor whose run has been dropped is refused, not pointed at a neighbour |
 | `retain_payload_bytes` | `20971520` | Bytes kept across the payloads a message carries — pictures and files, not command output. One bound per payload would let a screenshot evict the log a model is still reading, so this is counted apart from `retain_bytes` |
 | `max_image_bytes` | `5242880` | The largest single picture stored. A picture over it is refused when it is attached, rather than sent and failing a round later. Raised to 1024 when set below it |
-| `max_audio_bytes` | `33554432` | The largest single recording stored or transcribed — about seventeen minutes of 16 kHz mono PCM. Kept apart from `max_image_bytes` because the two differ by an order of magnitude and one number serving both would have to be chosen for the larger. A recording over it is refused with `413` before it is sent anywhere. Raised to 1024 when set below it |
+| `max_audio_bytes` | `33554432` | The largest single recording stored or transcribed — about seventeen minutes of 16 kHz mono PCM. A recording over it is refused with `413` before it is sent anywhere. Raised to 1024 when set below it |
 | `max_payload_bytes` | `5242880` | The bound for a payload whose media type is neither a picture nor a recording. The type decides which of the three applies, read from the top-level type alone: `image/*` uses `max_image_bytes`, `audio/*` and `video/*` use `max_audio_bytes`, anything else lands here. Raised to 1024 when set below it |
 
 The budget buys lines for the end the call asked for, so a model reading a log can size `capture_bytes` for it without that costing a file's opening bytes.
@@ -163,19 +153,15 @@ Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` 
 
 ### Reading it back: `pu check`
 
-`agents.json` is not the values that run: `${ENV}` is expanded, a product may supply the address a binding did not name, and a relative `sandbox_root` is resolved against the workspace. `pu check [--config PATH]` prints the resolved values without contacting a provider.
-
-The command exits `1` when the file cannot be loaded, including when a field this build does not read appears in it; the refusal names the field. The status table is in [errors.md](errors.md).
+`pu check [--config PATH]` prints resolved values (env expansion, route default address, relative `sandbox_root`) without contacting a provider. Unknown fields and load failures exit `1`; see [errors.md](errors.md).
 
 ### Writing it the first time: `pu setup`
 
-`pu setup` asks for product, protocol, URL, model and key variable, then writes `./.pu/agents.json`. It uses the same shell-prompt shape everywhere: the default is shown in brackets and a blank line takes it. It never uses raw mode, so the reader's own keymap, history and screen reader keep working; `^C` or `^D` abandons the wizard and writes nothing.
-
-A listing failure is not fatal because the model can be typed. A blank model is refused. Prompts go to stderr and an existing file is never replaced. `pu ask`, `pu chat` and `pu serve` with no configuration and a terminal attached run the same wizard before the command; a run with no terminal gets the usual "Configuration file not found". The command surface is owned by [commands.md](commands.md); this section only states how the configuration file is produced.
+`pu setup` prompts for product, protocol, URL, model and key variable, then writes `./.pu/agents.json` (prompts to stderr, never replaces an existing file, `^C`/`^D` writes nothing, blank model refused, listing failure non-fatal). It never uses raw mode, so the reader's keymap, history and screen reader keep working. `pu ask`, `pu chat` and `pu serve` run it when no configuration exists and a terminal is attached; otherwise they report "Configuration file not found". See [commands.md](commands.md) for the command surface.
 
 ## Model binding and protocol contract
 
-A model binding always names one concrete protocol. There is no absence state and no empty-string default. `product`, `protocol` and `model` are required; an empty `address` means the product's route supplies its own. Configuration writers always write a protocol, and runtime continuation fingerprints name one. The product/protocol split is in [layout.md](layout.md#product-route-and-protocol); the Web API contract is in [web/api.md](web/api.md#model-binding).
+`product`, `protocol` and `model` are required; there is no absent or empty-string protocol default. An empty `address` falls back to the route's `default_address`. See [layout.md](layout.md#product-route-and-protocol) and [web/api.md](web/api.md#model-binding).
 
 ## Environment Variables
 
@@ -191,9 +177,7 @@ A model binding always names one concrete protocol. There is no absence state an
 
 ## Logging
 
-The console shows only `error` and `critical`; the file gets `PU_LOG_LEVEL` (default `info`) and goes to `<data-dir>/logs/pu.log`, rotating at 5MB and keeping 3 files.
+Console logs `error`/`critical`; the file gets `PU_LOG_LEVEL` (default `info`) at `<data-dir>/logs/pu.log`, rotating at 5MB with 3 files. `<data-dir>` is `$PU_HOME` or the target workspace's `.pu/` (`pu -C /tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`), including for `pu setup`.
 
-The data directory is `$PU_HOME` when it is set, and otherwise the workspace's `.pu/`. It is the workspace this run is about, not the directory the shell happened to be in: `pu -C /tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`. `pu setup` logs too, since the one thing worth reading afterwards is why a file was refused or where it was written.
-
-The writer behind the file is an async logger on a single thread pool. That pool is created once per process and never replaced, so a second `Runtime` — a retried server, a second `pu serve` in the same process — builds a new logger on the pool the first one is still writing through. Rebuilding the pool instead would leave the earlier logger posting into a queue that no longer exists.
+The async logger reuses a single per-process thread pool across `Runtime` instances.
 

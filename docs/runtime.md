@@ -1,41 +1,32 @@
 # Runtime, lifecycle, and cancellation
 
-How one `Runtime` instance is built, kept alive, stopped, and shared between the command line and `pu serve`: the lifecycle, cancellation contract, tool loop, and stream.
-
+How one `Runtime` instance is built, stopped, and shared between the CLI and `pu serve`.
 
 ## Runtime Lifecycle & Dependency Injection
 
-`Runtime` is not a singleton. `main()` constructs a single instance and owns every major collaborator as a `unique_ptr` member:
+`Runtime` is not a singleton; `main()` constructs one instance and owns its collaborators as `unique_ptr` members:
 
-```
-main()
- ├─ pu::Runtime runtime;
- ├─ RunAsk / RunChat(runtime)
- └─ catch (std::exception&) → friendly message
-```
-
-Key responsibilities:
-
-- `Initialize(config_path)` — loads `agents.json` (from `./.pu/` or `~/.pu/`), creates `AgentManager`, `Executor`, `CommandRouter`, builds the default toolbox, then restores the single session from `<workspace>/.pu/session.json` if present.
-- `ProcessInput(input, ...)` — a blocking adapter over `ProcessInputAsync`, which runs the same command/message path and saves the session on the caller's `io_context`.
-- `Shutdown()` — saves the single session to `<workspace>/.pu/session.json`.
-- `SwitchAgent(agent)` — updates the active agent and rebuilds the toolbox.
+| Method | Responsibility |
+|---|---|
+| `Initialize(config_path)` | Loads `agents.json` (`./.pu/` or `~/.pu/`), creates `AgentManager`, `Executor`, `CommandRouter`, builds the default toolbox, restores `<workspace>/.pu/session.json` if present |
+| `ProcessInput(input, ...)` | Blocking adapter over `ProcessInputAsync`; runs the same command/message path and saves the session on the caller's `io_context` |
+| `Shutdown()` | Saves `<workspace>/.pu/session.json` |
+| `SwitchAgent(agent)` | Updates the active agent and rebuilds the toolbox |
 
 ### Web server lifecycle
 
-`pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end (`serve::RunServer` in `src/serve/serve_server.cpp`), on the address and port that the command line, the environment, or the workspace's own `serve` block names:
+`pu serve` runs the same `Runtime` instance behind a Boost.Beast front-end:
 
-1. `Runtime::Initialize()` loads `agents.json` and restores the session, then the server mounts the static `web/` UI and registers the HTTP routes.
-2. The port it bound is read back from the acceptor rather than taken from the request, so a server started on port `0` still knows its own address. `/api/session` reports the bound port and the workspace label to the page; there is no local server registry.
-3. An Asio `io_context` drives the `tcp::acceptor` on its own thread, with `reuse_address` set before the bind so a restart can take a port a just-closed server left connections in `TIME_WAIT` on.
-4. Each accepted connection is dispatched on a strand of its own. A plain HTTP request is read, dispatched to the static/REST routes, and answered on that strand, and the connection ends with the response. Both the read and the write are asynchronous: a socket parked in a blocking read would hold the one thread the whole server runs on, so a browser's idle preconnect would stall every other page until it gave up. The request line and headers get a 30s deadline, and a connection that sends none is dropped. A WebSocket upgrade on `/ws` is handed to a `WebSocketConnection`, whose I/O is asynchronous from there on.
-5. A second upgrade while a page is attached is answered with a `busy` frame and closed: one session, one page. Claiming the session happens when the upgrade is accepted, not when the first run arrives, so the refusal reaches the caller before its socket goes. The page names itself with `?client=` on the upgrade, and the claim is compared by that name: the same tab reconnecting takes the session back and the socket it left behind is closed from its own strand, while another tab is refused. Without a name, every connection is a page of its own.
-6. A run is queued to a single `SessionRunner` worker, which runs `ProcessInput` and posts each frame back through the connection. The runner holds only the token that steers the turn; the worker reads it by value, so a `cancel` on the strand reaches a turn in flight without waiting for it. The message schema, the REST route table, and the status each refusal carries are in [web/api.md](web/api.md).
-7. On Ctrl+C the acceptor is closed, the `io_context` is stopped — which aborts every pending read and write, so no connection thread is left blocked — the runner is stopped, and `Runtime::Shutdown()` persists the session.
+1. `Runtime::Initialize()` loads `agents.json` and restores the session; `serve::RunServer` (`src/serve/serve_server.cpp`) mounts `web/` and registers HTTP routes on the address/port from the CLI, environment, or `serve` block.
+2. An `io_context` drives the `tcp::acceptor` (`reuse_address` before bind); the bound port is read back from the acceptor so port `0` works and `/api/session` reports it. There is no local server registry.
+3. Each connection gets its own strand and asynchronous read/write, so an idle preconnect cannot stall other pages; request line and headers have a 30s deadline, and `/ws` upgrades pass to `WebSocketConnection`.
+4. One session owns one page: a second upgrade gets `busy` and closes at accept time. The `?client=` tab name lets the same tab reclaim the session (closing its old socket) while another tab or an unnamed connection is refused.
+5. Runs queue to a single `SessionRunner` worker calling `ProcessInput` and posting frames back; its token is read by value so `cancel` reaches an in-flight turn. Schema, REST routes and refusal statuses are in [web/api.md](web/api.md).
+6. On Ctrl+C the acceptor closes, `io_context` stops (aborting pending I/O), the runner stops, and `Runtime::Shutdown()` persists the session.
 
 ### Upstream timeouts
 
-An upstream chat request uses separate budgets for connecting, writing the request, waiting for response headers and waiting for response-body bytes. The body budget is idle time rather than total turn time: a stream that keeps producing bytes is not cut off by a total-duration timer. A timed-out request gets one fresh attempt, so one stalled turn cannot multiply the body deadline across the general retry count.
+An upstream chat request uses separate budgets for connecting, writing the request, waiting for headers and waiting for body bytes; the body budget is idle time, not total turn time. A timed-out request gets one fresh attempt, so one stalled turn cannot multiply the body deadline across the general retry count. The retry set and backoff are in [providers.md](providers.md#retries-and-deadlines); the deadline names the operation that missed it in [errors.md](errors.md).
 
 ### Cancellation contract
 
@@ -46,31 +37,21 @@ A turn is steered by tokens, never by a process-wide flag, so two turns in one p
 | `cancel` | the turn, a running command included | The turn ends, the reply keeps what already arrived, and every tool call it never ran is sealed as interrupted |
 | shutdown | the process | Every turn in flight is abandoned, and its partial reply is not persisted |
 
-A command is not stopped on its own: the composer has one button, and it ends the turn the command belongs to. A sealed call appends a `tool` node carrying `kCancelledReceipt`, which tells the model the turn is over and that it should wait for the user rather than resume on its own. A command killed by the turn's own token still reports `kCommandStoppedReceipt`, which tells the model the process died rather than answered.
+A command is not stopped on its own: the composer's one button ends the turn it belongs to. Sealing appends a `tool` node with `kCancelledReceipt` after the interrupted assistant node, making it the leaf so the next request carries it; a command killed by the turn's token reports `kCommandStoppedReceipt`. `HasUnfinishedToolCalls()` counts only `kPending`, so sealed calls do not block `/rewind`.
 
-The sealed receipts belong to the turn's chain, so the next request carries them. They are appended after the interrupted assistant node and become the leaf, which is what puts them in `Chain()`. This does not block a rewind — `HasUnfinishedToolCalls()` counts only `kPending`, and a sealed call is `kInterrupted`.
-
-`platform::ShutdownRequested()` answers "has this process been asked to exit", and it is the one signal that is **not** a turn's cancel token. The signal handler sets it, and it is never cleared while the process lives — a process on its way out does not start another turn. The Web page's stop sends a turn-scoped `cancel` frame instead: `SessionRunner::CancelTurn()` sets the current turn's token and leaves the session alive. The wire contract is in [web/api.md](web/api.md). `platform::ShutdownToken()` exposes the process-shutdown fact as a `CancellationToken` for the call sites that take one, and the two cannot disagree because the token is the storage and the accessor only reads it.
-
-Treating shutdown as a cancel is what a caller must not do: a cancelled turn keeps its partial reply and seals its unrun tool calls, because the session goes on; a shutdown persists neither, because it does not.
+`platform::ShutdownRequested()` is process exit, never cleared once set, and **not** a turn's cancel token; `platform::ShutdownToken()` exposes it as a `CancellationToken`. The Web stop sends a turn-scoped `cancel` via `SessionRunner::CancelTurn()` ([web/api.md](web/api.md)). A cancelled turn keeps its partial reply and seals unrun calls because the session goes on; a shutdown persists neither.
 
 ### HTTP handler contract
 
-`DispatchHttpRequest` (`src/serve/serve_http_routes.cpp`) does all the work a handler should not have to: it finds the row for the request, asks `Admit` whether this caller may read it, parses the body once for routes that take one, takes the `io_mutex` for the duration of the call, wraps whatever the handler returned in the envelope that row names, and turns a thrown `std::system_error` into the status that names whose fault it is, by asking `status_for(e.code())`.
+`DispatchHttpRequest` (`src/serve/serve_http_routes.cpp`) finds the route row, checks `Admit`, parses the body once, takes `io_mutex`, wraps the handler's return in the row's envelope, and maps a thrown `std::system_error` via `status_for(e.code())`.
 
-A handler therefore only computes and returns, against a `Call` rather than a `Runtime`:
+A handler computes and returns against `Call` (runtime plus connection facts: remote address, whether it is local, bound port) rather than reaching for the socket, so the audience rule lives in one place:
 
 ```cpp
 boost::json::value HandleApiRewind(Call& call, const boost::json::value& body);
 ```
 
-`Call` carries the runtime, plus the facts that belong to the connection rather than to the session: the address the request arrived from, whether that address is this machine's, and the port this server answers on. A handler that had to reach for the socket to learn any of those would be a second place for the audience rule to live.
-
-One envelope, declared per row. `Route::key` names the member a payload is filed under (`messages`, `agents`, `servers`), and an empty key means the handler's own object is the answer; either way `success` is added by the dispatcher. The protocol format is read off the route table instead of being reassembled by hand in every handler, and a new listing cannot invent a fourth shape.
-
-`Route::audience` is the other column that matters, and it has no default: adding a route means answering who may read it. That is what makes a route answering this machine's directories impossible to add as one that answers the network by omission.
-
-The status the exception maps to is the one that names whose fault it is, and it comes from the code the failure carries rather than from a type: a request the caller can fix is `400`, a provider that refused or could not be reached is `502`, a route this build has no support for is `501`. The audience refusals are separate and are answered before the handler runs: `403` for an address the route does not answer. Every route this server answers is answered under `io_mutex`, since every one of them reads or changes the session.
+Each route row declares `Route::key` (envelope member such as `messages`, `agents`, `servers`; empty means the handler's object is the answer) and `Route::audience` with no default — adding a route requires deciding who may read it. The dispatcher adds `success`, runs every handler under `io_mutex`, and maps exceptions by code: `400` caller fault, `502` provider failure, `501` unsupported route; audience refusal is `403` before the handler runs.
 
 ### Static page serving
 
@@ -78,29 +59,21 @@ Page resolution and the served-file allowlist are in [web/ui.md](web/ui.md).
 
 ### Single-session auto-persistence
 
-`Runtime` holds one `current_session_`, loaded from `<workspace>/.pu/session.json` on `Initialize()` and written back after every `ProcessInput()` and on `Shutdown()`. There is no manual save, load, list or export.
+`Runtime` holds one `current_session_`, loaded from `<workspace>/.pu/session.json` on `Initialize()` and saved after each `ProcessInput()` and on `Shutdown()`; there is no manual save/load/list/export. `<workspace>` is the directory `-C` names (or cwd); logs go to `<workspace>/.pu/logs/` unless `PU_HOME` moves them, with a per-process log directory so two processes never rotate the same file. [configuration.md](configuration.md#environment-variables) owns both paths.
 
-The two paths are `<workspace>/.pu/session.json` and `<workspace>/.pu/logs/`, where `<workspace>` is the directory the run is about: the one `-C` names, and the directory `pu` was started in when it names none. Logs are the only thing `PU_HOME` moves, and their directory is per process so two processes in one workspace never rotate the same file; the environment table in [configuration.md](configuration.md#environment-variables) owns both paths.
+`schema_version` sits beside `conversation` and `session_spec`; an unsupported version is discarded with a reason, not read best-effort. The system prompt is never stored: it comes from `agents.json` each start and is injected ahead of history (or folded into the protocol's designated field, as Anthropic does).
 
-The file carries `schema_version` beside `conversation` and `session_spec`, and a file stamped with a version this build does not accept is discarded rather than read best-effort: `pu` reports the reason and starts a fresh conversation. The integer is a monotonic session-format revision, not the project version; it is cheap to keep and prevents an older file with the same revision number from being mistaken for the current shape. The session file contains no system prompt — the prompt is configuration and is read from `agents.json` on every start. Because it is read on every start rather than carried in the conversation, each turn rebuilds it and puts it in front of the history it sends; a protocol that keeps it somewhere else on the wire, as Anthropic does, folds it into that place from the same message, so the two cannot disagree.
+Sibling files/fields of `conversation`:
 
-**What each turn cost is kept beside the conversation, not inside it.** `usage` is a sibling of `conversation` in the file, keyed by the assistant node the turn produced: prompt, completion and cached tokens, the credit the product priced it at, how many provider calls the turn took, how long the turn took, and the binding that answered: agent, product, protocol, address and model. The binding is stored as one `binding` object beside the turn usage, so a later peer conversation can tell which agent and backend produced the turn without reading the workspace's current configuration. A model never reads it, `History()` never renders it, and a page draws it next to the reply rather than as part of it — which is why it is not a field of `AssistantPayload`. It is kept because it is the only record that an optimization changed anything: a prompt edited so the cache stops hitting, or a model swapped for one that costs three times as much, shows up here and nowhere else. The key is absent from every file written before it existed, and absent is read as "nothing was recorded" rather than as a version this build cannot load. A turn that has left the chain — a rewound turn, `/clear` — takes its entry with it on the next save.
+- `usage` — keyed by assistant node, with token counts, reported credit, provider-call count, duration and the answering `binding` (agent, product, protocol, address, model). Visible to the page, never sent to a model or rendered by `History()`; rewound or `/clear`ed turns lose their entry on the next save.
+- `conversation_ids` — upstream continuation ids keyed by product, protocol, model and address; expired after seven days and cleared by `/clear`.
+- `session_spec` — active agent and any `/reasoning` override. Model binding fields come from `agents.json` on each start; `/model-binding <type> <model>` adopts the configured model without taking a key (keys belong in `agents.json` via environment variables). A restart resumes the named agent, or the file's own agent with a report if that name is gone.
 
-**Upstream conversation ids are session state, not configuration.** `conversation_ids` is a sibling of the conversation, keyed by product, protocol, model and address. Only a route whose per-turn headers carry a conversation id uses it; the same endpoint and model reuse its id across turns and restarts, while a changed key starts a new one. An unused id expires after seven days, and `/clear` clears the map with the history.
+`conversation.history` holds `nodes` (id, UTC timestamp, parent, one role payload) and `leaf` (current position); ids are independent of position, so rewind and branching need no rewrite. `/rewind` moves `leaf` without deleting; the next append drops unreachable nodes. A payload's `content` holds text and picture/file attachment blocks; an assistant payload's `output_blocks` holds text, reasoning and tool calls as peers, with provider `signature` on reasoning ([providers.md](providers.md)). An attachment block names a pager buffer in `source` and holds no bytes, and the runtime gives the projection an id-to-bytes lookup so `pu_llm` never learns what a buffer is.
 
-`session_spec` names the agent and carries the session's own reasoning control when `/reasoning` set one. Model binding fields are read from `agents.json` on each start, so editing the configuration takes effect without touching the session. `/model-binding <type> <model>` adopts the model named by the file, so the model binding a session reports and the agent it names are always the same answer. It takes no key: a key typed at the prompt is written into the scrollback, so a model binding that needs one is named in `agents.json`, where it can come from the environment. A restart resumes the agent the session names; a name the file no longer carries is reported and the file's own agent is used, since a file describes exactly one.
+**Attachments.** `pu ask --image`, `pu chat --file` and `read_file` all call `Pager::Attach`, storing bytes under `retain_payload_bytes` and refusing anything over `max_payload_bytes` on attach; `Buffer::IsPayload()` keeps payloads out of line indexes, and each provider encodes the bytes for its own protocol.
 
-The conversation is a chain: `conversation.history` holds `nodes`, each with its id, timestamp, its parent and one role payload, plus the `leaf` that marks the current position. A node's timestamp is the UTC moment the message entered the chain; a message that names none is stamped as it is appended. A payload's `content` is a list of blocks — text, and a picture or a file the message carries. An assistant payload stores the model's own ordered stream in `output_blocks`, where text, reasoning and tool calls are peers and a reasoning block keeps the provider's `signature` (see [providers.md](providers.md)). An attachment block names a pager buffer in `source` and holds no bytes: the store is what knows whether a payload is still there, and what a provider is sent is that buffer's bytes encoded for the protocol it asks for.
-
-**Attachments.** Picture bytes reach the conversation one way: `pu ask --image`, `pu chat --file`, or the model calling `read_file`. All three hand the bytes to `Pager::Attach`, which stores them under `retain_payload_bytes` and refuses anything over `max_payload_bytes` at the moment it is attached rather than one round later. A stored payload is never paged — `Buffer::IsPayload()` is what keeps a picture out of a line index — and its id is the only thing the transcript keeps. The runtime hands the projection a lookup that turns an id into bytes, so `pu_llm` never learns what a buffer is; each provider's own encoding runs over those bytes for the protocol it speaks, because data URLs, Anthropic `base64` blocks and Ollama's `images` array do not agree on what an attachment looks like.
-
-A node's id is its own, not a position, so rewind and branching need no rewrite of the file.
-
-`/rewind` moves the `leaf` back and removes nothing, so the turns after it stay in the file until something replaces them. The append that follows drops whatever the new leaf cannot reach, so a replaced turn leaves nothing behind and the store ends up holding exactly the chain the view shows.
-
-A tool call has three states: `pending` while it has not been answered, `completed` once a receipt answers it, and `interrupted` when the turn that requested it was cancelled before the call ran. Cancelling seals the leaf: every call still `pending` becomes `interrupted` and gains a receipt recording that it never ran. Those receipts are chain nodes like any other, so the next request renders them to the model as `role: "tool"` messages. Only a `pending` call counts as unfinished, so a sealed turn stops blocking `/rewind` and a switch of agent while a call that may still be running goes on blocking both. Whether a receipt records a result or an interruption, its presence is what keeps each tool call paired with an answer, which is what the request path is rebuilt from.
-
-Three vocabularies name these states, and they are not interchangeable. Storage and the session file use `pending` / `completed` / `interrupted` ([`message.hpp`](../include/pu/session/message.hpp), [`graph.cpp`](../src/session/graph.cpp)). `/api/history` uses the same `pending` / `completed` / `interrupted` names. The transcript additionally shows `running`, which is live-only state and is never written to a session.
+A tool call is `pending`, `completed`, or `interrupted`. Cancelling seals the leaf by turning every `pending` call `interrupted` with a receipt node rendered as `role: "tool"` next request; only `pending` counts as unfinished, so sealed calls unblock `/rewind` and agent switches. Storage, the session file and `/api/history` all use `pending`/`completed`/`interrupted` ([`message.hpp`](../include/pu/session/message.hpp), [`graph.cpp`](../src/session/graph.cpp)); `running` is transcript-only live state.
 
 ### The request path
 
@@ -129,13 +102,13 @@ Runtime.ProcessInput(input, ...)
                        Session::Serialize() → session.json
 ```
 
-`LLMProvider::ChatAsync` is the turn entry point. `Chat` remains the synchronous probe path used by `models`; a provider implements both, and test doubles that answer without I/O use an explicit `SyncLLM` adapter.
+`LLMProvider::ChatAsync` is the turn entry point. `Chat` is the synchronous probe path used by `models`; a provider implements both, and test doubles that answer without I/O use an explicit `SyncLLM` adapter.
 
 Each stored node is rendered into one `ChatMessage` on the way out ([`request.hpp`](../include/pu/session/request.hpp)), which is the view a provider requires. That makes `ChatMessage` a compatibility view rather than a place to grow: a new context feature belongs to `MessageNode` ([`message.hpp`](../include/pu/session/message.hpp)), which owns what a turn is. An assistant message reads its text only from `output_blocks`; the `content` list is the body of a user, system or tool message.
 
 ### A model that refuses a sampling key
 
-A sampling key belongs to the model, not to the model binding: the model binding carries the value the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value. What was measured is in [design/sampling-refusal.md](design/sampling-refusal.md).
+A sampling key belongs to the model, not to the model binding: the model binding carries the value the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value. The native refusals are in [design/reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md#sampling-keys-a-model-fixes).
 
 The catalogue says nothing about it -- the model entry carries the window and the modalities, and no sampling key -- so the refusal is the only place the fact is readable. When a provider answers `400` and the message names one of the keys the request carried, the turn is replayed without that key and the reader is told which key and why. The key stays out for the rest of the turn.
 
@@ -151,13 +124,9 @@ A tool runs as a child process in its own process group, and answers with stdout
 
 `ask_dir` is the one tool that runs a turn rather than a command, and the only place a `Runtime` is built by another `Runtime`. `Runtime::Delegate()` constructs a second instance, points its `workspace_root_` at the target directory, marks it `ephemeral_` and `delegated_`, initializes it and calls `ProcessInput` — the same path the user's own turn takes, so the child gets the same executor, tool loop and receipts. It is a second loop, not a special case of one. A workspace that has not said yes is never built: `Initialize` refuses a delegated `Runtime` whose own file does not declare `delegation: "open"`, so the child's file decides whether it can be called at all.
 
-**One hop, by construction.** `RegisterBuiltinTools()` registers `ask_dir` only `if (config::EnablesTool(agent, "ask_dir") && !delegated_)`, so the child's toolbox has no way to delegate further. The rule is a fact about which toolbox was built rather than a counter a call could get wrong, and it is the only rule a chain needs: a last hop cannot come back round to a workspace it left, so nothing carries a list of visited directories. A directory target must already carry its own `.pu/agents.json` — nothing creates one — and that file, not the parent's, decides the child's sandbox, approval patterns and model, which is why a parent cannot widen or narrow its reach. A named delegate is resolved to the child directory of that name, and the child's file must name the same agent.
+**One hop, by construction.** `RegisterBuiltinTools()` registers `ask_dir` only when `config::EnablesTool(agent, "ask_dir") && !delegated_`, so no visited-directory list is needed. The target directory must already carry its own `.pu/agents.json` (which decides the child's sandbox, approval patterns and model; a named delegate must resolve to a child directory naming the same agent). See [limitations.md](limitations.md#delegation) for the consequences.
 
-**Stop and deadline cross the boundary.** The `Delegation` carries `cancel_token` (the asking turn's own, handed down rather than copied, so one button stops both) and `timeout` (a ceiling on the whole child; zero means the asking turn's platform default). `AskDirTool` supplies the ceiling — `kDelegatedTurnBudget`, ten minutes, generous because a sub-agent reading a repository is doing the work it was asked for. A ceiling has no token to cancel and a process going down has none either, so `Runtime::StopRequested()` folds all three — the turn's token, its deadline and `platform::ShutdownRequested()` — into one question, which `Executor` asks through `SetStopCheck()` at the top of each round and again before each tool call. Both are needed: one alone buys a reply the user already stopped, or a tool call they will never read the result of.
-
-The token is injected per turn rather than captured: a `Toolbox` outlives a turn, but the serve loop makes a new token per request, so `ProcessInput` hands the current one to `AskDirTool::SetCancellationToken()` before the loop starts.
-
-**What comes back.** `DelegationResult` carries the child's answer, error, usage and a `stopped` flag that separates a stop from a fault, so neither is reported to the parent model as `has_error`: a stopped child and one that outlived its deadline are both results it can read and act on, rather than a broken child.
+**Stop and deadline cross the boundary.** `Delegation` carries the asking turn's `cancel_token` and a `timeout` (`AskDirTool` supplies `kDelegatedTurnBudget`, ten minutes; zero uses the platform default). `Runtime::StopRequested()` folds the token, deadline and `platform::ShutdownRequested()` into one question that `Executor` checks via `SetStopCheck()` at each round and before each tool call. `ProcessInput` injects the current token into `AskDirTool` per turn because `Toolbox` outlives a turn. `DelegationResult` carries answer, error, usage and a `stopped` flag distinguishing a stop from a fault, so neither is reported as `has_error`.
 
 ### The tool loop
 
@@ -173,15 +142,11 @@ The tool loop holds no session state (`main()` injects its collaborators) and ru
 
 **Tool context lifetimes.** `ToolContext` holds raw pointers into values that must outlive the tool call, so the `Control` and `Approval` structs it points at are `Executor` members filled in by `BuildToolContext`, not locals. `Control` is present only when the caller supplied a stop token — the CLI has no channel to stop a command, so its pointer stays null there.
 
-**System prompt.** `Executor` sends only the agent's configured `system_prompt`, with its identity folded in by `config::ComposeSystemPrompt` when `Runtime::RebuildToolbox` builds the toolbox. There is no generated environment, policy, working-directory or kernel preamble. `BashTool::Description()` names the host OS when that tool is enabled; the security policy stays in the executor as execution state for `BuildToolContext`, enforced by the tools and reported in their refusal receipts rather than described on every turn.
+**System prompt.** `Executor` sends only the agent's configured `system_prompt` with identity folded in by `config::ComposeSystemPrompt`; no generated environment, policy or kernel preamble. `BashTool::Description()` names the host OS; security policy is execution state enforced by tools and reported in refusal receipts.
 
-**Tool guidance travels with the tool.** The rules the model needs to use a tool are not global system text: they live in that tool's `Description()`, which `Toolbox::ToolDefinitions()` sends as part of the definition. A tool that is not enabled is not sent, so its guidance is not sent either — the model reads paging rules only when `read_file` or `execute_bash` is present, delegation rules only when `ask_dir` is present, and that a command result carries its own exit code only beside `execute_bash`. The model learns a sandbox constraint when a tool refuses a call under that policy, rather than from a preamble it pays for on every request.
+**Tool guidance travels with the tool.** Rules live in each enabled tool's `Description()`, sent by `Toolbox::ToolDefinitions()`, so disabled tools send no guidance and the model learns sandbox constraints from refusal receipts rather than a repeated preamble.
 
-**Structured tool output.** Tools return JSON through the schema in `src/tools/tool.hpp`: `success`, `blocked`, `output`, `error`, `exit_code`, and the `refusal` that names why the policy refused a call when one did. The header is the field set's one home — `tools::Refusal` beside it says which refusal a caller can retry and which is a configuration to fix. The executor stores the envelope verbatim so the model sees what the tool produced, and reads `output`/`error` out of it only for the tool callbacks. `Toolbox::ExecuteTool` answers with the same envelope when the named tool is absent, so callers never parse two shapes.
-
-**Paged tool output.** `execute_bash` answers with one page of what the command printed, backed by a runtime-owned pager. The returned fields, cursors, retention rules and payload handling are owned by [paging.md](paging.md). A cursor outlives toolbox rebuilds because the pager belongs to the runtime, not to a tool instance; the origin is read once when a result enters the conversation and stored with the node, not re-derived on every request.
-
-**Forbidden patterns.** `forbidden_patterns` is enforced at the tool execution layer: a matching command is rejected with a JSON error. The policy fields live in [configuration.md](configuration.md#agentsjson).
+**Structured tool output.** Tools return the JSON envelope in `src/tools/tool.hpp` (`success`, `blocked`, `output`, `error`, `exit_code`, `refusal`; `tools::Refusal` says retryable vs configuration error). The executor stores it verbatim, reads `output`/`error` only for callbacks, and returns the same envelope for an absent tool. `execute_bash` returns one page backed by the runtime-owned pager ([paging.md](paging.md)), so cursors outlive toolbox rebuilds; `forbidden_patterns` is enforced at tool execution ([configuration.md](configuration.md#agentsjson)).
 
 ### Paging and the request view
 
@@ -197,7 +162,7 @@ Neither tier removes a message. A receipt keeps its place and loses only its tex
 
 The entry condition is a count, not a size: a byte count cannot be turned into tokens without the model's tokenizer, so a threshold expressed in bytes is a number nobody can check against the window it is meant to protect. Six is not a tuned number either; it is the length of a plan-and-verify cycle, and the cost of being wrong is one round of rereading.
 
-**No history is compressed here.** A transcript that grows past what a window holds is not shrunk by cutting turns out of it — the model is given the whole conversation it had. Keeping the context inside its window is a job for the caller, done by delegating work to another agent so the bulk of it never enters this conversation at all.
+**No history is compressed here.** Overlong transcripts are not trimmed; the caller keeps context within the window by delegating work so the bulk never enters this conversation.
 
 ---
 
@@ -220,9 +185,7 @@ Servers are configured per-agent via `mcp_servers`, and a list may hold any numb
 
 ### Stopping an MCP server
 
-A stdio server is a child process with three pipes, and stopping it is where a client most easily hangs itself. Closing the descriptor a reader is blocked on does **not** wake that read: the close succeeds, and the `read()` that already holds its own reference waits for a line the server may never send. So the reader waits on a poll with a deadline and checks its stop flag between waits, and `Stop()` sets that flag first, closes the child's stdin second (the end of its input, which most servers leave on), then joins.
-
-The child itself is given a signal and a bounded wait, then killed. A server is not obliged to leave on its own, and a stop that hangs is worse than a process killed earlier than it liked.
+Closing a pipe does not wake a blocked `read()`, so the stdio reader polls with a deadline and a stop flag. `Stop()` sets the flag, closes the child's stdin, joins the reader, then signals the child with a bounded wait before killing it.
 
 ---
 
@@ -230,7 +193,7 @@ The child itself is given a signal and a bounded wait, then killed. A server is 
 
 ### HTTP streaming
 
-A provider's answer arrives as an SSE body the producer writes over the life of the request. `BeastHttpClient::StreamRequestAsync` reads it the way it is written: the header first, then the body in bounded pieces, each handed to the line parser as it lands. `StreamRequest` is only a blocking adapter over that coroutine, so the synchronous and asynchronous turn paths see the same output timing. Reading the body to its end before parsing any of it would collapse the stream into one delivery at the end, and every layer above would then be streaming in name only — a page could not show a reply growing, and a stop would have nothing left to interrupt. The failure path is the exception: an error body is collected whole, because the message that says what went wrong is in it.
+A provider's SSE body is read header-first in bounded pieces by `BeastHttpClient::StreamRequestAsync`, each handed to the line parser as it lands; `StreamRequest` is a blocking adapter over the same coroutine. Error bodies are collected whole so their message is readable.
 
 ### WebSocket streaming
 
@@ -253,15 +216,13 @@ A `responses` route may continue from the server's state: the handle one round e
 - `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each reply's `response_id` back. A failed round clears it.
 - `ResponsesProvider` is the only code that reads or writes the field on the wire.
 
-A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle, so the refusal is paid once per session rather than every turn. Whether a failure counts as a refusal of the handle is the product's own rule, carried by its `RouteAdapter::RefusesContinuation`: the generic streaming layer asks the route rather than guessing from any `system_error`. `remote_state_refused` on `ChatResult` / `ExecutionResult` is the resulting protocol-neutral telemetry, not a NIM-only flag.
+A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle. Whether a failure counts as a refusal of the handle is the product's own rule, carried by its `RouteAdapter::RefusesContinuation`: the generic streaming layer asks the route rather than guessing from any `system_error`. `remote_state_refused` on `ChatResult` / `ExecutionResult` is the resulting protocol-neutral telemetry, not a NIM-only flag.
 
-Observed against the live products, not assumed:
-
-| Product | `previous_response_id` | Observed |
-| --- | --- | --- |
+| Product | `previous_response_id` | Behavior |
+|---|---|---|
 | openai | yes | The protocol's own; state is stored server-side |
-| nim | no | 501 `previous_response_id is not supported`; the route declares `server_state = false` and never sends the handle. The route also answers per model: a model the product does not route there answers 404 |
-| workbuddy | — | No route declares either protocol for this product in the current build; the declared route is chat completions |
+| nim | no | 501 `previous_response_id is not supported`; the route declares `server_state = false` and never sends the handle. A model the product does not route there answers 404 |
+| workbuddy | — | No route declares either protocol for this product; the declared route is chat completions |
 | others | — | The protocol has no such field |
 
 ## Toolbox & MCP lifecycle
@@ -276,13 +237,7 @@ Observed against the live products, not assumed:
    └─ executor_->SetSecurityPolicy(agent.security)
   ```
 
-`Runtime` still owns the connected `mcp_clients_`, but the connect/disconnect sequencing itself lives in `pu::mcp` as three free functions (`ConnectMcpServer`, `ConnectMcpServers`, `DisconnectMcpServers`); `Runtime` holds the result rather than driving the loop. Because a client remembers the server it was built from (`McpClient::ServerName()`), registration pairs tools with their server without reaching back into the vector for the last element pushed.
-
-`Toolbox` is a value member of `Runtime` and `RebuildToolbox` empties it in place rather than replacing it, so the registry keeps one address for the process lifetime. The executor still receives it by reference per `Execute` call, but the reason is ordinary parameter passing rather than self-defence: there is no second address to be left pointing at, and no uninitialized state to guard against.
-
-`Toolbox::RegisterTool` returns `false` instead of throwing when a name is empty or the tool is null. Both conditions are knowable at the call site, so the caller decides — `RegisterBuiltinTools` names its tools statically and ignores the result, while the MCP loop warns and skips the one tool whose sanitized name was rejected.
-
-An `McpTool` holds its client through a `shared_ptr`, so a rebuild dropping the runtime's reference does not pull the client out from under a tool that still refers to it. That is what makes the order of the first two steps above a matter of tidiness rather than correctness: whichever runs first, no tool outlives the connection it calls through.
+`Runtime` owns `mcp_clients_`, while `pu::mcp` provides `ConnectMcpServer`, `ConnectMcpServers` and `DisconnectMcpServers`; `McpClient::ServerName()` pairs each tool with its server. `Toolbox` is an in-place value member of `Runtime` (one address for the process lifetime), passed by reference to `Executor`. `Toolbox::RegisterTool` returns `false` for an empty name or null tool, so the caller decides. `McpTool` holds its client via `shared_ptr`, so disconnect order is tidiness rather than correctness.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ## Scope
 
-These rules apply to new work: every commit, pull request, and file added from here on. History is not rewritten to match them — an earlier commit that does not comply is left as it is.
+These rules apply to every commit, pull request and file added from here on.
 
 The project is pre-1.0 and does not keep old configuration, file or API names for compatibility. A contract change replaces the old form and updates its code, tests and documentation together.
 
@@ -24,7 +24,7 @@ Work happens on a branch taken from `develop` and lands through a pull request m
 Follow [Conventional Commits](https://www.conventionalcommits.org/): one coherent change per commit, an imperative summary within 72 characters, and a body that says why.
 
 - Bullet points are the default shape of the body: each starts with a capital letter and ends without a period. A short paragraph is equally acceptable where a list would read as fragments — a fix that needs one sentence of context is one sentence, not a list of one.
-- Reason, trade-offs and history belong in the body. Design rationale that outlives the change belongs in `docs/`.
+- Reason and trade-offs belong in the body. Design rationale that outlives the change belongs in `docs/`.
 - A change that cannot be justified in this form is usually more than one commit.
 
 ```
@@ -40,7 +40,6 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): one coheren
 - A comment explains why the code is the way it is: an external protocol fact, a platform `#ifdef` behavior, or an invariant no signature expresses. It does not restate what the next line does, and no commented-out code is kept.
 - Compiled C++ source stays ASCII. Web files may use UTF-8.
 - A public header may carry a short doc comment on a class or function whose contract is not obvious from its name. A link to the document that owns a rule — `// see docs/providers.md` — is welcome where it saves the reader a search; a comment that paraphrases the document is not.
-- A comment describes what holds now. What an earlier build did belongs to the commit that changed it, not to the line that replaced it.
 
 ## Testing
 A change that alters behavior under `src/` needs a test in `tests/unit/` that fails without it. Documentation-only changes do not. A change is complete only after a warning-free build and the full `ctest` suite pass.
@@ -72,21 +71,13 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
 | What an endpoint puts on the wire | `docs/providers.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
-| WorkBuddy upstream contract and migration target | `docs/design/workbuddy-upstream.md` |
+| WorkBuddy upstream contract | `docs/design/workbuddy-upstream.md` |
 | Canonical reasoning effort and its ownership | `docs/design/reasoning-effort.md` |
-| Observed native reasoning vocabularies | `docs/design/reasoning-effort-fieldnotes.md` |
-| Sampling keys a model fixes at runtime | `docs/design/sampling-refusal.md` |
-| Direction for multi-agent serving, isolation and OIDC | `docs/design/multi-agent.md` |
-| Model names, configuration keys, and catalogue metadata | `docs/design/model-capabilities.md` |
-| Hosted NVIDIA routes and the candidate NIM deployment services | `docs/design/nvidia-nim-upstream.md` |
-| Probed NVIDIA and NIM endpoint observations | `docs/design/nvidia-nim-fieldnotes.md` |
+| Observed native reasoning vocabularies and sampling keys a model fixes at runtime | `docs/design/reasoning-effort-fieldnotes.md` |
 
-A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug. Every user-visible behavior change updates the document that owns it in the same change. The commit and pull request carry the rationale and the migration note.
+A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug. Every user-visible behavior change updates the document that owns it in the same change.
 
-Conventions:
-
-- Probed findings that are expected to drift — which fields a product honors, which model ids answer — go in a `*-fieldnotes.md` beside the contract and say plainly that they are observations rather than requirements. That is what keeps the contract document able to be stale-proof.
-- Adding a file to `docs/` means adding a row to the table above in the same commit, so a new fact has exactly one home from the day it is written.
+Adding a file to `docs/` means adding a row to the table above in the same commit, so a new fact has exactly one home.
 
 ## Releases
 
@@ -102,4 +93,4 @@ A release is a commit that:
 2. tags the commit `vx.y.z`,
 3. publishes a GitHub Release whose notes summarize the user-visible changes since the previous tag.
 
-The commit and pull request are the detailed history. Release notes are written once, when the tag is published, from the merged pull requests; the repository does not carry a second running release log.
+Release notes are written once, when the tag is published, from the merged pull requests; the repository does not carry a second running release log.

@@ -16,11 +16,7 @@ The reasoning control exposed by `pu` is product-independent. A route adapter ma
 | `max` | The maximum reasoning intensity |
 | `ultra` | The maximum reasoning intensity where the product exposes a distinct `ultra` level |
 
-These names express relative intent within the selected model. They do not promise that the same name consumes the same number of tokens on different products or models.
-
-`max` and `ultra` are distinct standard levels. The build never folds one into the other, and never maps either to another level. A route or model that does not publish the requested level refuses it.
-
-`off` is likewise exact. It is not an alias for a low reasoning level, and a model that cannot disable reasoning refuses it.
+These names express relative intent within the selected model, not equal token cost across products. `off`, `max` and `ultra` are exact and never folded into another level; a route or model that does not publish the requested level refuses it.
 
 ## Resolution
 
@@ -53,4 +49,4 @@ An Anthropic messages route carries a token budget rather than named levels. It 
 | Wire field and shape | Protocol |
 | Session override and user-facing value | Session and Web API |
 
-The observed native vocabularies are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md). They are observations that may drift; they are not the user-facing contract.
+The native vocabularies are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md); they are not the user-facing contract.

@@ -37,18 +37,9 @@ JSON
 
 Hosted products use the same shape with a key in the environment; see [docs/configuration.md](docs/configuration.md).
 
-## Docs — start here
+## Docs
 
-| Document | What it holds |
-|---|---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Commit format, code style, testing, and where every fact lives |
-| [docs/commands.md](docs/commands.md) | Every command, flag, and the tools installed beside `pu` |
-| [docs/configuration.md](docs/configuration.md) | `agents.json`, environment variables, logging |
-| [docs/runtime.md](docs/runtime.md) | One `Runtime`: lifecycle, request path, MCP, cancellation |
-| [docs/layout.md](docs/layout.md) | Directory tree, CMake targets, dependency direction |
-| [docs/security.md](docs/security.md) | Trust boundary, sandbox, and approval patterns |
-
-The remaining documents are listed in the [document ownership table](CONTRIBUTING.md#where-things-live) in `CONTRIBUTING.md`: paging, errors, limitations, providers, web API, web UI, and every `docs/design/` file.
+Every fact has one home. The [document ownership table](CONTRIBUTING.md#where-things-live) in `CONTRIBUTING.md` lists which document owns what; start there.
 
 ## License
 

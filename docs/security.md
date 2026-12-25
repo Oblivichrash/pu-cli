@@ -6,17 +6,9 @@ A security boundary that is off by default is not a boundary. The controls below
 
 ## What the server is not
 
-`pu serve` has no authentication on `/api/*` and `/ws`, and no origin check. A process that reaches the port can drive a turn, and a turn runs the agent's tools. The default bind is `127.0.0.1` for that reason: the boundary is the network interface, not a credential. `PU_SERVE_BIND` and `--bind` move it, and moving it to a routable address hands the tools to whatever can reach the port. A non-loopback bind is refused unless `PU_SERVE_ALLOW_EXPOSE=1` is set; that is the explicit acknowledgement that an authenticating proxy or VPN is in front of it.
+`pu serve` has no authentication on `/api/*` and `/ws`, and no origin check: anyone who reaches the port can read the conversation, drive a turn, and run the agent's tools. The default bind is `127.0.0.1`, so the network interface is the control, not a credential. `PU_SERVE_BIND` and `--bind` move it; a non-loopback bind is refused unless `PU_SERVE_ALLOW_EXPOSE=1` acknowledges an authenticating proxy or VPN in front of it.
 
-Every route names the audience it answers in the route table — a row without an audience does not compile:
-
-| Audience | Routes | Narrowed by |
-| :------ | :----- | :---------- |
-| `anyone` | The rest | Nothing beyond the bind address |
-
-The reason this is a column rather than a check inside the dispatcher is that a check in the dispatcher has to name a path, and a path it does not name is a route that answers the network. A route that answered this machine's directories would answer the network by omission; the column is what keeps such a route from being added.
-
-`anyone` is a known gap rather than an oversight, and it is why the bind address is the control that matters: a caller that reaches the port can read the conversation, drive a turn, and run the agent's tools. The audience column narrows the routes whose answers are facts about this machine; it does not authenticate the page.
+Every route names its audience in the route table (`anyone`, narrowed by nothing beyond the bind address), and a row without one does not compile. That column rather than path checks in the dispatcher keeps a route answering this machine's directories from reaching the network by omission. `anyone` is the current gap; the route table is in [web/api.md](web/api.md#rest-endpoints).
 
 ## The sandbox
 
