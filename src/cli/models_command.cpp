@@ -55,6 +55,21 @@ int RunModels(const ModelsOptions& options, const products::ModelBinding& endpoi
     return 0;
   }
 
+  if (options.shape == ModelShape::kDescribe) {
+    const std::optional<products::ModelEntry> entry = products::FindModel(
+        products::ProductName(endpoint.product), endpoint.address,
+        endpoint.api_key.value_or(""), options.model);
+    if (!entry) {
+      std::cerr << "model '" << options.model << "' is not in the cached catalogue for "
+                << products::ProductName(endpoint.product) << " at " << endpoint.address
+                << "\nRun 'pu models --product " << products::ProductName(endpoint.product)
+                << "' to refresh the catalogue.\n";
+      return 1;
+    }
+    std::cout << products::FormatModelEntry(*entry) << "\n";
+    return 0;
+  }
+
   if (!options.verify) {
     std::cout << products::FormatModelList(
                      models, products::ProductName(endpoint.product), endpoint.address, endpoint.model,

@@ -123,6 +123,7 @@ CommandLine BuildCommandLine() {
         {"entry", "print an agents.json entry for this model id, ready to paste; implies "
                   "--detail entry",
          cli::Arity::kOne},
+        {"describe", "print every field this build reads for one model id", cli::Arity::kOne},
         {"verify", "ask each listed model for one token and report what answered", cli::Arity::kNone}}},
       {"probe",
        {product_option, model_option,

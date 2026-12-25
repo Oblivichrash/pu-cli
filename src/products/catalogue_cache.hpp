@@ -43,6 +43,17 @@ class CatalogueCache {
     return cache;
   }
 
+  // Finds one model by id within a product's cached catalogue, or nothing when
+  // the catalogue is not cached or the model is absent.
+  std::optional<ModelEntry> FindModel(const CatalogueKey& key, std::string_view model_id) {
+    const std::optional<Entry> entry = Find(key);
+    if (!entry) return std::nullopt;
+    for (const ModelEntry& model : entry->models) {
+      if (model.id == model_id) return model;
+    }
+    return std::nullopt;
+  }
+
   // A fresh entry, or nothing when the one stored has passed its retention.
   std::optional<Entry> Find(const CatalogueKey& key) {
     const std::lock_guard<std::mutex> lock(mutex_);

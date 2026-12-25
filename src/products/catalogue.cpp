@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/catalogue.hpp"
 
+#include "products/catalogue_cache.hpp"
 #include "products/listing_support.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/products/route_adapter.hpp"
@@ -220,6 +221,27 @@ std::string FormatModelList(const std::vector<ModelEntry>& models,
     oss << "  " << active_model << " (active, not listed by this product)\n";
   }
   return oss.str();
+}
+
+std::string FormatModelEntry(const ModelEntry& model) {
+  std::ostringstream oss;
+  oss << "model: " << model.id << "\n";
+  if (!model.label.empty()) oss << "label: " << model.label << "\n";
+  if (!model.summary.empty()) oss << "summary: " << model.summary << "\n";
+  oss << CapabilityLine(model.caps);
+  if (!model.caps.supported_endpoints.empty()) {
+    oss << "endpoints: " << text::Join(model.caps.supported_endpoints, ", ") << "\n";
+  }
+  if (!model.raw.is_null()) {
+    oss << "raw: " << boost::json::serialize(model.raw) << "\n";
+  }
+  return oss.str();
+}
+
+std::optional<ModelEntry> FindModel(std::string_view product, std::string_view address,
+                                    std::string_view api_key, std::string_view model_id) {
+  const CatalogueKey key{std::string(product), std::string(address), std::string(api_key)};
+  return CatalogueCache::Instance().FindModel(key, model_id);
 }
 
 }  // namespace pu::products

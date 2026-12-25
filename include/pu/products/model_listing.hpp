@@ -78,6 +78,11 @@ class ModelLister {
                                              http::HttpClient& http) const = 0;
 };
 
+// Finds one model by id within a product's cached catalogue, or nothing when
+// the catalogue is not cached or the model is absent.
+std::optional<ModelEntry> FindModel(std::string_view product, std::string_view address,
+                                    std::string_view api_key, std::string_view model_id);
+
 enum class ListingDetail { kIds, kCaps };
 
 std::string FormatModelList(const std::vector<ModelEntry>& models,
@@ -85,6 +90,10 @@ std::string FormatModelList(const std::vector<ModelEntry>& models,
                             std::string_view address,
                             std::string_view active_model,
                             ListingDetail detail = ListingDetail::kIds);
+
+// Renders one catalogue entry with every field this build reads, including the
+// raw fields nothing consumes yet.
+std::string FormatModelEntry(const ModelEntry& model);
 
 std::string CapabilityLine(const Capabilities& caps);
 

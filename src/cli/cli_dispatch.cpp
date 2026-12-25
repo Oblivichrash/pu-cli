@@ -221,6 +221,15 @@ int RunCommandLine(int argc, char* argv[]) {
         return usage_error("--detail is ids, caps or unread, not '" + detail + "'");
       }
       const std::string entry = OptionOr(vm, "entry", "");
+      const std::string describe = OptionOr(vm, "describe", "");
+      if (!describe.empty()) {
+        if (!entry.empty()) {
+          return usage_error("--describe and --entry cannot be used together");
+        }
+        shape = pu::cli::ModelShape::kDescribe;
+        return pu::cli::RunModels(OptionOr(vm, "product", ""), describe, shape, "",
+                                  vm.count("verify") > 0, runtime);
+      }
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
       return pu::cli::RunModels(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""), shape,
                                entry, vm.count("verify") > 0, runtime);
