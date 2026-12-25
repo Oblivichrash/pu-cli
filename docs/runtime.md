@@ -222,6 +222,7 @@ A product that refuses the handle — expired, or never implemented — costs on
 |---|---|---|
 | openai | yes | The protocol's own; state is stored server-side |
 | nim | no | 501 `previous_response_id is not supported`; the route declares `server_state = false` and never sends the handle. A model the product does not route there answers 404 |
+| deepseek | no | The field is accepted but ignored and the reply carries `previous_response_id: null`; the route declares `server_state = false` and never sends the handle |
 | workbuddy | — | No route declares either protocol for this product; the declared route is chat completions |
 | others | — | The protocol has no such field |
 

@@ -468,3 +468,39 @@ TEST_CASE("The NIM messages route posts Anthropic framing without a reasoning co
   const boost::json::value body = boost::json::parse(mock->last_body);
   REQUIRE_FALSE(body.as_object().contains("thinking"));
 }
+
+TEST_CASE("The DeepSeek messages route posts Anthropic framing under /anthropic/v1",
+          "[product][deepseek][anthropic]") {
+  auto [http, mock] = tests::MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               std::function<size_t(char*, size_t)> write_cb) {
+    const std::string chunk =
+        "event: message_stop\n"
+        "data: {\"type\":\"message_stop\"}\n\n";
+    write_cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+
+  products::ModelBinding binding;
+  binding.product = products::ProductId::kDeepSeek;
+  binding.protocol = products::Protocol::kMessages;
+  binding.address = "https://api.deepseek.com/anthropic/v1";
+  binding.model = "deepseek-flash";
+  binding.api_key = "test-key";
+  binding.reasoning.budget_tokens = 100;
+  auto provider = llm::CreateProvider(binding, http);
+
+  ChatMessage message;
+  message.role = "user";
+  message.SetText("Hi");
+  const std::vector<ChatMessage> history{message};
+  provider->Chat(ChatRequest(history, {}));
+
+  REQUIRE(mock->last_url == "https://api.deepseek.com/anthropic/v1/messages");
+  REQUIRE(HasHeader(mock->last_headers, "x-api-key: test-key"));
+  REQUIRE(HasHeader(mock->last_headers, "anthropic-version: 2023-06-01"));
+  const boost::json::value body = boost::json::parse(mock->last_body);
+  REQUIRE(body.as_object().at("thinking").at("type") == "enabled");
+  REQUIRE(body.as_object().at("thinking").at("budget_tokens") == 100);
+  REQUIRE_FALSE(body.as_object().contains("temperature"));
+}

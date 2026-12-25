@@ -332,6 +332,14 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
       products::RouteSpecFor(products::ProductId::kNim, products::Protocol::kResponses)));
   CHECK(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kResponses)));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kDeepSeek, products::Protocol::kResponses));
+  REQUIRE(products::CarriesProtocol(products::ProductId::kDeepSeek, products::Protocol::kMessages));
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kDeepSeek, products::Protocol::kResponses) ==
+          "https://api.deepseek.com/v1");
+  REQUIRE(products::DefaultAddressFor(products::ProductId::kDeepSeek, products::Protocol::kMessages) ==
+          "https://api.deepseek.com/anthropic/v1");
+  CHECK_FALSE(llm::SupportsServerState(
+      products::RouteSpecFor(products::ProductId::kDeepSeek, products::Protocol::kResponses)));
 }
 
 TEST_CASE("A product refuses a protocol it does not declare", "[model-binding]") {

@@ -8,7 +8,8 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 |---|---|---|---|
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
-| `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and reasoning vocabulary |
+| `deepseek` | `chat-completions`, `responses` | `https://api.deepseek.com/v1` | OpenAI-compatible catalogue and reasoning vocabulary |
+| `deepseek` | `messages` | `https://api.deepseek.com/anthropic/v1` | Anthropic framing at `/anthropic/v1/messages` with a reasoning budget; catalogue stays at `/v1/models` |
 | `nim` | `chat-completions`, `responses`, `messages` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; `messages` uses Anthropic framing without a reasoning control |
 | `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
 | `llamacpp` | `chat-completions` | `http://127.0.0.1:9931/v1` | local keyless server and `/audio/transcriptions` |
@@ -45,6 +46,12 @@ All three `nim` routes keep `/v1/models` with Bearer auth as their catalogue. Th
 - `messages`: `POST /v1/messages`, Anthropic framing (`x-api-key`, `anthropic-version`) with no reasoning control. The endpoint validates Anthropic-shaped requests, but catalogue model ids tried with `NVIDIA_API_KEY` return `404 model not found`; the route is a protocol surface without a verified model binding.
 
 The `chat-completions` and `responses` routes map canonical reasoning levels to `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The hosted serving plane exposes no registry, entity or profile service; those describe separate artifacts and must not be merged into `/api/catalogue` without a verified identity mapping. Fields without a consumer stay in `ModelEntry::raw`.
+
+### DeepSeek routes
+
+All three `deepseek` routes read `/v1/models` with Bearer auth as their catalogue. `chat-completions` and `responses` both use `https://api.deepseek.com/v1` and map canonical levels to `none, minimal, low, medium, high, xhigh, ultra, max`; `responses` streams reasoning in `response.reasoning_text.delta` and ignores `previous_response_id`, so the route declares `server_state = false`.
+
+`messages` uses `https://api.deepseek.com/anthropic/v1`, posting to `/anthropic/v1/messages` with `x-api-key` and `anthropic-version`. It carries `thinking.budget_tokens` when a reasoning budget is requested and accepts `thinking.type` `adaptive`, `enabled` and `disabled`.
 
 ## chat-completions protocol field support
 

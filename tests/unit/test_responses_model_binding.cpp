@@ -9,6 +9,7 @@
 
 #include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
+#include "pu/llm/model_factory.hpp"
 #include "core/http_error.hpp"
 #include "products/support.hpp"
 #include <system_error>
@@ -51,6 +52,39 @@ TEST_CASE("ResponsesProvider posts a turn to /responses", "[responses]") {
   harness.Send();
 
   REQUIRE(harness.Mock().last_url == "https://api.openai.com/v1/responses");
+}
+
+TEST_CASE("The DeepSeek responses route posts an effort and no server state",
+          "[product][deepseek][responses]") {
+  auto [http, mock] = tests::MakeMockHttpClient();
+  mock->simulate_response = [](const std::string&, const std::string&,
+                               const std::vector<std::string>&,
+                               std::function<size_t(char*, size_t)> write_cb) {
+    const std::string chunk =
+        "data: " + std::string(
+                       R"({"type":"response.completed","response":{"id":"resp_ds","status":"completed"}})") +
+        "\n\n";
+    write_cb(const_cast<char*>(chunk.data()), chunk.size());
+  };
+
+  products::ModelBinding binding;
+  binding.product = products::ProductId::kDeepSeek;
+  binding.protocol = products::Protocol::kResponses;
+  binding.address = "https://api.deepseek.com/v1";
+  binding.model = "deepseek-flash";
+  binding.api_key = "test-key";
+  binding.reasoning.effort = products::ReasoningEffort::kUltra;
+  auto provider = llm::CreateProvider(binding, http);
+
+  ChatMessage message;
+  message.role = "user";
+  message.SetText("Hi");
+  const std::vector<ChatMessage> history{message};
+  provider->Chat(ChatRequest(history, {}));
+
+  REQUIRE(mock->last_url == "https://api.deepseek.com/v1/responses");
+  const boost::json::value body = boost::json::parse(mock->last_body);
+  REQUIRE(body.as_object().at("reasoning").at("effort") == "ultra");
 }
 
 TEST_CASE("ResponsesProvider sends the system prompt as instructions, not an item",

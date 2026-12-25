@@ -9,6 +9,7 @@ Native reasoning vocabularies on the products this build talks to. The user-faci
 | Route | Native words | How an unknown word is refused |
 |---|---|---|
 | deepseek `chat-completions` | `none, minimal, low, medium, high, xhigh, ultra, max` | `422` naming the set |
+| deepseek `responses` | `none, minimal, low, medium, high, xhigh, ultra, max` | `422` naming the set |
 | nim `chat-completions` | `none, minimal, low, medium, high, xhigh, max` | `400` naming the set |
 | nim `responses` | `none, minimal, low, medium, high, xhigh, max` | `400` on `reasoning.effort` |
 | workbuddy `chat-completions` | `off, minimal, low, medium, high, xhigh, max` | `400` |
