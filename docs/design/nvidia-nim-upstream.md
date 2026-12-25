@@ -4,12 +4,13 @@ This separates the NVIDIA service that `pu` currently addresses from the NIM dep
 
 ## Current NVIDIA API route
 
-The `nim` product addresses the hosted OpenAI-compatible service at `https://integrate.api.nvidia.com/v1`. It has two routes:
+The `nim` product addresses the hosted NVIDIA service at `https://integrate.api.nvidia.com/v1`. It has three routes:
 
-- `chat-completions`: `POST /v1/chat/completions`
+- `chat-completions`: `POST /v1/chat/completions` (default)
 - `responses`: `POST /v1/responses`
+- `messages`: `POST /v1/messages`, using Anthropic's `x-api-key` and `anthropic-version` framing with no reasoning control
 
-Both routes use the generic OpenAI-compatible catalogue at `/v1/models`. The route maps the canonical reasoning vocabulary to its measured native words `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The measured observations are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md), and the general capability ownership rules are in [model-capabilities.md](model-capabilities.md).
+All three routes keep the NIM catalogue at `/v1/models` with Bearer auth. The `/v1/messages` endpoint exists on the host and validates Anthropic-shaped requests, but every catalogue model id probed with `NVIDIA_API_KEY` returned `404 model not found`; the route is registered as a protocol surface, not a verified working model binding. The `chat-completions` and `responses` routes map the canonical reasoning vocabulary to its measured native words `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The measured observations are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md), and the general capability ownership rules are in [model-capabilities.md](model-capabilities.md).
 
 The current product therefore describes the hosted serving plane only. It does not list NIM registry images, NeMo entity records, or deployment profiles.
 

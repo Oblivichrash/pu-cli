@@ -35,6 +35,14 @@ Measured again 2026-12-23 with `curl -4`. The hosted `/v1/models` answered `200`
 
 The hosted `integrate.api.nvidia.com/v1` is a serving plane only. `/v1/metadata`, `/v1/version`, `/v1/health/ready`, `/v1/health/live`, `/v1/license`, `/v1/manifest`, `/v1/rerank`, `/v1/moderations`, `/v1/messages/count_tokens` and `/tokenize` all answered `404`; `/v1/embeddings` was EOL/404 for the account, and `/v1/decisions` and `/v1/systemone` were degraded or rejected.
 
+Measured 2026-12-25 with `NVIDIA_API_KEY`:
+
+- `POST /v1/messages` is a real Anthropic-shaped endpoint: an empty `model` returns `400 {"error":{"message":"model field is required","type":"invalid_request_error"},"type":"error"}`, while a bogus path returns plain `404 page not found`. Every catalogue model id tried (including `nvidia/nemotron-3.5-super-vl-120b-a12b`, `moonshotai/kimi-k3.1-pro`, `nvidia/nemotron-3-ultra-550b-a55b`, `qwen/qwen4-35b-a3b`, `google/gemma-3-12b-it`, `meta/llama-3.1-70b-instruct` and several Claude ids) returned Anthropic-style `404 model not found`. Some probes timed out at the network layer; treat that as transport instability, not a contract.
+- `POST /v1/responses` with `nvidia/nemotron-3.5-super-vl-120b-a12b` and `reasoning.effort: "low"` streamed `response.reasoning_text.delta` (17 deltas) and `response.reasoning_text.done`, not `response.reasoning_summary_text.delta`. Reasoning items carried `summary: []`, `content: [{"type":"reasoning_text","text":...}]` on completion, and `usage.output_tokens_details.reasoning_tokens` reported the reasoning cost. `response.completed` was followed by `data: [DONE]`.
+- `POST /v1/chat/completions` with the same model streamed `choices[].delta.reasoning_content`.
+
+This is why `ResponsesProvider` reads both `response.reasoning_text.delta` and `response.reasoning_summary_text.delta`, and why the NIM `messages` route has no reasoning control until a hosted model id and thinking contract are established.
+
 ## NIM registry service
 
 The registry-shaped path answers on `api.ngc.nvidia.com`, not on the hosted API host:

@@ -27,7 +27,14 @@ class NimRouteAdapter final : public StandardRouteAdapter {
   }
 };
 
-const std::array<products::RouteSpec, 2> kRoutes = {{
+// The Anthropic messages protocol carries no effort vocabulary. Until NIM
+// publishes a thinking contract for /v1/messages, leave reasoning unconfigured.
+std::shared_ptr<products::RouteAdapter> MakeNimMessagesRoute() {
+  return std::make_shared<NimRouteAdapter>(&MakeNimLister,
+                                           products::ReasoningDialect{});
+}
+
+const std::array<products::RouteSpec, 3> kRoutes = {{
     ListedRoute(products::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
                 &MakeNimRoute, products::ReasoningControl::kEffort,
                 products::KeyRequirement::kRequired),
@@ -39,6 +46,15 @@ const std::array<products::RouteSpec, 2> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = false,
+    },
+    {
+        .protocol = products::Protocol::kMessages,
+        .default_address = "https://integrate.api.nvidia.com/v1",
+        .make_adapter = &MakeNimMessagesRoute,
+        .transcription_path = {},
+        .key_requirement = products::KeyRequirement::kRequired,
+        .reasoning_control = products::ReasoningControl::kNone,
+        .server_state = std::nullopt,
     },
 }};
 

@@ -11,7 +11,7 @@ Which layer owns which fact is stated in [docs/layout.md](layout.md#product-rout
 | `ollama` | `ollama-native`, `chat-completions` | `http://localhost:11434`, `https://ollama.com/v1` | local route has an optional key; hosted route requires one |
 | `openai` | `chat-completions`, `responses` | `https://api.openai.com/v1` | two routes on one account and catalogue |
 | `deepseek` | `chat-completions` | `https://api.deepseek.com/v1` | its own catalogue and reasoning vocabulary |
-| `nim` | `chat-completions`, `responses` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
+| `nim` | `chat-completions`, `responses`, `messages` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; `messages` uses Anthropic framing without a reasoning control; see [nvidia-nim-upstream.md](design/nvidia-nim-upstream.md) |
 | `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
 | `llamacpp` | `chat-completions` | `http://127.0.0.1:9931/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key`, `anthropic-version` and a reasoning token budget |
