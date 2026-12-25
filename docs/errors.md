@@ -16,7 +16,7 @@ Every subcommand answers with the same five numeric statuses. The CLI owns them 
 
 An SSE reply whose frames contain no parseable data is a provider `bad_response`: the turn did not answer, even if the transport returned `200`.
 
-A transport deadline names the operation that missed it: `HTTP request write timed out after 30s`, `HTTP response header timed out after 90s` or `HTTP response body timed out after 300s`. A timed-out request is tried once more, and no more than twice in total.
+A transport deadline names the operation that missed it: `HTTP request write failed: The socket was closed due to a timeout`, `HTTP response header failed: The socket was closed due to a timeout` or `HTTP response body failed: The socket was closed due to a timeout`. The code stays the timeout Beast/asio raised; a timed-out request is tried once more, and no more than twice in total.
 
 A turn whose code says the ask itself could not be carried -- an address this build refuses before sending, a request the product or its protocol cannot carry -- is `1`: the provider never saw it, and no retry mends it.
 
@@ -55,14 +55,13 @@ try {
 } catch (const http::StatusError& e) {
   if (e.status() == 404) hint_the_model();
   const std::string& asked = e.retry_after();  // empty when none was named
-  const std::string& code = e.business_code(); // empty when the body named none
   throw;
 } catch (const std::system_error& e) {
   handle(e.code());
 }
 ```
 
-A product that puts its own code in the body names it on `StatusError` too. The retry layer repeats queue/load codes such as `6020`; capacity, quota and refusal codes such as `6021`, `6022` and `6004` are caller-visible failures. Context overflow remains its own refusal.
+A product's own business codes stay with its product route and its protocol provider. `ParseUpstreamFailure` lives in `src/llm/upstream_failure.cpp`, so `pu_core` carries raw wire facts only and never interprets a provider's JSON: the llm retry layer reads an upstream `retry_after` from `StatusError::body()`, and product routes classify native codes through `RouteAdapter::ClassifyError`.
 
 ### A category per module
 
@@ -77,7 +76,7 @@ pu::mcp::errc     not_connected, request_timeout, malformed_reply, server_refuse
 pu::session::errc invalid_value, state_conflict
 ```
 
-A code compares equal to its enumerator and to nothing else -- including a default-constructed one, so a failure is never mistaken for "no error" by a test for truth: every enumerator starts at one, because zero is what an absent code carries. No category overrides `default_error_condition()`: the standard-library default already answers with the code's own identity, which is exactly what these categories want, and none of them maps to `std::errc`:
+A code compares equal to its enumerator and to nothing else -- including a default-constructed one, so a failure is never mistaken for "no error" by a test for truth: every enumerator starts at one, because zero is what an absent code carries. No category overrides `default_error_condition()` or uses `error_condition` to classify: concrete codes are compared where the decision lives, and none of these categories maps to `std::errc`:
 
 ```cpp
 if (e.code() == llm::errc::rate_limited) schedule_backoff();  // holds, no table between them
@@ -87,7 +86,7 @@ The coarse decisions belong to the boundary that makes them: a failed turn is tu
 
 ### Codes from other categories
 
-A foreign code crosses as the library raised it. No door relabels one into this build's vocabulary, because a relabelled code no longer says what the library said: `beast_http_client.cpp` throws the beast/asio code itself inside the build's `std::system_error`, and whoever classifies it reads the condition it answers to — the retry set names the conditions it repeats, and the serve boundary's tail reads the category. A condition only the client itself can detect — a deadline it set, TLS certificate material it reads, a request it refuses before sending — is this build's own detection and names `core::errc`. An error is handled where the decision lives, or rethrown as it is; a catch that throws a different code in its place does neither. A request body that is not JSON reaches the route as the parser raised it, and the route answers 400 in the parser's own words.
+A foreign code crosses as the library raised it. No door relabels one into this build's vocabulary, because a relabelled code no longer says what the library said: `beast_http_client.cpp` throws the beast/asio code itself inside the build's `std::system_error`, and whoever classifies it compares the concrete code — `core::IsTimeout` and the retry set name `beast::error::timeout` beside `core::timed_out` and `std::errc::timed_out`, and the serve boundary's tail reads the concrete Beast timeout code. A code only this build itself raises — a request it refuses before sending, a catalogue cache it just found unread, TLS certificate material it reads — names `core::errc`. An error is handled where the decision lives, or rethrown as it is; a catch that throws a different code in its place or appends advice to the message does neither. A request body that is not JSON reaches the route as the parser raised it, and the route answers 400 in the parser's own words.
 
 ## Where a catch is allowed
 

@@ -652,8 +652,7 @@ TEST_CASE("ChatCompletionsProvider refuses a capacity-full business code without
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++responses;
     throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::provider_refused), 200,
-                                "capacity full", "", R"({"code":6021,"message":"full"})", "",
-                                "6021"};
+                                "capacity full", "", R"({"code":6021,"message":"full"})", ""};
   };
 
   ChatMessage message;

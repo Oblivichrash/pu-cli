@@ -17,6 +17,9 @@
 #include "core/beast_http_client.hpp"
 #include "core/error.hpp"
 #include "pu/core/http_client.hpp"
+#include "pu/core/retry.hpp"
+
+#include <boost/beast/core/error.hpp>
 
 namespace {
 
@@ -132,10 +135,12 @@ TEST_CASE("A response that sends headers but no body times out", "[http][deadlin
     FAIL("expected the response to time out");
   } catch (const std::system_error& e) {
     INFO(e.what());
-    CHECK(e.code() == pu::core::errc::timed_out);
+    CHECK(e.code() == boost::system::error_code(boost::beast::error::timeout));
+    CHECK(pu::core::IsTimeout(e.code()));
     const std::string message = e.what();
-    CHECK(message.find("HTTP ") == 0);
-    CHECK(message.find(" timed out after 50ms") != std::string::npos);
+    CHECK(message.find("HTTP response body failed: ") == 0);
+    CHECK(message.find(boost::system::error_code(boost::beast::error::timeout).message()) !=
+          std::string::npos);
   }
 }
 
@@ -149,10 +154,12 @@ TEST_CASE("A peer that stops reading the request times out", "[http][deadline]")
     FAIL("expected the request to time out");
   } catch (const std::system_error& e) {
     INFO(e.what());
-    CHECK(e.code() == pu::core::errc::timed_out);
+    CHECK(e.code() == boost::system::error_code(boost::beast::error::timeout));
+    CHECK(pu::core::IsTimeout(e.code()));
     const std::string message = e.what();
     CHECK(message.find("HTTP ") == 0);
-    CHECK(message.find(" timed out after 50ms") != std::string::npos);
+    CHECK(message.find(boost::system::error_code(boost::beast::error::timeout).message()) !=
+          std::string::npos);
   }
 }
 
@@ -164,7 +171,7 @@ TEST_CASE("An async read from an address that never answers times out", "[http][
       [&](net::io_context& ioc) -> net::awaitable<void> {
         co_await client.GetAsync(server.Url() + "/models", {}, ioc);
       },
-      pu::core::errc::timed_out);
+      boost::system::error_code(boost::beast::error::timeout));
 }
 
 TEST_CASE("An async stream from an address that never answers times out", "[http][deadline][async]") {
@@ -176,7 +183,7 @@ TEST_CASE("An async stream from an address that never answers times out", "[http
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
                                            "{}", {}, [](char*, std::size_t) { return 0; }, ioc);
       },
-      pu::core::errc::timed_out);
+      boost::system::error_code(boost::beast::error::timeout));
 }
 
 TEST_CASE("An async write to a peer that never reads times out", "[http][deadline][async]") {
@@ -189,7 +196,7 @@ TEST_CASE("An async write to a peer that never reads times out", "[http][deadlin
         co_await client.StreamRequestAsync(pu::http::HttpMethod::kPost, server.Url() + "/chat",
                                            body, {}, [](char*, std::size_t) { return 0; }, ioc);
       },
-      pu::core::errc::timed_out);
+      boost::system::error_code(boost::beast::error::timeout));
 }
 
 TEST_CASE("An async GET started after cancellation reports cancellation", "[http][cancel][async]") {

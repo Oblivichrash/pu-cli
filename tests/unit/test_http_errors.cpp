@@ -7,6 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <boost/beast/core/error.hpp>
+
 #include "core/beast_http_client.hpp"
 #include "pu/core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
@@ -253,6 +255,8 @@ TEST_CASE("The error a request is refused with decides its status", "[http][erro
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::provider_refused, "refused"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::incomplete_tool_call, "truncated"}) == 502);
   REQUIRE(StatusFor(std::system_error{pu::core::errc::timed_out, "timed out"}) == 504);
+  REQUIRE(StatusFor(std::system_error{boost::system::error_code(boost::beast::error::timeout),
+                                      "timed out"}) == 504);
   REQUIRE(StatusFor(std::system_error{pu::llm::errc::not_supported, "no route"}) == 501);
   REQUIRE(StatusFor(std::system_error{pu::core::errc::sandbox_refused, "refused"}) == 403);
 

@@ -3,7 +3,7 @@
 
 #include <chrono>
 
-#include "core/upstream_failure.hpp"
+#include "llm/upstream_failure.hpp"
 
 using namespace std::chrono_literals;
 

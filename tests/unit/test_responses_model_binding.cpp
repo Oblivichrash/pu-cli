@@ -343,11 +343,11 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
   REQUIRE_FALSE(result.response_id.has_value());
 }
 
-TEST_CASE("A 404 on the responses route says what it usually means", "[responses]") {
+TEST_CASE("A 404 on the responses route crosses as the peer raised it", "[responses]") {
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
-    throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
+    throw pu::http::StatusError{http::errc::not_found, 404, "page not found"};
   };
 
   ChatMessage hello;
@@ -359,8 +359,9 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
   try {
     (void)harness->Chat(ChatRequest(history, {}));
     FAIL("a 404 was accepted");
-  } catch (const std::system_error& e) {
-    REQUIRE(std::string(e.what()).find("may not route this model") != std::string::npos);
+  } catch (const pu::http::StatusError& e) {
+    REQUIRE(e.status() == 404);
+    REQUIRE(std::string(e.what()) == "HTTP error 404: page not found: Not Found");
   }
 }
 

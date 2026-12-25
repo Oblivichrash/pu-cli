@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/llm/error.hpp"
 #include "core/error.hpp"
+#include "llm/upstream_failure.hpp"
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "llm/streaming_provider.hpp"
@@ -307,9 +308,6 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
     if (handle_refusal(e)) {
       // refused key handled; resend without it below
     } else {
-      if (const std::string_view hint = StatusHint(e.status()); !hint.empty()) {
-        throw std::system_error(e.code(), std::string(e.what()) + "; " + std::string(hint));
-      }
       throw;
     }
 
@@ -393,15 +391,27 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
   for (int i = 0;; ++i) {
     std::optional<std::chrono::milliseconds> delay;
     auto should_retry = [&](const std::system_error& e,
-                            const core::HttpRetryContext& context) -> bool {
-      if (auto asked = core::RetryDelayFromContext(context); asked.has_value()) {
+                            const std::string& retry_after,
+                            const std::string& body) -> bool {
+      auto asked = core::AskedRetryDelay(retry_after);
+      if (!asked.has_value() && !body.empty()) {
+        asked = llm::ParseUpstreamFailure(body).retry_after;
+      }
+      if (asked.has_value()) {
         if (i + 1 >= attempts || delivered_this_turn_) return false;
         delay = asked;
         return true;
       }
-      if (!core::IsRetryable(e.code()) || delivered_this_turn_) return false;
-      const int allowed = (e.code() == core::errc::timed_out ||
-                           e.code() == std::errc::timed_out)
+      if (delivered_this_turn_) return false;
+      const std::error_code& code = e.code();
+      const bool retryable =
+          core::IsTimeout(code) || code == std::errc::connection_refused ||
+          code == std::errc::connection_reset || code == std::errc::connection_aborted ||
+          code == std::errc::host_unreachable || code == std::errc::network_unreachable ||
+          code == std::errc::broken_pipe || code == std::errc::not_connected ||
+          code == llm::errc::provider_unavailable || code == llm::errc::rate_limited;
+      if (!retryable) return false;
+      const int allowed = core::IsTimeout(code)
                               ? std::min(attempts, std::max(1, retry_.max_timeout_attempts))
                               : attempts;
       if (i + 1 >= allowed) return false;
@@ -413,15 +423,9 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
       co_await AttemptAsync(request, ioc, cancel_token);
       co_return;
     } catch (const http::StatusError& e) {
-      const core::HttpRetryContext context{
-        .retry_after = e.retry_after(),
-        .body = e.body(),
-        .business_code = e.business_code(),
-      };
-      if (!should_retry(e, context)) throw;
+      if (!should_retry(e, e.retry_after(), e.body())) throw;
     } catch (const std::system_error& e) {
-      const core::HttpRetryContext context{};
-      if (!should_retry(e, context)) throw;
+      if (!should_retry(e, {}, {})) throw;
     }
     if (delay.has_value() && delay->count() > 0) {
       boost::asio::steady_timer timer(ioc);

@@ -46,7 +46,6 @@ class ResponsesProvider : public StreamingProvider {
                  const ChatRequest& request) override;
   void ResetTurnState() override;
   void FinishStream(const ChatRequest& request) override;
-  std::string_view StatusHint(unsigned status) const override;
   bool RefusesContinuation(const http::StatusError& failure) const override;
 
  private:

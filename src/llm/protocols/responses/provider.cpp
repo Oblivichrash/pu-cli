@@ -87,14 +87,6 @@ ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::Ht
     : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style),
       config_(std::move(config)) {}
 
-std::string_view ResponsesProvider::StatusHint(unsigned status) const {
-  if (status == 404) {
-    return "the product may not route this model to its responses endpoint; switch the protocol "
-           "or the model";
-  }
-  return {};
-}
-
 bool ResponsesProvider::RefusesContinuation(const http::StatusError& failure) const {
   return config_.route && config_.route->RefusesContinuation(failure);
 }
