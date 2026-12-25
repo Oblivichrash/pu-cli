@@ -141,6 +141,7 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
   if (config_.frequency_penalty) req.as_object()["frequency_penalty"] = *config_.frequency_penalty;
   if (config_.presence_penalty) req.as_object()["presence_penalty"] = *config_.presence_penalty;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
+  if (config_.top_k) req.as_object()["top_k"] = *config_.top_k;
   if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
   if (config_.response_schema) {
     req.as_object()["response_format"] = boost::json::value{

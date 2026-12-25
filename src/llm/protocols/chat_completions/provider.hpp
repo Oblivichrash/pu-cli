@@ -44,6 +44,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::optional<float> frequency_penalty;
     std::optional<float> presence_penalty;
     std::optional<int> seed;
+    std::optional<int> top_k;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
     products::NativeReasoning reasoning;
