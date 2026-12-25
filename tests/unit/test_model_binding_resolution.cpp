@@ -259,7 +259,7 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-workbuddy-key");
 }
 
-TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
+TEST_CASE("A session this build cannot read is backed up", "[model-binding]") {
   EndpointSourceFixture fixture;
   const fs::path session_path = fixture.root() / ".pu" / "session.json";
   const fs::path backup_path = fixture.root() / ".pu" / "session.json.bak";
@@ -278,7 +278,7 @@ TEST_CASE("A session this build cannot read is discarded", "[model-binding]") {
     runtime.Shutdown();
   }
 
-  REQUIRE_FALSE(fs::exists(backup_path));
+  REQUIRE(fs::exists(backup_path));
   REQUIRE_FALSE(fs::exists(session_path));
 }
 

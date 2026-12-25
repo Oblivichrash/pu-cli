@@ -70,14 +70,25 @@ struct Runtime::Impl {
 
 namespace {
 
-void DiscardUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
+void BackupUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
   std::error_code ec;
-  std::filesystem::remove(path, ec);
+  auto backup_path = path;
+  backup_path += ".bak";
+
+  std::filesystem::remove(backup_path, ec);
+  std::error_code rename_ec;
+  std::filesystem::rename(path, backup_path, rename_ec);
+  if (rename_ec) {
+    std::filesystem::remove(path, ec);
+    spdlog::error("failed to back up session.json: {}", rename_ec.message());
+  }
+
   spdlog::error(
       "session.json cannot be loaded by this build, so it is discarded and a fresh conversation starts.\n"
       "  file:    {}\n"
+      "  backup:  {}\n"
       "  reason:  {}",
-      path.string(), reason);
+      path.string(), backup_path.string(), reason);
 }
 
 std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) {
@@ -91,7 +102,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
     try {
       file >> j;
     } catch (const std::exception& e) {
-      DiscardUnreadableSession(path, std::string("body does not parse: ") + e.what());
+      BackupUnreadableSession(path, std::string("body does not parse: ") + e.what());
       return nullptr;
     }
   }
@@ -109,7 +120,7 @@ std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) 
   } else {
     reason = "history is not node storage";
   }
-  DiscardUnreadableSession(path, reason);
+  BackupUnreadableSession(path, reason);
   return nullptr;
 }
 
