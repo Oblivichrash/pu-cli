@@ -190,15 +190,18 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
     HandleOutputItemDone(j);
   } else if (type == "response.output_text.delta") {
     HandleTextDelta(j, request);
+  } else if (type == "response.reasoning_summary_text.delta" ||
+             type == "response.reasoning_text.delta") {
+    const bool starts_block = !reasoning_part_open_;
+    reasoning_part_open_ = true;
+    AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
+  } else if (type == "response.reasoning_summary_part.added" ||
+             type == "response.reasoning_summary_part.done" ||
+             type == "response.reasoning_text.done") {
+    reasoning_part_open_ = false;
   } else if (type.starts_with("response.reasoning")) {
-    if (type == "response.reasoning_summary_text.delta") {
-      const bool starts_block = !reasoning_part_open_;
-      reasoning_part_open_ = true;
-      AppendReasoning(json::ValueOrDefault<std::string>(j, "delta", ""), request, starts_block);
-    } else if (type == "response.reasoning_summary_part.added" ||
-               type == "response.reasoning_summary_part.done") {
-      reasoning_part_open_ = false;
-    }
+    static const std::array<std::string_view, 4> kKnownEventKeys = {"type", "response", "sequence_number", "event_id"};
+    NoteUnreadKeys(j, "event", kKnownEventKeys);
   } else if (type == "response.completed") {
     HandleCompleted(j);
   } else if (type != "response.created" && type != "response.in_progress" &&

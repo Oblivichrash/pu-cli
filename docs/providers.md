@@ -36,7 +36,7 @@ A listed route states what the product currently declares and is the support mat
 | Finish | `done_reason` | `finish_reason` | `stop_reason` |
 | Usage | final `prompt_eval_count` / `eval_count` | `usage` object | `input_tokens` / `output_tokens` |
 
-`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [docs/runtime.md](runtime.md#responses-api-remote-state).
+`responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [docs/runtime.md](runtime.md#responses-api-remote-state). Reasoning is read from both `response.reasoning_summary_text.delta` and `response.reasoning_text.delta`.
 
 The canonical reasoning contract and the native vocabulary observations are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
 

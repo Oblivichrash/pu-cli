@@ -243,6 +243,35 @@ TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   CHECK(reasoning[1]->text == "Second thought.");
 }
 
+TEST_CASE("ResponsesProvider emits NIM reasoning_text deltas in order", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.created","response":{"model":"nvidia/nemotron-3.5-super-vl-120b-a12b"}})",
+                            R"({"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[],"status":"in_progress"}})",
+                            R"({"type":"response.content_part.added","part":{"type":"reasoning_text","text":""}})",
+                            R"({"type":"response.reasoning_text.delta","delta":"The "})",
+                            R"({"type":"response.reasoning_text.delta","delta":"user asks 2+2."})",
+                            R"({"type":"response.reasoning_text.done","text":"The user asks 2+2."})",
+                            R"({"type":"response.content_part.done","part":{"type":"reasoning_text","text":"The user asks 2+2."}})",
+                            R"({"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_1","summary":[],"content":[{"type":"reasoning_text","text":"The user asks 2+2."}],"status":"completed"}})",
+                            R"({"type":"response.output_item.added","item":{"type":"message","id":"msg_1","role":"assistant","status":"in_progress"}})",
+                            R"({"type":"response.content_part.added","part":{"type":"output_text","text":""}})",
+                            R"({"type":"response.output_text.delta","delta":"4"})",
+                            R"({"type":"response.output_text.done","text":"4"})",
+                            R"({"type":"response.content_part.done","part":{"type":"output_text","text":"4"}})",
+                            R"({"type":"response.output_item.done","item":{"type":"message","id":"msg_1","role":"assistant","status":"completed"}})",
+                            R"({"type":"response.completed","response":{"id":"resp_nim","status":"completed","usage":{"input_tokens":20,"output_tokens":8,"total_tokens":28,"output_tokens_details":{"reasoning_tokens":7}}}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.Content() == "4");
+  REQUIRE(result.output_blocks.size() == 2);
+  REQUIRE(result.output_blocks[0].kind == OutputBlock::Kind::kReasoning);
+  REQUIRE(result.output_blocks[0].text == "The user asks 2+2.");
+  REQUIRE(result.output_blocks[1].kind == OutputBlock::Kind::kText);
+  REQUIRE(result.output_blocks[1].text == "4");
+}
+
 TEST_CASE("ResponsesProvider ignores an incomplete run that carries no usable text", "[responses]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
