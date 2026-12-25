@@ -7,6 +7,9 @@
 #include "pu/session/message.hpp"
 
 #include "pu/llm/error.hpp"
+#include "pu/core/status_error.hpp"
+#include "core/http_error.hpp"
+#include "products/support.hpp"
 #include "llm/protocols/responses/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include <system_error>
@@ -152,6 +155,7 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
   config.address = "https://api.openai.com/v1";
   config.api_key = "test-key";
   config.protocol = products::Protocol::kResponses;
+  config.route = products::MakeNimRoute();
   Harness harness(config);
 
   std::vector<std::string> bodies;
@@ -160,9 +164,10 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw std::system_error{pu::llm::errc::provider_refused,
-                                  "HTTP error 501: Validation: "
-                                  "`previous_response_id` is not supported."};
+          throw http::StatusError{http::errc::not_implemented, 501,
+                                  "Validation: `previous_response_id` is not supported.",
+                                  "https://integrate.api.nvidia.com/v1/responses",
+                                  R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -187,4 +192,66 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
   REQUIRE(bodies[1].find("previous_response_id") == std::string::npos);
   REQUIRE(bodies[1].find("Hello") != std::string::npos);
   REQUIRE_FALSE(result.response_id.has_value());
+  REQUIRE(result.remote_state_refused);
+
+  Executor executor;
+  Toolbox toolbox;
+  Conversation conversation;
+  Continuation slot;
+  slot.response_id = "resp_gone";
+  slot.fingerprint = "openai|responses|gpt-5|https://api.openai.com/v1";
+
+  const ExecutionResult resumed = executor.Execute(
+      "Hello", conversation,
+      {.provider = &harness.Underlying(),
+       .toolbox = &toolbox,
+       .continuation = &slot,
+       .endpoint_fingerprint = "openai|responses|gpt-5|https://api.openai.com/v1"});
+  REQUIRE(resumed.remote_state_resumed);
+  REQUIRE(resumed.remote_state_refused);
+  REQUIRE_FALSE(resumed.response_id.has_value());
+  REQUIRE(slot.response_id.empty());
+}
+
+TEST_CASE("a generic HTTP failure does not replay the continuation as a refusal",
+          "[executor][continuation]") {
+  using Harness = ProviderHarness<ResponsesProvider, ResponsesProvider::Config>;
+
+  ResponsesProvider::Config config;
+  config.model = "gpt-5";
+  config.address = "https://api.openai.com/v1";
+  config.api_key = "test-key";
+  config.protocol = products::Protocol::kResponses;
+  config.route = products::MakeOpenAiRoute();
+  Harness harness(config);
+
+  std::vector<std::string> bodies;
+  harness.Mock().simulate_response =
+      [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
+                std::function<size_t(char*, size_t)> cb) {
+        bodies.push_back(body);
+        if (body.find("previous_response_id") != std::string::npos) {
+          throw http::StatusError{http::errc::not_implemented, 501,
+                                  "Not Implemented",
+                                  "https://api.openai.com/v1/responses",
+                                  R"({"error":{"message":"Not Implemented"}})"};
+        }
+        const std::string chunk =
+            "data: " + std::string(
+                           R"({"type":"response.completed","response":{"id":"resp_whole","status":"completed"}})") +
+            "\n\n";
+        cb(const_cast<char*>(chunk.data()), chunk.size());
+      };
+
+  ChatMessage hello;
+  hello.id = 1;
+  hello.timestamp = "now";
+  hello.role = "user";
+  hello.SetText("Hello");
+  std::vector<ChatMessage> history = {hello};
+  ChatRequest request(history, {});
+  request.previous_response_id = "resp_gone";
+
+  REQUIRE_THROWS_AS(harness.SendAsync(request), http::StatusError);
+  REQUIRE(bodies.size() == 1);
 }

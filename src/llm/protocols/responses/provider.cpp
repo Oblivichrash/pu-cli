@@ -95,6 +95,10 @@ std::string_view ResponsesProvider::StatusHint(unsigned status) const {
   return {};
 }
 
+bool ResponsesProvider::RefusesContinuation(const http::StatusError& failure) const {
+  return config_.route && config_.route->RefusesContinuation(failure);
+}
+
 std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   const std::span<const ChatMessage> history = request.history;
   const std::span<const ToolDefinition> tools = request.tools;
@@ -276,6 +280,11 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
       json::ValueOrDefault<std::string>(response, "status", acc_.finish_reason);
   if (json::HasKey(response, "id") && response.at("id").is_string()) {
     acc_.response_id = boost::json::value_to<std::string>(response.at("id"));
+    // Deltas arrived before the completion event named the response, so attach
+    // the handle to the blocks already accumulated for this reply.
+    for (OutputBlock& block : acc_.output_blocks) {
+      if (!block.response_id) block.response_id = acc_.response_id;
+    }
   }
 
   if (json::HasKey(response, "usage") && response.at("usage").is_object()) {

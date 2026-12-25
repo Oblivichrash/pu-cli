@@ -8,6 +8,7 @@
 
 #include <boost/json.hpp>
 
+#include "pu/core/status_error.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -38,6 +39,13 @@ class RouteAdapter {
   virtual llm::errc ClassifyError(std::string_view native_code) const {
     (void)native_code;
     return llm::errc{};
+  }
+  // Whether this product's own HTTP failure says the continuation handle was
+  // refused. The rule belongs to the product; the generic layer only hands over
+  // the error it caught and replays when the product says so.
+  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+    (void)failure;
+    return false;
   }
   // Product-specific pricing. Returns nullopt when this route does not price turns.
   virtual std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const {

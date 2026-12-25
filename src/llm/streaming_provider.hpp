@@ -14,6 +14,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
@@ -48,6 +49,10 @@ class StreamingProvider : public LLMProvider {
   virtual std::string_view StatusHint(unsigned status) const {
     (void)status;
     return {};
+  }
+  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+    (void)failure;
+    return false;
   }
 
  protected:
@@ -97,6 +102,7 @@ class StreamingProvider : public LLMProvider {
     std::string response_model;
     std::optional<TokenUsage> usage;
     std::optional<std::string> response_id;
+    bool remote_state_refused = false;
 
     ChatResult IntoResult() &&;
   };

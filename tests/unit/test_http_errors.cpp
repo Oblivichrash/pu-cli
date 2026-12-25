@@ -8,7 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/beast_http_client.hpp"
-#include "core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>

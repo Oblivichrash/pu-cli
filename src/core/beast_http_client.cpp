@@ -2,7 +2,7 @@
 #include "core/beast_http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/platform.hpp"
-#include "core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 #include "core/text.hpp"
 #include "core/url.hpp"
 #include "core/upstream_failure.hpp"

@@ -47,6 +47,7 @@ class ResponsesProvider : public StreamingProvider {
   void ResetTurnState() override;
   void FinishStream(const ChatRequest& request) override;
   std::string_view StatusHint(unsigned status) const override;
+  bool RefusesContinuation(const http::StatusError& failure) const override;
 
  private:
   void HandleEvent(const boost::json::value& j, const ChatRequest& request);

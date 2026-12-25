@@ -4,7 +4,7 @@
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "llm/streaming_provider.hpp"
-#include "core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 
 #include "pu/core/json.hpp"
 #include "core/sse_parser.hpp"
@@ -169,6 +169,7 @@ ChatResult StreamingProvider::Accumulators::IntoResult() && {
   result.response_id = std::move(response_id);
   result.finish_reason = std::move(finish_reason);
   result.model = std::move(response_model);
+  result.remote_state_refused = remote_state_refused;
   return result;
 }
 
@@ -299,6 +300,10 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
   } catch (const http::StatusError& e) {
     if (delivered_this_attempt_ || saw_data_event_) throw;
 
+    if (request.previous_response_id && RefusesContinuation(e)) {
+      throw;
+    }
+
     if (handle_refusal(e)) {
       // refused key handled; resend without it below
     } else {
@@ -356,8 +361,11 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
     bool replay = false;
     try {
       std::rethrow_exception(failure);
-    } catch (const std::system_error& e) {
-      if (!request.previous_response_id || delivered_this_turn_) throw;
+    } catch (const http::StatusError& e) {
+      if (!request.previous_response_id || delivered_this_turn_ ||
+          !RefusesContinuation(e)) {
+        throw;
+      }
       spdlog::debug("{} refused the continuation ({}); replaying the local history", LogTag(),
                     e.what());
       replay = true;
@@ -367,6 +375,8 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
       whole.previous_response_id.reset();
       co_await RunWithRetryAsync(whole, ioc, cancel_token);
       acc_.response_id.reset();
+      for (OutputBlock& block : acc_.output_blocks) block.response_id.reset();
+      acc_.remote_state_refused = true;
     }
   }
 

@@ -41,7 +41,7 @@ std::unique_ptr<products::ModelLister> MakeOllamaNativeLister(products::Reasonin
 std::unique_ptr<products::ModelLister> MakeMessagesLister(products::ReasoningDialect d);
 std::unique_ptr<products::ModelLister> MakeNimLister(products::ReasoningDialect d);
 
-class StandardRouteAdapter final : public products::RouteAdapter {
+class StandardRouteAdapter : public products::RouteAdapter {
  public:
   StandardRouteAdapter(ModelListerFactory make_listing, products::ReasoningDialect dialect)
       : make_listing_(make_listing), dialect_(std::move(dialect)) {}
@@ -83,10 +83,7 @@ inline std::shared_ptr<products::RouteAdapter> MakeOpenAiRoute() {
                                                 products::NoneEffortDialect(true));
 }
 
-inline std::shared_ptr<products::RouteAdapter> MakeNimRoute() {
-  return std::make_shared<StandardRouteAdapter>(&MakeNimLister,
-                                                products::NoneEffortDialect(false));
-}
+std::shared_ptr<products::RouteAdapter> MakeNimRoute();
 
 inline std::shared_ptr<products::RouteAdapter> MakeLlamaCppRoute() {
   return std::make_shared<StandardRouteAdapter>(&MakeOpenAICompatibleLister,

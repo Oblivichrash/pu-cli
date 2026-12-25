@@ -6,7 +6,7 @@
 #include "tests/mocks/provider_harness.hpp"
 
 #include "pu/llm/error.hpp"
-#include "core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>

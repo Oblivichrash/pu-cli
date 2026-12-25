@@ -7,8 +7,10 @@
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "core/status_error.hpp"
+#include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
+#include "core/http_error.hpp"
+#include "products/support.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -200,6 +202,23 @@ TEST_CASE("ResponsesProvider sends temperature in the request body", "[responses
   REQUIRE(std::abs(sent - 0.3) < 0.01);
 }
 
+TEST_CASE("ResponsesProvider carries the server response id on emitted blocks", "[responses]") {
+  Harness harness(RemoteConfig());
+  Play(harness.Mock(), {
+                            R"({"type":"response.output_text.delta","delta":"OK"})",
+                            R"({"type":"response.completed","response":{"id":"resp_789","status":"completed"}})",
+                        });
+
+  const ChatResult result = harness.Send();
+  REQUIRE(result.response_id == std::optional<std::string>("resp_789"));
+  REQUIRE(result.output_blocks.size() == 1);
+  REQUIRE(result.output_blocks[0].response_id == std::optional<std::string>("resp_789"));
+  const boost::json::value encoded = OutputBlockToJson(result.output_blocks[0]);
+  REQUIRE(encoded.at("response_id") == "resp_789");
+  const OutputBlock decoded = OutputBlockFromJson(encoded);
+  REQUIRE(decoded.response_id == std::optional<std::string>("resp_789"));
+}
+
 TEST_CASE("ResponsesProvider keeps reasoning summary in order", "[responses]") {
   Harness harness(RemoteConfig());
   Play(harness.Mock(), {
@@ -286,14 +305,19 @@ TEST_CASE("ResponsesProvider reads a response id from completion", "[responses]"
 }
 
 TEST_CASE("A refused continuation is asked again whole", "[responses]") {
-  Harness harness(RemoteConfig());
+  ResponsesProvider::Config config = RemoteConfig();
+  config.route = products::MakeNimRoute();
+  Harness harness(config);
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::http::StatusError{pu::llm::errc::provider_refused, 404, "page not found"};
+          throw pu::http::StatusError{http::errc::not_implemented, 501,
+                                      "Validation: `previous_response_id` is not supported.",
+                                      "https://integrate.api.nvidia.com/v1/responses",
+                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -341,16 +365,19 @@ TEST_CASE("A 404 on the responses route says what it usually means", "[responses
 }
 
 TEST_CASE("A product that refuses continuations stops being offered one", "[responses]") {
-  Harness harness(RemoteConfig());
+  ResponsesProvider::Config config = RemoteConfig();
+  config.route = products::MakeNimRoute();
+  Harness harness(config);
   std::vector<std::string> bodies;
   harness.Mock().simulate_response =
       [&bodies](const std::string&, const std::string& body, const std::vector<std::string>&,
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw std::system_error{
-              pu::llm::errc::provider_refused,
-              "HTTP error 501: Validation: `previous_response_id` is not supported."};
+          throw pu::http::StatusError{http::errc::not_implemented, 501,
+                                      "Validation: `previous_response_id` is not supported.",
+                                      "https://integrate.api.nvidia.com/v1/responses",
+                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
         }
         const std::string chunk =
             "data: " + std::string(

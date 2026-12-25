@@ -322,6 +322,9 @@ struct ChatResult {
   std::string finish_reason;
   std::string model;
   std::optional<std::string> response_id;
+  // Set when a provider refused a previous_response_id handle and replayed the
+  // local history whole. The reply earned that way carries no continuation handle.
+  bool remote_state_refused = false;
 
   // What the provider sent this turn that no parser read, by dotted path with the value it
   // carried (capped). The turn's record keeps it, so a product's new field is data rather

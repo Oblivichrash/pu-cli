@@ -755,7 +755,7 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
         ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
   }
-    if (config::EnablesTool(agent, "read_file"))
+  if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
   if (config::EnablesTool(agent, "edit"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::EditTool>());

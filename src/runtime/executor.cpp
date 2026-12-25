@@ -299,6 +299,12 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     MergeUnread(result.unread, chat_result.unread);
     result.response_id = chat_result.response_id;
     result.remote_state_resumed = request.previous_response_id.has_value();
+    result.remote_state_refused = chat_result.remote_state_refused;
+    if (result.response_id) {
+      for (OutputBlock& block : partial_blocks_) {
+        if (!block.response_id) block.response_id = *result.response_id;
+      }
+    }
     co_return ProviderCall{.reply = std::move(chat_result), .outcome = ProviderOutcome::kReplied};
   } catch (const std::system_error& e) {
     if (turn.continuation != nullptr) turn.continuation->response_id.clear();

@@ -328,7 +328,7 @@ TEST_CASE("Two products answer two protocols, and each route keeps its own addre
   REQUIRE(products::CarriesProtocol(products::ProductId::kNim, products::Protocol::kResponses));
   REQUIRE(products::DefaultAddressFor(products::ProductId::kNim, products::Protocol::kResponses) ==
           "https://integrate.api.nvidia.com/v1");
-  CHECK(llm::SupportsServerState(
+  CHECK_FALSE(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kNim, products::Protocol::kResponses)));
   CHECK(llm::SupportsServerState(
       products::RouteSpecFor(products::ProductId::kOpenAI, products::Protocol::kResponses)));
