@@ -582,9 +582,11 @@ TEST_CASE("edit replaces first occurrence and reports location", "[edit]") {
   REQUIRE(matches[0].get_object().at("line").get_double() == 1.0);
   REQUIRE(matches[0].get_object().at("column").get_double() == 1.0);
 
-  std::ifstream in(tmpdir / "notes.txt");
-  std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  REQUIRE(updated == "FOO bar\nfoo baz\nfoo qux\n");
+  {
+    std::ifstream in(tmpdir / "notes.txt");
+    std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(updated == "FOO bar\nfoo baz\nfoo qux\n");
+  }
 
   std::filesystem::remove_all(tmpdir);
 }
@@ -623,9 +625,11 @@ TEST_CASE("edit replaces all occurrences and reports all locations", "[edit]") {
   REQUIRE(matches[2].get_object().at("line").get_double() == 3.0);
   REQUIRE(matches[2].get_object().at("column").get_double() == 1.0);
 
-  std::ifstream in(tmpdir / "notes.txt");
-  std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  REQUIRE(updated == "FOO bar\nFOO baz\nFOO qux\n");
+  {
+    std::ifstream in(tmpdir / "notes.txt");
+    std::string updated((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(updated == "FOO bar\nFOO baz\nFOO qux\n");
+  }
 
   std::filesystem::remove_all(tmpdir);
 }
