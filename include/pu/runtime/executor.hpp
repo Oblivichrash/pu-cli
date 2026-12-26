@@ -180,6 +180,10 @@ class Executor {
   // stays at the call site.
   static void RefuseTurn(ExecutionResult& result, std::string message);
 
+  // Mechanism: record a turn failure (caught exception) in an ExecutionResult.
+  // Strategy (what failed and why) stays at the call site.
+  static void FailTurn(ExecutionResult& result, std::error_code code, std::string message);
+
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 

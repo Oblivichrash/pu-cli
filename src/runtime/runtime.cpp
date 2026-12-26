@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
 #include "pu/core/cancellation.hpp"
+#include "core/error.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
 
@@ -599,17 +600,13 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     SaveCurrentSession();
     co_return result;
   } catch (const boost::system::system_error& e) {
-    result.has_error = true;
-    result.error_code = e.code();
-    result.error_message = e.what();
+    Executor::FailTurn(result, e.code(), e.what());
     co_return result;
   } catch (const std::exception& e) {
-    result.has_error = true;
-    result.error_message = e.what();
+    Executor::FailTurn(result, core::errc::invalid_request, e.what());
     co_return result;
   } catch (...) {
-    result.has_error = true;
-    result.error_message = "unknown exception";
+    Executor::FailTurn(result, core::errc::invalid_request, "unknown exception");
     co_return result;
   }
 }
