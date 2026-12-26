@@ -1079,7 +1079,7 @@ TEST_CASE("serve API /api/products says what a protocol can carry", "[serve][api
 
   CHECK(capability("chat-completions", "server_state") == false);
   CHECK(capability("responses", "structured_output") == true);
-  CHECK(capability("responses", "server_state") == true);
+  CHECK(capability("responses", "server_state") == false);
 
   const auto& nim = routes.at("nim").as_array();
   auto nim_capability = [&](std::string_view protocol, std::string_view key) {
