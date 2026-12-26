@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/support.hpp"
 
+#include "products/catalogue.hpp"
+
 #include <array>
+#include <memory>
 #include <string_view>
 
 namespace pu::products {
 namespace {
 
-// What hosted NIM's own 501 says when a route offers a handle it does not
-// support. The rule is the product's; nothing outside src/products reads it.
+// NIM's 501 means a route refuses a continuation handle it does not support.
 bool NimRefusesContinuation(const http::StatusError& failure) {
   if (failure.status() != 501) return false;
   const auto says = [](std::string_view text) {
@@ -27,12 +29,34 @@ class NimRouteAdapter final : public StandardRouteAdapter {
   }
 };
 
-// The Anthropic messages protocol carries no effort vocabulary. Until NIM
-// publishes a thinking contract for /v1/messages, leave reasoning unconfigured.
-std::shared_ptr<products::RouteAdapter> MakeNimMessagesRoute() {
+}  // namespace
+
+std::shared_ptr<products::RouteAdapter> MakeNimRoute() {
   return std::make_shared<NimRouteAdapter>(&MakeNimLister,
-                                           products::ReasoningDialect{});
+                                           products::NoneEffortDialect(false));
 }
+
+// NIM /v1/messages uses AnthropicAuth (x-api-key + anthropic-version), not Bearer,
+// and carries no thinking contract (ReasoningControl::kNone).
+std::shared_ptr<products::RouteAdapter> MakeNimMessagesRoute() {
+  return std::make_shared<StandardRouteAdapter>(&MakeNimMessagesLister,
+                                                products::ReasoningDialect{});
+}
+
+std::unique_ptr<products::ModelLister> MakeNimMessagesLister(
+    products::ReasoningDialect dialect) {
+  return std::make_unique<ShapeModelLister>(
+      ShapeModelLister::Options{
+          .shape = products::CompatibleCatalogShape(),
+          .dialect = std::move(dialect),
+          .url = [](const std::string& address) { return address + "/v1/models"; },
+          .headers = {},
+          .auth = llm::AnthropicAuth(),
+          .parser = {},
+      });
+}
+
+namespace {
 
 const std::array<products::RouteSpec, 3> kRoutes = {{
     ListedRoute(products::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
@@ -61,11 +85,6 @@ const std::array<products::RouteSpec, 3> kRoutes = {{
 }};
 
 }  // namespace
-
-std::shared_ptr<products::RouteAdapter> MakeNimRoute() {
-  return std::make_shared<NimRouteAdapter>(&MakeNimLister,
-                                           products::NoneEffortDialect(false));
-}
 
 std::span<const products::Product> NimRows() {
   static const products::Product product = [] {
