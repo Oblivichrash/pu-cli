@@ -8,7 +8,6 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/status_error.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/llm_types.hpp"

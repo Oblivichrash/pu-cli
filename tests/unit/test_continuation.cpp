@@ -7,7 +7,6 @@
 #include "pu/session/message.hpp"
 
 #include "pu/llm/error.hpp"
-#include "pu/core/status_error.hpp"
 #include "core/http_error.hpp"
 #include "products/support.hpp"
 #include "llm/protocols/responses/provider.hpp"
@@ -164,10 +163,8 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw http::StatusError{http::errc::not_implemented, 501,
-                                  "Validation: `previous_response_id` is not supported.",
-                                  "https://integrate.api.nvidia.com/v1/responses",
-                                  R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
+          throw std::system_error{http::make_error_code(http::errc::not_implemented),
+                                  "Validation: `previous_response_id` is not supported."};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -231,10 +228,8 @@ TEST_CASE("a generic HTTP failure does not replay the continuation as a refusal"
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw http::StatusError{http::errc::not_implemented, 501,
-                                  "Not Implemented",
-                                  "https://api.openai.com/v1/responses",
-                                  R"({"error":{"message":"Not Implemented"}})"};
+          throw std::system_error{http::make_error_code(http::errc::not_implemented),
+                                  "Not Implemented"};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -252,6 +247,6 @@ TEST_CASE("a generic HTTP failure does not replay the continuation as a refusal"
   ChatRequest request(history, {});
   request.previous_response_id = "resp_gone";
 
-  REQUIRE_THROWS_AS(harness.SendAsync(request), http::StatusError);
+  REQUIRE_THROWS_AS(harness.SendAsync(request), std::system_error);
   REQUIRE(bodies.size() == 1);
 }

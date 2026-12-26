@@ -10,7 +10,6 @@
 #include <boost/beast/core/error.hpp>
 
 #include "core/beast_http_client.hpp"
-#include "pu/core/status_error.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>
@@ -57,17 +56,16 @@ TEST_CASE("A failure response reports what the server said", "[http][errors]") {
     const std::string message = e.what();
     REQUIRE(message.find("HTTP error 400") != std::string::npos);
     REQUIRE(message.find("maximum context length is 4096 tokens") != std::string::npos);
-    // The wire's own facts travel as fields, not as words to parse back out.
-    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
-    REQUIRE(carried != nullptr);
-    REQUIRE(carried->status() == 400);
+    // The status code is read from the error code value.
+    REQUIRE(e.code() == pu::http::errc::bad_request);
+    REQUIRE(e.code().value() == 400);
     REQUIRE(std::string(e.what()).find("HTTP error 400") != std::string::npos);
   }
 
   REQUIRE(received.empty());
 }
 
-TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]") {
+TEST_CASE("A 429 failure reports the peer's status and code", "[http][errors]") {
   namespace beast_http = boost::beast::http;
   pu::tests::FakeHttpServer server([](const beast_http::request<beast_http::string_body>&) {
     beast_http::response<beast_http::string_body> res;
@@ -84,11 +82,9 @@ TEST_CASE("The Retry-After a peer named travels on the error", "[http][errors]")
     Post(client, server.Port(), received);
     FAIL("expected std::system_error");
   } catch (const std::system_error& e) {
-    const auto* carried = dynamic_cast<const pu::http::StatusError*>(&e);
-    REQUIRE(carried != nullptr);
-    REQUIRE(carried->status() == 429);
     REQUIRE(e.code() == pu::http::errc::too_many_requests);
-    REQUIRE(carried->retry_after() == "30");
+    REQUIRE(e.code().value() == 429);
+    REQUIRE(std::string(e.what()).find("HTTP error 429") != std::string::npos);
   }
 }
 

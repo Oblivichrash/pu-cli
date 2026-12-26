@@ -2,7 +2,6 @@
 #include "core/beast_http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/platform.hpp"
-#include "pu/core/status_error.hpp"
 #include "core/text.hpp"
 #include "core/url.hpp"
 #include "core/http_error.hpp"
@@ -296,15 +295,17 @@ std::string SummarizeErrorBody(const std::string& body) {
   return one_line.substr(0, kMaxDetail) + "...";
 }
 
-// A status a provider answered with. The status itself is not the identity of the failure --
-// what a caller does about it is -- so it is read into an error once, here. The number, the
-// address, the peer's own words and the Retry-After travel on the error as fields, because
-// they exist only at this door and a reader that needs one should not parse the words back.
+// A status a provider answered with. The status itself is the identity of the
+// failure; what a caller does about it is decided at the capture site. The
+// request URL, response body and Retry-After are facts of this door and are
+// logged here, not carried on the error.
 [[noreturn]] inline void ThrowStatus(unsigned status, const std::string& url,
                                      const std::string& body, const std::string& retry_after) {
-  const std::error_code kind = std::error_code(static_cast<http::errc>(status));
   if (!body.empty()) spdlog::debug("HTTP {} error body: {}", status, body);
-  throw StatusError(kind, status, SummarizeErrorBody(body), url, body, retry_after);
+  if (!retry_after.empty()) spdlog::debug("HTTP {} retry-after: {}", status, retry_after);
+  throw std::system_error{http::make_error_code(static_cast<http::errc>(status)),
+                          "HTTP error " + std::to_string(status) + ": " +
+                              SummarizeErrorBody(body)};
 }
 
 }  // namespace

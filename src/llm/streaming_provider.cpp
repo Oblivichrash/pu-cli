@@ -5,7 +5,6 @@
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "llm/streaming_provider.hpp"
-#include "pu/core/status_error.hpp"
 
 #include "pu/core/json.hpp"
 #include "core/sse_parser.hpp"

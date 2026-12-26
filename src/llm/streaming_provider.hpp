@@ -14,7 +14,6 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
-#include "pu/core/status_error.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
