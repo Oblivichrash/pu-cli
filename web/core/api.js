@@ -33,3 +33,16 @@ function postJson(path, body) {
     body: JSON.stringify(body),
   });
 }
+
+async function postAudio(path, blob) {
+  const res = await fetch(PU.self.origin + path, {
+    method: "POST",
+    body: blob,
+  });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch (_) {}
+  if (!res.ok) throw new ApiError(res.status, body);
+  return body;
+}

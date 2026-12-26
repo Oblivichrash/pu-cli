@@ -57,6 +57,11 @@ const PU = {
   lastTurnModel: "",
   usageTotal: null,
 
+  transcriptionAvailable: false,
+  recording: false,
+  mediaRecorder: null,
+  audioChunks: [],
+
   composer: {
     composing: false,
     inputEl: null,

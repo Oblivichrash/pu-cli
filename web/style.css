@@ -436,6 +436,29 @@ main {
 }
 #attach { right: 42px; }
 #attach:hover { color: var(--ink); }
+
+#mic {
+  position: absolute;
+  bottom: 8px;
+  right: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+#mic:hover { color: var(--ink); }
+#mic.recording { color: var(--paper); background: var(--accent); }
+#mic.recording:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
+#mic:disabled { cursor: not-allowed; opacity: 0.5; }
+#mic .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #attach .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .msg-foot {

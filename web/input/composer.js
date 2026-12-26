@@ -42,6 +42,75 @@ function stopReply() {
   renderSendButton();
 }
 
+// Voice input: record through the browser, transcribe through /api/transcribe,
+// then place the words in the composer so the reader can edit before sending.
+async function startRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showNotice("This browser cannot record audio.");
+    return;
+  }
+  if (PU.recording) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const recorder = new MediaRecorder(stream);
+    PU.mediaRecorder = recorder;
+    PU.audioChunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) PU.audioChunks.push(event.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+    };
+    recorder.start(200);
+    PU.recording = true;
+    renderMicButton();
+  } catch (error) {
+    showNotice("Could not start recording: " + (error && error.message ? error.message : String(error)));
+  }
+}
+
+async function stopRecording() {
+  const recorder = PU.mediaRecorder;
+  if (!recorder || !PU.recording) return;
+  PU.recording = false;
+  renderMicButton();
+  return new Promise((resolve) => {
+    recorder.onstop = async () => {
+      try {
+        const blob = new Blob(PU.audioChunks, { type: "audio/webm" });
+        const body = await postAudio("/api/transcribe", blob);
+        const text = body && body.text ? String(body.text) : "";
+        if (text) {
+          const input = PU.composer.inputEl;
+          input.value = text;
+          resizeComposerInput();
+          input.focus();
+        }
+      } catch (error) {
+        showNotice("Transcription failed: " + (error && error.body && error.body.error
+          ? error.body.error
+          : error && error.message ? error.message : String(error)));
+      } finally {
+        PU.mediaRecorder = null;
+        PU.audioChunks = [];
+        resolve();
+      }
+    };
+    recorder.stop();
+  });
+}
+
+function renderMicButton() {
+  const btn = document.getElementById("mic");
+  if (!btn) return;
+  const available = PU.transcriptionAvailable === true;
+  btn.hidden = !available;
+  if (!available) return;
+  btn.classList.toggle("recording", PU.recording === true);
+  btn.setAttribute("aria-label", PU.recording ? "Stop recording" : "Record voice");
+  btn.title = PU.recording ? "Stop recording" : "Record voice";
+}
+
 function sendText(text, existing, forcedTurn, attachments) {
   if (!text && (!attachments || attachments.length === 0)) return false;
   if (!PU.ws || PU.ws.readyState !== WebSocket.OPEN) {

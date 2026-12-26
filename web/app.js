@@ -34,6 +34,29 @@ const followProtocol = () => {
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);
 PU.composer.sendBtn.addEventListener("click", sendMessage);
 
+const micBtn = document.getElementById("mic");
+if (micBtn) {
+  micBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    startRecording();
+  });
+  micBtn.addEventListener("mouseup", (e) => {
+    e.preventDefault();
+    stopRecording();
+  });
+  micBtn.addEventListener("mouseleave", () => {
+    if (PU.recording) stopRecording();
+  });
+  micBtn.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    startRecording();
+  }, { passive: false });
+  micBtn.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    stopRecording();
+  });
+}
+
 PU.composer.inputEl.addEventListener("compositionstart", () => { PU.composer.composing = true; });
 PU.composer.inputEl.addEventListener("compositionend", () => { PU.composer.composing = false; });
 PU.composer.inputEl.addEventListener("keydown", (e) => {

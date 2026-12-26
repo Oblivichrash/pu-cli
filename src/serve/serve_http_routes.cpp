@@ -474,6 +474,9 @@ boost::json::value ModelBindingAsJson(Call& call) {
   body["reasoning_budget"] = current.reasoning.budget_tokens
                                  ? boost::json::value(*current.reasoning.budget_tokens)
                                  : boost::json::value();
+  // The page offers the microphone only when this binding can reach a transcription route.
+  body["transcription_available"] =
+      !current.TranscriptionHost().empty() && !products::ProductTranscriptionPath(current.product).empty();
   return body;
 }
 

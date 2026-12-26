@@ -255,11 +255,13 @@ async function loadEndpoints() {
       reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
       reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
+    PU.transcriptionAvailable = binding.transcription_available === true;
     renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
                          binding.protocol || "");
     renderStatusTitles();
     PU.catalogueWanted = { product: PU.productShown, protocol: PU.protocolShown };
     pumpCatalogue();
+    if (typeof renderMicButton === "function") renderMicButton();
   } catch (e) {
     console.error("loadEndpoints error:", e);
     setModelBindingError(String(e && e.message ? e.message : e));
