@@ -17,11 +17,11 @@
   --ok: #4a7c59;
   --warn: #b5892a;
 
-  --avatar-size: 28px;
+  --input-height: 46px;
+  --avatar-size: var(--input-height);
   --avatar-gap: 8px;
   --avatar-room: calc(var(--avatar-size) + var(--avatar-gap));
   --gutter: max(var(--avatar-room), calc(50% - var(--column) / 2));
-  --input-height: 46px;
 
   --mono: "JetBrains Mono", "Cascadia Code", monospace;
 }
@@ -219,7 +219,11 @@ main {
   min-width: 0;
   text-align: left;
 }
-.msg.user > .msg-bubble,
+.msg.user > .msg-bubble {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+}
 .msg.assistant > .msg-bubble { width: 100%; }
 .msg.user.editing .msg-bubble { cursor: text; }
 .msg-avatar {
@@ -235,7 +239,7 @@ main {
   background: var(--user-bg);
   color: var(--ink-light);
 }
-.msg-avatar .icon { width: 16px; height: 16px; }
+.msg-avatar .icon { width: calc(var(--avatar-size) * 0.57); height: calc(var(--avatar-size) * 0.57); }
 .msg.assistant > .msg-avatar {
   left: calc(var(--gutter) - var(--avatar-room));
   background: var(--assistant-bg);
@@ -446,43 +450,36 @@ main {
 #composer-identity {
   position: absolute;
   top: 0;
-  bottom: 0;
   left: calc(var(--gutter) - var(--avatar-room));
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
   width: var(--avatar-size);
-  min-height: var(--input-height);
 }
-.composer-usage {
-  width: var(--avatar-size);
-  margin-top: 4px;
-}
-#composer-usage-fill.warn,
-#usage-fill.warn { background: var(--warn); }
-#composer-usage-fill.high,
-#usage-fill.high { background: var(--accent); }
 .composer-btn.agent-btn {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   width: var(--avatar-size);
-  min-height: var(--avatar-size);
+  height: var(--avatar-size);
   color: var(--ink-light);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--user-bg);
 }
 .agent-btn:hover { color: var(--ink); }
-.agent-btn .icon { width: 24px; height: 24px; }
+.agent-btn .icon { width: calc(var(--avatar-size) * 0.57); height: calc(var(--avatar-size) * 0.57); }
 .agent-btn .agent-badge {
   position: absolute;
-  right: 1px;
-  bottom: 1px;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--paper);
+  right: 2px;
+  bottom: 2px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--border);
 }
+.agent-btn.warn .agent-badge { background: var(--warn); }
+.agent-btn.high .agent-badge { background: var(--accent); }
 .agent-hover {
   position: absolute;
   left: 0;

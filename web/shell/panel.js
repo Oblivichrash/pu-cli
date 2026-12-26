@@ -23,7 +23,7 @@ const AGENT_STATUS_FIELDS = {
   usage: "agent-status-usage",
   tools: "panel-tools",
   fill: "usage-fill",
-  composerUsageFill: "composer-usage-fill",
+  agentBtn: "agent-open",
   hoverProduct: "agent-hover-product",
   hoverModel: "agent-hover-model",
   hoverContext: "agent-hover-context",
@@ -66,7 +66,6 @@ function renderComposerIdentity() {
   const hoverModel = document.getElementById(AGENT_STATUS_FIELDS.hoverModel);
   if (hoverProduct) hoverProduct.textContent = product || "—";
   if (hoverModel) hoverModel.textContent = model || "—";
-  renderContextBar();
   if (badge) {
     const hue = [...label].reduce((acc, ch) => (acc * 31 + ch.codePointAt(0)) % 360, 7);
     badge.style.background = product || model ? `hsl(${hue} 42% 52%)` : "var(--border)";
@@ -286,10 +285,13 @@ function renderContextBar() {
     fill.style.width = measure.ratio === null ? "0" : (measure.ratio * 100).toFixed(1) + "%";
     fill.className = measure.level;
   }
-  const composerFill = document.getElementById(AGENT_STATUS_FIELDS.composerUsageFill);
-  if (composerFill) {
-    composerFill.style.width = measure.ratio === null ? "0" : (measure.ratio * 100).toFixed(1) + "%";
-    composerFill.className = measure.level;
+  const agentBtn = document.getElementById(AGENT_STATUS_FIELDS.agentBtn);
+  if (agentBtn) {
+    agentBtn.classList.toggle("warn", measure.level === "warn");
+    agentBtn.classList.toggle("high", measure.level === "high");
+    agentBtn.title = measure.text
+        ? `Context ${measure.text}`
+        : "How much context the last reply ran against";
   }
   const hoverContext = document.getElementById(AGENT_STATUS_FIELDS.hoverContext);
   const hoverContextValue = document.getElementById(AGENT_STATUS_FIELDS.hoverContextValue);
