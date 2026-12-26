@@ -535,12 +535,10 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       const auto stored = impl_->pager.Attach(std::move(attachment.bytes), attachment.media_type,
                                         attachment.name);
       if (stored == nullptr) {
-        result.has_error = true;
-        result.error_message =
-            "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
+        Executor::RefuseTurn(result, "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
             std::to_string(impl_->pager.budget().max_payload_bytes) +
             "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
-            "something smaller";
+            "something smaller");
         co_return result;
       }
       ContentBlock block;
@@ -558,23 +556,11 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     // only be used on routes it declares. Absent (unknown) is not a refusal.
     const std::string endpoint_path =
         std::string(llm::ProtocolSpecFor(endpoint.protocol).endpoint_path);
-    if (!profile.supported_endpoints.empty() &&
-        std::none_of(profile.supported_endpoints.begin(), profile.supported_endpoints.end(),
-                     [&endpoint_path](const std::string& ep) {
-                       if (ep == endpoint_path) return true;
-                       if (ep == "/v1" + endpoint_path) return true;
-                       if (ep.size() > endpoint_path.size() &&
-                           ep.compare(ep.size() - endpoint_path.size(), endpoint_path.size(),
-                                      endpoint_path) == 0) {
-                         return true;
-                       }
-                       return false;
-                     })) {
-      result.has_error = true;
-      result.error_message = "model '" + endpoint.model + "' does not advertise the " +
-                             std::string(products::ProtocolName(endpoint.protocol)) +
-                             " endpoint (" + endpoint_path +
-                             ") in the catalogue's supported_endpoints";
+    if (!products::EndpointAdvertised(profile, endpoint_path)) {
+      Executor::RefuseTurn(result, "model '" + endpoint.model + "' does not advertise the " +
+                                     std::string(products::ProtocolName(endpoint.protocol)) +
+                                     " endpoint (" + endpoint_path +
+                                     ") in the catalogue's supported_endpoints");
       co_return result;
     }
 
@@ -585,8 +571,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
                                                 endpoint.response_schema,
                                                 endpoint.reasoning.effort, carried);
     if (capability_refusal.refused) {
-      result.has_error = true;
-      result.error_message = "model '" + endpoint.model + "' " + capability_refusal.message;
+      Executor::RefuseTurn(result, "model '" + endpoint.model + "' " + capability_refusal.message);
       co_return result;
     }
 

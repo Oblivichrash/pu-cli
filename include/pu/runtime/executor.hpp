@@ -176,6 +176,10 @@ class Executor {
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
 
+  // Mechanism: record a turn refusal in an ExecutionResult. Strategy (when and why)
+  // stays at the call site.
+  static void RefuseTurn(ExecutionResult& result, std::string message);
+
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }
 

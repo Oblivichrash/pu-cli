@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/json.hpp>
@@ -40,6 +41,9 @@ CapabilityRefusal RefuseUnsupportedCapabilities(
     const std::optional<boost::json::value>& response_schema,
     const std::optional<ReasoningEffort>& reasoning_effort,
     const std::vector<pu::ContentBlock>& carried);
+
+// Mechanism: does the profile advertise this endpoint path? Absent (empty) is not a refusal.
+bool EndpointAdvertised(const ModelProfile& profile, std::string_view endpoint_path);
 
 
 }  // namespace pu::products
