@@ -17,11 +17,13 @@
     <div class="brand">· 朴 ·</div>
 
     <div class="header-servers">
+      <span id="conn-dot" class="conn-dot" title="Connection"></span>
       <span id="server-current" class="server-current" title="The workspace this page is talking to">—</span>
+      <span id="conn-text" class="conn-text">connecting</span>
     </div>
     <div class="header-right">
 
-      <button id="config-open" title="Choose the endpoint and this session's settings" aria-label="Configure agent">
+      <button id="config-open" title="Session settings and tools" aria-label="Configure session">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -51,58 +53,84 @@
 
       <div id="composer">
 
-
         <div id="attach-strip" hidden></div>
-        <div id="composer-row">
+        <div id="composer-shell">
 
-          <button id="attach" type="button" aria-label="Attach a file" title="Attach an image or a file">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-            </svg>
-          </button>
+          <div id="composer-identity">
+            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Configure this model"
+                    aria-haspopup="true" aria-expanded="false" aria-controls="agent-status" aria-describedby="agent-hover">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0"/>
+              </svg>
+              <span id="agent-badge" class="agent-badge" aria-hidden="true"></span>
+            </button>
+            <div id="agent-hover" class="agent-hover" role="tooltip">
+              <div class="agent-hover-row"><span>Product</span><strong id="agent-hover-product">—</strong></div>
+              <div class="agent-hover-row"><span>Model</span><strong id="agent-hover-model">—</strong></div>
+            </div>
+            <div id="agent-status" class="agent-status" hidden>
+              <div class="agent-status-head">
+                <span id="agent-status-name" class="agent-status-name">—</span>
+                <button id="agent-status-configure" type="button" class="agent-status-configure">Configure</button>
+              </div>
+              <div class="agent-status-body">
+                <section class="agent-status-section">
+                  <div class="panel-title">Route</div>
+                  <div id="agent-status-route" class="agent-status-lines"></div>
+                </section>
+                <section class="agent-status-section">
+                  <div class="panel-title">Model</div>
+                  <div id="agent-status-model" class="agent-status-lines"></div>
+                </section>
+                <section class="agent-status-section">
+                  <div class="panel-title">Usage</div>
+                  <div id="agent-status-usage" class="agent-status-lines"></div>
+                </section>
+                <section class="agent-status-section">
+                  <div class="panel-title">Context</div>
+                  <span class="usage-bar" aria-hidden="true"><span id="usage-fill"></span></span>
+                </section>
+                <section class="agent-status-section">
+                  <div id="agent-status-tools-heading" class="panel-title">Tools</div>
+                  <ul id="panel-tools" class="tool-list"></ul>
+                </section>
+              </div>
+            </div>
+          </div>
 
-          <button id="mic" type="button" aria-label="Record voice" title="Record voice" hidden>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 14a4 4 0 0 0-4-4V6a4 4 0 0 0-8 0v6a4 4 0 0 0 8 0v-6a4 4 0 0 0-4-4z"/>
-              <path d="M12 19a7 7 0 0 0-7-7h14a7 7 0 0 0-7 7z"/>
-            </svg>
-          </button>
+          <div id="composer-row">
+            <button id="attach" class="composer-btn" type="button" aria-label="Add attachment" title="Add an image or a file">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 4v16"/>
+                <path d="M4 12h16"/>
+              </svg>
+            </button>
 
-          <input id="attach-file" type="file" multiple hidden>
-          <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
+            <button id="mic" class="composer-btn" type="button" aria-label="Record voice" title="Record voice" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <path d="M12 19v3"/>
+              </svg>
+            </button>
 
-          <button id="send" aria-label="Send" title="Send (Enter)">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path class="icon-send" d="m5 12 7-7 7 7"/>
-              <path class="icon-send" d="M12 19V5"/>
+            <input id="attach-file" type="file" multiple hidden>
+            <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
 
-              <path class="icon-stop" d="M6 6h12v12H6z" hidden/>
-            </svg>
-          </button>
+            <button id="send" class="composer-btn" aria-label="Send" title="Send (Enter)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path class="icon-send" d="m5 12 7-7 7 7"/>
+                <path class="icon-send" d="M12 19V5"/>
+
+                <path class="icon-stop" d="M6 6h12v12H6z" hidden/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </main>
 
-  </div>
-
-  <div id="status-bar">
-    <span class="status-item">
-      <span id="conn-dot" class="conn-dot" title="Connection"></span>
-      <span id="conn-text">connecting</span>
-    </span>
-    <span class="status-item" id="status-product"
-          title="The product that answers">—</span>
-    <span class="status-sep" aria-hidden="true">/</span>
-    <span class="status-item" id="status-model"
-          title="The model that answers">—</span>
-    <span class="status-right">
-      <span class="status-item" id="status-tools" title="Tools this agent can reach">—</span>
-
-      <span class="status-item usage" id="status-usage" title="What this session has spent">
-        <span id="usage-text">—</span>
-        <span class="usage-bar" aria-hidden="true"><span id="usage-fill"></span></span>
-      </span>
-    </span>
   </div>
 
   <dialog id="config-dialog" aria-labelledby="config-title">
@@ -202,10 +230,6 @@
         </button>
       </section>
 
-      <section class="config-section">
-        <div class="panel-title">Tools</div>
-        <ul id="panel-tools" class="tool-list"></ul>
-      </section>
       <div class="product-actions">
         <button id="config-save" type="button" class="product-button product-button-primary">Save</button>
       </div>

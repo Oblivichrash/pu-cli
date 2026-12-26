@@ -20,7 +20,9 @@ async function loadHistory() {
     const history = (await fetchJson("/api/history")).messages;
     if (gen !== PU.loadHistGen) return;
     if (!Array.isArray(history)) return;
-    for (const turn of groupHistory(history)) {
+    PU.composer.messagesEl.replaceChildren();
+    const turns = groupHistory(history);
+    for (const turn of turns) {
       if (turn.role === "system") {
         createSystemMessage(turn.text);
       } else if (turn.role === "user") {
@@ -31,8 +33,10 @@ async function loadHistory() {
       }
     }
     PU.chainLength = history.length;
-    const replies = groupHistory(history).filter((turn) => turn.role === "assistant" && turn.usage);
+    const replies = turns.filter((turn) => turn.role === "assistant" && turn.usage);
     if (replies.length > 0) showUsage(replies[replies.length - 1].usage);
+    renderAgentStatus();
+    PU.historyLoaded = true;
   } catch (_) {
   }
 }
@@ -85,7 +89,7 @@ function renderSettings(settings) {
     row.appendChild(settingControl(entry));
     rows.appendChild(row);
   }
-  renderStatusBar();
+  renderAgentStatus();
 }
 
 async function setSetting(name, control) {
@@ -127,11 +131,10 @@ async function loadSession() {
     if (label && data.server) label.textContent = data.server.name || "";
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
     setContextWindow(data.product, data.model_binding_model, data.context_window);
-    renderContextBar();
     renderSettings(data.settings);
     renderUsageTotal(data.usage_total);
     renderToolList(data.tools);
-    renderStatusBar();
+    renderAgentStatus();
   } catch (_) {}
 }
 

@@ -69,6 +69,7 @@ PU.composer.inputEl.addEventListener("keydown", (e) => {
   }
 });
 PU.composer.inputEl.addEventListener("input", resizeComposerInput);
+window.addEventListener("resize", resizeComposerInput);
 
 installAttachInput();
 

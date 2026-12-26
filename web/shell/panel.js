@@ -4,11 +4,6 @@
 
 const ENDPOINT_FIELDS = { type: "product-select", address: "model-binding-address" };
 
-function setText(id, text) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = text || "—";
-}
-
 function setSelectValue(id, value) {
   const el = document.getElementById(id);
   if (el) el.value = value || "";
@@ -21,6 +16,17 @@ function setAddressValue(address) {
   if (document.activeElement !== el) el.value = address || "";
 }
 
+const AGENT_STATUS_FIELDS = {
+  name: "agent-status-name",
+  route: "agent-status-route",
+  model: "agent-status-model",
+  usage: "agent-status-usage",
+  tools: "panel-tools",
+  fill: "usage-fill",
+  hoverProduct: "agent-hover-product",
+  hoverModel: "agent-hover-model",
+};
+
 function setModelBindingLabel(product, model, address) {
   if (product) PU.productShown = product;
   setSelectValue(ENDPOINT_FIELDS.type, PU.productShown);
@@ -29,64 +35,96 @@ function setModelBindingLabel(product, model, address) {
     PU.modelBindingAddressShown = address || "";
   }
   if (model) PU.modelBindingModelShown = model;
-  renderStatusBar();
-  renderContextBar();
+  renderAgentStatus();
 }
 
-function renderStatusBar() {
-  setText("status-product", PU.productShown || "");
-  setText("status-model", PU.modelBindingModelShown || "");
-
+function renderAgentStatus() {
+  renderComposerIdentity();
   renderContextBar();
   renderStatusTitles();
 }
 
+function renderComposerIdentity() {
+  const btn = document.getElementById("agent-open");
+  const badge = document.getElementById("agent-badge");
+  if (!btn) return;
+  const product = PU.productShown || "";
+  const model = PU.modelBindingModelShown || "";
+  const label = [product, model].filter(Boolean).join(" · ") || "Configure this model";
+  btn.setAttribute("aria-label", label);
+  const assistantLabel = [PU.modelBindingModelShown, PU.productShown].filter(Boolean).join(" · ") || "Assistant";
+  if (PU.composer.messagesEl) {
+    for (const avatar of PU.composer.messagesEl.querySelectorAll(".msg.assistant > .msg-avatar")) {
+      avatar.title = assistantLabel;
+      avatar.setAttribute("aria-label", assistantLabel);
+    }
+  }
+  const hoverProduct = document.getElementById(AGENT_STATUS_FIELDS.hoverProduct);
+  const hoverModel = document.getElementById(AGENT_STATUS_FIELDS.hoverModel);
+  if (hoverProduct) hoverProduct.textContent = product || "—";
+  if (hoverModel) hoverModel.textContent = model || "—";
+  if (badge) {
+    const hue = [...label].reduce((acc, ch) => (acc * 31 + ch.codePointAt(0)) % 360, 7);
+    badge.style.background = product || model ? `hsl(${hue} 42% 52%)` : "var(--border)";
+  }
+}
+
 function renderStatusTitles() {
-  const productEl = document.getElementById("status-product");
-  const modelEl = document.getElementById("status-model");
   const product = PU.productShown || "";
   const protocol = PU.modelBindingProtocolShown || PU.protocolShown || productDefaultProtocol(product);
   const address = PU.modelBindingAddressShown || routeAddress(product, protocol);
 
-  if (productEl) {
-    const lines = [`Product: ${product || "—"}`, `Protocol: ${protocol || "—"}`];
-    if (address) lines.push(`Address: ${address}`);
-    productEl.title = lines.join("\n");
-  }
+  const routeLines = [`Product: ${product || "—"}`, `Protocol: ${protocol || "—"}`];
+  if (address) routeLines.push(`Address: ${address}`);
+  setLines(AGENT_STATUS_FIELDS.route, routeLines);
 
-  if (modelEl) {
-    const lines = [`Model: ${PU.modelBindingModelShown || "—"}`];
-    const catalogue = modelCatalogueFor(product, protocol);
-    const entry = modelEntryFor(product, protocol);
-    if (!catalogue) {
-      lines.push("Catalogue: not loaded yet");
-    } else if (entry) {
-      lines.push("Catalogue: listed");
-    } else {
-      lines.push("Catalogue: not listed; this model is kept from the current endpoint");
-    }
-    if (entry) {
-      if (entry.label && entry.label !== entry.id) lines.push(`Name: ${entry.label}`);
-      if (entry.summary) lines.push(`Summary: ${entry.summary}`);
-      const caps = entry.capabilities || {};
-      const offered = modelCapabilityNames(caps);
-      if (offered) lines.push(`Supports: ${offered}`);
-      if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
-      const configured = contextWindowFor(product, PU.modelBindingModelShown);
-      const reported = Number(caps.max_input_tokens);
-      if (configured) {
-        lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
-        if (reported > 0 && reported !== configured) {
-          lines.push(`Catalogue reports ${reported.toLocaleString()} tokens`);
-        }
-      } else if (reported > 0) {
-        lines.push(`Context: not configured; catalogue reports ${reported.toLocaleString()} tokens`);
-      } else {
-        lines.push("Context: no window configured or reported");
+  const modelLines = [`Model: ${PU.modelBindingModelShown || "—"}`];
+  const catalogue = modelCatalogueFor(product, protocol);
+  const entry = modelEntryFor(product, protocol);
+  if (!catalogue) {
+    modelLines.push("Catalogue: not loaded yet");
+  } else if (entry) {
+    modelLines.push("Catalogue: listed");
+  } else {
+    modelLines.push("Catalogue: not listed; this model is kept from the current endpoint");
+  }
+  if (entry) {
+    if (entry.label && entry.label !== entry.id) modelLines.push(`Name: ${entry.label}`);
+    if (entry.summary) modelLines.push(`Summary: ${entry.summary}`);
+    const caps = entry.capabilities || {};
+    const offered = modelCapabilityNames(caps);
+    if (offered) modelLines.push(`Supports: ${offered}`);
+    if (caps.only_reasoning) modelLines.push("Reasoning only; plain text mode is not offered");
+    const configured = contextWindowFor(product, PU.modelBindingModelShown);
+    const reported = Number(caps.max_input_tokens);
+    if (configured) {
+      modelLines.push(`Context: configured ${configured.toLocaleString()} tokens`);
+      if (reported > 0 && reported !== configured) {
+        modelLines.push(`Catalogue reports ${reported.toLocaleString()} tokens`);
       }
-      if (caps.credits) lines.push(`Catalogue credits: ${caps.credits}`);
+    } else if (reported > 0) {
+      modelLines.push(`Context: not configured; catalogue reports ${reported.toLocaleString()} tokens`);
+    } else {
+      modelLines.push("Context: no window configured or reported");
     }
-    modelEl.title = lines.join("\n");
+    if (caps.credits) modelLines.push(`Catalogue credits: ${caps.credits}`);
+  }
+  setLines(AGENT_STATUS_FIELDS.model, modelLines);
+  setLines(AGENT_STATUS_FIELDS.name, [[product, PU.modelBindingModelShown || ""].filter(Boolean).join(" · ") || "—"]);
+}
+
+function setLines(id, lines) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = "";
+  for (const line of lines) {
+    const row = document.createElement("div");
+    if (line === "") {
+      row.className = "agent-status-sep";
+    } else {
+      row.textContent = line;
+    }
+    el.appendChild(row);
   }
 }
 
@@ -183,8 +221,7 @@ function showUsage(payload) {
     PU.lastTurnProduct = "";
     PU.lastTurnModel = "";
     PU.lastTurnLine = "";
-    renderStatusBar();
-    renderContextBar();
+    renderAgentStatus();
     return;
   }
   PU.lastTurnLine =
@@ -195,8 +232,7 @@ function showUsage(payload) {
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
   PU.lastTurnProduct = String(payload.product || "");
   PU.lastTurnModel = String(payload.model || "");
-  renderStatusBar();
-  renderContextBar();
+  renderAgentStatus();
 }
 
 function spentTokens(total) {
@@ -226,25 +262,10 @@ function elapsedLine(ms) {
 }
 
 function renderContextBar() {
-  const fill = document.getElementById("usage-fill");
-  const barEl = document.getElementById("status-usage");
-  if (!fill || !barEl) return;
+  const fill = document.getElementById(AGENT_STATUS_FIELDS.fill);
+  if (!fill) return;
 
-  // The figure is what the session has spent, not what the last reply happened to
-  // carry. An empty last reply used to leave the status bar reading "0 tok" beside
-  // a tooltip holding the real total.
-  const spent = spentTokens(PU.usageTotal);
-  if (!Number.isFinite(spent)) {
-    setText("usage-text", "—");
-    fill.style.width = "0";
-    fill.className = "";
-    barEl.className = "status-item usage";
-    barEl.title = "What this session has spent";
-    return;
-  }
-  setText("usage-text", `${spent.toLocaleString()} tok`);
-
-  // The bar still gauges one reply against the model's window: a session total is
+  // The bar gauges one reply against the model's window: a session total is
   // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
   const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
@@ -252,20 +273,15 @@ function renderContextBar() {
   if (!Number.isFinite(prompt) || !window) {
     fill.style.width = "0";
     fill.className = "";
-    barEl.className = "status-item usage";
   } else {
     const ratio = Math.min(prompt / window, 1);
     fill.style.width = (ratio * 100).toFixed(1) + "%";
-    const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
-    fill.className = level;
-    barEl.className = "status-item usage" + (level ? " " + level : "");
+    fill.className = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
   }
-  renderUsageTitle();
+  renderUsageLines();
 }
 
-function renderUsageTitle() {
-  const barEl = document.getElementById("status-usage");
-  if (!barEl) return;
+function renderUsageLines() {
   const lines = [];
 
   const prompt = PU.lastTurnPrompt;
@@ -313,8 +329,15 @@ function renderUsageTitle() {
     }
   }
 
+  const spent = spentTokens(total);
+  if (Number.isFinite(spent)) lines.push(`Spent  ·  ${spent.toLocaleString()} tok`);
   if (lines.length === 0) lines.push("What this session has spent");
-  barEl.title = lines.join("\n");
+
+  const fill = document.getElementById(AGENT_STATUS_FIELDS.fill);
+  const usageEl = document.getElementById(AGENT_STATUS_FIELDS.usage);
+  if (usageEl) usageEl.className = "agent-status-lines usage" +
+    (fill && fill.className ? " " + fill.className : "");
+  setLines(AGENT_STATUS_FIELDS.usage, lines);
 }
 
 function renderUsageTotal(total) {
@@ -328,9 +351,8 @@ function renderToolList(tools) {
   list.replaceChildren();
 
   const count = Array.isArray(tools) ? tools.length : 0;
-  setText("status-tools", count === 0 ? "no tools" : `${count} tool${count === 1 ? "" : "s"}`);
-  const toolsEl = document.getElementById("status-tools");
-  if (toolsEl && count > 0) toolsEl.title = tools.join(", ");
+  const heading = document.getElementById("agent-status-tools-heading");
+  if (heading) heading.textContent = count === 0 ? "Tools" : `Tools · ${count}`;
 
   if (count === 0) {
     const li = document.createElement("li");

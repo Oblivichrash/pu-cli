@@ -26,6 +26,7 @@ const PU = {
   watchdogToolGrace: false,
   supersededSocket: null,
   loadHistGen: 0,
+  historyLoaded: false,
 
   chainLength: 0,
   editing: null,

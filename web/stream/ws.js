@@ -193,7 +193,7 @@ function handleSocketClose(refused) {
 
 function resyncAfterReconnect() {
   refreshChainLength();
-  if (PU.composer.messagesEl.childElementCount === 0) loadHistory().then(scrollToBottom);
+  if (!PU.historyLoaded) loadHistory().then(scrollToBottom);
 }
 
 function connectWebSocket() {

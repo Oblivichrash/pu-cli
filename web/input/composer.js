@@ -16,11 +16,14 @@ function renderSendButton() {
   sendBtn.title = streaming ? (stopping ? "Stopping…" : "Stop the reply") : "Send (Enter)";
 }
 
+const COMPOSER_INPUT_LINE_HEIGHT = 24;
+const COMPOSER_INPUT_MAX_HEIGHT = COMPOSER_INPUT_LINE_HEIGHT * 5;
+
 function resizeComposerInput() {
   const input = PU.composer.inputEl;
   if (!input) return;
   input.style.height = "auto";
-  input.style.height = input.scrollHeight + "px";
+  input.style.height = Math.min(input.scrollHeight, COMPOSER_INPUT_MAX_HEIGHT) + "px";
 }
 
 function setSendButtonState(streaming) {

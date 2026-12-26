@@ -140,6 +140,29 @@ function assistantFootNode(el, usage, timestamp) {
   return foot;
 }
 
+const USER_AVATAR_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<circle cx="12" cy="8" r="4"/>'
+    + '<path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+
+const ASSISTANT_AVATAR_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<path d="M12 3v3"/>'
+    + '<path d="M12 18v3"/>'
+    + '<path d="M3 12h3"/>'
+    + '<path d="M18 12h3"/>'
+    + '<path d="m5.6 5.6 2.1 2.1"/>'
+    + '<path d="m16.3 16.3 2.1 2.1"/>'
+    + '<path d="m18.4 5.6-2.1 2.1"/>'
+    + '<path d="m7.7 16.3-2.1 2.1"/>'
+    + '<circle cx="12" cy="12" r="4"/></svg>';
+
+function avatarNode(role) {
+  const avatar = document.createElement("span");
+  avatar.className = "msg-avatar";
+  if (role !== "assistant") avatar.setAttribute("aria-hidden", "true");
+  avatar.innerHTML = role === "assistant" ? ASSISTANT_AVATAR_SVG : USER_AVATAR_SVG;
+  return avatar;
+}
+
 function createMessage(role, blocks, turn, text, usage, attachments, timestamp) {
   const el = document.createElement("div");
   el.className = "msg " + role;
@@ -148,6 +171,7 @@ function createMessage(role, blocks, turn, text, usage, attachments, timestamp) 
   const bubble = document.createElement("div");
   bubble.className = "msg-bubble";
   el.appendChild(bubble);
+  el.appendChild(avatarNode(role));
 
   const container = document.createElement("div");
   container.className = "blocks-container";
@@ -156,7 +180,13 @@ function createMessage(role, blocks, turn, text, usage, attachments, timestamp) 
   if (blocks) renderBlocks(blocks, container);
   renderAttachments(attachments, container);
 
-  if (role === "assistant" && (usage || timestamp)) bubble.appendChild(assistantFootNode(el, usage, timestamp));
+  if (role === "assistant") {
+    const avatar = el.querySelector(":scope > .msg-avatar");
+    const label = [PU.modelBindingModelShown, PU.productShown].filter(Boolean).join(" · ") || "Assistant";
+    avatar.title = label;
+    avatar.setAttribute("aria-label", label);
+    if (usage || timestamp) bubble.appendChild(assistantFootNode(el, usage, timestamp));
+  }
 
   if (role === "user" && typeof turn === "number" && turn > 0) {
     el.dataset.turn = String(turn);
