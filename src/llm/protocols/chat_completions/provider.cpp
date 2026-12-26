@@ -11,6 +11,7 @@
 
 #include "pu/core/json.hpp"
 #include "pu/core/status_error.hpp"
+#include "llm/tool_argument_parser.hpp"
 
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
@@ -19,6 +20,7 @@
 #include <set>
 
 namespace pu {
+using namespace llm;
 
 namespace {
 
@@ -130,19 +132,21 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
   const std::span<const ChatMessage> history = request.history;
   const std::span<const ToolDefinition> tools = request.tools;
 
+  const auto& wire = ProtocolSpecFor(config_.protocol);
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},
       {"stream_options", {{"include_usage", true}}},
       {"temperature", config_.temperature},
   };
-  if (config_.max_tokens) req.as_object()["max_tokens"] = *config_.max_tokens;
+  if (config_.max_tokens) req.as_object()[std::string(wire.max_tokens_field)] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.frequency_penalty) req.as_object()["frequency_penalty"] = *config_.frequency_penalty;
   if (config_.presence_penalty) req.as_object()["presence_penalty"] = *config_.presence_penalty;
   if (config_.seed) req.as_object()["seed"] = *config_.seed;
   if (config_.top_k) req.as_object()["top_k"] = *config_.top_k;
-  if (!config_.stop.empty()) req.as_object()["stop"] = boost::json::value_from(config_.stop);
+  if (!config_.stop.empty()) req.as_object()[std::string(wire.stop_field)] =
+      boost::json::value_from(config_.stop);
   if (config_.response_schema) {
     req.as_object()["response_format"] = boost::json::value{
         {"type", "json_schema"},
@@ -150,14 +154,42 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
     };
   }
 
+  const auto& reasoning_wire =
+      ProtocolSpecFor(config_.protocol).reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
-    req.as_object()["reasoning_effort"] = config_.reasoning.native_word;
+    if (reasoning_wire.effort_field.empty()) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning effort"};
+    }
+    switch (reasoning_wire.effort_encoding) {
+      case ProtocolSpec::ReasoningWire::EffortEncoding::kNativeWord:
+        req.as_object()[std::string(reasoning_wire.effort_field)] =
+            config_.reasoning.native_word;
+        break;
+      case ProtocolSpec::ReasoningWire::EffortEncoding::kFalseForOff:
+        if (config_.reasoning.effort == products::ReasoningEffort::kOff) {
+          req.as_object()[std::string(reasoning_wire.effort_field)] = false;
+        } else {
+          req.as_object()[std::string(reasoning_wire.effort_field)] =
+              config_.reasoning.native_word;
+        }
+        break;
+      case ProtocolSpec::ReasoningWire::EffortEncoding::kObjectEffort:
+        req.as_object()[std::string(reasoning_wire.effort_field)] =
+            boost::json::value{{"effort", config_.reasoning.native_word}};
+        break;
+    }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
-    throw std::system_error{llm::errc::not_supported,
-                            "this protocol does not carry a reasoning budget"};
+    if (!reasoning_wire.supports_budget) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning budget"};
+    }
   }
 
-  req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());
+  const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
+  auto caps = kCapabilities;
+  caps.tool_arguments = wire_caps.tool_arguments;
+  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn());
 
   if (!tools.empty()) {
     boost::json::array tools_json;
@@ -165,8 +197,16 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
       boost::json::value function_obj = {{"name", tool.name},
                                          {"description", tool.description},
                                          {"parameters", tool.Parameters()}};
-
-      tools_json.push_back(boost::json::value{{"type", "function"}, {"function", function_obj}});
+      boost::json::value entry;
+      if (wire_caps.tool_schema_format ==
+          ProtocolCapabilities::ToolSchemaFormat::kInputSchema) {
+        entry = boost::json::value{
+            {"name", tool.name}, {"description", tool.description},
+            {"input_schema", tool.Parameters()}};
+      } else {
+        entry = boost::json::value{{"type", "function"}, {"function", function_obj}};
+      }
+      tools_json.push_back(std::move(entry));
     }
     req.as_object()["tools"] = tools_json;
   }
@@ -344,10 +384,14 @@ void ChatCompletionsProvider::FlushPendingToolCalls() {
     ToolCall call;
     call.id = acc.id;
     call.name = acc.name;
-    if (!acc.arguments.empty()) {
-      if (std::optional<boost::json::value> parsed = json::TryParse(acc.arguments)) {
-        call.arguments = std::move(*parsed);
-      } else {
+    // acc.arguments is always an accumulated string, never a JSON object;
+    // kObject branch is unreachable here but kept for responses route compatibility.
+    const ToolArgumentsParseResult parsed = ParseToolArguments(acc.arguments);
+    switch (parsed.kind) {
+      case ToolArgumentsKind::kParsedJson:
+        call.arguments = std::move(parsed.value);
+        break;
+      case ToolArgumentsKind::kRawString:
         if (acc_.finish_reason == "length") {
           throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
@@ -355,8 +399,11 @@ void ChatCompletionsProvider::FlushPendingToolCalls() {
           spdlog::warn("Dropping truncated tool call '{}' because the stream ended without [DONE]", acc.name);
           continue;
         }
-        call.arguments = acc.arguments;
-      }
+        call.arguments = parsed.raw;
+        break;
+      case ToolArgumentsKind::kObject:
+      case ToolArgumentsKind::kInvalid:
+        break;
     }
     AppendToolCall(std::move(call));
   }

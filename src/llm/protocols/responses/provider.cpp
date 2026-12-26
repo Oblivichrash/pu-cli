@@ -9,10 +9,12 @@
 #include "core/platform.hpp"
 #include "core/text.hpp"
 #include "pu/llm/projection.hpp"
+#include "llm/tool_argument_parser.hpp"
 
 #include <spdlog/spdlog.h>
 
 namespace pu {
+using namespace llm;
 
 namespace {
 
@@ -87,7 +89,7 @@ ResponsesProvider::ResponsesProvider(Config config, std::shared_ptr<pu::http::Ht
     : StreamingProvider(config.address, std::string(llm::ProtocolSpecFor(config.protocol).endpoint_path), config.api_key, std::move(http), config.request_style, config.auth),
       config_(std::move(config)) {}
 
-bool ResponsesProvider::RefusesContinuation(const http::StatusError& failure) const {
+bool ResponsesProvider::RefusesContinuation(const std::system_error& failure) const {
   return config_.route && config_.route->RefusesContinuation(failure);
 }
 
@@ -100,15 +102,30 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
     req.as_object()["previous_response_id"] = *request.previous_response_id;
   }
 
+  const auto& wire = ProtocolSpecFor(config_.protocol);
   req.as_object()["temperature"] = config_.temperature;
-  if (config_.max_tokens) req.as_object()["max_output_tokens"] = *config_.max_tokens;
+  if (config_.max_tokens) req.as_object()[std::string(wire.max_tokens_field)] =
+      *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
+  const auto& reasoning_wire = wire.reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
-    req.as_object()["reasoning"] =
-        boost::json::value{{"effort", config_.reasoning.native_word}};
+    if (reasoning_wire.effort_field.empty()) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning effort"};
+    }
+    switch (reasoning_wire.effort_encoding) {
+      case ProtocolSpec::ReasoningWire::EffortEncoding::kObjectEffort:
+        req.as_object()[std::string(reasoning_wire.effort_field)] =
+            boost::json::value{{"effort", config_.reasoning.native_word}};
+        break;
+      default:
+        break;
+    }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
-    throw std::system_error{llm::errc::not_supported,
-                            "this protocol does not carry a reasoning budget"};
+    if (!reasoning_wire.supports_budget) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning budget"};
+    }
   }
 
   std::string instructions;
@@ -135,6 +152,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   if (!instructions.empty()) req.as_object()["instructions"] = std::move(instructions);
   req.as_object()["input"] = std::move(items);
 
+  const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
   if (config_.response_schema) {
     req.as_object()["text"] = TextFormat(*config_.response_schema);
   }
@@ -142,10 +160,24 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   if (!tools.empty()) {
     boost::json::array tools_json;
     for (const auto& tool : tools) {
-      tools_json.push_back(boost::json::value{{"type", "function"},
-                                              {"name", tool.name},
-                                              {"description", tool.description},
-                                              {"parameters", tool.Parameters()}});
+      boost::json::value function_obj = {{"name", tool.name},
+                                         {"description", tool.description},
+                                         {"parameters", tool.Parameters()}};
+      boost::json::value entry;
+      if (wire_caps.tool_schema_format ==
+          ProtocolCapabilities::ToolSchemaFormat::kInputSchema) {
+        entry = boost::json::value{
+            {"name", tool.name}, {"description", tool.description},
+            {"input_schema", tool.Parameters()}};
+      } else if (wire_caps.tool_schema_format ==
+                 ProtocolCapabilities::ToolSchemaFormat::kFlat) {
+        entry = boost::json::value{{"type", "function"}, {"name", tool.name},
+                                   {"description", tool.description},
+                                   {"parameters", tool.Parameters()}};
+      } else {
+        entry = boost::json::value{{"type", "function"}, {"function", function_obj}};
+      }
+      tools_json.push_back(std::move(entry));
     }
     req.as_object()["tools"] = std::move(tools_json);
   }
@@ -244,16 +276,26 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j) {
   call.id = json::ValueOrDefault<std::string>(item, "call_id",
                                               json::ValueOrDefault<std::string>(item, "id", ""));
   call.name = json::ValueOrDefault<std::string>(item, "name", "");
-  const std::string arguments = json::ValueOrDefault<std::string>(item, "arguments", "");
-  if (!arguments.empty()) {
-    if (std::optional<boost::json::value> parsed = json::TryParse(arguments)) {
-      call.arguments = std::move(*parsed);
-    } else {
+
+  const boost::json::value& arguments_field = json::HasKey(item, "arguments")
+                                                  ? item.at("arguments")
+                                                  : boost::json::value{};
+  const ToolArgumentsParseResult parsed =
+      ParseToolArguments(arguments_field);
+  switch (parsed.kind) {
+    case ToolArgumentsKind::kObject:
+    case ToolArgumentsKind::kParsedJson:
+      call.arguments = std::move(parsed.value);
+      break;
+    case ToolArgumentsKind::kRawString:
       if (acc_.finish_reason == "max_output_tokens") {
-        throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + call.name + "' was cut off by the output token cap"};
+        throw std::system_error{llm::errc::incomplete_tool_call,
+                                "tool call '" + call.name + "' was cut off by the output token cap"};
       }
-      call.arguments = arguments;
-    }
+      call.arguments = parsed.raw;
+      break;
+    case ToolArgumentsKind::kInvalid:
+      break;
   }
   done_calls_.push_back(call.id);
   AppendToolCall(std::move(call));

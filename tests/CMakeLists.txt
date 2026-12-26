@@ -78,6 +78,7 @@ add_executable(pu_tests
     unit/test_session_schema.cpp
     unit/test_session_conversation_ids.cpp
     unit/test_sse.cpp
+    unit/test_tool_argument_parser.cpp
     unit/test_stream_empty.cpp
     unit/test_transcript_chain.cpp
     unit/test_speech.cpp
