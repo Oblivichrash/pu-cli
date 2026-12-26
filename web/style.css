@@ -17,11 +17,11 @@
   --ok: #4a7c59;
   --warn: #b5892a;
 
-  --gutter: max(20px, calc(50% - var(--column) / 2));
   --avatar-size: 28px;
   --avatar-gap: 8px;
   --avatar-room: calc(var(--avatar-size) + var(--avatar-gap));
-  --avatar-gutter: max(20px, calc(50% - var(--column) / 2 - var(--avatar-room)));
+  --gutter: max(var(--avatar-room), calc(50% - var(--column) / 2));
+  --input-height: 46px;
 
   --mono: "JetBrains Mono", "Cascadia Code", monospace;
 }
@@ -200,9 +200,10 @@ main {
 
 
 .msg {
+  position: relative;
   width: 100%;
   margin: 0 auto;
-  padding: 0 var(--avatar-gutter);
+  padding: 0 var(--gutter);
   line-height: 1.65;
   font-size: 15px;
   word-break: break-word;
@@ -213,21 +214,20 @@ main {
   border-radius: 6px;
   border: 1px solid transparent;
 }
-.msg.user {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: row-reverse;
-  gap: var(--avatar-gap);
+.msg.user,
+.msg.assistant {
   min-width: 0;
   text-align: left;
 }
-.msg.user > .msg-bubble { flex: 1; min-width: 0; }
+.msg.user > .msg-bubble,
+.msg.assistant > .msg-bubble { width: 100%; }
 .msg.user.editing .msg-bubble { cursor: text; }
 .msg-avatar {
+  position: absolute;
+  top: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
   width: var(--avatar-size);
   height: var(--avatar-size);
   border: 1px solid var(--border);
@@ -236,16 +236,13 @@ main {
   color: var(--ink-light);
 }
 .msg-avatar .icon { width: 16px; height: 16px; }
-.msg.assistant {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--avatar-gap);
-  min-width: 0;
-}
-.msg.assistant > .msg-bubble { flex: 1; min-width: 0; }
 .msg.assistant > .msg-avatar {
+  left: calc(var(--gutter) - var(--avatar-room));
   background: var(--assistant-bg);
   color: var(--ink-light);
+}
+.msg.user > .msg-avatar {
+  right: calc(var(--gutter) - var(--avatar-room));
 }
 .msg.user .msg-bubble {
   background: var(--user-bg);
@@ -439,31 +436,45 @@ main {
 }
 
 #composer-shell {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: var(--avatar-gap);
+  align-items: stretch;
   width: 100%;
   margin: 0 auto;
-  padding: 0 var(--avatar-gutter);
+  padding: 0 var(--gutter);
 }
 #composer-identity {
-  position: relative;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--gutter) - var(--avatar-room));
   display: flex;
+  flex-direction: column;
   align-items: center;
-  flex: 0 0 auto;
+  justify-content: space-between;
   width: var(--avatar-size);
-  height: var(--avatar-size);
+  min-height: var(--input-height);
 }
-.agent-btn {
-  position: relative;
+.composer-usage {
   width: var(--avatar-size);
-  height: var(--avatar-size);
+  margin-top: 4px;
+}
+#composer-usage-fill.warn,
+#usage-fill.warn { background: var(--warn); }
+#composer-usage-fill.high,
+#usage-fill.high { background: var(--accent); }
+.composer-btn.agent-btn {
+  position: relative;
+  flex: 1 1 auto;
+  width: var(--avatar-size);
+  min-height: var(--avatar-size);
   color: var(--ink-light);
   border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--user-bg);
 }
 .agent-btn:hover { color: var(--ink); }
-.agent-btn .icon { width: 16px; height: 16px; }
+.agent-btn .icon { width: 24px; height: 24px; }
 .agent-btn .agent-badge {
   position: absolute;
   right: 1px;
@@ -506,6 +517,7 @@ main {
   flex: 0 0 auto;
   color: var(--ink-light);
 }
+.agent-hover-row[hidden] { display: none; }
 .agent-hover-row strong {
   font-weight: 400;
   color: var(--ink);
@@ -578,12 +590,10 @@ main {
 #agent-status-usage.high { font-weight: 600; }
 #agent-status-usage.warn { color: var(--warn); }
 #agent-status-usage.high { color: var(--accent); }
-#usage-fill.warn { background: var(--warn); }
-#usage-fill.high { background: var(--accent); }
-
 #composer-row {
-  flex: 1;
+  width: 100%;
   min-width: 0;
+  min-height: var(--input-height);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1178,9 +1188,10 @@ dialog:not([open]) { display: none; }
 
 
 @media (max-width: 640px) {
-  :root { --column: 100%; }
+  :root { --column: 100%; --gutter: 12px; }
   header { padding: 10px 12px; gap: 8px; }
   .msg { font-size: 14px; }
+  .msg-avatar { display: none; }
   #composer-identity { display: none; }
 }
 

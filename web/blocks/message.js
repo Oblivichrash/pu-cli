@@ -170,8 +170,9 @@ function createMessage(role, blocks, turn, text, usage, attachments, timestamp) 
 
   const bubble = document.createElement("div");
   bubble.className = "msg-bubble";
+  if (role === "assistant") el.appendChild(avatarNode(role));
   el.appendChild(bubble);
-  el.appendChild(avatarNode(role));
+  if (role !== "assistant") el.appendChild(avatarNode(role));
 
   const container = document.createElement("div");
   container.className = "blocks-container";

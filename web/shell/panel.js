@@ -23,8 +23,11 @@ const AGENT_STATUS_FIELDS = {
   usage: "agent-status-usage",
   tools: "panel-tools",
   fill: "usage-fill",
+  composerUsageFill: "composer-usage-fill",
   hoverProduct: "agent-hover-product",
   hoverModel: "agent-hover-model",
+  hoverContext: "agent-hover-context",
+  hoverContextValue: "agent-hover-context-value",
 };
 
 function setModelBindingLabel(product, model, address) {
@@ -63,6 +66,7 @@ function renderComposerIdentity() {
   const hoverModel = document.getElementById(AGENT_STATUS_FIELDS.hoverModel);
   if (hoverProduct) hoverProduct.textContent = product || "—";
   if (hoverModel) hoverModel.textContent = model || "—";
+  renderContextBar();
   if (badge) {
     const hue = [...label].reduce((acc, ch) => (acc * 31 + ch.codePointAt(0)) % 360, 7);
     badge.style.background = product || model ? `hsl(${hue} 42% 52%)` : "var(--border)";
@@ -261,22 +265,37 @@ function elapsedLine(ms) {
   return `${hours}h ${minutes % 60}m`;
 }
 
-function renderContextBar() {
-  const fill = document.getElementById(AGENT_STATUS_FIELDS.fill);
-  if (!fill) return;
-
+function contextMeasure() {
   // The bar gauges one reply against the model's window: a session total is
   // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
   const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
                                   PU.lastTurnModel || PU.modelBindingModelShown);
-  if (!Number.isFinite(prompt) || !window) {
-    fill.style.width = "0";
-    fill.className = "";
-  } else {
-    const ratio = Math.min(prompt / window, 1);
-    fill.style.width = (ratio * 100).toFixed(1) + "%";
-    fill.className = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
+  const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
+  const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));
+  const text = !Number.isFinite(prompt) ? ""
+      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} · ${Math.round(ratio * 100)}%`
+      : `${prompt.toLocaleString()} tok`;
+  return { prompt, window, ratio, level, text };
+}
+
+function renderContextBar() {
+  const measure = contextMeasure();
+  const fill = document.getElementById(AGENT_STATUS_FIELDS.fill);
+  if (fill) {
+    fill.style.width = measure.ratio === null ? "0" : (measure.ratio * 100).toFixed(1) + "%";
+    fill.className = measure.level;
+  }
+  const composerFill = document.getElementById(AGENT_STATUS_FIELDS.composerUsageFill);
+  if (composerFill) {
+    composerFill.style.width = measure.ratio === null ? "0" : (measure.ratio * 100).toFixed(1) + "%";
+    composerFill.className = measure.level;
+  }
+  const hoverContext = document.getElementById(AGENT_STATUS_FIELDS.hoverContext);
+  const hoverContextValue = document.getElementById(AGENT_STATUS_FIELDS.hoverContextValue);
+  if (hoverContext && hoverContextValue) {
+    hoverContext.hidden = !measure.text;
+    hoverContextValue.textContent = measure.text || "—";
   }
   renderUsageLines();
 }
@@ -284,14 +303,13 @@ function renderContextBar() {
 function renderUsageLines() {
   const lines = [];
 
-  const prompt = PU.lastTurnPrompt;
+  const measure = contextMeasure();
+  const prompt = measure.prompt;
   if (Number.isFinite(prompt)) {
-    const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
-                                    PU.lastTurnModel || PU.modelBindingModelShown);
     lines.push("This reply");
     lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
-    lines.push(window
-        ? `${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`
+    lines.push(measure.window
+        ? `${Math.round(measure.ratio * 100)}% of ${measure.window.toLocaleString()} tokens`
         : "this model reports no window to measure it against");
     const cached = PU.lastTurnCached;
     if (Number.isFinite(cached) && prompt > 0) {
@@ -333,10 +351,9 @@ function renderUsageLines() {
   if (Number.isFinite(spent)) lines.push(`Spent  ·  ${spent.toLocaleString()} tok`);
   if (lines.length === 0) lines.push("What this session has spent");
 
-  const fill = document.getElementById(AGENT_STATUS_FIELDS.fill);
+  const level = measure.level;
   const usageEl = document.getElementById(AGENT_STATUS_FIELDS.usage);
-  if (usageEl) usageEl.className = "agent-status-lines usage" +
-    (fill && fill.className ? " " + fill.className : "");
+  if (usageEl) usageEl.className = "agent-status-lines usage" + (level ? " " + level : "");
   setLines(AGENT_STATUS_FIELDS.usage, lines);
 }
 
