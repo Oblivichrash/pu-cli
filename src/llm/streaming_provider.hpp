@@ -46,7 +46,7 @@ class StreamingProvider : public LLMProvider {
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
   virtual void StreamSentinel() {}
 
-  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+  virtual bool RefusesContinuation(const std::system_error& failure) const {
     (void)failure;
     return false;
   }

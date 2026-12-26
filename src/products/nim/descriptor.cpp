@@ -11,20 +11,20 @@ namespace pu::products {
 namespace {
 
 // NIM's 501 means a route refuses a continuation handle it does not support.
-bool NimRefusesContinuation(const http::StatusError& failure) {
-  if (failure.status() != 501) return false;
+bool NimRefusesContinuation(const std::system_error& failure) {
+  if (failure.code().value() != 501) return false;
   const auto says = [](std::string_view text) {
     return text.find("previous_response_id") != std::string_view::npos &&
            text.find("not supported") != std::string_view::npos;
   };
-  return says(failure.body()) || says(failure.what());
+  return says(failure.what());
 }
 
 class NimRouteAdapter final : public StandardRouteAdapter {
  public:
   using StandardRouteAdapter::StandardRouteAdapter;
 
-  bool RefusesContinuation(const http::StatusError& failure) const override {
+  bool RefusesContinuation(const std::system_error& failure) const override {
     return NimRefusesContinuation(failure);
   }
 };

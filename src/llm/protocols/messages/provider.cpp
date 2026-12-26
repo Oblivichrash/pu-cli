@@ -14,6 +14,7 @@
 #include <string>
 
 namespace pu {
+using namespace llm;
 
 namespace {
 
@@ -120,13 +121,21 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (!config_.stop.empty()) req.as_object()["stop_sequences"] = boost::json::value_from(config_.stop);
 
+  const auto& reasoning_wire =
+      ProtocolSpecFor(config_.protocol).reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
+    if (!reasoning_wire.supports_budget) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning budget"};
+    }
     req.as_object()["thinking"] = boost::json::value{
         {"type", "enabled"}, {"budget_tokens", config_.reasoning.budget_tokens}};
     req.as_object().erase("temperature");
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
-    throw std::system_error{llm::errc::not_supported,
-                            "this protocol does not carry a reasoning effort"};
+    if (reasoning_wire.effort_field.empty()) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning effort"};
+    }
   }
 
   std::string system_text;
@@ -141,11 +150,28 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   if (!system_text.empty()) req.as_object()["system"] = std::move(system_text);
   req.as_object()["messages"] = std::move(messages);
 
+  const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
   if (!tools.empty()) {
     boost::json::array tools_json;
     for (const auto& tool : tools) {
-      tools_json.push_back(boost::json::value{
-          {"name", tool.name}, {"description", tool.description}, {"input_schema", tool.Parameters()}});
+      boost::json::value entry;
+      if (wire_caps.tool_schema_format ==
+          ProtocolCapabilities::ToolSchemaFormat::kInputSchema) {
+        entry = boost::json::value{
+            {"name", tool.name}, {"description", tool.description},
+            {"input_schema", tool.Parameters()}};
+      } else if (wire_caps.tool_schema_format ==
+                 ProtocolCapabilities::ToolSchemaFormat::kFlat) {
+        entry = boost::json::value{{"type", "function"}, {"name", tool.name},
+                                   {"description", tool.description},
+                                   {"parameters", tool.Parameters()}};
+      } else {
+        boost::json::value function_obj = {{"name", tool.name},
+                                           {"description", tool.description},
+                                           {"parameters", tool.Parameters()}};
+        entry = boost::json::value{{"type", "function"}, {"function", function_obj}};
+      }
+      tools_json.push_back(std::move(entry));
     }
     req.as_object()["tools"] = std::move(tools_json);
   }

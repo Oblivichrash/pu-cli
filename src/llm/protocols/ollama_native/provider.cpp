@@ -14,6 +14,7 @@
 #include <spdlog/spdlog.h>
 
 namespace pu {
+using namespace llm;
 
 namespace {
 
@@ -46,33 +47,59 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
       {"keep_alive", config_.keep_alive},
   };
 
+  const auto& wire = ProtocolSpecFor(config_.protocol);
+  const auto& reasoning_wire = wire.reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
-    req.as_object()["think"] =
-        config_.reasoning.effort == products::ReasoningEffort::kOff
-            ? boost::json::value(false)
-            : boost::json::value(config_.reasoning.native_word);
+    if (reasoning_wire.effort_field.empty()) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning effort"};
+    }
+    switch (reasoning_wire.effort_encoding) {
+      case ProtocolSpec::ReasoningWire::EffortEncoding::kFalseForOff:
+        if (config_.reasoning.effort == products::ReasoningEffort::kOff) {
+          req.as_object()[std::string(reasoning_wire.effort_field)] = false;
+        } else {
+          req.as_object()[std::string(reasoning_wire.effort_field)] =
+              config_.reasoning.native_word;
+        }
+        break;
+      default:
+        break;
+    }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
-    throw std::system_error{llm::errc::not_supported,
-                            "this protocol does not carry a reasoning budget"};
+    if (!reasoning_wire.supports_budget) {
+      throw std::system_error{llm::errc::not_supported,
+                              "this protocol does not carry a reasoning budget"};
+    }
   }
 
   boost::json::object& options = req.as_object()["options"].as_object();
   if (config_.top_p) options["top_p"] = *config_.top_p;
   if (config_.seed) options["seed"] = *config_.seed;
-  if (!config_.stop.empty()) options["stop"] = boost::json::value_from(config_.stop);
+  if (!config_.stop.empty()) options[std::string(wire.stop_field)] =
+      boost::json::value_from(config_.stop);
 
-  req.as_object()["messages"] = llm::ProjectMessages(history, kCapabilities, PayloadForTurn());
+  const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
+  auto caps = kCapabilities;
+  caps.tool_arguments = wire_caps.tool_arguments;
+  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn());
 
   if (!tools.empty()) {
     boost::json::array tools_json;
     for (const auto& tool : tools) {
-      tools_json.push_back(boost::json::value{{"type", "function"},
-                                              {"function",
-                                               {
-                                                   {"name", tool.name},
-                                                   {"description", tool.description},
-                                                   {"parameters", tool.Parameters()},
-                                               }}});
+      boost::json::value function_obj = {{"name", tool.name},
+                                         {"description", tool.description},
+                                         {"parameters", tool.Parameters()}};
+      boost::json::value entry;
+      if (wire_caps.tool_schema_format ==
+          ProtocolCapabilities::ToolSchemaFormat::kInputSchema) {
+        entry = boost::json::value{
+            {"name", tool.name}, {"description", tool.description},
+            {"input_schema", tool.Parameters()}};
+      } else {
+        entry = boost::json::value{{"type", "function"}, {"function", function_obj}};
+      }
+      tools_json.push_back(std::move(entry));
     }
     req.as_object()["tools"] = tools_json;
   }

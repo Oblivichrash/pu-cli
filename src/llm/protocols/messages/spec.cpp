@@ -48,8 +48,19 @@ const ProtocolSpec& MessagesSpec() {
                        .structured_output = false,
                        .reasoning = true,
                        .usage = true,
-                       .server_state = false},
+                       .server_state = false,
+                       .tool_arguments = llm::ToolArgumentsEncoding::kJsonObject,
+                       .tool_schema_format =
+                           ProtocolCapabilities::ToolSchemaFormat::kInputSchema},
       .reply = kReply,
+      .reasoning_wire = {
+          .effort_field = {},
+          .effort_encoding = ProtocolSpec::ReasoningWire::EffortEncoding::kNativeWord,
+          .supports_budget = true,
+      },
+      .system_prompt_location = ProtocolSpec::SystemPromptLocation::kTopLevel,
+      .max_tokens_field = "max_tokens",
+      .stop_field = "stop_sequences",
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
   };

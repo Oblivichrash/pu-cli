@@ -14,6 +14,7 @@
 
 #include "pu/llm/auth.hpp"
 #include "pu/llm/llm_provider.hpp"
+#include "pu/llm/projection.hpp"
 #include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/products/model_listing.hpp"
@@ -44,6 +45,12 @@ struct ProtocolCapabilities {
   bool reasoning = false;
   bool usage = false;
   bool server_state = false;
+  llm::ToolArgumentsEncoding tool_arguments = llm::ToolArgumentsEncoding::kJsonObject;
+  // Tool schema format on the wire: kFunction wraps parameters under "function",
+  // kInputSchema names the field "input_schema" without a wrapper, kFlat emits
+  // a flat object with type/name/description/parameters at top level.
+  enum class ToolSchemaFormat { kFunction, kInputSchema, kFlat };
+  ToolSchemaFormat tool_schema_format = ToolSchemaFormat::kFunction;
 };
 
 struct ProtocolSpec {
@@ -53,6 +60,32 @@ struct ProtocolSpec {
   AuthSpec auth;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
+  // How this protocol encodes reasoning on the wire. Declared per protocol so
+  // BuildRequest does not hard-code per-protocol if/else branches.
+  struct ReasoningWire {
+    // Wire field name for kEffort; empty means this protocol does not carry reasoning effort.
+    std::string_view effort_field{};
+    // Encoding of the kEffort value.
+    enum class EffortEncoding {
+      kNativeWord,   // send native_word as the field value
+      kFalseForOff,  // send false for kOff, native_word otherwise
+      kObjectEffort, // send {"effort": native_word} as the field value
+    };
+    EffortEncoding effort_encoding = EffortEncoding::kNativeWord;
+    // Whether this protocol carries a reasoning budget (kBudget).
+    // False means kBudget throws not_supported.
+    bool supports_budget = false;
+  };
+  ReasoningWire reasoning_wire{};
+  // Where the system prompt goes on the wire: kInMessages puts it as a message
+  // block, kTopLevel sends a top-level "system" field, kInstructions sends a
+  // top-level "instructions" field.
+  enum class SystemPromptLocation { kInMessages, kTopLevel, kInstructions };
+  SystemPromptLocation system_prompt_location = SystemPromptLocation::kInMessages;
+  // Wire field names for common sampling parameters, when they differ from the
+  // canonical names used in ModelBinding.
+  std::string_view max_tokens_field = "max_tokens";
+  std::string_view stop_field = "stop";
   std::string (*probe_body)(const products::ModelBinding&, std::string_view prompt);
   std::unique_ptr<LLMProvider> (*make_provider)(const products::ModelBinding&,
                                                 std::shared_ptr<http::HttpClient>,
