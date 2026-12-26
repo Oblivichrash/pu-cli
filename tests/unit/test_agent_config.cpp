@@ -409,6 +409,7 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("product")) == "ollama");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("address")) == "http://localhost:9999");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("model")) == "qwen2.5:0.5b");
+  REQUIRE(endpoint.at("context_window") == config::kDefaultContextWindow);
   REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 

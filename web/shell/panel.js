@@ -233,8 +233,9 @@ function showUsage(payload) {
       (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
-  PU.lastTurnProduct = String(payload.product || "");
-  PU.lastTurnModel = String(payload.model || "");
+  const binding = payload.binding && typeof payload.binding === "object" ? payload.binding : {};
+  PU.lastTurnProduct = String(binding.product || payload.product || "");
+  PU.lastTurnModel = String(binding.model || payload.model || "");
   renderAgentStatus();
 }
 
@@ -271,11 +272,12 @@ function contextMeasure() {
   const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
                                   PU.lastTurnModel || PU.modelBindingModelShown);
   const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
+  const percent = Number.isFinite(prompt) && window ? Math.round((prompt / window) * 100) : null;
   const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));
   const text = !Number.isFinite(prompt) ? ""
-      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} (${Math.round(ratio * 100)}%)`
+      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} (${percent}%)`
       : `${prompt.toLocaleString()} tok`;
-  return { prompt, window, ratio, level, text };
+  return { prompt, window, ratio, percent, level, text };
 }
 
 function renderContextBar() {
@@ -311,7 +313,7 @@ function renderUsageLines() {
     lines.push("This reply");
     lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
     lines.push(measure.window
-        ? `${Math.round(measure.ratio * 100)}% of ${measure.window.toLocaleString()} tokens`
+        ? `${measure.percent}% of ${measure.window.toLocaleString()} tokens`
         : "this model reports no window to measure it against");
     const cached = PU.lastTurnCached;
     if (Number.isFinite(cached) && prompt > 0) {

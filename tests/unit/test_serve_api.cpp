@@ -3,6 +3,7 @@
 
 #include "serve/serve_internal.hpp"
 #include "cli/cli.hpp"
+#include "config/agent_setup.hpp"
 #include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "core/platform.hpp"
@@ -112,7 +113,7 @@ TEST_CASE("serve API /api/session says how much context the model holds", "[serv
   const auto j = ParseJson(client.Get("/api/session"));
 
   REQUIRE(j.as_object().contains("context_window"));
-  CHECK(j.at("context_window") == 0);
+  CHECK(j.at("context_window") == pu::config::kDefaultContextWindow);
 }
 
 TEST_CASE("serve API /api/session names the endpoint it is talking to", "[serve][api]") {

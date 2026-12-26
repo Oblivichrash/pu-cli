@@ -42,6 +42,10 @@ void ValidateSetupChoice(const SetupChoice& choice) {
     throw std::system_error{config::errc::invalid_config, "a model binding needs a model: run the listing and pick one, or type its id"};
   }
 
+  if (choice.context_window && *choice.context_window <= 0) {
+    throw std::system_error{config::errc::invalid_config, "context_window must be positive"};
+  }
+
   const std::string_view env_name = products::ApiKeyEnvFor(choice.product);
   if (products::RouteKeyRequired(choice.product, choice.protocol) &&
       !products::ApiKeyFromEnvironment(choice.product)) {
@@ -59,6 +63,7 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   endpoint["protocol"] = std::string(products::ProtocolName(choice.protocol));
   if (!Trimmed(choice.address).empty()) endpoint["address"] = Trimmed(choice.address);
   endpoint["model"] = Trimmed(choice.model);
+  endpoint["context_window"] = choice.context_window.value_or(kDefaultContextWindow);
 
   json::object root;
   root["name"] = Trimmed(choice.agent_name);

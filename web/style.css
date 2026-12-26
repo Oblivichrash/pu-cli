@@ -18,10 +18,11 @@
   --warn: #b5892a;
 
   --input-height: 46px;
-  --avatar-size: var(--input-height);
+  --avatar-size: 28px;
   --avatar-gap: 8px;
   --avatar-room: calc(var(--avatar-size) + var(--avatar-gap));
-  --gutter: max(var(--avatar-room), calc(50% - var(--column) / 2));
+  --composer-avatar: 36px;
+  --gutter: max(calc(var(--composer-avatar) + var(--avatar-gap)), calc(50% - var(--column) / 2));
 
   --mono: "JetBrains Mono", "Cascadia Code", monospace;
 }
@@ -228,7 +229,7 @@ main {
 .msg.user.editing .msg-bubble { cursor: text; }
 .msg-avatar {
   position: absolute;
-  top: 0;
+  top: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -239,7 +240,7 @@ main {
   background: var(--user-bg);
   color: var(--ink-light);
 }
-.msg-avatar .icon { width: calc(var(--avatar-size) * 0.57); height: calc(var(--avatar-size) * 0.57); }
+.msg-avatar .icon { width: 16px; height: 16px; }
 .msg.assistant > .msg-avatar {
   left: calc(var(--gutter) - var(--avatar-room));
   background: var(--assistant-bg);
@@ -449,25 +450,25 @@ main {
 }
 #composer-identity {
   position: absolute;
-  top: 0;
-  left: calc(var(--gutter) - var(--avatar-room));
+  top: 5px;
+  left: calc(var(--gutter) - var(--avatar-gap) - var(--composer-avatar));
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: var(--avatar-size);
+  width: var(--composer-avatar);
 }
 .composer-btn.agent-btn {
   position: relative;
   flex: 0 0 auto;
-  width: var(--avatar-size);
-  height: var(--avatar-size);
+  width: var(--composer-avatar);
+  height: var(--composer-avatar);
   color: var(--ink-light);
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--user-bg);
 }
 .agent-btn:hover { color: var(--ink); }
-.agent-btn .icon { width: calc(var(--avatar-size) * 0.57); height: calc(var(--avatar-size) * 0.57); }
+.agent-btn .icon { width: calc(var(--composer-avatar) * 0.57); height: calc(var(--composer-avatar) * 0.57); }
 .agent-btn .agent-badge {
   position: absolute;
   right: 2px;

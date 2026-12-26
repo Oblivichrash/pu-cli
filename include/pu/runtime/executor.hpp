@@ -19,6 +19,7 @@
 #include <boost/json.hpp>
 
 #include "pu/config/agents.hpp"
+#include "config/agent_setup.hpp"
 #include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"
@@ -128,7 +129,10 @@ class Executor {
     model_profile_ = std::move(profile);
   }
   int EffectiveContextWindow() const {
-    return model_profile_.max_input_tokens.value_or(0);
+    if (model_profile_.max_input_tokens && *model_profile_.max_input_tokens > 0) {
+      return *model_profile_.max_input_tokens;
+    }
+    return 8192;
   }
 
   void EnableApprovalGate() { approval_asks_ = true; }
