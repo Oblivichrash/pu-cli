@@ -98,7 +98,7 @@ function renderStatusTitles() {
     const offered = modelCapabilityNames(caps);
     if (offered) modelLines.push(`Supports: ${offered}`);
     if (caps.only_reasoning) modelLines.push("Reasoning only; plain text mode is not offered");
-    const configured = contextWindowFor(product, PU.modelBindingModelShown);
+    const configured = contextWindowFor();
     const reported = Number(caps.max_input_tokens);
     if (configured) {
       modelLines.push(`Context: configured ${configured.toLocaleString()} tokens`);
@@ -221,8 +221,6 @@ function showUsage(payload) {
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
     PU.lastTurnCached = null;
-    PU.lastTurnProduct = "";
-    PU.lastTurnModel = "";
     PU.lastTurnLine = "";
     renderAgentStatus();
     return;
@@ -233,9 +231,6 @@ function showUsage(payload) {
       (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
   PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
-  const binding = payload.binding && typeof payload.binding === "object" ? payload.binding : {};
-  PU.lastTurnProduct = String(binding.product || payload.product || "");
-  PU.lastTurnModel = String(binding.model || payload.model || "");
   renderAgentStatus();
 }
 
@@ -269,8 +264,7 @@ function contextMeasure() {
   // The bar gauges one reply against the model's window: a session total is
   // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
-                                  PU.lastTurnModel || PU.modelBindingModelShown);
+  const window = contextWindowFor();
   const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
   const percent = Number.isFinite(prompt) && window ? Math.round((prompt / window) * 100) : null;
   const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));

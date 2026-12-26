@@ -4,14 +4,13 @@
 
 const MAX_BUSY_RETRIES = 2;
 
-const CONTEXT_WINDOWS = {};
-
 const SELF = {
   origin: window.location.origin,
   name: "",
 };
 
 const PU = {
+  sessionContextWindow: 8192,
   ws: null,
   self: SELF,
   announce: () => {},
@@ -54,8 +53,6 @@ const PU = {
   lastTurnPrompt: null,
   lastTurnLine: "",
   lastTurnCached: null,
-  lastTurnProduct: "",
-  lastTurnModel: "",
   usageTotal: null,
 
   transcriptionAvailable: false,
@@ -95,21 +92,13 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function contextWindowKey(product, model) {
-  return `${product || ""} · ${model || ""}`;
-}
-
-function contextWindowFor(product, model) {
-  return CONTEXT_WINDOWS[contextWindowKey(product, model)] || null;
+function contextWindowFor() {
+  return PU.sessionContextWindow;
 }
 
 function setContextWindow(product, model, window) {
-  const key = contextWindowKey(product, model);
-  if (Number.isFinite(window) && window > 0) {
-    CONTEXT_WINDOWS[key] = window;
-  } else {
-    delete CONTEXT_WINDOWS[key];
-  }
+  const value = Number(window);
+  PU.sessionContextWindow = Number.isFinite(value) && value > 0 ? value : 8192;
 }
 
 function createSystemMessage(text) {
