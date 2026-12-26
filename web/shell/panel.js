@@ -273,7 +273,7 @@ function contextMeasure() {
   const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
   const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));
   const text = !Number.isFinite(prompt) ? ""
-      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} · ${Math.round(ratio * 100)}%`
+      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} (${Math.round(ratio * 100)}%)`
       : `${prompt.toLocaleString()} tok`;
   return { prompt, window, ratio, level, text };
 }
@@ -290,7 +290,7 @@ function renderContextBar() {
     agentBtn.classList.toggle("warn", measure.level === "warn");
     agentBtn.classList.toggle("high", measure.level === "high");
     agentBtn.title = measure.text
-        ? `Context ${measure.text}`
+        ? `Context ${measure.text} — last reply`
         : "How much context the last reply ran against";
   }
   const hoverContext = document.getElementById(AGENT_STATUS_FIELDS.hoverContext);
