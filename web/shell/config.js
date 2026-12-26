@@ -2,33 +2,34 @@
 
 "use strict";
 
-function configDialog() {
-  return document.getElementById("config-dialog");
+function settingsPage() {
+  return document.getElementById("settings-page");
 }
 
-function configOpen(selector, sessionOnly) {
-  const dialog = configDialog();
-  if (!dialog || dialog.open) return;
+function modelPage() {
+  return document.getElementById("model-page");
+}
+
+function openPage(page, selector) {
+  if (!page) return;
   if (PU.isStreaming) {
     showNotice("A reply is still arriving. Wait for it to finish, or stop it, before changing the configuration.");
     return;
   }
-  const save = document.getElementById("config-save");
-  if (save) save.hidden = Boolean(sessionOnly);
-  settingsFill();
-  const sections = dialog.querySelectorAll(".config-section");
-  for (const section of sections) {
-    const modelSection = section.querySelector("#product-select, #md-name, #md-typed");
-    section.hidden = Boolean(sessionOnly && modelSection);
+  for (const other of [modelPage(), settingsPage()]) {
+    if (other && other !== page) other.hidden = true;
   }
-  dialog.showModal();
+  const main = document.querySelector("main");
+  if (main) main.hidden = true;
+  page.hidden = false;
+  if (page === settingsPage()) settingsFill();
   if (selector) {
     requestAnimationFrame(() => {
-      const field = dialog.querySelector(selector);
+      const field = page.querySelector(selector);
       if (!field) return;
       field.focus({ preventScroll: false });
       const holder = field.closest(".field") || field;
-      for (const lit of dialog.querySelectorAll(".field-flash")) {
+      for (const lit of page.querySelectorAll(".field-flash")) {
         if (lit !== holder) lit.classList.remove("field-flash");
       }
       holder.classList.add("field-flash");
@@ -38,70 +39,41 @@ function configOpen(selector, sessionOnly) {
   }
 }
 
-function agentStatusPopover() {
-  return document.getElementById("agent-status");
+function closePages() {
+  for (const page of [modelPage(), settingsPage()]) {
+    if (page) page.hidden = true;
+  }
+  const main = document.querySelector("main");
+  if (main) main.hidden = false;
 }
 
-function toggleAgentStatus(open) {
-  const panel = agentStatusPopover();
-  const btn = document.getElementById("agent-open");
-  const identity = document.getElementById("composer-identity");
-  if (!panel || !btn) return;
-  const next = open === undefined ? panel.hidden : open;
-  panel.hidden = !next;
-  btn.setAttribute("aria-expanded", String(next));
-  if (identity) identity.classList.toggle("status-open", next);
-}
-
-function configDialogEvents() {
-  const dialog = configDialog();
+function configPageEvents() {
   const opener = document.getElementById("config-open");
-  if (opener) opener.addEventListener("click", () => configOpen(null, true));
+  if (opener) opener.addEventListener("click", () => openPage(settingsPage(), "#settings-rows"));
   const agentOpener = document.getElementById("agent-open");
-  if (agentOpener) {
-    agentOpener.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleAgentStatus();
-    });
-  }
-  const statusConfigure = document.getElementById("agent-status-configure");
-  if (statusConfigure) statusConfigure.addEventListener("click", () => {
-    toggleAgentStatus(false);
-    configOpen("#product-select");
-  });
-  const panel = agentStatusPopover();
-  if (panel) {
-    panel.addEventListener("click", (e) => e.stopPropagation());
-    document.addEventListener("click", (e) => {
-      if (!panel.hidden && !panel.contains(e.target) && e.target !== agentOpener) {
-        toggleAgentStatus(false);
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !panel.hidden) {
-        e.preventDefault();
-        toggleAgentStatus(false);
-        agentOpener.focus();
-      }
-    });
-  }
-  const save = document.getElementById("config-save");
+  if (agentOpener) agentOpener.addEventListener("click", () => openPage(modelPage(), "#product-select"));
+  const save = document.getElementById("model-save");
   if (save) {
     save.addEventListener("click", async () => {
       const ok = await withBusy(save, saveSettings);
-      if (ok) dialog.close();
+      if (ok) closePages();
     });
   }
-  if (!dialog) return;
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || e.target.tagName === "SELECT") return;
-  e.preventDefault();
-    e.stopPropagation();
-    dialog.close();
-  });
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
+  for (const page of [modelPage(), settingsPage()]) {
+    if (!page) continue;
+    const close = page.querySelector(".page-back");
+    if (close) close.addEventListener("click", closePages);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (modelPage() && !modelPage().hidden) {
+      e.preventDefault();
+      closePages();
+    } else if (settingsPage() && !settingsPage().hidden) {
+      e.preventDefault();
+      closePages();
+    }
   });
 }
 
-configDialogEvents();
+configPageEvents();

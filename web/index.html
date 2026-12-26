@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -57,8 +57,8 @@
         <div id="composer-shell">
 
           <div id="composer-identity">
-            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Configure this model"
-                    aria-haspopup="true" aria-expanded="false" aria-controls="agent-status" aria-describedby="agent-hover">
+            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Open settings"
+                    aria-describedby="agent-hover">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="8" r="4"/>
                 <path d="M4 21a8 8 0 0 1 16 0"/>
@@ -69,34 +69,6 @@
               <div class="agent-hover-row"><span>Product</span><strong id="agent-hover-product">—</strong></div>
               <div class="agent-hover-row"><span>Model</span><strong id="agent-hover-model">—</strong></div>
               <div id="agent-hover-context" class="agent-hover-row" hidden><span>Context</span><strong id="agent-hover-context-value">—</strong></div>
-            </div>
-            <div id="agent-status" class="agent-status" hidden>
-              <div class="agent-status-head">
-                <span id="agent-status-name" class="agent-status-name">—</span>
-                <button id="agent-status-configure" type="button" class="agent-status-configure">Configure</button>
-              </div>
-              <div class="agent-status-body">
-                <section class="agent-status-section">
-                  <div class="panel-title">Route</div>
-                  <div id="agent-status-route" class="agent-status-lines"></div>
-                </section>
-                <section class="agent-status-section">
-                  <div class="panel-title">Model</div>
-                  <div id="agent-status-model" class="agent-status-lines"></div>
-                </section>
-                <section class="agent-status-section">
-                  <div class="panel-title">Usage</div>
-                  <div id="agent-status-usage" class="agent-status-lines"></div>
-                </section>
-                <section class="agent-status-section">
-                  <div class="panel-title">Context</div>
-                  <span class="usage-bar" aria-hidden="true"><span id="usage-fill"></span></span>
-                </section>
-                <section class="agent-status-section">
-                  <div id="agent-status-tools-heading" class="panel-title">Tools</div>
-                  <ul id="panel-tools" class="tool-list"></ul>
-                </section>
-              </div>
             </div>
           </div>
 
@@ -132,112 +104,132 @@
       </div>
     </main>
 
-  </div>
-
-  <dialog id="config-dialog" aria-labelledby="config-title">
-    <form method="dialog" class="config-head">
-      <div id="config-title" class="config-title">Agent configuration</div>
-      <button type="submit" class="config-close" title="Close (Esc)" aria-label="Close">✕</button>
-    </form>
-
-    <div class="config-body">
-
-      <section class="config-section">
-        <div class="panel-title">Where the conversation goes</div>
-        <label class="field">
-          <span>Product</span>
-          <select id="product-select"></select>
-        </label>
-        <label class="field" id="protocol-field" hidden>
-          <span>Protocol</span>
-          <select id="protocol-select"></select>
-          <small id="protocol-note"></small>
-        </label>
-        <label class="field">
-          <span>Address</span>
-          <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the product's own">
-        </label>
-        <div id="gw-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Model</div>
-        <label class="field" id="md-name-field">
-          <span>Name</span>
-          <select id="md-name"></select>
-        </label>
-        <label class="field" id="md-typed-field" hidden>
-          <span>Type a name</span>
-          <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="a model this product serves">
-        </label>
-        <small id="md-loading" hidden>Reading this product's catalogue…</small>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">How it answers</div>
-        <label class="field">
-          <span>Temperature</span>
-          <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
-        </label>
-        <label class="field">
-          <span>Reasoning effort</span>
-          <select id="md-reasoning-effort">
-            <option value="auto">auto (the product decides)</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Reasoning budget</span>
-          <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Max tokens</span>
-          <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
-        </label>
-        <label class="field">
-          <span>Top P</span>
-          <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                 placeholder="the product's own">
-        </label>
-        <label class="field">
-          <span>Frequency penalty</span>
-          <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
-                 placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Presence penalty</span>
-          <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
-                 placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Seed</span>
-          <input id="md-seed" type="number" step="1" placeholder="not pinned">
-        </label>
-        <label class="field">
-          <span>Context window</span>
-          <input id="md-context-window" type="number" min="1" step="1"
-                 placeholder="whatever the model holds">
-        </label>
-        <div id="md-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Session settings</div>
-
-        <div id="settings-rows"></div>
-        <button id="settings-reset" type="button" title="Drop this session's changes and go back to the agent's configuration">
-          Reset to the agent's configuration
-        </button>
-      </section>
-
-      <div class="product-actions">
-        <button id="config-save" type="button" class="product-button product-button-primary">Save</button>
+    <section id="model-page" hidden aria-labelledby="model-page-title">
+      <div class="page-head">
+        <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
+        <div class="page-title" id="model-page-title">Model</div>
+        <div class="page-subtitle">Connection and how it answers</div>
       </div>
-    </div>
-  </dialog>
 
-</div>
+      <div class="page-body">
+
+        <section class="config-section">
+          <div class="section-title">Connection</div>
+          <label class="field">
+            <span>Product</span>
+            <select id="product-select"></select>
+          </label>
+          <label class="field" id="protocol-field" hidden>
+            <span>Protocol</span>
+            <select id="protocol-select"></select>
+            <small id="protocol-note"></small>
+          </label>
+          <label class="field">
+            <span>Address</span>
+            <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
+                   placeholder="leave empty for the product default">
+          </label>
+          <div id="gw-error" class="model-binding-error" hidden></div>
+        </section>
+
+        <section class="config-section">
+          <div class="section-title">Model</div>
+          <label class="field" id="md-name-field">
+            <span>Name</span>
+            <select id="md-name"></select>
+          </label>
+          <label class="field" id="md-typed-field" hidden>
+            <span>Type a name</span>
+            <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
+                   placeholder="a model this product serves">
+          </label>
+          <small id="md-loading" hidden>Reading this product's catalogue…</small>
+        </section>
+
+        <section class="config-section">
+          <div class="section-title">How it answers</div>
+          <label class="field">
+            <span>Temperature</span>
+            <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
+          </label>
+          <label class="field">
+            <span>Reasoning effort</span>
+            <select id="md-reasoning-effort">
+              <option value="auto">auto (the product decides)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Reasoning budget</span>
+            <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
+          </label>
+          <label class="field">
+            <span>Max tokens</span>
+            <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
+          </label>
+          <label class="field">
+            <span>Top P</span>
+            <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
+                   placeholder="the product's own">
+          </label>
+          <label class="field">
+            <span>Frequency penalty</span>
+            <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
+                   placeholder="unset">
+          </label>
+          <label class="field">
+            <span>Presence penalty</span>
+            <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
+                   placeholder="unset">
+          </label>
+          <label class="field">
+            <span>Seed</span>
+            <input id="md-seed" type="number" step="1" placeholder="not pinned">
+          </label>
+          <label class="field">
+            <span>Context window</span>
+            <input id="md-context-window" type="number" min="1" step="1"
+                   placeholder="whatever the model holds">
+          </label>
+          <div id="md-error" class="model-binding-error" hidden></div>
+        </section>
+
+        <div class="product-actions">
+          <button id="model-save" type="button" class="product-button product-button-primary">Save</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings-page" hidden aria-labelledby="settings-page-title">
+      <div class="page-head">
+        <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
+        <div class="page-title" id="settings-page-title">Settings</div>
+        <div class="page-subtitle">Current session and available tools</div>
+      </div>
+
+      <div class="page-body">
+
+        <section class="config-section">
+          <div class="section-title">Session settings</div>
+
+          <label class="field" id="context-window-setting">
+            <span>Context window</span>
+            <input id="context-window-value" type="number" min="1" step="1" disabled>
+            <small id="context-window-note"></small>
+          </label>
+          <div id="settings-rows"></div>
+          <button id="settings-reset" type="button" title="Drop this session's changes and go back to the agent's configuration">
+            Reset to the agent's configuration
+          </button>
+        </section>
+
+        <section class="config-section">
+          <div id="tools-heading" class="section-title">Tools</div>
+          <ul id="panel-tools" class="tool-list"></ul>
+        </section>
+      </div>
+    </section>
+
+  </div>
 
 <!-- Scripts load in dependency order: core before shell, input after core,
      app.js last. Do not reorder without checking module dependencies. -->

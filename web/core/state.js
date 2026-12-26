@@ -99,6 +99,7 @@ function contextWindowFor() {
 function setContextWindow(product, model, window) {
   const value = Number(window);
   PU.sessionContextWindow = Number.isFinite(value) && value > 0 ? value : 8192;
+  if (typeof renderContextWindowSetting === "function") renderContextWindowSetting();
 }
 
 function createSystemMessage(text) {

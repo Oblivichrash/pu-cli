@@ -73,8 +73,16 @@ function settingControl(entry) {
   return control;
 }
 
+function renderContextWindowSetting() {
+  const input = document.getElementById("context-window-value");
+  const note = document.getElementById("context-window-note");
+  if (input) input.value = String(contextWindowFor());
+  if (note) note.textContent = "tokens, in force for this session";
+}
+
 function renderSettings(settings) {
   PU.composer.settings = Array.isArray(settings) ? settings : [];
+  renderContextWindowSetting();
   const rows = PU.composer.settingsRows;
   if (!rows) return;
   rows.replaceChildren();
@@ -104,7 +112,6 @@ async function setSetting(name, control) {
       return;
     }
     renderSettings(data.settings);
-    renderUsageTotal(data.usage_total);
   } catch (e) {
     showNotice(`Setting ${name} could not be set: ${e.message}`);
   }
@@ -132,7 +139,6 @@ async function loadSession() {
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
     setContextWindow(data.product, data.model_binding_model, data.context_window);
     renderSettings(data.settings);
-    renderUsageTotal(data.usage_total);
     renderToolList(data.tools);
     renderAgentStatus();
   } catch (_) {}
@@ -165,7 +171,7 @@ async function requestCatalogue(product, protocol) {
     }
   })();
   PU.cataloguePending.set(key, asked);
-  renderStatusTitles();
+  renderAgentStatus();
   return asked;
 }
 
@@ -174,7 +180,7 @@ function settleCatalogue(key, error) {
   if (!PU.catalogueFailed) PU.catalogueFailed = new Map();
   if (error) PU.catalogueFailed.set(key, error);
   else PU.catalogueFailed.delete(key);
-  renderStatusTitles();
+  renderAgentStatus();
 }
 
 function offeredModel(entry) {
@@ -261,7 +267,7 @@ async function loadEndpoints() {
     PU.transcriptionAvailable = binding.transcription_available === true;
     renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
                          binding.protocol || "");
-    renderStatusTitles();
+    renderAgentStatus();
     PU.catalogueWanted = { product: PU.productShown, protocol: PU.protocolShown };
     pumpCatalogue();
     if (typeof renderMicButton === "function") renderMicButton();
