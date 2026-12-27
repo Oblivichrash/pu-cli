@@ -195,18 +195,22 @@ function renderToolList(tools) {
 
   const count = Array.isArray(tools) ? tools.length : 0;
   const heading = document.getElementById(AGENT_STATUS_FIELDS.toolsHeading);
-  if (heading) heading.textContent = count === 0 ? "Tools" : `Tools · ${count}`;
+  if (heading) heading.textContent = "Tools";
+  const note = document.getElementById("tools-note");
+  if (note) note.textContent = count === 0
+      ? "No tools are available in this conversation."
+      : `${count} tools are available in this conversation. Items marked "mcp" come from an MCP server.`;
 
-  if (count === 0) {
+  if (count === 0) return;
+  tools.forEach((name, index) => {
     const li = document.createElement("li");
-    li.textContent = "—";
-    li.style.color = "var(--ink-light)";
-    list.appendChild(li);
-    return;
-  }
-  for (const name of tools) {
-    const li = document.createElement("li");
-    li.textContent = name;
+    const num = document.createElement("span");
+    num.className = "tool-no";
+    num.textContent = String(index + 1).padStart(2, "0");
+    const text = document.createElement("span");
+    text.className = "tool-name";
+    text.textContent = name;
+    li.append(num, text);
     if (name.startsWith("mcp.")) {
       const src = document.createElement("span");
       src.className = "tool-src";
@@ -214,5 +218,5 @@ function renderToolList(tools) {
       li.appendChild(src);
     }
     list.appendChild(li);
-  }
+  });
 }

@@ -108,88 +108,115 @@
       <div class="page-head">
         <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
         <div class="page-title" id="model-page-title">Model</div>
-        <div class="page-subtitle">Connection and how it answers</div>
+        <div class="page-subtitle">Where it connects, and what it answers</div>
+        <p class="page-note">
+          Keys below are the names written to <code>agents.json</code> and sent to the
+          provider. The catalogue notes come from the product itself, not from this page.
+        </p>
       </div>
 
       <div class="page-body">
 
         <section class="config-section">
-          <div class="section-title">Connection</div>
-          <label class="field">
-            <span>Product</span>
-            <select id="product-select"></select>
-          </label>
-          <label class="field" id="protocol-field" hidden>
-            <span>Protocol</span>
-            <select id="protocol-select"></select>
-            <small id="protocol-note"></small>
-          </label>
-          <label class="field">
-            <span>Address</span>
-            <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                   placeholder="leave empty for the product default">
-          </label>
+          <div class="section-head"><span class="section-no">01</span><h2 class="section-title">Connection</h2></div>
+          <p class="section-note">Routes and defaults are read from <code>/api/products</code>; an empty address uses the route's own default.</p>
+          <div class="field-grid">
+            <label class="field">
+              <span>product<small>the product serving the model</small></span>
+              <select id="product-select"></select>
+              <span class="field-note">/api/products</span>
+            </label>
+            <label class="field" id="protocol-field" hidden>
+              <span>protocol<small>the wire this route speaks</small></span>
+              <select id="protocol-select"></select>
+              <span id="protocol-note" class="field-note"></span>
+            </label>
+            <label class="field">
+              <span>address<small>base URL of this route</small></span>
+              <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="route default">
+              <span class="field-note">agents.json</span>
+            </label>
+          </div>
           <div id="gw-error" class="model-binding-error" hidden></div>
         </section>
 
         <section class="config-section">
-          <div class="section-title">Model</div>
-          <label class="field" id="md-name-field">
-            <span>Name</span>
-            <select id="md-name"></select>
-          </label>
-          <label class="field" id="md-typed-field" hidden>
-            <span>Type a name</span>
-            <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                   placeholder="a model this product serves">
-          </label>
+          <div class="section-head"><span class="section-no">02</span><h2 class="section-title">Model</h2></div>
+          <p class="section-note">Names and capabilities are read from <code>/api/catalogue</code> for the selected route.</p>
+          <div class="field-grid">
+            <label class="field" id="md-name-field">
+              <span>model<small>the name the provider serves</small></span>
+              <select id="md-name"></select>
+              <span class="field-note">catalogue</span>
+            </label>
+            <label class="field" id="md-typed-field" hidden>
+              <span>model<small>type a name this product serves</small></span>
+              <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="provider model id">
+              <span class="field-note">catalogue</span>
+            </label>
+          </div>
           <small id="md-loading" hidden>Reading this product's catalogue…</small>
+          <div id="md-catalogue-note" class="catalogue-note" hidden></div>
         </section>
 
         <section class="config-section">
-          <div class="section-title">How it answers</div>
-          <label class="field">
-            <span>Temperature</span>
-            <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
-          </label>
-          <label class="field">
-            <span>Reasoning effort</span>
-            <select id="md-reasoning-effort">
-              <option value="auto">auto (the product decides)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Reasoning budget</span>
-            <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
-          </label>
-          <label class="field">
-            <span>Max tokens</span>
-            <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
-          </label>
-          <label class="field">
-            <span>Top P</span>
-            <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                   placeholder="the product's own">
-          </label>
-          <label class="field">
-            <span>Frequency penalty</span>
-            <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
-                   placeholder="unset">
-          </label>
-          <label class="field">
-            <span>Presence penalty</span>
-            <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
-                   placeholder="unset">
-          </label>
-          <label class="field">
-            <span>Seed</span>
-            <input id="md-seed" type="number" step="1" placeholder="not pinned">
-          </label>
-          <label class="field">
-            <span>Context window</span>
-            <input id="md-context-window" type="number" min="1" step="1"
-                   placeholder="whatever the model holds">
-          </label>
+          <div class="section-head"><span class="section-no">03</span><h2 class="section-title">Parameters</h2></div>
+          <p class="section-note">An empty value means <code>unset</code>: no key is sent, and the product's own default applies.</p>
+          <div class="field-grid">
+            <label class="field">
+              <span>temperature<small>sampling randomness, 0–2</small></span>
+              <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>reasoning_effort<small>reasoning level the route accepts</small></span>
+              <select id="md-reasoning-effort">
+                <option value="auto">auto (the product decides)</option>
+              </select>
+              <span class="field-note">route</span>
+            </label>
+            <label class="field">
+              <span>reasoning_budget<small>token budget, when the route uses one</small></span>
+              <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
+              <span class="field-note">route</span>
+            </label>
+            <label class="field">
+              <span>max_tokens<small>upper bound on the reply</small></span>
+              <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>top_p<small>nucleus sampling, 0.01–1</small></span>
+              <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
+                     placeholder="the product's own">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>frequency_penalty<small>discourage repeated tokens, −2–2</small></span>
+              <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
+                     placeholder="unset">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>presence_penalty<small>discourage repeated topics, −2–2</small></span>
+              <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
+                     placeholder="unset">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>seed<small>fixed sampling seed</small></span>
+              <input id="md-seed" type="number" step="1" placeholder="not pinned">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>context_window<small>advisory tokens for this session</small></span>
+              <input id="md-context-window" type="number" min="1" step="1"
+                     placeholder="catalogue, else 8192">
+              <span class="field-note">agents.json</span>
+            </label>
+          </div>
           <div id="md-error" class="model-binding-error" hidden></div>
         </section>
 
@@ -203,28 +230,37 @@
       <div class="page-head">
         <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
         <div class="page-title" id="settings-page-title">Settings</div>
-        <div class="page-subtitle">Current session and available tools</div>
+        <div class="page-subtitle">Session overrides and tools</div>
+        <p class="page-note">
+          These keys are read from <code>/api/settings</code> and apply to this
+          conversation only. They do not change <code>agents.json</code>; for model,
+          connection and context settings, use the user icon in the message box.
+        </p>
       </div>
 
       <div class="page-body">
-
         <section class="config-section">
-          <div class="section-title">Session settings</div>
-
-          <label class="field" id="context-window-setting">
-            <span>Context window</span>
-            <input id="context-window-value" type="number" min="1" step="1" disabled>
-            <small id="context-window-note"></small>
-          </label>
-          <div id="settings-rows"></div>
-          <button id="settings-reset" type="button" title="Drop this session's changes and go back to the agent's configuration">
-            Reset to the agent's configuration
-          </button>
+          <div class="section-head"><span class="section-no">01</span><h2 class="section-title">Session settings</h2></div>
+          <p class="section-note">
+            Each value overrides the agent's configuration for this conversation.
+            Clear a value to fall back to the agent's value again.
+          </p>
+          <div id="settings-rows" class="setting-rows"></div>
+          <div class="settings-reset">
+            <p id="settings-reset-note" class="section-note">
+              Clears this conversation's setting overrides and uses the agent's configuration.
+            </p>
+            <button id="settings-reset" type="button" class="text-button"
+                    title="Drop this session's changes and go back to the agent's configuration">
+              Reset to the agent's configuration
+            </button>
+          </div>
         </section>
 
         <section class="config-section">
-          <div id="tools-heading" class="section-title">Tools</div>
-          <ul id="panel-tools" class="tool-list"></ul>
+          <div class="section-head"><span class="section-no">02</span><h2 class="section-title" id="tools-heading">Tools</h2></div>
+          <p class="section-note" id="tools-note"></p>
+          <ol id="panel-tools" class="tool-list"></ol>
         </section>
       </div>
     </section>

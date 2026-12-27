@@ -42,9 +42,15 @@ async function loadHistory() {
 }
 
 
-function describeSetting(entry) {
-  const shown = entry.value === null || entry.value === undefined ? "—" : String(entry.value);
-  return entry.source === "session" ? `${shown} (this session)` : `${shown} (from the agent)`;
+const SETTING_NOTES = {
+  temperature: "sampling randomness, 0–2",
+  max_tokens: "upper bound on the reply",
+  reasoning_effort: "reasoning level the route accepts",
+  reasoning_budget: "token budget, when the route uses one",
+};
+
+function settingValueText(value) {
+  return value === null || value === undefined ? "unset" : String(value);
 }
 
 function settingControl(entry) {
@@ -63,38 +69,51 @@ function settingControl(entry) {
     control.type = "number";
     control.step = entry.type === "float" ? "0.1" : "1";
     control.value = entry.value === null || entry.value === undefined ? "" : String(entry.value);
-    control.placeholder = entry.agent_value === null || entry.agent_value === undefined
-        ? "none" : String(entry.agent_value);
+    control.placeholder = settingValueText(entry.agent_value);
   }
   control.dataset.setting = entry.name;
-  control.title = describeSetting(entry);
   control.disabled = PU.isStreaming;
   control.addEventListener("change", () => setSetting(entry.name, control));
   return control;
 }
 
-function renderContextWindowSetting() {
-  const input = document.getElementById("context-window-value");
-  const note = document.getElementById("context-window-note");
-  if (input) input.value = String(contextWindowFor());
-  if (note) note.textContent = "tokens, in force for this session";
-}
-
 function renderSettings(settings) {
   PU.composer.settings = Array.isArray(settings) ? settings : [];
-  renderContextWindowSetting();
   const rows = PU.composer.settingsRows;
   if (!rows) return;
   rows.replaceChildren();
-  const modelOwned = new Set(["temperature", "max_tokens", "reasoning_effort", "reasoning_budget"]);
+  if (PU.composer.settings.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "setting-empty";
+    empty.textContent = "No session settings are available for this agent.";
+    rows.appendChild(empty);
+    renderAgentStatus();
+    return;
+  }
   for (const entry of PU.composer.settings) {
-    if (modelOwned.has(entry.name)) continue;
-    const row = document.createElement("label");
-    row.className = "field";
-    const label = document.createElement("span");
-    label.textContent = entry.name.replace(/_/g, " ");
-    row.appendChild(label);
-    row.appendChild(settingControl(entry));
+    const row = document.createElement("div");
+    row.className = "setting-row";
+    row.dataset.setting = entry.name;
+
+    const name = document.createElement("div");
+    name.className = "setting-name";
+    const title = document.createElement("span");
+    title.textContent = entry.name;
+    const detail = document.createElement("small");
+    detail.textContent = SETTING_NOTES[entry.name] || "session override";
+    name.append(title, detail);
+
+    const value = document.createElement("label");
+    value.className = "field";
+    const control = settingControl(entry);
+    control.setAttribute("aria-label", entry.name);
+    value.appendChild(control);
+
+    const source = document.createElement("div");
+    source.className = "setting-source";
+    source.textContent = entry.source === "session" ? "session override" : `agents.json · ${settingValueText(entry.agent_value)}`;
+
+    row.append(name, value, source);
     rows.appendChild(row);
   }
   renderAgentStatus();
@@ -336,10 +355,11 @@ function protocolSummary(route) {
   if (!route || !route.capabilities) return "";
   const c = route.capabilities;
   const parts = [];
-  if (c.structured_output) parts.push("structured output");
-  if (c.file_input) parts.push("files");
-  if (c.image_input) parts.push("images");
+  if (c.streaming) parts.push("streaming");
   if (c.tool_calls) parts.push("tools");
+  if (c.image_input) parts.push("images");
+  if (c.file_input) parts.push("files");
+  if (c.structured_output) parts.push("structured output");
   if (c.server_state) parts.push("remote continuation");
   return parts.join(", ");
 }
