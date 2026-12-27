@@ -22,7 +22,6 @@ function openPage(page, selector) {
   const main = document.querySelector("main");
   if (main) main.hidden = true;
   page.hidden = false;
-  if (page === settingsPage()) settingsFill();
   if (selector) {
     requestAnimationFrame(() => {
       const field = page.querySelector(selector);
@@ -49,7 +48,7 @@ function closePages() {
 
 function configPageEvents() {
   const opener = document.getElementById("config-open");
-  if (opener) opener.addEventListener("click", () => openPage(settingsPage(), "#settings-rows"));
+  if (opener) opener.addEventListener("click", () => openPage(settingsPage(), "#panel-tools"));
   const agentOpener = document.getElementById("agent-open");
   if (agentOpener) agentOpener.addEventListener("click", () => openPage(modelPage(), "#product-select"));
   const save = document.getElementById("model-save");

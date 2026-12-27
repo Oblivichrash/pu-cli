@@ -28,10 +28,6 @@ function resizeComposerInput() {
 
 function setSendButtonState(streaming) {
   PU.isStreaming = streaming;
-  for (const control of document.querySelectorAll("[data-setting]")) {
-    control.disabled = streaming;
-  }
-  if (PU.composer.settingsReset) PU.composer.settingsReset.disabled = streaming;
   renderSendButton();
 }
 

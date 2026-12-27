@@ -10,10 +10,6 @@ PU.composer.sendBtn = document.getElementById("send");
 PU.composer.productSelect = document.getElementById("product-select");
 PU.composer.protocolSelect = document.getElementById("protocol-select");
 PU.composer.addressInput = document.getElementById("model-binding-address");
-PU.composer.settingsRows = document.getElementById("settings-rows");
-PU.composer.settingsReset = document.getElementById("settings-reset");
-
-PU.composer.settingsReset.addEventListener("click", resetSettings);
 const followProduct = () => {
   const product = PU.composer.productSelect ? PU.composer.productSelect.value : "";
   if (!product) return;

@@ -23,7 +23,7 @@
     </div>
     <div class="header-right">
 
-      <button id="config-open" title="Session settings and tools" aria-label="Configure session">
+      <button id="config-open" title="Tools" aria-label="Show tools">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -111,7 +111,7 @@
         <div class="page-subtitle">Where it connects, and what it answers</div>
         <p class="page-note">
           Keys below are the names written to <code>agents.json</code> and sent to the
-          provider. The catalogue notes come from the product itself, not from this page.
+          provider.
         </p>
       </div>
 
@@ -126,7 +126,7 @@
               <select id="product-select"></select>
               <span class="field-note">/api/products</span>
             </label>
-            <label class="field" id="protocol-field" hidden>
+            <label class="field" id="protocol-field">
               <span>protocol<small>the wire this route speaks</small></span>
               <select id="protocol-select"></select>
               <span id="protocol-note" class="field-note"></span>
@@ -143,7 +143,7 @@
 
         <section class="config-section">
           <div class="section-head"><span class="section-no">02</span><h2 class="section-title">Model</h2></div>
-          <p class="section-note">Names and capabilities are read from <code>/api/catalogue</code> for the selected route.</p>
+          <p class="section-note">Names are read from <code>/api/catalogue</code> for the selected route.</p>
           <div class="field-grid">
             <label class="field" id="md-name-field">
               <span>model<small>the name the provider serves</small></span>
@@ -158,7 +158,6 @@
             </label>
           </div>
           <small id="md-loading" hidden>Reading this product's catalogue…</small>
-          <div id="md-catalogue-note" class="catalogue-note" hidden></div>
         </section>
 
         <section class="config-section">
@@ -229,36 +228,17 @@
     <section id="settings-page" hidden aria-labelledby="settings-page-title">
       <div class="page-head">
         <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
-        <div class="page-title" id="settings-page-title">Settings</div>
-        <div class="page-subtitle">Session overrides and tools</div>
+        <div class="page-title" id="settings-page-title">Tools</div>
+        <div class="page-subtitle">What this conversation can call</div>
         <p class="page-note">
-          These keys are read from <code>/api/settings</code> and apply to this
-          conversation only. They do not change <code>agents.json</code>; for model,
-          connection and context settings, use the user icon in the message box.
+          The tool list comes from <code>/api/session</code>. For model, connection
+          and context settings, use the user icon in the message box.
         </p>
       </div>
 
       <div class="page-body">
         <section class="config-section">
-          <div class="section-head"><span class="section-no">01</span><h2 class="section-title">Session settings</h2></div>
-          <p class="section-note">
-            Each value overrides the agent's configuration for this conversation.
-            Clear a value to fall back to the agent's value again.
-          </p>
-          <div id="settings-rows" class="setting-rows"></div>
-          <div class="settings-reset">
-            <p id="settings-reset-note" class="section-note">
-              Clears this conversation's setting overrides and uses the agent's configuration.
-            </p>
-            <button id="settings-reset" type="button" class="text-button"
-                    title="Drop this session's changes and go back to the agent's configuration">
-              Reset to the agent's configuration
-            </button>
-          </div>
-        </section>
-
-        <section class="config-section">
-          <div class="section-head"><span class="section-no">02</span><h2 class="section-title" id="tools-heading">Tools</h2></div>
+          <div class="section-head"><span class="section-no">01</span><h2 class="section-title" id="tools-heading">Tools</h2></div>
           <p class="section-note" id="tools-note"></p>
           <ol id="panel-tools" class="tool-list"></ol>
         </section>

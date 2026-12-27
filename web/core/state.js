@@ -67,9 +67,6 @@ const PU = {
     messagesEl: null,
     productSelect: null,
     protocolSelect: null,
-    settings: [],
-    settingsRows: null,
-    settingsReset: null,
   },
 };
 
@@ -97,8 +94,25 @@ function contextWindowFor() {
 }
 
 function setContextWindow(product, model, window) {
-  const value = Number(window);
-  PU.sessionContextWindow = Number.isFinite(value) && value > 0 ? value : 8192;
+  const shownProduct = product || PU.productShown;
+  const route = typeof modelQueryRoute === "function" ? modelQueryRoute(shownProduct) : PU.protocolShown;
+  const catalogue = typeof modelEntryFor === "function"
+    ? (modelEntryFor(shownProduct, route) || modelEntryFor(PU.productShown, PU.protocolShown)) : null;
+  const listed = catalogue && catalogue.capabilities
+    ? Number(catalogue.capabilities.max_input_tokens) : NaN;
+  const chosen = Number(window);
+  const value = Number.isFinite(chosen) && chosen > 0 ? chosen
+    : (Number.isFinite(listed) && listed > 0 ? listed : 8192);
+  PU.sessionContextWindow = value;
+  const shown = document.getElementById("context-window-value");
+  if (shown) shown.textContent = String(value);
+  const placeholderInput = document.getElementById("md-context-window");
+  if (placeholderInput) placeholderInput.placeholder = String(value);
+  const fieldNote = document.querySelector("#md-context-window + .field-note");
+  if (!fieldNote) return;
+  if (Number.isFinite(chosen) && chosen > 0) fieldNote.textContent = "agents.json";
+  else if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "catalogue";
+  else fieldNote.textContent = "fallback: 8192";
 }
 
 function createSystemMessage(text) {

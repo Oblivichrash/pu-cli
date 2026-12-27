@@ -42,113 +42,6 @@ async function loadHistory() {
 }
 
 
-const SETTING_NOTES = {
-  temperature: "sampling randomness, 0–2",
-  max_tokens: "upper bound on the reply",
-  reasoning_effort: "reasoning level the route accepts",
-  reasoning_budget: "token budget, when the route uses one",
-};
-
-function settingValueText(value) {
-  return value === null || value === undefined ? "unset" : String(value);
-}
-
-function settingControl(entry) {
-  let control;
-  if (entry.type === "enum" && entry.name === "reasoning_effort") {
-    control = document.createElement("select");
-    for (const level of reasoningLevelsNow()) {
-      const option = document.createElement("option");
-      option.value = level;
-      option.textContent = level;
-      control.appendChild(option);
-    }
-    control.value = entry.value === null || entry.value === undefined ? "auto" : String(entry.value);
-  } else {
-    control = document.createElement("input");
-    control.type = "number";
-    control.step = entry.type === "float" ? "0.1" : "1";
-    control.value = entry.value === null || entry.value === undefined ? "" : String(entry.value);
-    control.placeholder = settingValueText(entry.agent_value);
-  }
-  control.dataset.setting = entry.name;
-  control.disabled = PU.isStreaming;
-  control.addEventListener("change", () => setSetting(entry.name, control));
-  return control;
-}
-
-function renderSettings(settings) {
-  PU.composer.settings = Array.isArray(settings) ? settings : [];
-  const rows = PU.composer.settingsRows;
-  if (!rows) return;
-  rows.replaceChildren();
-  if (PU.composer.settings.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "setting-empty";
-    empty.textContent = "No session settings are available for this agent.";
-    rows.appendChild(empty);
-    renderAgentStatus();
-    return;
-  }
-  for (const entry of PU.composer.settings) {
-    const row = document.createElement("div");
-    row.className = "setting-row";
-    row.dataset.setting = entry.name;
-
-    const name = document.createElement("div");
-    name.className = "setting-name";
-    const title = document.createElement("span");
-    title.textContent = entry.name;
-    const detail = document.createElement("small");
-    detail.textContent = SETTING_NOTES[entry.name] || "session override";
-    name.append(title, detail);
-
-    const value = document.createElement("label");
-    value.className = "field";
-    const control = settingControl(entry);
-    control.setAttribute("aria-label", entry.name);
-    value.appendChild(control);
-
-    const source = document.createElement("div");
-    source.className = "setting-source";
-    source.textContent = entry.source === "session" ? "session override" : `agents.json · ${settingValueText(entry.agent_value)}`;
-
-    row.append(name, value, source);
-    rows.appendChild(row);
-  }
-  renderAgentStatus();
-}
-
-async function setSetting(name, control) {
-  let value = control.value;
-  if (control.type === "number") {
-    value = control.value.trim() === "" ? null : Number(control.value);
-  }
-  try {
-    const data = await postJson("/api/settings", { name, value });
-    if (!data.success) {
-      showNotice(`Setting ${name} was refused: ${data.error || "unknown error"}`);
-      return;
-    }
-    renderSettings(data.settings);
-  } catch (e) {
-    showNotice(`Setting ${name} could not be set: ${e.message}`);
-  }
-}
-
-async function resetSettings() {
-  try {
-    const data = await postJson("/api/settings/reset", {});
-    if (!data.success) {
-      showNotice(`Settings could not be reset: ${data.error || "unknown error"}`);
-      return;
-    }
-    renderSettings(data.settings);
-  } catch (e) {
-    showNotice(`Settings could not be reset: ${e.message}`);
-  }
-}
-
 async function loadSession() {
   try {
     const data = await fetchJson("/api/session");
@@ -157,7 +50,6 @@ async function loadSession() {
     if (label && data.server) label.textContent = data.server.name || "";
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
     setContextWindow(data.product, data.model_binding_model, data.context_window);
-    renderSettings(data.settings);
     renderToolList(data.tools);
     renderAgentStatus();
   } catch (_) {}
@@ -218,10 +110,7 @@ function offeredModel(entry) {
 
 function modelQueryRoute(product) {
   const { protocolSelect } = PU.composer;
-  const protocolField = document.getElementById("protocol-field");
-  if (protocolSelect && protocolField && !protocolField.hidden && protocolSelect.value) {
-    return protocolSelect.value;
-  }
+  if (protocolSelect && protocolSelect.value) return protocolSelect.value;
   return productDefaultProtocol(product);
 }
 
@@ -370,7 +259,6 @@ function renderProtocolChoices(product, protocol) {
   const routes = productRoutes(product);
   const protocols = protocolNames(product);
   if (!field || !protocolSelect) return;
-  field.hidden = protocols.length <= 1;
   const drawn = Array.from(protocolSelect.options, (o) => o.value).join("\n");
   if (drawn !== protocols.join("\n")) {
     protocolSelect.textContent = "";
@@ -409,8 +297,7 @@ async function saveSettings() {
     setModelBindingError("Pick a product.");
     return false;
   }
-  const protocol = protocolSelect && !document.getElementById("protocol-field").hidden
-    ? protocolSelect.value : productDefaultProtocol(product);
+  const protocol = protocolSelect ? protocolSelect.value : productDefaultProtocol(product);
   const address = addressInput ? addressInput.value.trim() : "";
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");

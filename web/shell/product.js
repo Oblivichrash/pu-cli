@@ -72,14 +72,8 @@ function wireReasoningChoices() {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const select = document.getElementById("md-reasoning-effort");
-  if (menu) menu.addEventListener("change", () => {
-    renderReasoningChoices();
-    renderCatalogueNote();
-  });
-  if (typed) typed.addEventListener("input", () => {
-    renderReasoningChoices();
-    renderCatalogueNote();
-  });
+  if (menu) menu.addEventListener("change", () => renderReasoningChoices());
+  if (typed) typed.addEventListener("input", () => renderReasoningChoices());
   if (select) {
     select.addEventListener("change", () => { PU.reasoningChoiceTouched = true; });
   }
@@ -121,59 +115,6 @@ function fillModelChoices(models, current, error, loading) {
   if (shown) menu.value = shown;
   modelError("");
   renderReasoningChoices();
-  renderCatalogueNote();
-}
-
-function renderCatalogueNote() {
-  const note = document.getElementById("md-catalogue-note");
-  if (!note) return;
-  const menu = document.getElementById("md-name");
-  const typed = document.getElementById("md-typed");
-  const selected = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value : "");
-  const model = (PU.modelsShown || []).find((item) => item.id === selected);
-  note.replaceChildren();
-  if (!model) {
-    note.hidden = true;
-    return;
-  }
-  const caps = model.capabilities || {};
-  const facts = [];
-  if (Number.isFinite(caps.max_input_tokens)) facts.push(`max_input_tokens: ${caps.max_input_tokens.toLocaleString()}`);
-  if (Array.isArray(caps.supported_endpoints) && caps.supported_endpoints.length > 0) {
-    facts.push(`supported_endpoints: ${caps.supported_endpoints.join(", ")}`);
-  }
-  if (Array.isArray(caps.efforts) && caps.efforts.length > 0) facts.push(`efforts: ${caps.efforts.join(", ")}`);
-  if (caps.default_effort) facts.push(`default_effort: ${caps.default_effort}`);
-  for (const key of ["tools", "images", "structured_output", "thinking", "reasoning"]) {
-    if (caps[key] === true) facts.push(key);
-  }
-  if (caps.only_reasoning) facts.push("only_reasoning");
-  if (caps.can_disable_reasoning === true) facts.push("can_disable_reasoning");
-  if (Array.isArray(caps.modalities && caps.modalities.input) && caps.modalities.input.length > 0) {
-    facts.push(`input: ${caps.modalities.input.join(", ")}`);
-  }
-  if (caps.credits) facts.push(`credits: ${caps.credits}`);
-  if (!model.summary && facts.length === 0) {
-    note.hidden = true;
-    return;
-  }
-  const name = document.createElement("div");
-  name.className = "catalogue-name";
-  name.textContent = model.label && model.label !== model.id ? `${model.id} · ${model.label}` : model.id;
-  note.appendChild(name);
-  if (facts.length > 0) {
-    const line = document.createElement("div");
-    line.className = "catalogue-facts";
-    line.textContent = facts.join("  /  ");
-    note.appendChild(line);
-  }
-  if (model.summary) {
-    const summary = document.createElement("p");
-    summary.className = "catalogue-summary";
-    summary.textContent = model.summary;
-    note.appendChild(summary);
-  }
-  note.hidden = false;
 }
 
 function modelError(message) {

@@ -82,17 +82,18 @@ function reasoningLevelsNow() {
     : (menu ? menu.value : PU.modelBindingModelShown);
   const entry = catalogue && model ? catalogue.models.find((item) => item.id === model) : null;
   const caps = entry && entry.capabilities ? entry.capabilities : null;
+  const canDisable = !caps || caps.can_disable_reasoning !== false;
+  const onlyReasoning = Boolean(caps && caps.only_reasoning);
+  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
   const fromCatalogue = caps && Array.isArray(caps.efforts) ? caps.efforts : [];
   const fromRoute = routeEffortsNow(product, route);
   const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
     .filter((level) => level !== "auto");
-  const canDisable = !caps || caps.can_disable_reasoning !== false;
   const available = canDisable ? offered : offered.filter((level) => level !== "off");
-  const levels = caps && caps.only_reasoning
+  const levels = onlyReasoning
     ? available.filter((level) => level !== "off") : ["auto"].concat(available);
   if (levels.length > 0) return levels;
-  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
-  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "off") return [named];
+  if (onlyReasoning && named !== "auto" && named !== "off") return [named];
   return ["auto"];
 }
 
