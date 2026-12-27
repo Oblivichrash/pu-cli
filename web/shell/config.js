@@ -58,6 +58,23 @@ function configPageEvents() {
       if (ok) closePages();
     });
   }
+  const voiceSave = document.getElementById("voice-save");
+  if (voiceSave) {
+    voiceSave.addEventListener("click", async () => {
+      const ok = await withBusy(voiceSave, saveTranscription);
+      if (!ok) return;
+      await loadEndpoints();
+    });
+  }
+  const voiceAddress = document.getElementById("voice-address");
+  if (voiceAddress) {
+    voiceAddress.addEventListener("input", () => {
+      if (!voiceAddress.value.trim()) {
+        const path = document.getElementById("voice-path");
+        if (path) path.value = "";
+      }
+    });
+  }
   for (const page of [modelPage(), settingsPage()]) {
     if (!page) continue;
     const close = page.querySelector(".page-back");

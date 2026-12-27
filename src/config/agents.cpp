@@ -283,15 +283,34 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   } else {
     endpoint.erase("context_window");
   }
-  if (update.transcription_address.empty()) {
-    endpoint.erase("transcription_address");
+  const std::string text = boost::json::serialize(root);
+  std::optional<json::value> written = json::TryParse(text);
+  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
+  ReadAgentEntry(*written);
+
+  ReplaceFileText(config_path, text);
+}
+
+void UpdateAgentTranscription(const std::string& config_path, const TranscriptionUpdate& update) {
+  ConfigLock lock(config_path);
+  std::ifstream file(config_path);
+  if (!file.is_open())
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
+  const std::string original((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  std::optional<json::value> parsed = json::TryParse(original);
+  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
+  json::value& root = *parsed;
+  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+
+  if (update.address.empty() && update.path.empty() && update.model.empty() && update.api_key.empty()) {
+    root.as_object().erase("transcription");
   } else {
-    endpoint["transcription_address"] = update.transcription_address;
-  }
-  if (update.transcription_path.empty()) {
-    endpoint.erase("transcription_path");
-  } else {
-    endpoint["transcription_path"] = update.transcription_path;
+    boost::json::object transcription;
+    if (!update.address.empty()) transcription["address"] = update.address;
+    if (!update.path.empty()) transcription["path"] = update.path;
+    if (!update.model.empty()) transcription["model"] = update.model;
+    if (!update.api_key.empty()) transcription["api_key"] = update.api_key;
+    root.as_object()["transcription"] = std::move(transcription);
   }
 
   const std::string text = boost::json::serialize(root);

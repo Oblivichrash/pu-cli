@@ -172,7 +172,7 @@ async function loadEndpoints() {
       reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
       reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
-    PU.transcriptionAvailable = binding.transcription_available === true;
+
     renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
                          binding.protocol || "");
     renderAgentStatus();
@@ -271,6 +271,61 @@ function renderProtocolChoices(product, protocol) {
   if (note) {
     const route = routes.find((item) => item.protocol === protocolSelect.value);
     note.textContent = route ? protocolSummary(route) : "";
+  }
+}
+
+function setVoiceError(message) {
+  const el = document.getElementById("voice-error");
+  if (!el) return;
+  el.textContent = message || "";
+  el.hidden = !message;
+}
+
+async function loadTranscription() {
+  const data = await fetchJson("/api/transcription");
+  const voice = data.transcription || {};
+  const address = document.getElementById("voice-address");
+  const path = document.getElementById("voice-path");
+  const model = document.getElementById("voice-model");
+  const status = document.getElementById("voice-status");
+  if (address) address.value = voice.address || "";
+  if (path) path.value = voice.path || "";
+  if (model) model.value = voice.model || "";
+  if (status) {
+    status.textContent = voice.available
+      ? "Microphone shown in the composer"
+      : "No dictation route for this binding";
+  }
+  PU.transcriptionAvailable = voice.available === true;
+  if (typeof renderMicButton === "function") renderMicButton();
+}
+
+async function saveTranscription() {
+  const payload = {
+    address: fieldValue("voice-address").trim(),
+    path: fieldValue("voice-path").trim(),
+    model: fieldValue("voice-model").trim(),
+  };
+  try {
+    const data = await postJson("/api/transcription", payload);
+    if (!data.success) {
+      setVoiceError(data.error || "The voice settings could not be saved");
+      return false;
+    }
+    const voice = data.transcription || {};
+    const status = document.getElementById("voice-status");
+    if (status) {
+      status.textContent = voice.available
+        ? "Microphone shown in the composer"
+        : "No dictation route for this binding";
+    }
+    PU.transcriptionAvailable = voice.available === true;
+    if (typeof renderMicButton === "function") renderMicButton();
+    setVoiceError("");
+    return true;
+  } catch (e) {
+    setVoiceError((e && e.body && e.body.error) || (e && e.message) || String(e));
+    return false;
   }
 }
 

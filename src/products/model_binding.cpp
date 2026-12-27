@@ -101,10 +101,6 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.stop = json::StringArrayOrEmpty(j, "stop");
   if (json::HasKey(j, "response_schema")) cfg.response_schema = j.at("response_schema");
   cfg.context_window = json::OptionalOrDefault<int>(j, "context_window");
-  cfg.transcription_address = json::OptionalOrDefault<std::string>(j, "transcription_address");
-  cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
-  cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
-  cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
   cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
   cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");
   ReadReasoning(cfg, j);
@@ -120,8 +116,7 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
         key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "top_k" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
-        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0 ||
-        key.rfind("speech_", 0) == 0) {
+        key == "reasoning_budget" || key.rfind("speech_", 0) == 0) {
       continue;
     }
     throw std::system_error{config::errc::invalid_config,

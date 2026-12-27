@@ -54,6 +54,7 @@ installAttachInput();
 connectWebSocket();
 
 (async () => {
+  await loadTranscription();
   await loadEndpoints();
   await loadSession();
 })();

@@ -134,7 +134,7 @@ TEST_CASE("serve API /api/transcribe names an endpoint that cannot listen", "[se
   const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
 
   CHECK(res.status == 501);
-  CHECK(res.body.find("ollama") != std::string::npos);
+  CHECK(res.body.find("no transcription route") != std::string::npos);
 }
 
 TEST_CASE("serve API /api/rewind steps back a turn the page asked", "[serve][api]") {
@@ -338,36 +338,56 @@ boost::json::value ModelBindingInFile(const fs::path& home) {
 
 }  // namespace
 
-TEST_CASE("serve API /api/transcribe follows the endpoint's dictation address", "[serve][api]") {
+TEST_CASE("serve API /api/transcription is shared across model bindings", "[serve][api]") {
   ServeHarness harness;
   auto client = harness.Client();
 
-  const int dead_port = pu::tests::FindFreePort();
-  REQUIRE(dead_port > 0);
+  const auto ollama = ParseJson(client.Get("/api/transcription"));
+  CHECK(ollama.at("transcription").at("available") == false);
 
-  const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
   const auto set = client.PostFull(
-      "/api/model-binding", boost::json::object{
-                          {"product", "ollama"},
-                      {"protocol", "ollama-native"},
-                          {"model", "test-model"},
-                          {"transcription_address", dictation},
-                      });
+      "/api/transcription", boost::json::object{
+                               {"address", "http://127.0.0.1:8099"},
+                               {"path", "/v1/audio/transcriptions"},
+                               {"model", "whisper-1"}});
   REQUIRE(set.status == 200);
-  const boost::json::value& written = ModelBindingInFile(harness.Home());
-  CHECK(boost::json::value_to<std::string>(written.at("transcription_address")) == dictation);
-  CHECK(boost::json::value_to<std::string>(written.at("transcription_path")) ==
-        "/v1/audio/transcriptions");
+  const auto body = ParseJson(set.body).at("transcription");
+  CHECK(body.at("available") == true);
+  CHECK(body.at("model") == "whisper-1");
 
-  const auto cleared =
-      client.PostFull("/api/model-binding", boost::json::object{{"product", "ollama"},
-                      {"protocol", "ollama-native"},
-                                                          {"model", "test-model"},
-                                                          {"transcription_address", ""}});
+  std::ifstream file(harness.Home() / ".pu" / "agents.json", std::ios::binary);
+  REQUIRE(file.is_open());
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const boost::json::value& root = boost::json::parse(text);
+  const boost::json::value& voice = root.at("transcription");
+  CHECK(voice.at("address") == "http://127.0.0.1:8099");
+  CHECK(voice.at("path") == "/v1/audio/transcriptions");
+  CHECK(voice.at("model") == "whisper-1");
+
+  const auto switched = client.PostFull(
+      "/api/model-binding", boost::json::object{{"product", "openai"},
+                      {"protocol", "chat-completions"},
+                                                 {"model", "test-model"}});
+  REQUIRE(switched.status == 200);
+  const auto after_switch = ParseJson(client.Get("/api/transcription")).at("transcription");
+  CHECK(after_switch.at("available") == true);
+  CHECK(after_switch.at("model") == "whisper-1");
+
+  const auto bad_path = client.PostFull(
+      "/api/transcription", boost::json::object{{"path", "audio/transcriptions"}});
+  CHECK(bad_path.status == 400);
+  CHECK(StartsWith(ParseJson(bad_path.body).at("error"), "'path' must start with /"));
+
+  const auto cleared = client.PostFull(
+      "/api/transcription", boost::json::object{{"address", ""}, {"model", ""}});
   REQUIRE(cleared.status == 200);
-  const boost::json::value& after = ModelBindingInFile(harness.Home());
-  CHECK(after.as_object().if_contains("transcription_address") == nullptr);
-  CHECK(after.as_object().if_contains("transcription_path") == nullptr);
+  const auto cleared_body = ParseJson(cleared.body).at("transcription");
+  CHECK(cleared_body.at("available") == false);
+  std::ifstream cleared_file(harness.Home() / ".pu" / "agents.json", std::ios::binary);
+  REQUIRE(cleared_file.is_open());
+  const std::string cleared_text((std::istreambuf_iterator<char>(cleared_file)),
+                                 std::istreambuf_iterator<char>());
+  CHECK(boost::json::parse(cleared_text).as_object().if_contains("transcription") == nullptr);
 }
 
 TEST_CASE("serve API /api/transcribe posts the recording to the dictation address", "[serve][api]") {
@@ -378,13 +398,9 @@ TEST_CASE("serve API /api/transcribe posts the recording to the dictation addres
   REQUIRE(dead_port > 0);
   const std::string dictation = "http://127.0.0.1:" + std::to_string(dead_port);
 
-  REQUIRE(client
-              .PostFull("/api/model-binding",
-                        boost::json::object{{"product", "ollama"},
-                      {"protocol", "ollama-native"},
-                                            {"model", "test-model"},
-                                            {"transcription_address", dictation}})
-              .status == 200);
+  REQUIRE(client.PostFull("/api/transcription", boost::json::object{
+                                                    {"address", dictation},
+                                                    {"path", "/v1/audio/transcriptions"}}).status == 200);
 
   const auto res = client.PostFile("/api/transcribe", std::string(44, '\0'), "audio/wav");
 

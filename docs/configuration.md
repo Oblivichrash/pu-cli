@@ -81,23 +81,20 @@ WorkBuddy is a direct upstream; its route, catalogue and entrance contract live 
 Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud product's row here states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
 
 ```json
-"model_binding": {
-  "product": "workbuddy",
-  "address": "https://www.workbuddy.cn/v2",
-  "model": "deepseek-v4.1-flash",
-  "transcription_address": "http://localhost:8099",
-  "transcription_path": "/v1/audio/transcriptions",
-  "transcription_model": "whisper-1",
-  "transcription_api_key": "${AUDIO_API_KEY}"
+"transcription": {
+  "address": "http://localhost:8099",
+  "path": "/v1/audio/transcriptions",
+  "model": "whisper-1",
+  "api_key": "${AUDIO_API_KEY}"
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `transcription_address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
-| `transcription_path` | The route on that server. Absent is the product row's route when no address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
-| `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
-| `transcription_api_key` | The key the audio server is asked with. Absent means the product's own key |
+| `address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers. Shared across model bindings and written by the Settings page's Voice input section |
+| `path` | The route on that server. Absent is the product row's route when no dedicated address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address states its own path |
+| `model` | The model decoding the recording, when it is not the chat model. Absent means `model` |
+| `api_key` | The key the audio server is asked with as a Bearer token. Absent means no key is sent; `${ENV_VAR}` is supported as a placeholder in `agents.json` |
 
 Speech output mirrors this on `POST {address}/audio/speech` (wav):
 
@@ -106,7 +103,7 @@ Speech output mirrors this on `POST {address}/audio/speech` (wav):
 | `speech_address` | The server that turns the reply's text into speech. Absent means the chat `address` |
 | `speech_voice` | The voice the server is asked to speak with. Absent means the server's own default |
 
-Recordings are posted, transcribed and dropped; no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}`; `transcription_model` is a model id and is left as written.
+Recordings are posted, transcribed and dropped; no audio joins the conversation. `address` and `api_key` expand `${ENV_VAR}`; `model` is a model id and is left as written.
 
 ### `security`
 

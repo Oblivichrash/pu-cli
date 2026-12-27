@@ -346,6 +346,10 @@ products::ModelBinding Runtime::CurrentModelBinding() const {
   return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
+const config::TranscriptionConfig& Runtime::CurrentTranscription() const {
+  return ActiveAgent().transcription;
+}
+
 std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
   return CurrentModelBinding().reasoning.effort;
 }
@@ -848,14 +852,34 @@ void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
                                                  .presence_penalty = endpoint.presence_penalty,
                                                  .seed = endpoint.seed,
                                                  .context_window = endpoint.context_window,
-                                                 .transcription_address =
-                                                     endpoint.transcription_address.value_or(""),
-                                                 .transcription_path = endpoint.transcription_path,
                                                  .reasoning_effort = endpoint.reasoning.effort,
                                                  .reasoning_budget = endpoint.reasoning.budget_tokens,
                                              });
   } catch (const std::exception& e) {
     spdlog::error("Endpoint switched for this run only: {}", e.what());
+  }
+}
+
+void Runtime::SetTranscription(const config::TranscriptionConfig& transcription) {
+  config::AgentEntry switched = ActiveAgent();
+  switched.transcription = transcription;
+  std::vector<config::AgentEntry> entries;
+  for (const auto& name : impl_->agent_manager->AgentNames()) {
+    const auto* entry = impl_->agent_manager->AgentConfig(name);
+    entries.push_back(entry->name == switched.name ? switched : *entry);
+  }
+  impl_->agent_manager->LoadAgentConfigs(entries);
+
+  try {
+    config::UpdateAgentTranscription(impl_->config_path,
+                                     config::TranscriptionUpdate{
+                                         .address = transcription.address,
+                                         .path = transcription.path,
+                                         .model = transcription.model,
+                                         .api_key = transcription.api_key,
+                                     });
+  } catch (const std::exception& e) {
+    spdlog::error("Transcription settings could not be saved: {}", e.what());
   }
 }
 

@@ -450,7 +450,8 @@ void WebSocketConnection::RelayCommitUserAudio() {
   relay_input_pcm_.clear();
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime_.CurrentModelBinding(), runtime_.Http(), wav, "audio/wav");
+    transcript = llm::Transcribe(runtime_.CurrentModelBinding(), runtime_.CurrentTranscription(),
+                                 runtime_.Http(), wav, "audio/wav");
   } catch (const std::exception& e) {
     spdlog::warn("realtime relay could not transcribe the user audio: {}", e.what());
     return;

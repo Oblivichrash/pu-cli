@@ -228,11 +228,12 @@
     <section id="settings-page" hidden aria-labelledby="settings-page-title">
       <div class="page-head">
         <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
-        <div class="page-title" id="settings-page-title">Tools</div>
-        <div class="page-subtitle">What this conversation can call</div>
+        <div class="page-title" id="settings-page-title">Settings</div>
+        <div class="page-subtitle">Conversation tools and dictation</div>
         <p class="page-note">
-          The tool list comes from <code>/api/session</code>. For model, connection
-          and context settings, use the user icon in the message box.
+          The tool list comes from <code>/api/session</code>. Voice input is shared
+          across model bindings; for model, connection and context settings, use
+          the user icon in the message box.
         </p>
       </div>
 
@@ -241,6 +242,36 @@
           <div class="section-head"><span class="section-no">01</span><h2 class="section-title" id="tools-heading">Tools</h2></div>
           <p class="section-note" id="tools-note"></p>
           <ol id="panel-tools" class="tool-list"></ol>
+        </section>
+
+        <section class="config-section">
+          <div class="section-head"><span class="section-no">02</span><h2 class="section-title">Voice input</h2></div>
+          <p class="section-note">Shared across model bindings. An empty address uses the chat address; an empty path uses the product route when no dedicated address is set.</p>
+          <div class="field-grid">
+            <label class="field">
+              <span>address<small>server that turns a recording into words</small></span>
+              <input id="voice-address" type="text" placeholder="the chat address">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>path<small>route on that server</small></span>
+              <input id="voice-path" type="text" placeholder="product route">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>model<small>model decoding the recording</small></span>
+              <input id="voice-model" type="text" placeholder="the chat model">
+              <span class="field-note">agents.json</span>
+            </label>
+            <div class="field">
+              <span>status<small>microphone availability</small></span>
+              <span id="voice-status" class="field-note"></span>
+            </div>
+          </div>
+          <div id="voice-error" class="model-binding-error" hidden></div>
+          <div class="product-actions">
+            <button id="voice-save" type="button" class="product-button product-button-primary">Save voice input</button>
+          </div>
         </section>
       </div>
     </section>

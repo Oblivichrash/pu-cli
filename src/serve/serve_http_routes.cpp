@@ -310,8 +310,8 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
 
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.Http(), std::string(req.body()),
-                                 type, language);
+    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.CurrentTranscription(),
+                                 runtime.Http(), std::string(req.body()), type, language);
   } catch (const std::system_error& e) {
     SendError(res, ErrorStatus(e), e.what());
     return;
@@ -474,14 +474,71 @@ boost::json::value ModelBindingAsJson(Call& call) {
   body["reasoning_budget"] = current.reasoning.budget_tokens
                                  ? boost::json::value(*current.reasoning.budget_tokens)
                                  : boost::json::value();
-  // The page offers the microphone only when this binding can reach a transcription route.
-  body["transcription_available"] =
-      !current.TranscriptionHost().empty() && !products::ProductTranscriptionPath(current.product).empty();
   return body;
 }
 
 boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) {
   return ModelBindingAsJson(call);
+}
+
+boost::json::value TranscriptionAsJson(Call& call) {
+  const config::TranscriptionConfig& voice = call.runtime.CurrentTranscription();
+  const std::string address =
+      voice.address.empty() ? call.runtime.CurrentModelBinding().address : voice.address;
+  const std::string path = voice.path.empty() && voice.address.empty()
+                               ? std::string(products::ProductTranscriptionPath(
+                                     call.runtime.CurrentModelBinding().product))
+                               : voice.path;
+  return boost::json::object{
+      {"address", voice.address.empty() ? boost::json::value() : boost::json::value(voice.address)},
+      {"path", voice.path.empty() ? boost::json::value() : boost::json::value(voice.path)},
+      {"model", voice.model.empty() ? boost::json::value() : boost::json::value(voice.model)},
+      {"available", !address.empty() && !path.empty()},
+  };
+}
+
+boost::json::value HandleApiTranscription(Call& call, const boost::json::value&) {
+  return TranscriptionAsJson(call);
+}
+
+boost::json::value HandleApiSetTranscription(Call& call, const boost::json::value& body) {
+  const auto read_string = [&body](const char* key) -> std::string {
+    if (!json::HasKey(body, key)) return {};
+    const boost::json::value& raw = body.at(key);
+    if (!raw.is_string() && !raw.is_null()) {
+      throw std::system_error{errc::invalid_body, std::string("'") + key + "' must be a string"};
+    }
+    std::string text = raw.is_null() ? std::string{} : boost::json::value_to<std::string>(raw);
+    const std::string trimmed = text.find_first_not_of(" \t\r\n") == std::string::npos
+                                    ? std::string{}
+                                    : text;
+    return trimmed;
+  };
+  const std::string address = read_string("address");
+  const std::string path = read_string("path");
+  const std::string model = read_string("model");
+  for (const auto& [key, value] : body.as_object()) {
+    (void)value;
+    if (key == "address" || key == "path" || key == "model") continue;
+    throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
+  }
+  if (!address.empty() && address.find("${") == std::string::npos) {
+    if (address.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'address' must not contain spaces"};
+    }
+    if (address.rfind("http://", 0) != 0 && address.rfind("https://", 0) != 0) {
+      throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
+    }
+  }
+  if (!path.empty() && (path.front() != '/' || path.find_first_of(" \t\r\n") != std::string::npos)) {
+    throw std::system_error{errc::invalid_body, "'path' must start with / and contain no spaces"};
+  }
+  config::TranscriptionConfig next = call.runtime.CurrentTranscription();
+  next.address = address;
+  next.path = path;
+  next.model = model;
+  call.runtime.SetTranscription(next);
+  return TranscriptionAsJson(call);
 }
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
@@ -753,16 +810,6 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
       [&next](int v) { next.context_window = v; });
-  const std::string dictation = AddressFromBody(body, "transcription_address");
-  if (json::HasKey(body, "transcription_address")) {
-    next.transcription_address =
-        dictation.empty() ? std::optional<std::string>{} : std::optional<std::string>(dictation);
-    if (dictation.empty()) {
-      next.transcription_path.clear();
-    } else if (next.transcription_path.empty()) {
-      next.transcription_path = "/v1/audio/transcriptions";
-    }
-  }
   if (json::HasKey(body, "reasoning_effort")) {
     if (next.Route().reasoning_control != products::ReasoningControl::kEffort) {
       throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};
@@ -807,7 +854,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
         key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
-        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0) {
+        key == "reasoning_budget") {
       continue;
     }
     throw std::system_error{errc::invalid_body,
@@ -869,6 +916,8 @@ constexpr Route kRoutes[] = {
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "model_binding", Audience::kAnyone, 200, true},
     {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "", Audience::kAnyone, 200, false},
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
+    {"/api/transcription", http::verb::get, &HandleApiTranscription, "transcription", Audience::kAnyone, 200, false},
+    {"/api/transcription", http::verb::post, &HandleApiSetTranscription, "transcription", Audience::kAnyone, 200, true},
     {"/api/products", http::verb::get, &HandleApiProducts, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},

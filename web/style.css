@@ -1186,7 +1186,8 @@ main[hidden] { display: none; }
   white-space: nowrap;
 }
 
-#protocol-note {
+#protocol-note,
+#voice-status {
   padding-bottom: 4px;
   font-family: var(--mono);
   font-size: 11px;

@@ -24,10 +24,18 @@ struct McpServerConfig {
   int timeout_ms = 5000;
 };
 
+struct TranscriptionConfig {
+  std::string address;
+  std::string path;
+  std::string model;
+  std::string api_key;
+};
+
 struct AgentEntry {
   std::string name;
   std::string description;
   products::ModelBinding model_binding;
+  TranscriptionConfig transcription;
   SecurityPolicy security;
   Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -74,13 +82,20 @@ struct ModelBindingUpdate {
   std::optional<float> presence_penalty;
   std::optional<int> seed;
   std::optional<int> context_window;
-  std::string transcription_address;
-  std::string transcription_path;
   std::optional<products::ReasoningEffort> reasoning_effort;
   std::optional<int> reasoning_budget;
 };
 
 void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
+
+struct TranscriptionUpdate {
+  std::string address;
+  std::string path;
+  std::string model;
+  std::string api_key;
+};
+
+void UpdateAgentTranscription(const std::string& config_path, const TranscriptionUpdate& update);
 
 const std::vector<std::string>& BuiltinToolNames();
 

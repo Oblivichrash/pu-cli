@@ -18,9 +18,9 @@ namespace pu::config {
 namespace {
 
 const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
-                                       "security",      "paging",      "mcp_servers",
-                                       "delegates",     "tools",       "system_prompt",
-                                       "serve",         "delegation"};
+                                       "transcription", "security",    "paging",
+                                       "mcp_servers",   "delegates",   "tools",
+                                       "system_prompt", "serve",       "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -108,6 +108,17 @@ Budget ReadPaging(const json::value& value, const std::string& path) {
   return budget;
 }
 
+TranscriptionConfig ReadTranscription(const json::value& value, const std::string& path) {
+  if (!value.is_object()) Invalid(path, "expected an object");
+  RequireKnownKeys(value.as_object(), {"address", "path", "model", "api_key"}, path);
+  TranscriptionConfig config;
+  config.address = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "address", ""));
+  config.path = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "path", ""));
+  config.model = json::ValueOrDefault<std::string>(value, "model", "");
+  config.api_key = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "api_key", ""));
+  return config;
+}
+
 products::ModelBinding ReadModelBinding(const json::value& value, const std::string& path) {
   (void)path;
   products::ModelBinding binding;
@@ -115,11 +126,6 @@ products::ModelBinding ReadModelBinding(const json::value& value, const std::str
   binding.address = ExpandEnvironment(binding.address);
   binding.model = ExpandEnvironment(binding.model);
   binding.api_key = products::ApiKeyFromEnvironment(binding.product);
-  if (binding.transcription_address)
-    binding.transcription_address = ExpandEnvironment(*binding.transcription_address);
-  binding.transcription_path = ExpandEnvironment(binding.transcription_path);
-  if (binding.transcription_api_key)
-    binding.transcription_api_key = ExpandEnvironment(*binding.transcription_api_key);
   if (binding.speech_address) binding.speech_address = ExpandEnvironment(*binding.speech_address);
   if (binding.speech_voice) binding.speech_voice = ExpandEnvironment(*binding.speech_voice);
   return binding;
@@ -204,6 +210,8 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     entry.model_binding.system_prompt =
         ExpandEnvironment(boost::json::value_to<std::string>(value.at("system_prompt")));
   }
+  if (json::HasKey(value, "transcription"))
+    entry.transcription = ReadTranscription(value.at("transcription"), root + ".transcription");
   if (json::HasKey(value, "security"))
     entry.security = ReadSecurityPolicy(value.at("security"), root + ".security");
   if (json::HasKey(value, "paging"))
