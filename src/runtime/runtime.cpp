@@ -26,6 +26,7 @@
 #include "tools/ask_dir_tool.hpp"
 #include "tools/edit.hpp"
 #include "tools/read_file.hpp"
+#include "tools/voice_tool.hpp"
 #include "tools/web_search.hpp"
 #include "core/logging.hpp"
 #include "core/text.hpp"
@@ -803,6 +804,14 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
       impl_->toolbox.RegisterTool(std::make_unique<tools::WebSearchTool>(
           env_address, api_key, impl_->http_client));
     }
+  }
+  if (config::EnablesTool(agent, "speak")) {
+    impl_->toolbox.RegisterTool(std::make_unique<tools::SpeakTool>(
+        agent.model_binding, impl_->http_client));
+  }
+  if (config::EnablesTool(agent, "transcribe")) {
+    impl_->toolbox.RegisterTool(std::make_unique<tools::TranscribeTool>(
+        agent.model_binding, agent.transcription, impl_->http_client));
   }
 }
 
