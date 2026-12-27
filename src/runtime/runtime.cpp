@@ -794,15 +794,13 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
                                                               &impl_->pager, impl_->turn_cancel));
   }
   if (config::EnablesTool(agent, "web_search")) {
-    const char* env_address = std::getenv("WEB_SEARCH_ADDRESS");
-    if (env_address == nullptr) {
-      spdlog::warn("web_search is enabled for agent '{}' but WEB_SEARCH_ADDRESS is unset; "
+    if (agent.web_search.address.empty()) {
+      spdlog::warn("web_search is enabled for agent '{}' but web_search.address is unset; "
                    "the tool will not be registered", agent.name);
     } else {
-      const char* env_key = std::getenv("TENCENT_API_KEY");
-      const std::string api_key = env_key != nullptr ? env_key : "";
       impl_->toolbox.RegisterTool(std::make_unique<tools::WebSearchTool>(
-          env_address, api_key, impl_->http_client));
+          agent.web_search.address, agent.web_search.path, agent.web_search.api_key,
+          impl_->http_client));
     }
   }
   if (config::EnablesTool(agent, "speak")) {

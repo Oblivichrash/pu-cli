@@ -39,11 +39,13 @@ struct TranscriptionPatch {
 
 struct WebSearchConfig {
   std::string address;
+  std::string path;
   std::string api_key;
 };
 
 struct WebSearchPatch {
   std::string address;
+  std::string path;
   std::string api_key;
 };
 

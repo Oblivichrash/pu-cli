@@ -292,9 +292,11 @@ async function loadWebSearch() {
   const data = await fetchJson("/api/web-search");
   const web = data.web_search || {};
   const address = document.getElementById("web-search-address");
+  const path = document.getElementById("web-search-path");
   const apiKey = document.getElementById("web-search-api-key");
   const status = document.getElementById("web-search-status");
   if (address) address.value = web.address || "";
+  if (path) path.value = web.path || "";
   if (apiKey) apiKey.value = web.api_key || "";
   if (status) {
     status.textContent = web.address && web.api_key
@@ -306,6 +308,7 @@ async function loadWebSearch() {
 async function saveWebSearch() {
   const payload = {
     address: fieldValue("web-search-address").trim(),
+    path: fieldValue("web-search-path").trim(),
     api_key: fieldValue("web-search-api-key").trim(),
   };
   try {

@@ -368,6 +368,7 @@ void UpdateAgentWebSearch(const std::string& config_path,
     (*web_search)[key] = value;
   };
   assign("address", patch.address);
+  assign("path", patch.path);
   assign("api_key", patch.api_key);
 
   if (web_search != nullptr && web_search->empty()) {

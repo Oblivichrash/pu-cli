@@ -18,7 +18,7 @@ namespace pu::tools {
 // model sees is `web_search` (no suffix).
 class WebSearchTool : public pu::Tool {
  public:
-  WebSearchTool(std::string address, std::string api_key,
+  WebSearchTool(std::string address, std::string path, std::string api_key,
                 std::shared_ptr<pu::http::HttpClient> http);
 
   std::string Name() const override;
@@ -28,6 +28,7 @@ class WebSearchTool : public pu::Tool {
 
  private:
   std::string address_;
+  std::string path_;
   std::string api_key_;
   std::shared_ptr<pu::http::HttpClient> http_;
 };

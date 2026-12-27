@@ -123,9 +123,10 @@ TranscriptionConfig ReadTranscription(const json::value& value, const std::strin
 
 WebSearchConfig ReadWebSearch(const json::value& value, const std::string& path) {
   if (!value.is_object()) Invalid(path, "expected an object");
-  RequireKnownKeys(value.as_object(), {"address", "api_key"}, path);
+  RequireKnownKeys(value.as_object(), {"address", "path", "api_key"}, path);
   WebSearchConfig config;
   config.address = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "address", ""));
+  config.path = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "path", "/agenttool/v1/search"));
   config.api_key = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "api_key", ""));
   return config;
 }
@@ -315,6 +316,7 @@ WebSearchPatch ReadWebSearchPatch(const std::string& config_path,
   if (const auto* web_search = parsed->as_object().if_contains("web_search");
       web_search != nullptr && web_search->is_object()) {
     patch.address = json::ValueOrDefault<std::string>(*web_search, "address", "");
+    patch.path = json::ValueOrDefault<std::string>(*web_search, "path", "");
     patch.api_key = json::ValueOrDefault<std::string>(*web_search, "api_key", "");
   }
   return patch;

@@ -17,13 +17,13 @@ using Args = boost::json::object;
 
 TEST_CASE("web_search names itself without a tool suffix", "[web_search]") {
   auto http = std::make_shared<pu::tests::MockHttpClient>();
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
   REQUIRE(tool.Name() == "web_search");
 }
 
 TEST_CASE("web_search schema requires only query", "[web_search]") {
   auto http = std::make_shared<pu::tests::MockHttpClient>();
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   const boost::json::value schema = tool.ParametersSchema();
   const boost::json::object& properties = schema.at("properties").as_object();
@@ -39,7 +39,7 @@ TEST_CASE("web_search schema requires only query", "[web_search]") {
 
 TEST_CASE("web_search rejects empty and short queries", "[web_search]") {
   auto http = std::make_shared<pu::tests::MockHttpClient>();
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   REQUIRE(tool.Execute(boost::json::object{{"query", ""}}, ctx).find("cannot be empty") !=
@@ -52,7 +52,7 @@ TEST_CASE("web_search rejects empty and short queries", "[web_search]") {
 
 TEST_CASE("web_search rejects invalid freshness", "[web_search]") {
   auto http = std::make_shared<pu::tests::MockHttpClient>();
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   for (const std::string& bad : {"x", "d0", "d31", "m0", "m13", "y0", "y6", "dd", "1d"}) {
@@ -72,13 +72,13 @@ TEST_CASE("web_search sends the search request with bearer auth", "[web_search]"
         "\"snippet\":\"S\"}],\"total_results\":1,\"response_time_ms\":100}";
     write_cb(const_cast<char*>(body.data()), body.size());
   };
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   const std::string result =
       tool.Execute(boost::json::object{{"query", "hello world"}, {"freshness", "d"}}, ctx);
 
-  REQUIRE(http->last_url == "https://example.com/v2/agenttool/v1/search");
+  REQUIRE(http->last_url == "https://example.com/v2/search");
   REQUIRE(http->last_method == pu::http::HttpMethod::kPost);
   bool has_bearer = false;
   for (const std::string& h : http->last_headers) {
@@ -107,7 +107,7 @@ TEST_CASE("web_search blocked_domains become -site: in the query", "[web_search]
     const std::string body = "{\"results\":[]}";
     write_cb(const_cast<char*>(body.data()), body.size());
   };
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   tool.Execute(boost::json::object{{"query", "hello"},
@@ -134,7 +134,7 @@ TEST_CASE("web_search cleans results: empty title, unsafe urls dropped", "[web_s
         "\"favicon\":\"javascript:x()\"}]}";
     write_cb(const_cast<char*>(body.data()), body.size());
   };
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   const std::string result =
@@ -158,7 +158,7 @@ TEST_CASE("web_search reports no safe results when all are filtered", "[web_sear
     const std::string body = "{\"results\":[{\"title\":\"X\",\"url\":\"ftp://evil.com\"}]}";
     write_cb(const_cast<char*>(body.data()), body.size());
   };
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   const std::string result = tool.Execute(boost::json::object{{"query", "hello"}}, ctx);
@@ -175,7 +175,7 @@ TEST_CASE("web_search reports no results when the endpoint returns none", "[web_
     const std::string body = "{\"results\":[]}";
     write_cb(const_cast<char*>(body.data()), body.size());
   };
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   const std::string result = tool.Execute(boost::json::object{{"query", "hello"}}, ctx);
@@ -186,7 +186,7 @@ TEST_CASE("web_search reports no results when the endpoint returns none", "[web_
 TEST_CASE("web_search reports a non-2xx as an error", "[web_search]") {
   auto http = std::make_shared<pu::tests::MockHttpClient>();
   http->simulated_status = 502;
-  pu::tools::WebSearchTool tool("https://example.com/v2", "secret", http);
+  pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
   const std::string result = tool.Execute(boost::json::object{{"query", "hello"}}, ctx);

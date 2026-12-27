@@ -19,7 +19,6 @@ namespace pu::tools {
 namespace {
 
 constexpr int kMaxResults = 5;
-constexpr char kSearchPath[] = "/agenttool/v1/search";
 
 // The official freshness values: d, d1-d30, m, m1-m12, y, y1-y5.
 bool ValidFreshness(std::string_view freshness) {
@@ -137,9 +136,10 @@ std::string FormatResults(const std::string& query,
 
 }  // namespace
 
-WebSearchTool::WebSearchTool(std::string address, std::string api_key,
+WebSearchTool::WebSearchTool(std::string address, std::string path, std::string api_key,
                              std::shared_ptr<pu::http::HttpClient> http)
     : address_(std::move(address)),
+      path_(std::move(path)),
       api_key_(std::move(api_key)),
       http_(std::move(http)) {}
 
@@ -228,7 +228,7 @@ std::string WebSearchTool::Execute(const boost::json::value& args, pu::ToolConte
   if (!allowed.empty()) body["allowed_domains"] = allowed;
   if (!freshness.empty()) body["freshness"] = freshness;
 
-  const std::string url = address_ + kSearchPath;
+  const std::string url = address_ + path_;
   std::vector<std::string> headers{
       "Accept: application/json",
       "Content-Type: application/json;charset=UTF-8",

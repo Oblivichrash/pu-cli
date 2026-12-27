@@ -503,6 +503,7 @@ boost::json::value WebSearchAsJson(Call& call) {
   const config::WebSearchPatch raw = call.runtime.CurrentWebSearchPatch();
   return boost::json::object{
       {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},
+      {"path", raw.path.empty() ? boost::json::value() : boost::json::value(raw.path)},
       {"api_key", raw.api_key.empty() ? boost::json::value() : boost::json::value(raw.api_key)},
   };
 }
@@ -527,12 +528,14 @@ boost::json::value HandleApiSetWebSearch(Call& call, const boost::json::value& b
   config::WebSearchPatch patch{
       .address = json::HasKey(body, "address") ? read_string("address")
                                               : call.runtime.CurrentWebSearchPatch().address,
+      .path = json::HasKey(body, "path") ? read_string("path")
+                                        : call.runtime.CurrentWebSearchPatch().path,
       .api_key = json::HasKey(body, "api_key") ? read_string("api_key")
                                               : call.runtime.CurrentWebSearchPatch().api_key,
   };
   for (const auto& [key, value] : body.as_object()) {
     (void)value;
-    if (key == "address" || key == "api_key") continue;
+    if (key == "address" || key == "path" || key == "api_key") continue;
     throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
   }
   if (!patch.address.empty()) {
@@ -543,6 +546,9 @@ boost::json::value HandleApiSetWebSearch(Call& call, const boost::json::value& b
         patch.address.rfind("http://", 0) != 0 && patch.address.rfind("https://", 0) != 0) {
       throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
     }
+  }
+  if (!patch.path.empty() && patch.path.front() != '/') {
+    throw std::system_error{errc::invalid_body, "'path' must start with '/'"};
   }
   call.runtime.SetWebSearch(patch);
   return WebSearchAsJson(call);
