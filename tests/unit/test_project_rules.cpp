@@ -25,6 +25,22 @@ std::string ReadFile(const fs::path& path) {
   return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
+std::vector<std::string> LocalPageScripts(const std::string& html) {
+  static const std::regex kScript{R"x(<script\s+src="([^"]+)"\s*>)x"};
+  std::vector<std::string> scripts;
+  for (std::sregex_iterator it(html.begin(), html.end(), kScript), end; it != end; ++it) {
+    const std::string src = (*it)[1].str();
+    if (src.rfind("http://", 0) != 0 && src.rfind("https://", 0) != 0) scripts.push_back(src);
+  }
+  return scripts;
+}
+
+bool DefinesSymbol(const std::string& text, const std::string& symbol) {
+  return text.find("function " + symbol + "(") != std::string::npos ||
+         text.find("const " + symbol + " =") != std::string::npos ||
+         text.find("class " + symbol + " ") != std::string::npos;
+}
+
 std::vector<std::string> CmakeSources(const std::string& text) {
   std::vector<std::string> sources;
   std::istringstream input(text);
@@ -260,4 +276,96 @@ TEST_CASE("every relative link in a document resolves from the document that car
     return joined;
   }());
   CHECK(broken.empty());
+}
+
+TEST_CASE("every web page script is present and its cross-module symbols are defined",
+          "[rules][web]") {
+  const fs::path web = kSourceDir / "web";
+  const std::string html = ReadFile(web / "index.html");
+  const std::vector<std::string> scripts = LocalPageScripts(html);
+  REQUIRE_FALSE(scripts.empty());
+  CHECK(scripts.front() == "input/approval.js");
+  CHECK(scripts.back() == "app.js");
+
+  std::vector<std::string> missing;
+  for (const std::string& src : scripts) {
+    if (!fs::is_regular_file(web / src)) missing.push_back(src);
+  }
+  INFO("missing scripts: " << [&] {
+    std::string joined;
+    for (const std::string& src : missing) joined += src + " ";
+    return joined;
+  }());
+  CHECK(missing.empty());
+
+  std::vector<fs::path> on_disk;
+  for (const auto& entry : fs::recursive_directory_iterator(web)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".js") continue;
+    const std::string relative = entry.path().lexically_relative(web).generic_string();
+    if (std::find(scripts.begin(), scripts.end(), relative) == scripts.end()) {
+      on_disk.push_back(entry.path());
+    }
+  }
+  INFO("scripts not loaded by index.html: " << [&] {
+    std::string joined;
+    for (const fs::path& path : on_disk) joined += path.lexically_relative(web).string() + " ";
+    return joined;
+  }());
+  CHECK(on_disk.empty());
+
+  std::vector<std::string> prefixes;
+  std::string cumulative;
+  for (const std::string& src : scripts) {
+    cumulative += ReadFile(web / src) + '\n';
+    prefixes.push_back(cumulative);
+  }
+
+  std::string undefined;
+  for (const auto& [name, symbols] : std::vector<std::pair<std::string, std::vector<std::string>>>{
+           {"shell/session.js",
+            {"groupHistory", "createMessage", "createSystemMessage", "newBlockId",
+             "showNotice", "showUsage", "renderAgentStatus", "renderToolList",
+             "setModelBindingLabel", "setContextWindow", "fetchJson", "postJson"}},
+           {"app.js",
+            {"installAttachInput", "connectWebSocket", "loadTranscription", "loadWebSearch",
+             "loadEndpoints", "loadSession", "toggleRecording", "sendMessage", "cancelEdit",
+             "resizeComposerInput", "productDefaultProtocol", "renderProtocolChoices",
+             "routeAddress", "renderReasoningChoices", "loadModelsFor"}},
+       }) {
+    const auto it = std::find(scripts.begin(), scripts.end(), name);
+    if (it == scripts.end()) {
+      undefined += name + "(script) ";
+      continue;
+    }
+    const std::string& available = prefixes[static_cast<std::size_t>(it - scripts.begin())];
+    for (const std::string& symbol : symbols) {
+      if (!DefinesSymbol(available, symbol)) undefined += name + ":" + symbol + " ";
+    }
+  }
+
+  static const std::vector<std::string> kBoundaries{
+      "groupHistory",          "blockFromHistory",      "coerceBlock",
+      "newBlockId",            "findBlock",             "applyBlockFrame",
+      "createMessage",         "createSystemMessage",   "renderBlocks",
+      "showNotice",            "hideNotice",            "setConnectionState",
+      "sendFrame",             "connectWebSocket",      "showUsage",
+      "renderAgentStatus",     "setModelBindingLabel",  "setContextWindow",
+      "renderToolList",        "loadHistory",           "loadSession",
+      "loadEndpoints",         "fetchJson",             "postJson",
+      "postBytes",             "sendMessage",           "sendText",
+      "beginEdit",             "cancelEdit",            "setComposerMode",
+      "sendEdit",              "installAttachInput",    "clearAttachments",
+      "attachmentIds",         "refreshAttachCapabilities", "renderMicButton",
+      "fillModelChoices",      "modelError",            "renderReasoningChoices",
+      "wireReasoningChoices",  "withBusy",              "configPageEvents",
+      "showApprovalBar",       "startAssistantMessage", "finishAssistantMessage",
+      "removeCurrentAssistantMessage", "syncKeyedChildren", "renderMarkdown",
+      "renderAttachments",     "ReasoningBlock",        "TextBlock",
+      "ToolBlock",             "BLOCK_TYPES",           "PU",
+  };
+  for (const std::string& symbol : kBoundaries) {
+    if (!DefinesSymbol(cumulative, symbol)) undefined += symbol + " ";
+  }
+  INFO("undefined or out-of-order page symbols: " << undefined);
+  CHECK(undefined.empty());
 }

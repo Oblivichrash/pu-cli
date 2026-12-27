@@ -4,7 +4,7 @@ The page `pu serve` hands out: the modules it is built from, and how the files r
 
 ## Browser modules
 
-Plain scripts, no build step: the load order in `web/index.html` *is* the dependency order and module entry points are globals (first script `web/input/approval.js`, last `web/app.js`). `web/core/state.js` owns the one mutable `PU` object (socket, origin, streaming flags, in-flight assistant message, chain length, composer elements); all other modules read/write `PU` directly. `PU.self.origin` starts as the address that served the page, and `/api/session` supplies the workspace name. Directories are only a map — moving a file updates `web/index.html` while preserving order, and a new module must also be visible to the CMake asset dependency and page-rule test.
+Plain scripts, no build step: the load order in `web/index.html` *is* the dependency order and module entry points are globals (first script `web/input/approval.js`, last `web/app.js`). `web/core/state.js` owns the one mutable `PU` object (socket, origin, streaming flags, in-flight assistant message, chain length, composer elements); all other modules read/write `PU` directly. `PU.self.origin` starts as the address that served the page, and `/api/session` supplies the workspace name shown in the header. Directories are only a map — moving a file updates `web/index.html` while preserving order, and `tests/unit/test_project_rules.cpp` checks that every local script exists and that cross-module definitions load before their callers.
 
 | File | Owns |
 | :--- | :--- |

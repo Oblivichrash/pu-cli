@@ -28,10 +28,11 @@ async function loadHistory() {
     if (replies.length > 0) showUsage(replies[replies.length - 1].usage);
     renderAgentStatus();
     PU.historyLoaded = true;
-  } catch (_) {
+  } catch (error) {
+    console.error("loadHistory error:", error);
+    showNotice("Could not load conversation history.");
   }
 }
-
 
 async function loadSession() {
   try {
