@@ -11,6 +11,10 @@ namespace pu::config {
 AgentEntry ReadAgentEntry(const json::value& value);
 TranscriptionPatch ReadTranscriptionPatch(const std::string& config_path,
                                           const std::string& agent_name);
+WebSearchPatch ReadWebSearchPatch(const std::string& config_path,
+                                  const std::string& agent_name);
+void UpdateAgentWebSearch(const std::string& config_path,
+                          const WebSearchPatch& patch);
 std::string ExpandEnvironment(const std::string& input);
 
 }  // namespace pu::config

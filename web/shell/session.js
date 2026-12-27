@@ -281,6 +281,54 @@ function setVoiceError(message) {
   el.hidden = !message;
 }
 
+function setWebSearchError(message) {
+  const el = document.getElementById("web-search-error");
+  if (!el) return;
+  el.textContent = message || "";
+  el.hidden = !message;
+}
+
+async function loadWebSearch() {
+  const data = await fetchJson("/api/web-search");
+  const web = data.web_search || {};
+  const address = document.getElementById("web-search-address");
+  const apiKey = document.getElementById("web-search-api-key");
+  const status = document.getElementById("web-search-status");
+  if (address) address.value = web.address || "";
+  if (apiKey) apiKey.value = web.api_key || "";
+  if (status) {
+    status.textContent = web.address && web.api_key
+      ? "Configured"
+      : "Not configured";
+  }
+}
+
+async function saveWebSearch() {
+  const payload = {
+    address: fieldValue("web-search-address").trim(),
+    api_key: fieldValue("web-search-api-key").trim(),
+  };
+  try {
+    const data = await postJson("/api/web-search", payload);
+    if (!data.success) {
+      setWebSearchError(data.error || "The web search settings could not be saved");
+      return false;
+    }
+    const web = data.web_search || {};
+    const status = document.getElementById("web-search-status");
+    if (status) {
+      status.textContent = web.address && web.api_key
+        ? "Configured"
+        : "Not configured";
+    }
+    setWebSearchError("");
+    return true;
+  } catch (e) {
+    setWebSearchError((e && e.body && e.body.error) || (e && e.message) || String(e));
+    return false;
+  }
+}
+
 async function loadTranscription() {
   const data = await fetchJson("/api/transcription");
   const voice = data.transcription || {};

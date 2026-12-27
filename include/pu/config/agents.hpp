@@ -37,11 +37,22 @@ struct TranscriptionPatch {
   std::string model;
 };
 
+struct WebSearchConfig {
+  std::string address;
+  std::string api_key;
+};
+
+struct WebSearchPatch {
+  std::string address;
+  std::string api_key;
+};
+
 struct AgentEntry {
   std::string name;
   std::string description;
   products::ModelBinding model_binding;
   TranscriptionConfig transcription;
+  WebSearchConfig web_search;
   SecurityPolicy security;
   Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -95,6 +106,7 @@ struct ModelBindingUpdate {
 void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
 
 void UpdateAgentTranscription(const std::string& config_path, const TranscriptionPatch& patch);
+void UpdateAgentWebSearch(const std::string& config_path, const WebSearchPatch& patch);
 
 const std::vector<std::string>& BuiltinToolNames();
 

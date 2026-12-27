@@ -273,6 +273,31 @@
             <button id="voice-save" type="button" class="product-button product-button-primary">Save voice input</button>
           </div>
         </section>
+
+        <section class="config-section">
+          <div class="section-head"><span class="section-no">03</span><h2 class="section-title">Web search</h2></div>
+          <p class="section-note">Shared across model bindings. The address is the search endpoint; the key is the bearer token sent with each search request.</p>
+          <div class="field-grid">
+            <label class="field">
+              <span>address<small>search endpoint</small></span>
+              <input id="web-search-address" type="text" placeholder="https://www.workbuddy.cn/v2">
+              <span class="field-note">agents.json</span>
+            </label>
+            <label class="field">
+              <span>api key<small>bearer token for the search endpoint</small></span>
+              <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
+              <span class="field-note">agents.json</span>
+            </label>
+            <div class="field">
+              <span>status<small>search availability</small></span>
+              <span id="web-search-status" class="field-note"></span>
+            </div>
+          </div>
+          <div id="web-search-error" class="model-binding-error" hidden></div>
+          <div class="product-actions">
+            <button id="web-search-save" type="button" class="product-button product-button-primary">Save web search</button>
+          </div>
+        </section>
       </div>
     </section>
 

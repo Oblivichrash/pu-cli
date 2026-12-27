@@ -498,6 +498,56 @@ boost::json::value TranscriptionAsJson(Call& call) {
   };
 }
 
+boost::json::value WebSearchAsJson(Call& call) {
+  const config::WebSearchConfig& web_search = call.runtime.CurrentWebSearch();
+  const config::WebSearchPatch raw = call.runtime.CurrentWebSearchPatch();
+  return boost::json::object{
+      {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},
+      {"api_key", raw.api_key.empty() ? boost::json::value() : boost::json::value(raw.api_key)},
+  };
+}
+
+boost::json::value HandleApiWebSearch(Call& call, const boost::json::value&) {
+  return WebSearchAsJson(call);
+}
+
+boost::json::value HandleApiSetWebSearch(Call& call, const boost::json::value& body) {
+  const auto read_string = [&body](const char* key) -> std::string {
+    if (!json::HasKey(body, key)) return {};
+    const boost::json::value& raw = body.at(key);
+    if (!raw.is_string() && !raw.is_null()) {
+      throw std::system_error{errc::invalid_body, std::string("'") + key + "' must be a string"};
+    }
+    std::string text = raw.is_null() ? std::string{} : boost::json::value_to<std::string>(raw);
+    const std::string trimmed = text.find_first_not_of(" \t\r\n") == std::string::npos
+                                    ? std::string{}
+                                    : text;
+    return trimmed;
+  };
+  config::WebSearchPatch patch{
+      .address = json::HasKey(body, "address") ? read_string("address")
+                                              : call.runtime.CurrentWebSearchPatch().address,
+      .api_key = json::HasKey(body, "api_key") ? read_string("api_key")
+                                              : call.runtime.CurrentWebSearchPatch().api_key,
+  };
+  for (const auto& [key, value] : body.as_object()) {
+    (void)value;
+    if (key == "address" || key == "api_key") continue;
+    throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
+  }
+  if (!patch.address.empty()) {
+    if (patch.address.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'address' must not contain spaces"};
+    }
+    if (patch.address.find("${") == std::string::npos &&
+        patch.address.rfind("http://", 0) != 0 && patch.address.rfind("https://", 0) != 0) {
+      throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
+    }
+  }
+  call.runtime.SetWebSearch(patch);
+  return WebSearchAsJson(call);
+}
+
 boost::json::value HandleApiTranscription(Call& call, const boost::json::value&) {
   return TranscriptionAsJson(call);
 }
@@ -926,6 +976,8 @@ constexpr Route kRoutes[] = {
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
     {"/api/transcription", http::verb::get, &HandleApiTranscription, "transcription", Audience::kAnyone, 200, false},
     {"/api/transcription", http::verb::post, &HandleApiSetTranscription, "transcription", Audience::kAnyone, 200, true},
+    {"/api/web-search", http::verb::get, &HandleApiWebSearch, "web_search", Audience::kAnyone, 200, false},
+    {"/api/web-search", http::verb::post, &HandleApiSetWebSearch, "web_search", Audience::kAnyone, 200, true},
     {"/api/products", http::verb::get, &HandleApiProducts, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},

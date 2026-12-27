@@ -19,9 +19,10 @@ namespace pu::config {
 namespace {
 
 const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
-                                       "transcription", "security",    "paging",
-                                       "mcp_servers",   "delegates",   "tools",
-                                       "system_prompt", "serve",       "delegation"};
+                                       "transcription", "web_search",  "security",
+                                       "paging",        "mcp_servers", "delegates",
+                                       "tools",         "system_prompt", "serve",
+                                       "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -120,6 +121,15 @@ TranscriptionConfig ReadTranscription(const json::value& value, const std::strin
   return config;
 }
 
+WebSearchConfig ReadWebSearch(const json::value& value, const std::string& path) {
+  if (!value.is_object()) Invalid(path, "expected an object");
+  RequireKnownKeys(value.as_object(), {"address", "api_key"}, path);
+  WebSearchConfig config;
+  config.address = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "address", ""));
+  config.api_key = ExpandEnvironment(json::ValueOrDefault<std::string>(value, "api_key", ""));
+  return config;
+}
+
 products::ModelBinding ReadModelBinding(const json::value& value, const std::string& path) {
   (void)path;
   products::ModelBinding binding;
@@ -213,6 +223,8 @@ AgentEntry ReadAgentEntry(const json::value& value) {
   }
   if (json::HasKey(value, "transcription"))
     entry.transcription = ReadTranscription(value.at("transcription"), root + ".transcription");
+  if (json::HasKey(value, "web_search"))
+    entry.web_search = ReadWebSearch(value.at("web_search"), root + ".web_search");
   if (json::HasKey(value, "security"))
     entry.security = ReadSecurityPolicy(value.at("security"), root + ".security");
   if (json::HasKey(value, "paging"))
@@ -279,6 +291,31 @@ TranscriptionPatch ReadTranscriptionPatch(const std::string& config_path,
     patch.address = json::ValueOrDefault<std::string>(*transcription, "address", "");
     patch.path = json::ValueOrDefault<std::string>(*transcription, "path", "");
     patch.model = json::ValueOrDefault<std::string>(*transcription, "model", "");
+  }
+  return patch;
+}
+
+WebSearchPatch ReadWebSearchPatch(const std::string& config_path,
+                                  const std::string& agent_name) {
+  std::ifstream file(config_path);
+  if (!file.is_open()) {
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
+  }
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const std::optional<json::value> parsed = json::TryParse(text);
+  if (!parsed || !parsed->is_object()) {
+    throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  }
+  const std::string own = json::ValueOrDefault<std::string>(*parsed, "name", "");
+  if (own != agent_name) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " does not describe agent '" + agent_name + "'"};
+  }
+  WebSearchPatch patch;
+  if (const auto* web_search = parsed->as_object().if_contains("web_search");
+      web_search != nullptr && web_search->is_object()) {
+    patch.address = json::ValueOrDefault<std::string>(*web_search, "address", "");
+    patch.api_key = json::ValueOrDefault<std::string>(*web_search, "api_key", "");
   }
   return patch;
 }

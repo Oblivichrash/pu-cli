@@ -128,6 +128,11 @@ class Runtime {
   products::ModelBinding CurrentModelBinding() const;
   const config::TranscriptionConfig& CurrentTranscription() const;
   config::TranscriptionPatch CurrentTranscriptionPatch() const;
+  void SetTranscription(const config::TranscriptionPatch& patch);
+
+  const config::WebSearchConfig& CurrentWebSearch() const;
+  config::WebSearchPatch CurrentWebSearchPatch() const;
+  void SetWebSearch(const config::WebSearchPatch& patch);
 
   std::optional<products::ReasoningEffort> CurrentReasoningEffort() const;
   std::optional<int> CurrentReasoningBudget() const;
@@ -141,7 +146,6 @@ class Runtime {
 
   void SetReasoningEffort(std::optional<products::ReasoningEffort> effort);
   void SetReasoningBudget(std::optional<int> budget_tokens);
-  void SetTranscription(const config::TranscriptionPatch& patch);
 
   session::Overrides Overrides() const;
   std::vector<session::SettingView> Settings() const;

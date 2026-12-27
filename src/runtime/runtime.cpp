@@ -356,6 +356,30 @@ config::TranscriptionPatch Runtime::CurrentTranscriptionPatch() const {
   return config::ReadTranscriptionPatch(impl_->config_path, impl_->agent_manager->ActiveAgentName());
 }
 
+const config::WebSearchConfig& Runtime::CurrentWebSearch() const {
+  return ActiveAgent().web_search;
+}
+
+config::WebSearchPatch Runtime::CurrentWebSearchPatch() const {
+  return config::ReadWebSearchPatch(impl_->config_path, impl_->agent_manager->ActiveAgentName());
+}
+
+void Runtime::SetWebSearch(const config::WebSearchPatch& patch) {
+  config::UpdateAgentWebSearch(impl_->config_path, patch);
+  const std::string active = impl_->agent_manager->ActiveAgentName();
+  std::vector<config::AgentEntry> entries;
+  for (const auto& name : impl_->agent_manager->AgentNames()) {
+    const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
+    if (name == active) {
+      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      entries.push_back(std::move(switched));
+    } else {
+      entries.push_back(*entry);
+    }
+  }
+  impl_->agent_manager->LoadAgentConfigs(entries);
+}
+
 std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
   return CurrentModelBinding().reasoning.effort;
 }

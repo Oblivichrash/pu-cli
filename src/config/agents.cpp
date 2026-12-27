@@ -336,6 +336,52 @@ void UpdateAgentTranscription(const std::string& config_path, const Transcriptio
   ReplaceFileText(config_path, text);
 }
 
+void UpdateAgentWebSearch(const std::string& config_path,
+                          const WebSearchPatch& patch) {
+  ConfigLock lock(config_path);
+  std::ifstream file(config_path);
+  if (!file.is_open())
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
+  const std::string original((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  std::optional<json::value> parsed = json::TryParse(original);
+  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
+  json::value& root = *parsed;
+  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+
+  boost::json::value* raw_web_search = root.as_object().if_contains("web_search");
+  if (raw_web_search != nullptr && !raw_web_search->is_object()) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " has a web_search field that is not an object"};
+  }
+  boost::json::object* web_search =
+      raw_web_search != nullptr ? &raw_web_search->as_object() : nullptr;
+
+  auto assign = [&root, &web_search](const char* key, const std::string& value) {
+    if (value.empty()) {
+      if (web_search != nullptr) web_search->erase(key);
+      return;
+    }
+    if (web_search == nullptr) {
+      root.as_object()["web_search"] = boost::json::object{};
+      web_search = &root.at("web_search").as_object();
+    }
+    (*web_search)[key] = value;
+  };
+  assign("address", patch.address);
+  assign("api_key", patch.api_key);
+
+  if (web_search != nullptr && web_search->empty()) {
+    root.as_object().erase("web_search");
+  }
+
+  const std::string text = boost::json::serialize(root);
+  std::optional<json::value> written = json::TryParse(text);
+  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
+  ReadAgentEntry(*written);
+
+  ReplaceFileText(config_path, text);
+}
+
 std::optional<ServeOptions> FindServeOptions() {
   const std::string path = FindConfigPath();
   if (path.empty()) return std::nullopt;

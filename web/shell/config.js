@@ -66,6 +66,14 @@ function configPageEvents() {
       await loadTranscription();
     });
   }
+  const webSearchSave = document.getElementById("web-search-save");
+  if (webSearchSave) {
+    webSearchSave.addEventListener("click", async () => {
+      const ok = await withBusy(webSearchSave, saveWebSearch);
+      if (!ok) return;
+      await loadWebSearch();
+    });
+  }
   const voiceAddress = document.getElementById("voice-address");
   if (voiceAddress) {
     voiceAddress.addEventListener("input", () => {

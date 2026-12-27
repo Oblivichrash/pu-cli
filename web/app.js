@@ -55,6 +55,7 @@ connectWebSocket();
 
 (async () => {
   await loadTranscription();
+  await loadWebSearch();
   await loadEndpoints();
   await loadSession();
 })();
