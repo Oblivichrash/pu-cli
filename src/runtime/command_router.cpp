@@ -154,12 +154,14 @@ CommandReply CommandRouter::HandleModelBinding(Args args) {
     return Failed("Unknown type: " + args[0] + ". Use " + products::ProductNames() + ".");
   }
 
-  products::ModelBinding new_cfg;
+  products::ModelBinding new_cfg = runtime_.CurrentModelBinding();
   new_cfg.product = *type;
   new_cfg.protocol = products::DefaultRoute(*type).protocol;
   new_cfg.model = args[1];
+  new_cfg.address.clear();
   if (args.size() > 2) new_cfg.address = args[2];
   if (new_cfg.address.empty()) new_cfg.address = products::DefaultAddressFor(*type);
+  if (!new_cfg.context_window) new_cfg.context_window = config::kDefaultContextWindow;
 
   try {
     runtime_.SwitchModelBinding(new_cfg);

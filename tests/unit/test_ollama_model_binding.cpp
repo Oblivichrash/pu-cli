@@ -52,10 +52,10 @@ TEST_CASE("A model binding leaves the token cap unset until it is asked for", "[
     return boost::json::value_to<pu::products::ModelBinding>(boost::json::parse(text));
   };
 
-  REQUIRE_FALSE(config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m"})").max_tokens.has_value());
-  REQUIRE(config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m","max_tokens":4096})").max_tokens == 4096);
+  REQUIRE_FALSE(config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m","context_window":8192})").max_tokens.has_value());
+  REQUIRE(config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m","context_window":8192,"max_tokens":4096})").max_tokens == 4096);
 
-  const auto bare = config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m"})");
+  const auto bare = config_from(R"({"product": "ollama", "protocol": "ollama-native","model":"m","context_window":8192})");
   const auto written = boost::json::value_from(bare).as_object();
   REQUIRE_FALSE(written.contains("max_tokens"));
 }

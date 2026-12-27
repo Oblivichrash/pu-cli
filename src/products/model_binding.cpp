@@ -100,6 +100,10 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
   cfg.top_k = json::OptionalOrDefault<int>(j, "top_k");
   cfg.stop = json::StringArrayOrEmpty(j, "stop");
   if (json::HasKey(j, "response_schema")) cfg.response_schema = j.at("response_schema");
+  if (!json::HasKey(j, "context_window")) {
+    throw std::system_error{config::errc::invalid_config,
+                            "Missing context_window in model_binding; set one for the model"};
+  }
   cfg.context_window = json::OptionalOrDefault<int>(j, "context_window");
   cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
   cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");

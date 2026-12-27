@@ -280,9 +280,8 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   }
   if (update.context_window) {
     endpoint["context_window"] = *update.context_window;
-  } else {
-    endpoint.erase("context_window");
   }
+  // context_window is required: never erase it on an update
   const std::string text = boost::json::serialize(root);
   std::optional<json::value> written = json::TryParse(text);
   if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};

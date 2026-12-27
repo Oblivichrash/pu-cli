@@ -362,6 +362,7 @@ inline std::string WriteAgentsFile(const fs::path& dir, int endpoint_port,
       JsonStr(address_override.empty() ? "http://127.0.0.1:" + std::to_string(endpoint_port)
                                        : address_override);
   endpoint["model"] = JsonStr("test-model");
+  endpoint["context_window"] = 8192;
   // A messages endpoint thinks only through a budget, so the fixture names one.
   if (endpoint["protocol"] == "messages") endpoint["reasoning_budget"] = 8192;
 

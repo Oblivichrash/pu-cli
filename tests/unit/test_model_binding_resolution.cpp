@@ -53,6 +53,7 @@ class EndpointSourceFixture {
              {"address", "http://127.0.0.1:1"},
              {"model", "test-model"},
              {"temperature", temperature},
+             {"context_window", 8192},
              {"reasoning_effort", "off"},
          }},
     };
@@ -72,6 +73,7 @@ TEST_CASE("A model binding keeps a reasoning effort through a round trip", "[mod
   cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:1";
   cfg.model = "test-model";
+  cfg.context_window = 8192;
   cfg.reasoning.effort = products::ReasoningEffort::kHigh;
 
   const products::ModelBinding read =
@@ -88,6 +90,7 @@ TEST_CASE("A key the route does not name is refused when the model binding is re
       {"protocol", "messages"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
+      {"context_window", 8192},
       {"reasoning_effort", "high"},
   };
 
@@ -108,6 +111,7 @@ TEST_CASE("A key the route does not name is refused when the model binding is re
       {"protocol", "chat-completions"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
+      {"context_window", 8192},
       {"reasoning_budget", 4096},
   };
 
@@ -123,6 +127,7 @@ TEST_CASE("A reasoning effort uses the canonical vocabulary", "[model-binding]")
       {"protocol", "chat-completions"},
       {"address", "http://127.0.0.1:1"},
       {"model", "test-model"},
+      {"context_window", 8192},
       {"reasoning_effort", "ultra"},
   };
 
@@ -147,6 +152,7 @@ TEST_CASE("A model binding keeps its type through a round trip", "[model-binding
                                          products::ProductId::kWorkBuddy}) {
     products::ModelBinding cfg;
     cfg.product = type;
+    cfg.context_window = 8192;
     cfg.address = "https://example.invalid/v1";
     cfg.model = "test-model";
 

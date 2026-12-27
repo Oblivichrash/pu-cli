@@ -54,7 +54,8 @@ struct RouterFixture {
          {{"product", "ollama"},
                       {"protocol", "ollama-native"},
           {"address", "http://127.0.0.1:11434"},
-          {"model", "chat-model"}}},
+          {"model", "chat-model"},
+        {"context_window", 8192}}},
     };
     std::ofstream out(root.Path() / ".pu" / "agents.json", std::ios::trunc);
     out << boost::json::serialize(cfg);

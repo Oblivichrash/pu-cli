@@ -100,8 +100,8 @@ function setContextWindow(product, model, window) {
   const listed = catalogue && catalogue.capabilities
     ? Number(catalogue.capabilities.max_input_tokens) : NaN;
   const chosen = Number(window);
-  const value = Number.isFinite(chosen) && chosen > 0 ? chosen
-    : (Number.isFinite(listed) && listed > 0 ? listed : 8192);
+  const value = Number.isFinite(listed) && listed > 0 ? listed
+    : (Number.isFinite(chosen) && chosen > 0 ? chosen : 8192);
   PU.sessionContextWindow = value;
   const shown = document.getElementById("context-window-value");
   if (shown) shown.textContent = String(value);
@@ -109,8 +109,8 @@ function setContextWindow(product, model, window) {
   if (placeholderInput) placeholderInput.placeholder = String(value);
   const fieldNote = document.querySelector("#md-context-window + .field-note");
   if (!fieldNote) return;
-  if (Number.isFinite(chosen) && chosen > 0) fieldNote.textContent = "agents.json";
-  else if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "catalogue";
+  if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "catalogue";
+  else if (Number.isFinite(chosen) && chosen > 0) fieldNote.textContent = "agents.json";
   else fieldNote.textContent = "fallback: 8192";
 }
 
