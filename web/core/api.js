@@ -34,10 +34,12 @@ function postJson(path, body) {
   });
 }
 
-async function postAudio(path, blob) {
+async function postBytes(path, blob, contentType, extraHeaders) {
+  const headers = { ...(extraHeaders || {}) };
+  if (contentType) headers["Content-Type"] = contentType;
   const res = await fetch(PU.self.origin + path, {
     method: "POST",
-    headers: blob.type ? { "Content-Type": blob.type } : {},
+    headers,
     body: blob,
   });
   let body = null;

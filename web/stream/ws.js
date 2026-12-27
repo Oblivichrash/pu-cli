@@ -117,7 +117,6 @@ function handleDone(payload) {
   clearWatchdog();
   releaseSupersededSocket();
   setSendButtonState(false);
-  refreshChainLength();
   if (PU.stopRequested) {
     createSystemMessage("Stopped.");
     PU.stopRequested = false;
@@ -142,7 +141,6 @@ function handleError(payload) {
   PU.stopRequested = false;
   releaseSupersededSocket();
   setSendButtonState(false);
-  refreshChainLength();
 }
 
 function handleNotice(payload) {
@@ -179,7 +177,6 @@ function handleSocketClose(refused) {
     setSendButtonState(false);
     PU.replyLostToDisconnect = true;
   }
-  refreshChainLength();
   if (refused) {
     PU.replyLostToDisconnect = false;
     setConnectionState("offline");
@@ -192,7 +189,6 @@ function handleSocketClose(refused) {
 }
 
 function resyncAfterReconnect() {
-  refreshChainLength();
   if (!PU.historyLoaded) loadHistory().then(scrollToBottom);
 }
 

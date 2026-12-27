@@ -22,8 +22,8 @@ Plain scripts, no build step: the load order in `web/index.html` *is* the depend
 | `web/core/notice.js` | The strip above the composer |
 | `web/blocks/history.js` | Folding stored messages back into the bubbles a reader saw |
 | `web/stream/ws.js` | The socket, built from `PU.self.origin`, its reconnect policy, the frame dispatch table |
-| `web/shell/session.js` | The REST calls: session, history, agents, model binding writes, rewind, and the model catalogue. A catalogue is read once per product and protocol, a failure is remembered rather than retried on every redraw, and the route the page asks about is the one the model page would save. Route capability summaries come from these API answers |
-| `web/shell/product.js` | The model page form: product, protocol, address, model and sampling/reasoning/context fields. Reasoning menu uses model catalogue levels when available, else the route vocabulary; one `POST /api/model-binding` on Save, page returns only on success |
+| `web/shell/session.js` | The REST calls: session, history, model binding, voice input, web search, and the model catalogue. A catalogue is cached once per product and protocol, and route capability summaries come from `/api/products` |
+| `web/shell/product.js` | The model page form helpers: the reasoning effort/budget selector and its `withBusy` save guard. Reasoning menu uses model catalogue levels when available, else the route vocabulary |
 | `web/shell/config.js` | Two full pages in `#stage`: the model page (model binding and context window) opened by the composer identity button, and the tools page opened by the header gear. Escape and the back link return to chat |
 | `web/input/composer.js` | The composer and everything it starts: the press's mark (an arrow while a turn is the thing the press would start, a square while one is running and the press would end it), the field growing to its own text, the one place a turn is sent from, and the edit flow — `beginEdit`, `cancelEdit`, `setComposerMode`, `sendEdit` — since an edit is a send whose text is a step back |
 | `web/app.js` | The element lookups and the start-up order, and nothing else |
@@ -36,7 +36,7 @@ A transcript block and its element are separate things: the block is plain data 
 
 Re-rendering is deferred to the next animation frame (one paint per fast stream), so a pending frame is owed:
 
-- **Anything that stops the bubble being the live one draws first.** `done` can share a tick with the last chunk, so `finishAssistantMessage()` flushes; paths discarding the bubble (`removeCurrentAssistantMessage`, error frame, server switch) cancel the pending frame instead.
+- **Anything that stops the bubble being the live one draws first.** `done` can share a tick with the last chunk, so `finishAssistantMessage()` flushes; paths discarding the bubble (`removeCurrentAssistantMessage`, error frame, socket close) cancel the pending frame instead.
 - **A hidden tab is not painted**, so `visibilitychange` flushes on hide to keep the DOM current at the moment painting stops.
 
 The block list is a timeline in the order the turn happened. Reasoning is one sibling block per provider reasoning block, neither merged nor split; tool calls are peers of reasoning and text, not children. `web/stream/transcript.js` builds this shape from the event stream and `web/blocks/history.js` rebuilds the same order from stored `output_blocks`, with a replayed tool card preferring its block's own `status` (`pending`, `completed`, `interrupted`). Blocks are reconciled by id. A block is open while streaming and folds as soon as it ends, including in replayed history, and never groups behind a summary. `collapsible` marks a folding block; `block-node.js` builds and re-reads its header, body and arrow.

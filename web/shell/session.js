@@ -2,23 +2,14 @@
 
 "use strict";
 
-async function refreshChainLength() {
-  try {
-    const history = (await fetchJson("/api/history")).messages;
-    if (Array.isArray(history)) PU.chainLength = history.length;
-  } catch (_) {}
-}
-
 function turnOf(el) {
   const turn = Number(el && el.dataset ? el.dataset.turn : NaN);
   return Number.isFinite(turn) && turn > 0 ? turn : 0;
 }
 
 async function loadHistory() {
-  const gen = ++PU.loadHistGen;
   try {
     const history = (await fetchJson("/api/history")).messages;
-    if (gen !== PU.loadHistGen) return;
     if (!Array.isArray(history)) return;
     PU.composer.messagesEl.replaceChildren();
     const turns = groupHistory(history);
@@ -58,10 +49,8 @@ async function loadSession() {
 async function requestCatalogue(product, protocol) {
   if (!product) return null;
   const key = product + "\u0000" + protocol;
-  if (!PU.modelCache) PU.modelCache = new Map();
   const cached = PU.modelCache.get(key);
   if (cached) return cached;
-  if (!PU.cataloguePending) PU.cataloguePending = new Map();
   const inFlight = PU.cataloguePending.get(key);
   if (inFlight) return inFlight;
   const asked = (async () => {
@@ -71,13 +60,13 @@ async function requestCatalogue(product, protocol) {
       const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
       const entry = { models, error: reply.error || "" };
       if (!entry.error) PU.modelCache.set(key, entry);
-      settleCatalogue(key, entry.error || "");
+      settleCatalogue(key);
       return entry;
     } catch (e) {
       console.error("loadModels error:", e);
       const error = String(e && e.body && e.body.error ? e.body.error
         : (e && e.message ? e.message : e));
-      settleCatalogue(key, error);
+      settleCatalogue(key);
       return { models: [], error };
     }
   })();
@@ -86,11 +75,8 @@ async function requestCatalogue(product, protocol) {
   return asked;
 }
 
-function settleCatalogue(key, error) {
+function settleCatalogue(key) {
   PU.cataloguePending.delete(key);
-  if (!PU.catalogueFailed) PU.catalogueFailed = new Map();
-  if (error) PU.catalogueFailed.set(key, error);
-  else PU.catalogueFailed.delete(key);
   renderAgentStatus();
 }
 
@@ -125,22 +111,13 @@ async function loadModelsFor(product, protocol) {
   }
   const entry = await requestCatalogue(product, route);
   if (!entry) return null;
-  pumpCatalogue();
   const shownProduct = productSelect ? productSelect.value : PU.productShown;
   if (product !== shownProduct) return entry;
   if (route !== modelQueryRoute(product)) return entry;
   if (loadSeq !== PU.modelLoadSeq) return entry;
-  renderModels(entry.models, PU.modelBindingModelShown, entry.error);
+  if (entry.error) setModelBindingError(entry.error);
   fillModelChoices(entry.models, offeredModel(entry), entry.error, false);
   return entry;
-}
-
-function pumpCatalogue() {
-  const wanted = PU.catalogueWanted;
-  if (!wanted || !wanted.product || !wanted.protocol) return;
-  if (PU.cataloguePumped === wanted.product + "\u0000" + wanted.protocol) return;
-  PU.cataloguePumped = wanted.product + "\u0000" + wanted.protocol;
-  loadModelsFor(wanted.product, wanted.protocol);
 }
 
 async function loadEndpoints() {
@@ -173,12 +150,11 @@ async function loadEndpoints() {
       reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
 
-    renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
-                         binding.protocol || "");
+    renderModelBindingChoices(binding.product, products, binding.model, binding.address,
+                              binding.protocol || "");
     renderAgentStatus();
-    PU.catalogueWanted = { product: PU.productShown, protocol: PU.protocolShown };
-    pumpCatalogue();
-    if (typeof renderMicButton === "function") renderMicButton();
+    renderMicButton();
+    loadModelsFor(PU.productShown, PU.protocolShown);
   } catch (e) {
     console.error("loadEndpoints error:", e);
     setModelBindingError(String(e && e.message ? e.message : e));
@@ -200,19 +176,12 @@ function renderProducts(products, product) {
   if (PU.productShown) productSelect.value = PU.productShown;
 }
 
-function renderModels(models, current, error) {
-  if (current) PU.modelBindingModelShown = current;
-  if (Array.isArray(models)) PU.modelsShown = models.slice();
-  setModelBindingError(error || "");
-}
-
-function renderModelBindingChoices(product, products, model, models, modelError, address, protocol) {
+function renderModelBindingChoices(product, products, model, address, protocol) {
   renderProducts(products, product);
   PU.protocolShown = protocol || "";
-  PU.modelBindingProtocolShown = protocol || "";
   renderProtocolChoices(product, PU.protocolShown);
   if (model) PU.modelBindingModelShown = model;
-  renderModels(models, model, modelError);
+  setModelBindingError("");
   setModelBindingLabel(product, null, address === undefined ? "" : address);
 }
 
@@ -348,7 +317,7 @@ async function loadTranscription() {
       : "No dictation route for this binding";
   }
   PU.transcriptionAvailable = voice.available === true;
-  if (typeof renderMicButton === "function") renderMicButton();
+  renderMicButton();
 }
 
 async function saveTranscription() {
@@ -371,7 +340,7 @@ async function saveTranscription() {
         : "No dictation route for this binding";
     }
     PU.transcriptionAvailable = voice.available === true;
-    if (typeof renderMicButton === "function") renderMicButton();
+    renderMicButton();
     setVoiceError("");
     return true;
   } catch (e) {

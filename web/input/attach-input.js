@@ -2,11 +2,7 @@
 
 "use strict";
 
-PU.attachments = [];
-
 const ATTACH_MAX_BYTES = 8 * 1024 * 1024;
-
-PU.attachKinds = [];
 
 function attachableType(type) {
   if (PU.attachKinds.length === 0) return true;
@@ -28,7 +24,7 @@ function renderAttachStrip() {
     chip.className = "attach-chip";
     if (attachment.media_type.startsWith("image/")) {
       const img = document.createElement("img");
-      img.src = `/api/attachment?id=${encodeURIComponent(attachment.id)}`;
+      img.src = PU.self.origin + `/api/attachment?id=${encodeURIComponent(attachment.id)}`;
       img.alt = "";
       chip.appendChild(img);
     }
@@ -57,7 +53,7 @@ function addAttachment(attachment) {
 }
 
 function attachFailed(message) {
-  if (typeof showNotice === "function") showNotice(message);
+  showNotice(message);
 }
 
 async function addFile(file) {
@@ -74,22 +70,12 @@ async function addFile(file) {
     return;
   }
   try {
-    const response = await fetch("/api/attachment", {
-      method: "POST",
-      headers: {
-        "Content-Type": file.type || "application/octet-stream",
-        "Content-Disposition": `filename="${encodeURIComponent(file.name || "")}"`,
-      },
-      body: file,
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      attachFailed(body.error || `Could not attach '${file.name || "that file"}'.`);
-      return;
-    }
+    const body = await postBytes("/api/attachment", file, file.type || "application/octet-stream",
+      { "Content-Disposition": `filename="${encodeURIComponent(file.name || "")}"` });
     addAttachment(body);
   } catch (error) {
-    attachFailed(`Could not attach '${file.name || "that file"}': ${error.message}`);
+    attachFailed((error && error.body && error.body.error) ||
+      `Could not attach '${file.name || "that file"}': ${error.message}`);
   }
 }
 
@@ -109,9 +95,7 @@ function attachmentIds() {
 
 async function refreshAttachCapabilities() {
   try {
-    const response = await fetch("/api/capabilities");
-    if (!response.ok) return;
-    const body = await response.json();
+    const body = await fetchJson("/api/capabilities");
     PU.attachKinds = Array.isArray(body.kinds) ? body.kinds : [];
     const picker = document.getElementById("attach-file");
     if (picker) picker.accept = body.accept || "";

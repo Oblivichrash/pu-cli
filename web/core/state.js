@@ -4,16 +4,10 @@
 
 const MAX_BUSY_RETRIES = 2;
 
-const SELF = {
-  origin: window.location.origin,
-  name: "",
-};
-
 const PU = {
   sessionContextWindow: 8192,
   ws: null,
-  self: SELF,
-  announce: () => {},
+  self: { origin: window.location.origin },
   isStreaming: false,
   stopRequested: false,
   reconnectAttempts: 0,
@@ -24,7 +18,6 @@ const PU = {
   watchdogTimer: null,
   watchdogToolGrace: false,
   supersededSocket: null,
-  loadHistGen: 0,
   historyLoaded: false,
 
   chainLength: 0,
@@ -34,12 +27,12 @@ const PU = {
   productShown: "",
   productRoutes: {},
   productDefaultProtocols: {},
+  modelCache: new Map(),
+  cataloguePending: new Map(),
   protocolShown: "",
-  modelBindingProtocolShown: "",
   modelBindingModelShown: "",
   modelTyped: false,
   modelLoadSeq: 0,
-  modelBindingAddressShown: "",
   reasoningChoiceTouched: false,
   modelBindingParamsShown: {
     temperature: null,
@@ -51,11 +44,10 @@ const PU = {
     context_window: null,
   },
   lastTurnPrompt: null,
-  lastTurnLine: "",
-  lastTurnCached: null,
-  usageTotal: null,
 
   transcriptionAvailable: false,
+  attachments: [],
+  attachKinds: [],
   recording: false,
   recordingSession: null,
 
@@ -76,7 +68,7 @@ function setConnectionState(state) {
     : (state === "offline" ? "Disconnected" : "Reconnecting…");
   if (dot) {
     dot.className = "conn-dot " + state;
-    dot.title = PU.self.name ? `${text} — ${PU.self.name}` : text;
+    dot.title = text;
   }
   const label = document.getElementById("conn-text");
   if (label) label.textContent = text;
@@ -88,23 +80,17 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function contextWindowFor() {
-  return PU.sessionContextWindow;
-}
-
 function setContextWindow(product, model, window) {
   const shownProduct = product || PU.productShown;
-  const route = typeof modelQueryRoute === "function" ? modelQueryRoute(shownProduct) : PU.protocolShown;
-  const catalogue = typeof modelEntryFor === "function"
-    ? (modelEntryFor(shownProduct, route) || modelEntryFor(PU.productShown, PU.protocolShown)) : null;
+  const route = modelQueryRoute(shownProduct);
+  const catalogue = modelEntryFor(shownProduct, route)
+    || modelEntryFor(PU.productShown, PU.protocolShown);
   const listed = catalogue && catalogue.capabilities
     ? Number(catalogue.capabilities.max_input_tokens) : NaN;
   const chosen = Number(window);
   const value = Number.isFinite(listed) && listed > 0 ? listed
     : (Number.isFinite(chosen) && chosen > 0 ? chosen : 8192);
   PU.sessionContextWindow = value;
-  const shown = document.getElementById("context-window-value");
-  if (shown) shown.textContent = String(value);
   const placeholderInput = document.getElementById("md-context-window");
   if (placeholderInput) placeholderInput.placeholder = String(value);
   const fieldNote = document.querySelector("#md-context-window + .field-note");

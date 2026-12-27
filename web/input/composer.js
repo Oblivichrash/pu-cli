@@ -171,7 +171,7 @@ async function stopRecording() {
       offset += chunk.byteLength;
     }
     if (pcm.length === 0) return;
-    const body = await postAudio("/api/transcribe", wrapPcmAsWav(pcm, VOICE_SAMPLE_RATE));
+    const body = await postBytes("/api/transcribe", wrapPcmAsWav(pcm, VOICE_SAMPLE_RATE));
     const text = body && body.text ? String(body.text) : "";
     if (text) {
       const input = PU.composer.inputEl;
@@ -206,6 +206,7 @@ function sendText(text, existing, forcedTurn, attachments) {
   PU.stopRequested = false;
   const turn = forcedTurn || (existing ? Number(existing.dataset.turn) || PU.chainLength + 1
                                         : PU.chainLength + 1);
+  PU.chainLength = turn;
   const el = existing ||
       createMessage("user", [{ id: newBlockId(BLOCK_TYPES.TEXT), kind: BLOCK_TYPES.TEXT, text, children: [] }], turn, text);
   el.dataset.turn = String(turn);
@@ -215,7 +216,7 @@ function sendText(text, existing, forcedTurn, attachments) {
   const frame = { text };
   if (attachments && attachments.length > 0) frame.attachments = attachments;
   sendFrame("run", frame);
-  if (typeof clearAttachments === "function") clearAttachments();
+  clearAttachments();
   return true;
 }
 
@@ -231,7 +232,7 @@ function sendMessage() {
 
   const input = PU.composer.inputEl;
   const text = input.value.trim();
-  const pending = typeof attachmentIds === "function" ? attachmentIds() : [];
+  const pending = attachmentIds();
   if (!text && pending.length === 0) return;
   if (PU.ws && PU.ws.readyState === WebSocket.OPEN) {
     input.value = "";
@@ -325,6 +326,6 @@ async function sendEdit() {
   setComposerMode("new");
   PU.composer.inputEl.value = "";
   resizeComposerInput();
-  await refreshChainLength();
+  PU.chainLength = editing.turn;
   return sendText(text, null, editing.turn);
 }

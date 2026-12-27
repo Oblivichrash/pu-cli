@@ -2,47 +2,9 @@
 
 "use strict";
 
-function settingsFill() {
-  const { productSelect, addressInput, protocolSelect } = PU.composer;
-  if (productSelect) productSelect.value = PU.productShown || "";
-  renderProtocolChoices(PU.productShown || "",
-                        PU.protocolShown || productDefaultProtocol(PU.productShown || ""));
-  if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
-  if (addressInput) addressInput.value = PU.modelBindingAddressShown || "";
-  setModelBindingError("");
-  const shownProduct = productSelect ? productSelect.value : PU.productShown;
-  const shownProtocol = PU.protocolShown || productDefaultProtocol(shownProduct);
-  const cached = modelCatalogueFor(shownProduct, shownProtocol);
-  PU.reasoningChoiceTouched = false;
-  fillModelChoices(cached ? cached.models : [], PU.modelBindingModelShown || "", "", false);
-  const numbers = {
-    "md-temperature": PU.modelBindingParamsShown.temperature,
-    "md-max-tokens": PU.modelBindingParamsShown.max_tokens,
-    "md-top-p": PU.modelBindingParamsShown.top_p,
-    "md-frequency-penalty": PU.modelBindingParamsShown.frequency_penalty,
-    "md-presence-penalty": PU.modelBindingParamsShown.presence_penalty,
-    "md-seed": PU.modelBindingParamsShown.seed,
-    "md-context-window": PU.modelBindingParamsShown.context_window,
-  };
-  for (const [id, value] of Object.entries(numbers)) {
-    const input = document.getElementById(id);
-    if (input) input.value = showNumber(value);
-  }
-  renderReasoningChoices();
-  modelError("");
-  loadModelsFor(shownProduct, shownProtocol);
-}
-
 function fieldValue(id) {
   const el = document.getElementById(id);
   return el ? el.value : "";
-}
-
-function showNumber(value) {
-  if (value === null || value === undefined) return "";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "";
-  return String(Math.round(n * 1e6) / 1e6);
 }
 
 function renderReasoningChoices() {

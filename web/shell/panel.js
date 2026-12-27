@@ -2,7 +2,8 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "product-select", address: "model-binding-address" };
+const ADDRESS_INPUT_ID = "model-binding-address";
+const TOOLS_HEADING_ID = "tools-heading";
 
 function setSelectValue(id, value) {
   const el = document.getElementById(id);
@@ -11,28 +12,15 @@ function setSelectValue(id, value) {
 }
 
 function setAddressValue(address) {
-  const el = document.getElementById(ENDPOINT_FIELDS.address);
+  const el = document.getElementById(ADDRESS_INPUT_ID);
   if (!el) return;
   if (document.activeElement !== el) el.value = address || "";
 }
 
-const AGENT_STATUS_FIELDS = {
-  tools: "panel-tools",
-  toolsHeading: "tools-heading",
-  agentBtn: "agent-open",
-  hoverProduct: "agent-hover-product",
-  hoverModel: "agent-hover-model",
-  hoverContext: "agent-hover-context",
-  hoverContextValue: "agent-hover-context-value",
-};
-
 function setModelBindingLabel(product, model, address) {
   if (product) PU.productShown = product;
-  setSelectValue(ENDPOINT_FIELDS.type, PU.productShown);
-  if (address !== undefined) {
-    setAddressValue(address);
-    PU.modelBindingAddressShown = address || "";
-  }
+  setSelectValue("product-select", PU.productShown);
+  if (address !== undefined) setAddressValue(address);
   if (model) PU.modelBindingModelShown = model;
   renderAgentStatus();
 }
@@ -57,8 +45,8 @@ function renderComposerIdentity() {
       avatar.setAttribute("aria-label", assistantLabel);
     }
   }
-  const hoverProduct = document.getElementById(AGENT_STATUS_FIELDS.hoverProduct);
-  const hoverModel = document.getElementById(AGENT_STATUS_FIELDS.hoverModel);
+  const hoverProduct = document.getElementById("agent-hover-product");
+  const hoverModel = document.getElementById("agent-hover-model");
   if (hoverProduct) hoverProduct.textContent = product || "—";
   if (hoverModel) hoverModel.textContent = model || "—";
   if (badge) {
@@ -110,15 +98,6 @@ function modelEntryFor(product, protocol) {
   return catalogue.models.find((m) => m.id === PU.modelBindingModelShown) || null;
 }
 
-function tokenLine(prompt, cached) {
-  if (!Number.isFinite(prompt)) return "";
-  let line = `${prompt.toLocaleString()} tokens`;
-  if (Number.isFinite(cached) && prompt > 0 && cached > 0) {
-    line += `  ·  ${Math.round((cached / prompt) * 100)}% cached`;
-  }
-  return line;
-}
-
 function attachUsageToOpenReply(payload) {
   if (!Number.isFinite(Number(payload.prompt_tokens))) return;
   const el = PU.currentAssistantEl;
@@ -138,30 +117,18 @@ function showUsage(payload) {
   if (!payload) return;
   attachUsageToOpenReply(payload);
   const prompt = Number(payload.prompt_tokens);
-  const completion = Number(payload.completion_tokens);
-  const cached = Number(payload.cached_tokens);
-  const total = Number(payload.total_tokens);
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
-    PU.lastTurnCached = null;
-    PU.lastTurnLine = "";
     renderAgentStatus();
     return;
   }
-  PU.lastTurnLine =
-      tokenLine(prompt, cached) +
-      (Number.isFinite(completion) ? `  ·  +${completion.toLocaleString()}` : "") +
-      (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
-  PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
   renderAgentStatus();
 }
 
 function contextMeasure() {
-  // The bar gauges one reply against the model's window: a session total is
-  // not bounded by a single window and would only ever read as full.
   const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor();
+  const window = PU.sessionContextWindow;
   const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
   const percent = Number.isFinite(prompt) && window ? Math.round((prompt / window) * 100) : null;
   const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));
@@ -173,7 +140,7 @@ function contextMeasure() {
 
 function renderContextBar() {
   const measure = contextMeasure();
-  const agentBtn = document.getElementById(AGENT_STATUS_FIELDS.agentBtn);
+  const agentBtn = document.getElementById("agent-open");
   if (agentBtn) {
     agentBtn.classList.toggle("warn", measure.level === "warn");
     agentBtn.classList.toggle("high", measure.level === "high");
@@ -181,8 +148,8 @@ function renderContextBar() {
         ? `Context ${measure.text} — last reply`
         : "How much context the last reply ran against";
   }
-  const hoverContext = document.getElementById(AGENT_STATUS_FIELDS.hoverContext);
-  const hoverContextValue = document.getElementById(AGENT_STATUS_FIELDS.hoverContextValue);
+  const hoverContext = document.getElementById("agent-hover-context");
+  const hoverContextValue = document.getElementById("agent-hover-context-value");
   if (hoverContext && hoverContextValue) {
     hoverContext.hidden = !measure.text;
     hoverContextValue.textContent = measure.text || "—";
@@ -195,7 +162,7 @@ function renderToolList(tools) {
   list.replaceChildren();
 
   const count = Array.isArray(tools) ? tools.length : 0;
-  const heading = document.getElementById(AGENT_STATUS_FIELDS.toolsHeading);
+  const heading = document.getElementById(TOOLS_HEADING_ID);
   if (heading) heading.textContent = "Tools";
   const note = document.getElementById("tools-note");
   if (note) note.textContent = count === 0

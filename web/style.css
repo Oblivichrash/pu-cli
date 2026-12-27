@@ -133,52 +133,6 @@ header {
   text-overflow: ellipsis;
   cursor: default;
 }
-#server-toggle {
-  background: transparent;
-  border: none;
-  color: var(--ink-light);
-  font-size: 11px;
-  padding: 0 2px;
-  cursor: pointer;
-  font-family: inherit;
-}
-#server-toggle:hover { color: var(--accent); }
-.server-list {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 20;
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
-  min-width: 200px;
-
-  max-width: min(420px, 70vw);
-  background: var(--assistant-bg);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-  overflow-y: auto;
-  max-height: 60vh;
-}
-.server-row { margin: 0; }
-.server-name {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  padding: 5px 12px;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--ink);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.server-name:hover { background: rgba(0, 0, 0, 0.04); }
-
 
 #stage {
   flex: 1;
@@ -796,24 +750,6 @@ main {
 }
 
 
-.usage-bar {
-  display: inline-block;
-  width: 48px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--border);
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-#usage-fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--ink-light);
-  transition: width 0.3s, background 0.3s;
-}
-
-
 .field {
   display: flex;
   flex-direction: column;
@@ -866,8 +802,7 @@ main {
   padding-top: 24px;
   border-top: 1px solid var(--border);
 }
-.product-button,
-.text-button {
+.product-button {
   background: transparent;
   color: var(--ink-light);
   border: none;
@@ -878,9 +813,7 @@ main {
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
-.product-button:hover,
-.text-button:hover { color: var(--ink); border-bottom-color: var(--ink); }
-.text-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.product-button:hover { color: var(--ink); border-bottom-color: var(--ink); }
 .product-button-primary {
   color: var(--accent);
   border-bottom-color: var(--accent);
@@ -1137,8 +1070,7 @@ main[hidden] { display: none; }
   color: var(--ink-light);
 }
 .section-note code,
-.field-note code,
-.tool-note code {
+.field-note code {
   font-family: var(--mono);
   font-size: 0.92em;
   color: var(--ink);
@@ -1242,7 +1174,6 @@ main[hidden] { display: none; }
   #approval-allow { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .tool-args pre,
   .tool-result pre { background: #262320; }
-  .server-name:hover { background: rgba(255, 255, 255, 0.06); }
 }
 
 
