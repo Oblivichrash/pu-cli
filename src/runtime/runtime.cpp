@@ -26,6 +26,7 @@
 #include "tools/ask_dir_tool.hpp"
 #include "tools/edit.hpp"
 #include "tools/read_file.hpp"
+#include "tools/web_search.hpp"
 #include "core/logging.hpp"
 #include "core/text.hpp"
 
@@ -766,6 +767,18 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
                                                               &impl_->pager, impl_->turn_cancel));
+  }
+  if (config::EnablesTool(agent, "web_search")) {
+    const char* env_address = std::getenv("WEB_SEARCH_ADDRESS");
+    if (env_address == nullptr) {
+      spdlog::warn("web_search is enabled for agent '{}' but WEB_SEARCH_ADDRESS is unset; "
+                   "the tool will not be registered", agent.name);
+    } else {
+      const char* env_key = std::getenv("TENCENT_API_KEY");
+      const std::string api_key = env_key != nullptr ? env_key : "";
+      impl_->toolbox.RegisterTool(std::make_unique<tools::WebSearchTool>(
+          env_address, api_key, impl_->http_client));
+    }
   }
 }
 

@@ -443,7 +443,8 @@ json::value ReadJsonFile(const std::filesystem::path& path) {
 }
 
 const std::vector<std::string>& BuiltinToolNames() {
-  static const std::vector<std::string> names{"bash", "edit", "read_file", "ask_dir"};
+  static const std::vector<std::string> names{"bash", "edit", "read_file", "ask_dir",
+                                              "web_search"};
   return names;
 }
 
