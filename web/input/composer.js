@@ -41,62 +41,149 @@ function stopReply() {
   renderSendButton();
 }
 
-// Voice input: record through the browser, transcribe through /api/transcribe,
-// then place the words in the composer so the reader can edit before sending.
+// Voice input: capture mono PCM through Web Audio, wrap it in WAV on the page,
+// and transcribe through /api/transcribe so the server receives a format its
+// dictation endpoint can decode. The words land in the composer for editing.
+const VOICE_SAMPLE_RATE = 16000;
+
+function wrapPcmAsWav(pcm, sampleRate) {
+  const buffer = new ArrayBuffer(44 + pcm.length);
+  const view = new DataView(buffer);
+  const writeText = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, pcm.length, true);
+  new Uint8Array(buffer, 44).set(pcm);
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+function downmixToMono(input, targetRate, sourceRate, carryFraction) {
+  const channels = input.numberOfChannels;
+  const samples = new Int16Array(Math.ceil((input.length + 1) * targetRate / sourceRate) + 1);
+  let written = 0;
+  let fraction = carryFraction;
+  for (let i = 0; i < input.length; i++) {
+    let sample = 0;
+    for (let c = 0; c < channels; c++) sample += input.getChannelData(c)[i];
+    sample = Math.max(-1, Math.min(1, sample / channels));
+    fraction += targetRate;
+    while (fraction >= sourceRate) {
+      fraction -= sourceRate;
+      const value = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      samples[written++] = Math.round(value);
+    }
+  }
+  return { pcm: samples.slice(0, written), fraction };
+}
+
+let recordingStarting = false;
+let recordingCancelRequested = false;
+
+function toggleRecording() {
+  if (PU.recording) {
+    stopRecording();
+    return;
+  }
+  if (recordingStarting) {
+    recordingCancelRequested = true;
+    return;
+  }
+  startRecording();
+}
+
 async function startRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showNotice("This browser cannot record audio.");
     return;
   }
-  if (PU.recording) return;
+  if (PU.recording || recordingStarting) return;
+  recordingStarting = true;
+  recordingCancelRequested = false;
+  let stream = null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const recorder = new MediaRecorder(stream);
-    PU.mediaRecorder = recorder;
-    PU.audioChunks = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size > 0) PU.audioChunks.push(event.data);
-    };
-    recorder.onstop = () => {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (recordingCancelRequested) {
       stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      showNotice("This browser cannot record audio.");
+      return;
+    }
+    const context = new AudioContextClass();
+    const source = context.createMediaStreamSource(stream);
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    const state = { pcmChunks: [], generated: 0, fraction: 0 };
+    processor.onaudioprocess = (event) => {
+      const resampled = downmixToMono(event.inputBuffer, VOICE_SAMPLE_RATE,
+                                      context.sampleRate, state.fraction);
+      state.fraction = resampled.fraction;
+      state.pcmChunks.push(new Uint8Array(resampled.pcm.buffer));
+      state.generated += resampled.pcm.byteLength;
     };
-    recorder.start(200);
+    source.connect(processor);
+    processor.connect(context.destination);
+    PU.recordingSession = { stream, context, source, processor, state };
     PU.recording = true;
     renderMicButton();
   } catch (error) {
+    if (stream) stream.getTracks().forEach((track) => track.stop());
     showNotice("Could not start recording: " + (error && error.message ? error.message : String(error)));
+  } finally {
+    recordingStarting = false;
+    recordingCancelRequested = false;
   }
 }
 
 async function stopRecording() {
-  const recorder = PU.mediaRecorder;
-  if (!recorder || !PU.recording) return;
+  const session = PU.recordingSession;
+  if (!session || !PU.recording) return;
   PU.recording = false;
   renderMicButton();
-  return new Promise((resolve) => {
-    recorder.onstop = async () => {
-      try {
-        const blob = new Blob(PU.audioChunks, { type: "audio/webm" });
-        const body = await postAudio("/api/transcribe", blob);
-        const text = body && body.text ? String(body.text) : "";
-        if (text) {
-          const input = PU.composer.inputEl;
-          input.value = text;
-          resizeComposerInput();
-          input.focus();
-        }
-      } catch (error) {
-        showNotice("Transcription failed: " + (error && error.body && error.body.error
-          ? error.body.error
-          : error && error.message ? error.message : String(error)));
-      } finally {
-        PU.mediaRecorder = null;
-        PU.audioChunks = [];
-        resolve();
-      }
-    };
-    recorder.stop();
-  });
+  const { stream, context, source, processor, state } = session;
+  PU.recordingSession = null;
+  source.disconnect();
+  processor.disconnect();
+  processor.onaudioprocess = null;
+  try {
+    await context.close();
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+  }
+  try {
+    const pcm = new Uint8Array(state.generated);
+    let offset = 0;
+    for (const chunk of state.pcmChunks) {
+      pcm.set(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength), offset);
+      offset += chunk.byteLength;
+    }
+    if (pcm.length === 0) return;
+    const body = await postAudio("/api/transcribe", wrapPcmAsWav(pcm, VOICE_SAMPLE_RATE));
+    const text = body && body.text ? String(body.text) : "";
+    if (text) {
+      const input = PU.composer.inputEl;
+      input.value = text;
+      resizeComposerInput();
+      input.focus();
+    }
+  } catch (error) {
+    showNotice("Transcription failed: " + (error && error.body && error.body.error
+      ? error.body.error
+      : error && error.message ? error.message : String(error)));
+  }
 }
 
 function renderMicButton() {

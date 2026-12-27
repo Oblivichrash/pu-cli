@@ -37,6 +37,7 @@ function postJson(path, body) {
 async function postAudio(path, blob) {
   const res = await fetch(PU.self.origin + path, {
     method: "POST",
+    headers: blob.type ? { "Content-Type": blob.type } : {},
     body: blob,
   });
   let body = null;

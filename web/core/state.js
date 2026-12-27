@@ -57,8 +57,7 @@ const PU = {
 
   transcriptionAvailable: false,
   recording: false,
-  mediaRecorder: null,
-  audioChunks: [],
+  recordingSession: null,
 
   composer: {
     composing: false,
