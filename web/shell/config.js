@@ -63,7 +63,7 @@ function configPageEvents() {
     voiceSave.addEventListener("click", async () => {
       const ok = await withBusy(voiceSave, saveTranscription);
       if (!ok) return;
-      await loadEndpoints();
+      await loadTranscription();
     });
   }
   const voiceAddress = document.getElementById("voice-address");

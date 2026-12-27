@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <regex>
 #include <set>
 #include <string>
@@ -254,6 +255,32 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     }
   }
   return entry;
+}
+
+TranscriptionPatch ReadTranscriptionPatch(const std::string& config_path,
+                                          const std::string& agent_name) {
+  std::ifstream file(config_path);
+  if (!file.is_open()) {
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
+  }
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const std::optional<json::value> parsed = json::TryParse(text);
+  if (!parsed || !parsed->is_object()) {
+    throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  }
+  const std::string own = json::ValueOrDefault<std::string>(*parsed, "name", "");
+  if (own != agent_name) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " does not describe agent '" + agent_name + "'"};
+  }
+  TranscriptionPatch patch;
+  if (const auto* transcription = parsed->as_object().if_contains("transcription");
+      transcription != nullptr && transcription->is_object()) {
+    patch.address = json::ValueOrDefault<std::string>(*transcription, "address", "");
+    patch.path = json::ValueOrDefault<std::string>(*transcription, "path", "");
+    patch.model = json::ValueOrDefault<std::string>(*transcription, "model", "");
+  }
+  return patch;
 }
 
 }  // namespace pu::config

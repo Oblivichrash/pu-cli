@@ -9,6 +9,8 @@
 namespace pu::config {
 
 AgentEntry ReadAgentEntry(const json::value& value);
+TranscriptionPatch ReadTranscriptionPatch(const std::string& config_path,
+                                          const std::string& agent_name);
 std::string ExpandEnvironment(const std::string& input);
 
 }  // namespace pu::config

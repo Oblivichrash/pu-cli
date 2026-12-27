@@ -291,7 +291,7 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   ReplaceFileText(config_path, text);
 }
 
-void UpdateAgentTranscription(const std::string& config_path, const TranscriptionUpdate& update) {
+void UpdateAgentTranscription(const std::string& config_path, const TranscriptionPatch& patch) {
   ConfigLock lock(config_path);
   std::ifstream file(config_path);
   if (!file.is_open())
@@ -302,15 +302,31 @@ void UpdateAgentTranscription(const std::string& config_path, const Transcriptio
   json::value& root = *parsed;
   if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
 
-  if (update.address.empty() && update.path.empty() && update.model.empty() && update.api_key.empty()) {
+  boost::json::value* raw_transcription = root.as_object().if_contains("transcription");
+  if (raw_transcription != nullptr && !raw_transcription->is_object()) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " has a transcription field that is not an object"};
+  }
+  boost::json::object* transcription =
+      raw_transcription != nullptr ? &raw_transcription->as_object() : nullptr;
+
+  auto assign = [&root, &transcription](const char* key, const std::string& value) {
+    if (value.empty()) {
+      if (transcription != nullptr) transcription->erase(key);
+      return;
+    }
+    if (transcription == nullptr) {
+      root.as_object()["transcription"] = boost::json::object{};
+      transcription = &root.at("transcription").as_object();
+    }
+    (*transcription)[key] = value;
+  };
+  assign("address", patch.address);
+  assign("path", patch.path);
+  assign("model", patch.model);
+
+  if (transcription != nullptr && transcription->empty()) {
     root.as_object().erase("transcription");
-  } else {
-    boost::json::object transcription;
-    if (!update.address.empty()) transcription["address"] = update.address;
-    if (!update.path.empty()) transcription["path"] = update.path;
-    if (!update.model.empty()) transcription["model"] = update.model;
-    if (!update.api_key.empty()) transcription["api_key"] = update.api_key;
-    root.as_object()["transcription"] = std::move(transcription);
   }
 
   const std::string text = boost::json::serialize(root);

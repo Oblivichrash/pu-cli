@@ -18,6 +18,7 @@
 #include "pu/core/json.hpp"
 #include "core/workspace_path.hpp"
 
+#include "config/agent_reader.hpp"
 #include "config/agent_setup.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/products/product.hpp"
@@ -348,6 +349,10 @@ products::ModelBinding Runtime::CurrentModelBinding() const {
 
 const config::TranscriptionConfig& Runtime::CurrentTranscription() const {
   return ActiveAgent().transcription;
+}
+
+config::TranscriptionPatch Runtime::CurrentTranscriptionPatch() const {
+  return config::ReadTranscriptionPatch(impl_->config_path, impl_->agent_manager->ActiveAgentName());
 }
 
 std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
@@ -824,6 +829,23 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
 }
 
 void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
+  config::UpdateAgentModelBinding(
+      impl_->config_path, config::ModelBindingUpdate{
+                              .product = products::ProductName(endpoint.product),
+                              .protocol = std::string(products::ProtocolName(endpoint.protocol)),
+                              .model = endpoint.model,
+                              .address = endpoint.address,
+                              .temperature = endpoint.temperature,
+                              .max_tokens = endpoint.max_tokens,
+                              .top_p = endpoint.top_p,
+                              .frequency_penalty = endpoint.frequency_penalty,
+                              .presence_penalty = endpoint.presence_penalty,
+                              .seed = endpoint.seed,
+                              .context_window = endpoint.context_window,
+                              .reasoning_effort = endpoint.reasoning.effort,
+                              .reasoning_budget = endpoint.reasoning.budget_tokens,
+                          });
+
   if (impl_->current_session) impl_->current_session->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.model_binding = endpoint;
@@ -836,51 +858,22 @@ void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
     entries.push_back(entry->name == switched.name ? switched : *entry);
   }
   impl_->agent_manager->LoadAgentConfigs(entries);
-
-
-  try {
-    config::UpdateAgentModelBinding(
-        impl_->config_path, config::ModelBindingUpdate{
-                         .product = products::ProductName(endpoint.product),
-                         .protocol = std::string(products::ProtocolName(endpoint.protocol)),
-                         .model = endpoint.model,
-                                                 .address = endpoint.address,
-                                                 .temperature = endpoint.temperature,
-                                                 .max_tokens = endpoint.max_tokens,
-                                                 .top_p = endpoint.top_p,
-                                                 .frequency_penalty = endpoint.frequency_penalty,
-                                                 .presence_penalty = endpoint.presence_penalty,
-                                                 .seed = endpoint.seed,
-                                                 .context_window = endpoint.context_window,
-                                                 .reasoning_effort = endpoint.reasoning.effort,
-                                                 .reasoning_budget = endpoint.reasoning.budget_tokens,
-                                             });
-  } catch (const std::exception& e) {
-    spdlog::error("Endpoint switched for this run only: {}", e.what());
-  }
 }
 
-void Runtime::SetTranscription(const config::TranscriptionConfig& transcription) {
-  config::AgentEntry switched = ActiveAgent();
-  switched.transcription = transcription;
+void Runtime::SetTranscription(const config::TranscriptionPatch& patch) {
+  config::UpdateAgentTranscription(impl_->config_path, patch);
+  const std::string active = impl_->agent_manager->ActiveAgentName();
   std::vector<config::AgentEntry> entries;
   for (const auto& name : impl_->agent_manager->AgentNames()) {
-    const auto* entry = impl_->agent_manager->AgentConfig(name);
-    entries.push_back(entry->name == switched.name ? switched : *entry);
+    const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
+    if (name == active) {
+      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      entries.push_back(std::move(switched));
+    } else {
+      entries.push_back(*entry);
+    }
   }
   impl_->agent_manager->LoadAgentConfigs(entries);
-
-  try {
-    config::UpdateAgentTranscription(impl_->config_path,
-                                     config::TranscriptionUpdate{
-                                         .address = transcription.address,
-                                         .path = transcription.path,
-                                         .model = transcription.model,
-                                         .api_key = transcription.api_key,
-                                     });
-  } catch (const std::exception& e) {
-    spdlog::error("Transcription settings could not be saved: {}", e.what());
-  }
 }
 
 }  // namespace pu

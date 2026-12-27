@@ -639,6 +639,13 @@ class ServeHarness {
   int ChatRequests() const { return endpoint_ ? endpoint_->ChatRequests() : 0; }
 
   Runtime& RuntimeRef() { return *runtime_; }
+  std::thread& ServerThread() { return server_thread_; }
+  void ReinitializeRuntime() {
+    stopped_ = false;
+    runtime_ = std::make_unique<pu::Runtime>();
+    ScopedWorkingDir in_home(home_);
+    runtime_->Initialize();
+  }
 
  private:
   fs::path home_;

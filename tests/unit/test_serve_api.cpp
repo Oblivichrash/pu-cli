@@ -379,7 +379,7 @@ TEST_CASE("serve API /api/transcription is shared across model bindings", "[serv
   CHECK(StartsWith(ParseJson(bad_path.body).at("error"), "'path' must start with /"));
 
   const auto cleared = client.PostFull(
-      "/api/transcription", boost::json::object{{"address", ""}, {"model", ""}});
+      "/api/transcription", boost::json::object{{"address", ""}, {"path", ""}, {"model", ""}});
   REQUIRE(cleared.status == 200);
   const auto cleared_body = ParseJson(cleared.body).at("transcription");
   CHECK(cleared_body.at("available") == false);
@@ -388,6 +388,100 @@ TEST_CASE("serve API /api/transcription is shared across model bindings", "[serv
   const std::string cleared_text((std::istreambuf_iterator<char>(cleared_file)),
                                  std::istreambuf_iterator<char>());
   CHECK(boost::json::parse(cleared_text).as_object().if_contains("transcription") == nullptr);
+}
+
+TEST_CASE("serve API /api/transcription keeps placeholders and rejects a failed file write",
+          "[serve][api]") {
+  ScopedEnvVar voice_host("PU_TEST_VOICE_HOST", "http://127.0.0.1:9931/v1");
+  ScopedEnvVar audio_key("PU_TEST_AUDIO_KEY", "secret-audio-key");
+  ServeHarness harness;
+  auto client = harness.Client();
+  const fs::path config = harness.Home() / ".pu" / "agents.json";
+
+  {
+    std::ifstream in(config, std::ios::binary);
+    REQUIRE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    boost::json::object root = boost::json::parse(text).as_object();
+    root["transcription"] = boost::json::object{
+        {"address", "${PU_TEST_VOICE_HOST}"},
+        {"path", "/audio/transcriptions"},
+        {"api_key", "${PU_TEST_AUDIO_KEY}"},
+    };
+    const std::string serialized = boost::json::serialize(root);
+    std::ofstream out(config, std::ios::binary | std::ios::trunc);
+    out << serialized;
+    out.close();
+    REQUIRE(out.good());
+    std::ifstream verify(config, std::ios::binary);
+    const std::string verified((std::istreambuf_iterator<char>(verify)),
+                               std::istreambuf_iterator<char>());
+    CAPTURE(verified);
+    REQUIRE(verified.find("${PU_TEST_VOICE_HOST}") != std::string::npos);
+  }
+  harness.Stop();
+  harness.ReinitializeRuntime();
+  {
+    std::ifstream verify_after_reinit(config, std::ios::binary);
+    const std::string text_after_reinit((std::istreambuf_iterator<char>(verify_after_reinit)),
+                                        std::istreambuf_iterator<char>());
+    CAPTURE(text_after_reinit);
+    REQUIRE(text_after_reinit.find("${PU_TEST_VOICE_HOST}") != std::string::npos);
+  }
+  const int port = harness.Port();
+  harness.ServerThread() = std::thread(
+      [port, &harness] { pu::serve::RunServer(pu::tests::kServeHost, static_cast<std::uint16_t>(port), harness.RuntimeRef()); });
+  REQUIRE(pu::tests::WaitForPort(pu::tests::kServeHost, port, 15000));
+
+  const auto before = ParseJson(client.Get("/api/transcription")).at("transcription");
+  CHECK(before.at("address") == "${PU_TEST_VOICE_HOST}");
+  CHECK(before.at("path") == "/audio/transcriptions");
+  CHECK(before.at("available") == true);
+
+  const auto set = client.PostFull("/api/transcription", boost::json::object{
+                                                             {"model", "whisper-1"}});
+  REQUIRE(set.status == 200);
+  const auto after = ParseJson(set.body).at("transcription");
+  CHECK(after.at("address") == "${PU_TEST_VOICE_HOST}");
+  CHECK(after.at("path") == "/audio/transcriptions");
+  CHECK(after.at("model") == "whisper-1");
+
+  std::ifstream written(config, std::ios::binary);
+  REQUIRE(written.is_open());
+  const std::string text((std::istreambuf_iterator<char>(written)),
+                         std::istreambuf_iterator<char>());
+  const boost::json::value root = boost::json::parse(text);
+  const boost::json::object& voice = root.at("transcription").as_object();
+  CHECK(voice.at("address") == "${PU_TEST_VOICE_HOST}");
+  CHECK(voice.at("path") == "/audio/transcriptions");
+  CHECK(voice.at("api_key") == "${PU_TEST_AUDIO_KEY}");
+  CHECK(voice.at("model") == "whisper-1");
+  CHECK(text.find("secret-audio-key") == std::string::npos);
+
+  std::error_code ec;
+#ifdef _WIN32
+  fs::remove(config, ec);
+  REQUIRE_FALSE(ec);
+  fs::create_directories(config, ec);
+  REQUIRE_FALSE(ec);
+#else
+  fs::permissions(config.parent_path(), fs::perms::owner_read, ec);
+  REQUIRE_FALSE(ec);
+#endif
+  const auto failed = client.PostFull("/api/transcription", boost::json::object{
+                                                                {"model", "other"}});
+#ifndef _WIN32
+  fs::permissions(config.parent_path(), fs::perms::owner_read | fs::perms::owner_write |
+                                            fs::perms::owner_exec, ec);
+#endif
+  harness.Stop();
+  CHECK(failed.status == 500);
+  {
+    std::ifstream unchanged(config, std::ios::binary);
+    const std::string current((std::istreambuf_iterator<char>(unchanged)),
+                              std::istreambuf_iterator<char>());
+    CHECK(current == text);
+  }
 }
 
 TEST_CASE("serve API /api/transcribe posts the recording to the dictation address", "[serve][api]") {

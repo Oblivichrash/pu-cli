@@ -31,6 +31,12 @@ struct TranscriptionConfig {
   std::string api_key;
 };
 
+struct TranscriptionPatch {
+  std::string address;
+  std::string path;
+  std::string model;
+};
+
 struct AgentEntry {
   std::string name;
   std::string description;
@@ -88,14 +94,7 @@ struct ModelBindingUpdate {
 
 void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
 
-struct TranscriptionUpdate {
-  std::string address;
-  std::string path;
-  std::string model;
-  std::string api_key;
-};
-
-void UpdateAgentTranscription(const std::string& config_path, const TranscriptionUpdate& update);
+void UpdateAgentTranscription(const std::string& config_path, const TranscriptionPatch& patch);
 
 const std::vector<std::string>& BuiltinToolNames();
 

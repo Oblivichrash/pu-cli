@@ -909,6 +909,43 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   CHECK(cfg.model_binding.address == products::DefaultAddressFor(products::ProductId::kOllama));
 }
 
+TEST_CASE("A voice input write keeps environment placeholders and api_key spelled as written",
+          "[agent_config][write]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+    "name": "a",
+    "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"},
+    "transcription": {
+      "address": "${VOICE_HOST}",
+      "path": "/audio/transcriptions",
+      "model": "whisper-1",
+      "api_key": "${AUDIO_API_KEY}"
+    }
+  })");
+
+  ScopedEnvVar voice_host("VOICE_HOST", "http://127.0.0.1:9931/v1");
+  ScopedEnvVar audio_key("AUDIO_API_KEY", "secret-audio-key");
+  const config::AgentEntry resolved = config::LoadAgentConfig(tmp.path.string());
+  REQUIRE(resolved.transcription.address == "http://127.0.0.1:9931/v1");
+  REQUIRE(resolved.transcription.api_key == "secret-audio-key");
+
+  config::UpdateAgentTranscription(tmp.path.string(), config::TranscriptionPatch{
+                                                          .address = "${VOICE_HOST}",
+                                                          .path = "/v1/audio/transcriptions",
+                                                          .model = "whisper-1",
+                                                      });
+
+  std::ifstream in(tmp.path);
+  const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const boost::json::value root = boost::json::parse(text);
+  const boost::json::object& voice = root.at("transcription").as_object();
+  CHECK(voice.at("address") == "${VOICE_HOST}");
+  CHECK(voice.at("path") == "/v1/audio/transcriptions");
+  CHECK(voice.at("model") == "whisper-1");
+  CHECK(voice.at("api_key") == "${AUDIO_API_KEY}");
+  CHECK(text.find("secret-audio-key") == std::string::npos);
+}
+
 TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][write]") {
   TempConfigFile tmp;
   tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"}})");

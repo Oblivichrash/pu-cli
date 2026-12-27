@@ -483,6 +483,7 @@ boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) 
 
 boost::json::value TranscriptionAsJson(Call& call) {
   const config::TranscriptionConfig& voice = call.runtime.CurrentTranscription();
+  const config::TranscriptionPatch raw = call.runtime.CurrentTranscriptionPatch();
   const std::string address =
       voice.address.empty() ? call.runtime.CurrentModelBinding().address : voice.address;
   const std::string path = voice.path.empty() && voice.address.empty()
@@ -490,9 +491,9 @@ boost::json::value TranscriptionAsJson(Call& call) {
                                      call.runtime.CurrentModelBinding().product))
                                : voice.path;
   return boost::json::object{
-      {"address", voice.address.empty() ? boost::json::value() : boost::json::value(voice.address)},
-      {"path", voice.path.empty() ? boost::json::value() : boost::json::value(voice.path)},
-      {"model", voice.model.empty() ? boost::json::value() : boost::json::value(voice.model)},
+      {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},
+      {"path", raw.path.empty() ? boost::json::value() : boost::json::value(raw.path)},
+      {"model", raw.model.empty() ? boost::json::value() : boost::json::value(raw.model)},
       {"available", !address.empty() && !path.empty()},
   };
 }
@@ -514,30 +515,37 @@ boost::json::value HandleApiSetTranscription(Call& call, const boost::json::valu
                                     : text;
     return trimmed;
   };
-  const std::string address = read_string("address");
-  const std::string path = read_string("path");
-  const std::string model = read_string("model");
+  config::TranscriptionPatch patch{
+      .address = json::HasKey(body, "address") ? read_string("address")
+                                              : call.runtime.CurrentTranscriptionPatch().address,
+      .path = json::HasKey(body, "path") ? read_string("path")
+                                        : call.runtime.CurrentTranscriptionPatch().path,
+      .model = json::HasKey(body, "model") ? read_string("model")
+                                          : call.runtime.CurrentTranscriptionPatch().model,
+  };
   for (const auto& [key, value] : body.as_object()) {
     (void)value;
     if (key == "address" || key == "path" || key == "model") continue;
     throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
   }
-  if (!address.empty() && address.find("${") == std::string::npos) {
-    if (address.find_first_of(" \t\r\n") != std::string::npos) {
+  if (!patch.address.empty()) {
+    if (patch.address.find_first_of(" \t\r\n") != std::string::npos) {
       throw std::system_error{errc::invalid_body, "'address' must not contain spaces"};
     }
-    if (address.rfind("http://", 0) != 0 && address.rfind("https://", 0) != 0) {
+    if (patch.address.find("${") == std::string::npos &&
+        patch.address.rfind("http://", 0) != 0 && patch.address.rfind("https://", 0) != 0) {
       throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
     }
   }
-  if (!path.empty() && (path.front() != '/' || path.find_first_of(" \t\r\n") != std::string::npos)) {
-    throw std::system_error{errc::invalid_body, "'path' must start with / and contain no spaces"};
+  if (!patch.path.empty()) {
+    if (patch.path.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'path' must not contain spaces"};
+    }
+    if (patch.path.find("${") == std::string::npos && patch.path.front() != '/') {
+      throw std::system_error{errc::invalid_body, "'path' must start with / and contain no spaces"};
+    }
   }
-  config::TranscriptionConfig next = call.runtime.CurrentTranscription();
-  next.address = address;
-  next.path = path;
-  next.model = model;
-  call.runtime.SetTranscription(next);
+  call.runtime.SetTranscription(patch);
   return TranscriptionAsJson(call);
 }
 
