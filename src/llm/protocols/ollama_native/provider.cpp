@@ -45,7 +45,9 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
       {"stream", true},
       {"keep_alive", config_.keep_alive},
   };
-  if (config_.temperature) req.as_object()["options"].as_object()["temperature"] = *config_.temperature;
+  boost::json::object& options =
+      req.as_object().emplace("options", boost::json::object{}).first->value().as_object();
+  if (config_.temperature) options["temperature"] = *config_.temperature;
 
   const auto& wire = ProtocolSpecFor(config_.protocol);
   const auto& reasoning_wire = wire.reasoning_wire;
@@ -73,7 +75,6 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
     }
   }
 
-  boost::json::object& options = req.as_object()["options"].as_object();
   if (config_.top_p) options["top_p"] = *config_.top_p;
   if (config_.seed) options["seed"] = *config_.seed;
   if (!config_.stop.empty()) options[std::string(wire.stop_field)] =

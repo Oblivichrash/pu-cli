@@ -55,7 +55,7 @@ TEST_CASE("web_search rejects invalid freshness", "[web_search]") {
   pu::tools::WebSearchTool tool("https://example.com/v2", "/search", "secret", http);
 
   pu::ToolContext ctx;
-  for (const std::string& bad : {"x", "d0", "d31", "m0", "m13", "y0", "y6", "dd", "1d"}) {
+  for (const char* bad : {"x", "d0", "d31", "m0", "m13", "y0", "y6", "dd", "1d"}) {
     REQUIRE(tool.Execute(boost::json::object{{"query", "hello"}, {"freshness", bad}}, ctx)
                 .find("freshness must be") != std::string::npos);
   }
@@ -65,7 +65,7 @@ TEST_CASE("web_search sends the search request with bearer auth", "[web_search]"
   auto http = std::make_shared<pu::tests::MockHttpClient>();
   http->simulated_status = 200;
   http->simulate_response = [](const std::string&, const std::string&,
-                               const std::vector<std::string>& headers,
+                               const std::vector<std::string>&,
                                std::function<size_t(char*, size_t)> write_cb) {
     const std::string body =
         "{\"provider\":\"workbuddy\",\"results\":[{\"title\":\"T\",\"url\":\"https://example.com\","

@@ -502,7 +502,6 @@ boost::json::value TranscriptionAsJson(Call& call) {
 }
 
 boost::json::value WebSearchAsJson(Call& call) {
-  const config::WebSearchConfig& web_search = call.runtime.CurrentWebSearch();
   const config::WebSearchPatch raw = call.runtime.CurrentWebSearchPatch();
   return boost::json::object{
       {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},

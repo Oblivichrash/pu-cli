@@ -299,7 +299,7 @@ std::string SummarizeErrorBody(const std::string& body) {
 // failure; what a caller does about it is decided at the capture site. The
 // request URL, response body and Retry-After are facts of this door and are
 // logged here, not carried on the error.
-[[noreturn]] inline void ThrowStatus(unsigned status, const std::string& url,
+[[noreturn]] inline void ThrowStatus(unsigned status, const std::string& /*url*/,
                                      const std::string& body, const std::string& retry_after) {
   if (!body.empty()) spdlog::debug("HTTP {} error body: {}", status, body);
   if (!retry_after.empty()) spdlog::debug("HTTP {} retry-after: {}", status, retry_after);

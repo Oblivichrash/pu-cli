@@ -47,12 +47,18 @@ std::string RefusedSamplingKey(std::string_view message, const std::string& body
   const boost::json::object* fields = parsed->if_object();
   if (fields == nullptr) return "";
 
+  // A refusal that names two or more sampling keys is not guessed at: the
+  // build does not pick which one the model wanted changed.
+  int named_in_message = 0;
+  for (const std::string_view key : kSamplingKeys) {
+    if (message.find(key) != std::string_view::npos) ++named_in_message;
+  }
+  if (named_in_message >= 2) return "";
+
   std::string named;
   for (const std::string_view key : kSamplingKeys) {
     if (!fields->contains(boost::json::string_view(key))) continue;
     if (message.find(key) == std::string_view::npos) continue;
-    // Two keys named is a refusal the build does not read: it does not guess
-    // which one the model wanted changed.
     if (!named.empty()) return "";
     named = std::string(key);
   }
