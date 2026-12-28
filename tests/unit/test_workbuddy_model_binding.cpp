@@ -142,6 +142,7 @@ TEST_CASE("A workbuddy provider keeps one conversation across its turns", "[work
 TEST_CASE("Two workbuddy providers are two conversations", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
