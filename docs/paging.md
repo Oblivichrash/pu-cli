@@ -25,7 +25,7 @@ Beside the usual `success`/`output`/`error`/`exit_code`, a result carries three 
 
 ## A page is sized like a terminal window
 
-Page sizes match a terminal window, not a token count: the defaults for `page_lines` (about two screens of scrollback) and `page_bytes` are owned by [`paging`](configuration.md#paging). The byte bound exists because a line count alone is not a size — one two-megabyte minified JSON line would be the whole context. A single line wider than the byte bound is still shown, since one line is the smallest page there is and an empty page cannot be told from a command that printed nothing.
+Page sizes match a terminal window, not a token count: `page_lines` and `page_bytes` are owned by [`paging`](configuration.md#paging) and are written into `agents.json` by the setup wizard; absent means unset, not a C++ default. The byte bound exists because a line count alone is not a size — one two-megabyte minified JSON line would be the whole context. A single line wider than the byte bound is still shown, since one line is the smallest page there is and an empty page cannot be told from a command that printed nothing.
 
 ## Reading stored output needs no command
 

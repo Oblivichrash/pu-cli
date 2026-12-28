@@ -20,7 +20,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
                                               products::ProviderContext context) {
   MessagesProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
-  protocol.max_tokens = cfg.max_tokens.value_or(protocol.max_tokens);
+  protocol.max_tokens = cfg.max_tokens;
   return std::make_unique<MessagesProvider>(std::move(protocol), std::move(http));
 }
 

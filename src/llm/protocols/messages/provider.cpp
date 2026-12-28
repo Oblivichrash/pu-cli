@@ -114,8 +114,8 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},
-      {"max_tokens", config_.max_tokens},
   };
+  if (config_.max_tokens) req.as_object()["max_tokens"] = *config_.max_tokens;
   if (config_.temperature) req.as_object()["temperature"] = *config_.temperature;
 
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
