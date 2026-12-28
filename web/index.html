@@ -57,18 +57,23 @@
         <div id="composer-shell">
 
           <div id="composer-identity">
-            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Model settings"
-                    aria-describedby="agent-hover">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="8" r="4"/>
-                <path d="M4 21a8 8 0 0 1 16 0"/>
-              </svg>
-              <span id="agent-badge" class="agent-badge" aria-hidden="true"></span>
-            </button>
-            <div id="agent-hover" class="agent-hover" role="tooltip">
-              <div class="agent-hover-row"><span>Product</span><strong id="agent-hover-product">—</strong></div>
-              <div class="agent-hover-row"><span>Model</span><strong id="agent-hover-model">—</strong></div>
-              <div id="agent-hover-context" class="agent-hover-row" hidden><span>Context</span><strong id="agent-hover-context-value">—</strong></div>
+            <!-- One .agent-entry per agent model. The first one is the binding in
+                 force; further entries are added when several agents are
+                 configured at once, so nothing here is a fixed single id. -->
+            <div class="agent-entry" data-agent-index="0">
+              <button class="composer-btn agent-btn agent-open" type="button" aria-label="Model settings"
+                      aria-describedby="agent-hover-0">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="8" r="4"/>
+                  <path d="M4 21a8 8 0 0 1 16 0"/>
+                </svg>
+                <span class="agent-badge" aria-hidden="true"></span>
+              </button>
+              <div class="agent-hover" id="agent-hover-0" role="tooltip">
+                <div class="agent-hover-row"><span>Product</span><strong class="agent-hover-product">—</strong></div>
+                <div class="agent-hover-row"><span>Model</span><strong class="agent-hover-model">—</strong></div>
+                <div class="agent-hover-row agent-hover-context" hidden><span>Context</span><strong class="agent-hover-context-value">—</strong></div>
+              </div>
             </div>
           </div>
 
@@ -118,7 +123,8 @@
         <p class="page-note">
           The names below are written to <code>agents.json</code> and sent to the product
           as-is. An empty value means <code>unset</code>: no key is sent, and the
-          product's own default applies.
+          product's own default applies. Hover a setting to see where its value comes
+          from and what is in force right now.
         </p>
       </div>
 
@@ -130,25 +136,36 @@
             <p class="section-note">Products and routes come from <code>/api/products</code>.</p>
           </div>
           <div class="field-grid">
-            <label class="field">
-              <span class="field-label">product</span>
-              <span class="field-note">/api/products</span>
-              <span class="field-help">The product serving the model.</span>
-              <select id="product-select"></select>
-            </label>
-            <label class="field" id="protocol-field">
-              <span class="field-label">protocol</span>
-              <span id="protocol-note" class="field-note"></span>
-              <span class="field-help">The API protocol this route speaks.</span>
-              <select id="protocol-select"></select>
-            </label>
-            <label class="field">
-              <span class="field-label">address</span>
-              <span class="field-note">agents.json</span>
-              <span class="field-help">Base URL of this route.</span>
-              <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="Product default">
-            </label>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="product-select">product</label>
+                <div class="field-control">
+                  <select id="product-select"></select>
+                </div>
+              </div>
+              <p class="field-help">The product serving the model.</p>
+              <div class="field-tip" id="product-select-tip" role="tooltip"></div>
+            </div>
+            <div class="field" id="protocol-field">
+              <div class="field-main">
+                <label class="field-label" for="protocol-select">protocol</label>
+                <div class="field-control">
+                  <select id="protocol-select"></select>
+                </div>
+              </div>
+              <p class="field-help">The API protocol this route speaks.</p>
+              <div class="field-tip" id="protocol-select-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="model-binding-address">address</label>
+                <div class="field-control">
+                  <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off" placeholder="Product default">
+                </div>
+              </div>
+              <p class="field-help">Base URL of this route.</p>
+              <div class="field-tip" id="model-binding-address-tip" role="tooltip"></div>
+            </div>
           </div>
           <div id="gw-error" class="model-binding-error" role="alert" hidden></div>
         </section>
@@ -159,19 +176,26 @@
             <p class="section-note">Names are read from <code>/api/catalogue</code> for the selected route.</p>
           </div>
           <div class="field-grid">
-            <label class="field" id="md-name-field">
-              <span class="field-label">model</span>
-              <span class="field-note">Catalogue</span>
-              <span class="field-help">The model ID the product serves.</span>
-              <select id="md-name"></select>
-            </label>
-            <label class="field" id="md-typed-field" hidden>
-              <span class="field-label">model</span>
-              <span class="field-note">Catalogue</span>
-              <span class="field-help">Type a model ID this product serves.</span>
-              <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="e.g. gpt-4o-mini">
-            </label>
+            <div class="field" id="md-name-field">
+              <div class="field-main">
+                <label class="field-label" for="md-name">model</label>
+                <div class="field-control">
+                  <select id="md-name"></select>
+                </div>
+              </div>
+              <p class="field-help">The model ID the product serves.</p>
+              <div class="field-tip" id="md-name-tip" role="tooltip"></div>
+            </div>
+            <div class="field" id="md-typed-field" hidden>
+              <div class="field-main">
+                <label class="field-label" for="md-typed">model</label>
+                <div class="field-control">
+                  <input id="md-typed" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. gpt-4o-mini">
+                </div>
+              </div>
+              <p class="field-help">Type a model ID this product serves.</p>
+              <div class="field-tip" id="md-typed-tip" role="tooltip"></div>
+            </div>
           </div>
           <small id="md-loading" hidden>Loading models…</small>
         </section>
@@ -186,69 +210,103 @@
           </div>
 
           <div class="field-grid">
-            <label class="field">
-              <span class="field-label">temperature</span>
-              <span class="field-note">agents.json</span>
-              <span class="field-help">How random the sampling is. Range 0–2.</span>
-              <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="Default">
-            </label>
-            <label class="field">
-              <span class="field-label">max_tokens</span>
-              <span class="field-note">agents.json</span>
-              <span class="field-help">Maximum number of tokens in the reply.</span>
-              <input id="md-max-tokens" type="number" min="1" step="1" placeholder="No limit">
-            </label>
-            <label class="field">
-              <span class="field-label">context_window</span>
-              <span class="field-note">agents.json</span>
-              <span class="field-help">Context window used for this session. Advisory only.</span>
-              <input id="md-context-window" type="number" min="1" step="1"
-                     placeholder="From catalogue, otherwise 8192">
-            </label>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-temperature">temperature</label>
+                <div class="field-control">
+                  <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="Default">
+                </div>
+              </div>
+              <p class="field-help">How random the sampling is. Range 0–2.</p>
+              <div class="field-tip" id="md-temperature-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-max-tokens">max_tokens</label>
+                <div class="field-control">
+                  <input id="md-max-tokens" type="number" min="1" step="1" placeholder="No limit">
+                </div>
+              </div>
+              <p class="field-help">Maximum number of tokens in the reply.</p>
+              <div class="field-tip" id="md-max-tokens-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-context-window">context_window</label>
+                <div class="field-control">
+                  <input id="md-context-window" type="number" min="1" step="1" placeholder="From catalogue, otherwise 8192">
+                </div>
+              </div>
+              <p class="field-help">Context window used for this session. Advisory only.</p>
+              <div class="field-tip" id="md-context-window-tip" role="tooltip"></div>
+            </div>
           </div>
 
           <details class="config-advanced">
             <summary>Advanced parameters</summary>
             <div class="field-grid">
-              <label class="field">
-                <span class="field-label">reasoning_effort</span>
-                <span class="field-note">Route</span>
-                <span class="field-help">How much the model should reason before answering.</span>
-                <select id="md-reasoning-effort"></select>
-              </label>
-              <label class="field">
-                <span class="field-label">reasoning_budget</span>
-                <span class="field-note">Route</span>
-                <span class="field-help">Token budget for reasoning, when the route uses one.</span>
-                <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="Default">
-              </label>
-              <label class="field">
-                <span class="field-label">top_p</span>
-                <span class="field-note">agents.json</span>
-                <span class="field-help">Nucleus sampling. Range 0.01–1.</span>
-                <input id="md-top-p" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
-              </label>
-              <label class="field">
-                <span class="field-label">frequency_penalty</span>
-                <span class="field-note">agents.json</span>
-                <span class="field-help">Penalises repeated tokens. Range −2 to 2.</span>
-                <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
-              </label>
-              <label class="field">
-                <span class="field-label">presence_penalty</span>
-                <span class="field-note">agents.json</span>
-                <span class="field-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</span>
-                <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
-              </label>
-              <label class="field">
-                <span class="field-label">seed</span>
-                <span class="field-note">agents.json</span>
-                <span class="field-help">Fixed seed for reproducible sampling.</span>
-                <input id="md-seed" type="number" step="1" placeholder="Not set">
-              </label>
+            <div class="field" id="md-reasoning-effort-field">
+              <div class="field-main">
+                <label class="field-label" for="md-reasoning-effort">reasoning_effort</label>
+                <div class="field-control">
+                  <select id="md-reasoning-effort"></select>
+                </div>
+              </div>
+              <p class="field-help">How much the model should reason before answering.</p>
+              <div class="field-tip" id="md-reasoning-effort-tip" role="tooltip"></div>
+            </div>
+            <div class="field" id="md-reasoning-budget-field">
+              <div class="field-main">
+                <label class="field-label" for="md-reasoning-budget">reasoning_budget</label>
+                <div class="field-control">
+                  <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="Default">
+                </div>
+              </div>
+              <p class="field-help">Token budget for reasoning, when the route uses one.</p>
+              <div class="field-tip" id="md-reasoning-budget-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-top-p">top_p</label>
+                <div class="field-control">
+                  <input id="md-top-p" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
+                </div>
+              </div>
+              <p class="field-help">Nucleus sampling. Range 0.01–1.</p>
+              <div class="field-tip" id="md-top-p-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-frequency-penalty">frequency_penalty</label>
+                <div class="field-control">
+                  <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                </div>
+              </div>
+              <p class="field-help">Penalises repeated tokens. Range −2 to 2.</p>
+              <div class="field-tip" id="md-frequency-penalty-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-presence-penalty">presence_penalty</label>
+                <div class="field-control">
+                  <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                </div>
+              </div>
+              <p class="field-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</p>
+              <div class="field-tip" id="md-presence-penalty-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-seed">seed</label>
+                <div class="field-control">
+                  <input id="md-seed" type="number" step="1" placeholder="Not set">
+                </div>
+              </div>
+              <p class="field-help">Fixed seed for reproducible sampling.</p>
+              <div class="field-tip" id="md-seed-tip" role="tooltip"></div>
+            </div>
             </div>
           </details>
-
           <div id="md-error" class="model-binding-error" role="alert" hidden></div>
         </section>
 
@@ -270,8 +328,9 @@
         <div class="page-title" id="settings-page-title">Settings</div>
         <div class="page-subtitle">Tools, voice input and web search.</div>
         <p class="page-note">
-          The tool list comes from <code>/api/session</code>. Voice input and web search
-          are shared by every model binding. Model settings are opened from the composer.
+          Every tool the conversation exposes is listed on its own, whether or not it has
+          settings. Hover a tool to read what it does. Voice input and web search are
+          shared by every model binding; model settings are opened from the composer.
         </p>
       </div>
 
@@ -292,7 +351,7 @@
                 <h3 class="section-title" id="tools-heading">Available tools</h3>
                 <p class="section-note" id="tools-note"></p>
               </div>
-              <ol id="panel-tools" class="tool-list"></ol>
+              <ul id="panel-tools" class="tool-list"></ul>
             </section>
 
             <section class="config-section" id="voice-input">
@@ -304,30 +363,36 @@
                 </p>
               </div>
               <div class="field-grid">
-                <label class="field">
-                  <span class="field-label">address</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Server that turns a recording into words.</span>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-address">address</label>
+                <div class="field-control">
                   <input id="voice-address" type="text" placeholder="Same as chat">
-                </label>
-                <label class="field">
-                  <span class="field-label">path</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Route on that server.</span>
-                  <input id="voice-path" type="text" placeholder="Product default">
-                </label>
-                <label class="field">
-                  <span class="field-label">model</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Model decoding the recording.</span>
-                  <input id="voice-model" type="text" placeholder="Same as chat model">
-                </label>
-                <div class="field">
-                  <span class="field-label">status</span>
-                  <span class="field-note">Microphone</span>
-                  <span class="field-help">Whether dictation reaches a route.</span>
-                  <span id="voice-status" class="field-status"></span>
                 </div>
+              </div>
+              <p class="field-help">Server that turns a recording into words.</p>
+              <div class="field-tip" id="voice-address-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-path">path</label>
+                <div class="field-control">
+                  <input id="voice-path" type="text" placeholder="Product default">
+                </div>
+              </div>
+              <p class="field-help">Route on that server.</p>
+              <div class="field-tip" id="voice-path-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-model">model</label>
+                <div class="field-control">
+                  <input id="voice-model" type="text" placeholder="Same as chat model">
+                </div>
+              </div>
+              <p class="field-help">Model decoding the recording.</p>
+              <div class="field-tip" id="voice-model-tip" role="tooltip"></div>
+            </div>
               </div>
               <div id="voice-error" class="model-binding-error" role="alert" hidden></div>
               <div class="card-actions">
@@ -344,30 +409,36 @@
                 </p>
               </div>
               <div class="field-grid">
-                <label class="field">
-                  <span class="field-label">address</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Search endpoint.</span>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-address">address</label>
+                <div class="field-control">
                   <input id="web-search-address" type="text" placeholder="https://www.workbuddy.cn">
-                </label>
-                <label class="field">
-                  <span class="field-label">path</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Search API path.</span>
-                  <input id="web-search-path" type="text" placeholder="/agenttool/v1/search">
-                </label>
-                <label class="field">
-                  <span class="field-label">api_key</span>
-                  <span class="field-note">agents.json</span>
-                  <span class="field-help">Bearer token for the search endpoint.</span>
-                  <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
-                </label>
-                <div class="field">
-                  <span class="field-label">status</span>
-                  <span class="field-note">Search</span>
-                  <span class="field-help">Whether an address and a key are set.</span>
-                  <span id="web-search-status" class="field-status"></span>
                 </div>
+              </div>
+              <p class="field-help">Search endpoint.</p>
+              <div class="field-tip" id="web-search-address-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-path">path</label>
+                <div class="field-control">
+                  <input id="web-search-path" type="text" placeholder="/agenttool/v1/search">
+                </div>
+              </div>
+              <p class="field-help">Search API path.</p>
+              <div class="field-tip" id="web-search-path-tip" role="tooltip"></div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-api-key">api_key</label>
+                <div class="field-control">
+                  <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
+                </div>
+              </div>
+              <p class="field-help">Bearer token for the search endpoint.</p>
+              <div class="field-tip" id="web-search-api-key-tip" role="tooltip"></div>
+            </div>
               </div>
               <div id="web-search-error" class="model-binding-error" role="alert" hidden></div>
               <div class="card-actions">
@@ -400,6 +471,7 @@
 <script src="blocks/history.js"></script>
 <script src="stream/ws.js"></script>
 <script src="shell/session.js"></script>
+<script src="shell/facts.js"></script>
 <script src="input/composer.js"></script>
 <script src="shell/config.js"></script>
 <script src="shell/product.js"></script>

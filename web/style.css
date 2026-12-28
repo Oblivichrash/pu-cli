@@ -412,6 +412,16 @@ main {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 6px;
+  width: var(--composer-avatar);
+}
+/* One entry per agent model. Each entry positions its own tooltip, so a second
+   or third agent stacks under the first without moving the composer row. */
+.agent-entry {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: var(--composer-avatar);
 }
 .composer-btn.agent-btn {
@@ -518,7 +528,7 @@ main {
 .composer-btn .icon { width: 20px; height: 20px; }
 #send .icon { width: 18px; height: 18px; }
 #attach { color: var(--ink-light); }
-#agent-open:hover,
+.agent-open:hover,
 #attach:hover,
 #mic:hover { color: var(--ink); }
 
@@ -1046,59 +1056,45 @@ main[hidden] { display: none; }
   color: var(--ink-light);
 }
 
-/* ---- fields: label above, control below ---- */
+/* ---- fields: one row per setting, label left, control right ---- */
+/* A single column, so a section with two settings and a section with six lay
+   out identically and nothing ever wraps early. The gloss sits under the row,
+   aligned to the control, and the hover tip carries source and effective value
+   so the page itself only shows what can be typed. */
 .field-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid var(--border);
 }
-.field-grid .field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label note"
-    "help  help"
-    "control control";
-  gap: 4px 12px;
-  align-items: baseline;
-  padding: 0;
-  border: none;
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
 }
-.field-grid .field[hidden] { display: none; }
-.field-grid .field > span.field-label {
-  grid-area: label;
-  display: block;
+.field[hidden] { display: none; }
+.field-main {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+.field-label {
   font-family: var(--mono);
   font-size: 13px;
+  line-height: 1.4;
   color: var(--ink);
 }
-.field-grid .field > span.field-help {
-  grid-area: help;
-  display: block;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-light);
-}
-.field-grid .field > .field-note,
-.field-grid .field > span.field-note {
-  grid-area: note;
-  justify-self: end;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--celadon);
-  white-space: nowrap;
-  padding: 0;
-}
-.field-grid .field > span.field-status {
-  grid-area: control;
-  font-size: 13px;
-  color: var(--ink-light);
-}
-.field-grid .field input,
-.field-grid .field select {
-  grid-area: control;
+.field-control { min-width: 0; }
+.field-control input,
+.field-control select {
   width: 100%;
-  padding: 8px 10px;
+  height: 36px;
+  padding: 0 10px;
   font-size: 14px;
   font-family: inherit;
   color: var(--ink);
@@ -1108,15 +1104,71 @@ main[hidden] { display: none; }
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-.field-grid .field input::placeholder { color: var(--muted); }
-.field-grid .field input:focus,
-.field-grid .field select:focus {
+.field-control input::placeholder { color: var(--muted); }
+.field-control input:focus,
+.field-control select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.field-grid .field input:disabled,
-.field-grid .field select:disabled { opacity: 0.55; cursor: not-allowed; }
-.field-grid .field input[type="number"] { font-variant-numeric: tabular-nums; }
+.field-control input:disabled,
+.field-control select:disabled { opacity: 0.55; cursor: not-allowed; }
+.field-control input[type="number"] { font-variant-numeric: tabular-nums; }
+.field-help {
+  margin: 0;
+  padding-left: 204px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-light);
+}
+
+/* ---- hover tip: where a value comes from and what is in force ---- */
+.field-tip {
+  position: absolute;
+  z-index: 20;
+  left: 204px;
+  right: 0;
+  top: calc(100% - 4px);
+  max-width: 520px;
+  padding: 10px 12px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s, visibility 0.12s;
+}
+.field-tip[hidden] { display: none; }
+/* The hovered row is lifted so its tip paints over the rows below it; without
+   this every later .field is a positioned box and wins the stacking order. */
+.field:hover,
+.field:focus-within { z-index: 30; }
+.field:hover > .field-tip,
+.field:focus-within > .field-tip {
+  opacity: 1;
+  visibility: visible;
+}
+.tip-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+}
+.tip-rows dt {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+}
+.tip-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tip-dim { color: rgba(255, 255, 255, 0.62); }
+.field-tip p { margin: 0; }
 
 #md-loading {
   display: block;
@@ -1200,31 +1252,38 @@ main[hidden] { display: none; }
 }
 .product-button[aria-busy="true"] { opacity: 0.7; cursor: progress; }
 
+/* ---- tools: one row per tool, name and state, description on hover ---- */
 .tool-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  border-top: 1px solid var(--border);
 }
 .tool-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 0;
+  position: relative;
+  padding: 0;
   border-bottom: 1px solid var(--border);
   font-size: 14px;
   color: var(--ink);
 }
-.tool-list li:last-child { border-bottom: none; }
-.tool-no {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-  min-width: 22px;
+.tool-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: 12px 0;
 }
-.tool-name { font-family: var(--mono); }
+.tool-name {
+  font-family: var(--mono);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  cursor: help;
+}
 .tool-list .tool-src {
   font-family: var(--mono);
   font-size: 10px;
@@ -1232,6 +1291,38 @@ main[hidden] { display: none; }
   border: 1px solid var(--border);
   border-radius: 2px;
   padding: 0 4px;
+}
+.tool-state {
+  font-size: 12px;
+  color: var(--ink-light);
+  white-space: nowrap;
+}
+.tool-state-none { color: var(--muted); }
+.tool-config {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink-light);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.tool-config:hover { color: var(--ink); border-color: var(--ink); }
+/* The description is the server's own words, shown on hover or focus only. */
+.tool-tip {
+  left: 0;
+  right: auto;
+  top: calc(100% - 2px);
+  max-width: 560px;
+}
+.tool-list li:hover,
+.tool-list li:focus-within { z-index: 30; }
+.tool-list li:hover > .tool-tip,
+.tool-list li:focus-within > .tool-tip {
+  opacity: 1;
+  visibility: visible;
 }
 
 @media (max-width: 640px) {
@@ -1258,7 +1349,9 @@ main[hidden] { display: none; }
   .nav-link.active { border-bottom-color: var(--accent); }
   .page-layout .page-body { padding-top: 20px; }
   .config-section { padding: 16px; }
-  .field-grid { grid-template-columns: 1fr; }
+  .field-main { grid-template-columns: 1fr; gap: 6px; }
+  .field-help { padding-left: 0; }
+  .field-tip { left: 0; }
 }
 
 @media (prefers-color-scheme: dark) {

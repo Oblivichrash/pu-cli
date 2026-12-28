@@ -14,8 +14,14 @@ function renderReasoningChoices() {
   const protocol = PU.protocolShown || productDefaultProtocol(product);
   const route = productRoutes(product).find((item) => item.protocol === protocol);
   const control = route ? route.reasoning_control : "none";
-  if (select) select.parentElement.hidden = control !== "effort";
-  if (budget) budget.parentElement.hidden = control !== "budget";
+  // Hide the whole row, not just the control: an empty row with a border and a
+  // gloss reads as a setting that failed to load.
+  const selectField = document.getElementById("md-reasoning-effort-field");
+  const budgetField = document.getElementById("md-reasoning-budget-field");
+  if (selectField) selectField.hidden = control !== "effort";
+  else if (select) select.parentElement.hidden = control !== "effort";
+  if (budgetField) budgetField.hidden = control !== "budget";
+  else if (budget) budget.parentElement.hidden = control !== "budget";
   if (!select) return;
   const levels = reasoningLevelsNow();
   const held = select.value;
@@ -36,8 +42,9 @@ function wireReasoningChoices() {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const select = document.getElementById("md-reasoning-effort");
-  if (menu) menu.addEventListener("change", () => renderReasoningChoices());
-  if (typed) typed.addEventListener("input", () => renderReasoningChoices());
+  const refresh = () => { renderReasoningChoices(); renderModelFacts(); };
+  if (menu) menu.addEventListener("change", refresh);
+  if (typed) typed.addEventListener("input", refresh);
   if (select) {
     select.addEventListener("change", () => { PU.reasoningChoiceTouched = true; });
   }
@@ -70,6 +77,7 @@ function fillModelChoices(models, current, error, loading) {
       modelError("");
     }
     if (!loading) renderReasoningChoices();
+    renderModelFacts();
     return;
   }
   for (const model of known) {
@@ -79,6 +87,7 @@ function fillModelChoices(models, current, error, loading) {
   if (shown) menu.value = shown;
   modelError("");
   renderReasoningChoices();
+  renderModelFacts();
 }
 
 function modelError(message) {

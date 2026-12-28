@@ -42,8 +42,16 @@ async function loadSession() {
     if (label && data.server) label.textContent = data.server.name || "";
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
     setContextWindow(data.product, data.model_binding_model, data.context_window);
+    PU.sessionOverrides = {};
+    if (data.reasoning_effort_override !== undefined) {
+      PU.sessionOverrides.reasoning_effort = data.reasoning_effort_override;
+    }
+    if (data.reasoning_budget_override !== undefined) {
+      PU.sessionOverrides.reasoning_budget = data.reasoning_budget_override;
+    }
     renderToolList(data.tools);
     renderAgentStatus();
+    renderBindingFacts();
   } catch (_) {}
 }
 
@@ -155,6 +163,7 @@ async function loadEndpoints() {
                               binding.protocol || "");
     renderAgentStatus();
     renderMicButton();
+    renderBindingFacts();
     loadModelsFor(PU.productShown, PU.protocolShown);
   } catch (e) {
     console.error("loadEndpoints error:", e);
@@ -210,19 +219,6 @@ function routeAddress(product, protocol) {
   return "";
 }
 
-function protocolSummary(route) {
-  if (!route || !route.capabilities) return "";
-  const c = route.capabilities;
-  const parts = [];
-  if (c.streaming) parts.push("streaming");
-  if (c.tool_calls) parts.push("tools");
-  if (c.image_input) parts.push("images");
-  if (c.file_input) parts.push("files");
-  if (c.structured_output) parts.push("structured output");
-  if (c.server_state) parts.push("remote continuation");
-  return parts.join(", ");
-}
-
 function renderProtocolChoices(product, protocol) {
   const field = document.getElementById("protocol-field");
   const { protocolSelect } = PU.composer;
@@ -237,11 +233,7 @@ function renderProtocolChoices(product, protocol) {
   if (protocols.includes(protocol)) protocolSelect.value = protocol;
   else protocolSelect.value = protocols.length > 0 ? protocols[0] : "";
 
-  const note = document.getElementById("protocol-note");
-  if (note) {
-    const route = routes.find((item) => item.protocol === protocolSelect.value);
-    note.textContent = route ? protocolSummary(route) : "";
-  }
+  renderRouteFacts();
 }
 
 function setVoiceError(message) {
@@ -264,15 +256,10 @@ async function loadWebSearch() {
   const address = document.getElementById("web-search-address");
   const path = document.getElementById("web-search-path");
   const apiKey = document.getElementById("web-search-api-key");
-  const status = document.getElementById("web-search-status");
   if (address) address.value = web.address || "";
   if (path) path.value = web.path || "";
   if (apiKey) apiKey.value = web.api_key || "";
-  if (status) {
-    status.textContent = web.address && web.api_key
-      ? "Configured"
-      : "Not configured — set an address and a key.";
-  }
+  renderWebSearchFacts(web);
 }
 
 async function saveWebSearch() {
@@ -287,13 +274,7 @@ async function saveWebSearch() {
       setWebSearchError(data.error || "Could not save the web search settings.");
       return false;
     }
-    const web = data.web_search || {};
-    const status = document.getElementById("web-search-status");
-    if (status) {
-      status.textContent = web.address && web.api_key
-        ? "Configured"
-        : "Not configured — set an address and a key.";
-    }
+    renderWebSearchFacts(data.web_search || {});
     setWebSearchError("");
     return true;
   } catch (e) {
@@ -308,16 +289,11 @@ async function loadTranscription() {
   const address = document.getElementById("voice-address");
   const path = document.getElementById("voice-path");
   const model = document.getElementById("voice-model");
-  const status = document.getElementById("voice-status");
   if (address) address.value = voice.address || "";
   if (path) path.value = voice.path || "";
   if (model) model.value = voice.model || "";
-  if (status) {
-    status.textContent = voice.available
-      ? "Available — the microphone button is shown in the composer."
-      : "Unavailable — no transcription route for this model.";
-  }
   PU.transcriptionAvailable = voice.available === true;
+  renderVoiceFacts(voice);
   renderMicButton();
 }
 
@@ -334,13 +310,8 @@ async function saveTranscription() {
       return false;
     }
     const voice = data.transcription || {};
-    const status = document.getElementById("voice-status");
-    if (status) {
-      status.textContent = voice.available
-        ? "Available — the microphone button is shown in the composer."
-        : "Unavailable — no transcription route for this model.";
-    }
     PU.transcriptionAvailable = voice.available === true;
+    renderVoiceFacts(voice);
     renderMicButton();
     setVoiceError("");
     return true;

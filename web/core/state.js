@@ -6,6 +6,7 @@ const MAX_BUSY_RETRIES = 2;
 
 const PU = {
   sessionContextWindow: 8192,
+  contextWindowSource: "fallback",
   ws: null,
   self: { origin: window.location.origin },
   isStreaming: false,
@@ -43,6 +44,11 @@ const PU = {
     seed: null,
     context_window: null,
   },
+  sessionOverrides: {},
+  // One entry per agent model beyond the binding in force, so the composer
+  // identity strip can show several agents at once. Empty until an agent is
+  // configured; the first entry always reads PU.productShown/modelBindingModelShown.
+  agentBindings: [],
   lastTurnPrompt: null,
 
   transcriptionAvailable: false,
@@ -91,14 +97,10 @@ function setContextWindow(product, model, window) {
   const value = Number.isFinite(listed) && listed > 0 ? listed
     : (Number.isFinite(chosen) && chosen > 0 ? chosen : 8192);
   PU.sessionContextWindow = value;
+  PU.contextWindowSource = Number.isFinite(listed) && listed > 0 ? "catalogue"
+    : (Number.isFinite(chosen) && chosen > 0 ? "agents.json" : "fallback");
   const placeholderInput = document.getElementById("md-context-window");
   if (placeholderInput) placeholderInput.placeholder = String(value);
-  const holder = placeholderInput ? placeholderInput.closest(".field") : null;
-  const fieldNote = holder ? holder.querySelector(".field-note") : null;
-  if (!fieldNote) return;
-  if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "Catalogue";
-  else if (Number.isFinite(chosen) && chosen > 0) fieldNote.textContent = "agents.json";
-  else fieldNote.textContent = "Fallback: 8192";
 }
 
 function createSystemMessage(text) {

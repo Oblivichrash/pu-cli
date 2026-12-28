@@ -384,7 +384,10 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["usage_total"] = session::UsageLedger::ToJson(session->Usage().Total());
   boost::json::array tools;
   for (const auto& view : runtime.ToolViews()) {
-    tools.emplace_back(view.name);
+    tools.emplace_back(boost::json::object{
+        {"name", view.name},
+        {"description", view.description},
+    });
   }
   body["tools"] = std::move(tools);
   return body;

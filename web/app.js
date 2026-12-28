@@ -23,6 +23,7 @@ const followProtocol = () => {
   PU.protocolShown = protocol;
   if (PU.composer.addressInput) PU.composer.addressInput.value = routeAddress(product, protocol);
   renderReasoningChoices();
+  renderRouteFacts();
   loadModelsFor(product, protocol);
 };
 if (PU.composer.protocolSelect) PU.composer.protocolSelect.addEventListener("change", followProtocol);

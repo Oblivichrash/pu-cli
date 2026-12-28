@@ -88,8 +88,12 @@ function wireSettingsNav() {
 function configPageEvents() {
   const opener = document.getElementById("config-open");
   if (opener) opener.addEventListener("click", () => openPage(settingsPage(), "#panel-tools"));
-  const agentOpener = document.getElementById("agent-open");
-  if (agentOpener) agentOpener.addEventListener("click", () => openPage(modelPage(), "#product-select"));
+  // Every identity entry opens the same model page today: the page edits the
+  // binding in force. A further entry is wired the same way so it is never a
+  // dead button.
+  for (const btn of document.querySelectorAll("#composer-identity .agent-open")) {
+    btn.addEventListener("click", () => openPage(modelPage(), "#product-select"));
+  }
   const save = document.getElementById("model-save");
   if (save) {
     save.addEventListener("click", async () => {
