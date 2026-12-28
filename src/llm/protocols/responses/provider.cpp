@@ -103,7 +103,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   }
 
   const auto& wire = ProtocolSpecFor(config_.protocol);
-  req.as_object()["temperature"] = config_.temperature;
+  if (config_.temperature) req.as_object()["temperature"] = *config_.temperature;
   if (config_.max_tokens) req.as_object()[std::string(wire.max_tokens_field)] =
       *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;

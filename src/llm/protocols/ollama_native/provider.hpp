@@ -21,7 +21,7 @@ class OllamaNativeProvider : public StreamingProvider {
     products::Protocol protocol = products::Protocol::kOllamaNative;
     std::string address;
     std::string model;
-    float temperature = 0.7f;
+    std::optional<float> temperature;
     std::string api_key;
     llm::AuthSpec auth;
     llm::RequestStyle request_style;

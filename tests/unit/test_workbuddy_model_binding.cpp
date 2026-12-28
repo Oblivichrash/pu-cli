@@ -43,6 +43,7 @@ std::string HeaderValue(const std::vector<std::string>& headers, const std::stri
 TEST_CASE("The WorkBuddy header set is the one the product is called by", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -82,6 +83,7 @@ TEST_CASE("The WorkBuddy header set is the one the product is called by", "[work
 TEST_CASE("A workbuddy endpoint is the OpenAI protocol at the Tencent address", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -109,6 +111,7 @@ TEST_CASE("A workbuddy endpoint is the OpenAI protocol at the Tencent address", 
 TEST_CASE("A workbuddy provider keeps one conversation across its turns", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -168,6 +171,7 @@ TEST_CASE("Every endpoint type carries a thinking level", "[workbuddy][openai][o
 TEST_CASE("A configured address is not overridden", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:9999/v1";
   cfg.model = "deepseek-v4-flash";
   cfg.api_key = "key";
@@ -191,6 +195,7 @@ TEST_CASE("A configured address is not overridden", "[workbuddy]") {
 TEST_CASE("CreateProvider refuses an endpoint that names no address", "[workbuddy]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.model = "deepseek-v4-flash";
 
   auto mock_http = std::make_shared<MockHttpClient>();

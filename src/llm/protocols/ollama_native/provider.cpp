@@ -43,9 +43,9 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
   boost::json::value req = {
       {"model", config_.model},
       {"stream", true},
-      {"options", {{"temperature", config_.temperature}}},
       {"keep_alive", config_.keep_alive},
   };
+  if (config_.temperature) req.as_object()["options"].as_object()["temperature"] = *config_.temperature;
 
   const auto& wire = ProtocolSpecFor(config_.protocol);
   const auto& reasoning_wire = wire.reasoning_wire;

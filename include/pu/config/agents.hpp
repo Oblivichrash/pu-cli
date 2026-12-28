@@ -94,7 +94,7 @@ struct ModelBindingUpdate {
   std::string protocol;
   std::string model;
   std::string address;
-  float temperature = 0.7f;
+  std::optional<float> temperature;
   std::optional<int> max_tokens;
   std::optional<float> top_p;
   std::optional<float> frequency_penalty;

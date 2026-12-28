@@ -134,7 +134,7 @@ void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
   protocol.auth = AuthFor(cfg.Route());
   protocol.request_style = context.route->MakeRequestStyle(uuid::Generate());
   protocol.model = cfg.model;
-  protocol.temperature = cfg.temperature;
+  if (cfg.temperature) protocol.temperature = *cfg.temperature;
   protocol.api_key = cfg.api_key.value_or("");
   protocol.reasoning = context.reasoning;
   protocol.top_p = cfg.top_p;

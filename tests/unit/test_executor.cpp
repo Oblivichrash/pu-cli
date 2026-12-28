@@ -924,10 +924,10 @@ TEST_CASE("An unexpected callback exception reaches the caller instead of becomi
       std::runtime_error);
 }
 
-TEST_CASE("The executor's default context window is one megabyte of tokens",
+TEST_CASE("The executor reports an unknown context window when none is configured",
           "[executor][context]") {
   Executor executor;
-  REQUIRE(executor.EffectiveContextWindow() == 1048576);
+  REQUIRE(executor.EffectiveContextWindow() == 0);
 }
 
 TEST_CASE("A model profile's input token window overrides the executor default",
@@ -940,5 +940,5 @@ TEST_CASE("A model profile's input token window overrides the executor default",
 
   products::ModelProfile empty;
   executor.SetModelProfile(std::move(empty));
-  REQUIRE(executor.EffectiveContextWindow() == 1048576);
+  REQUIRE(executor.EffectiveContextWindow() == 0);
 }

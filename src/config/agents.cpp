@@ -241,7 +241,7 @@ void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingU
   } else {
     endpoint["address"] = update.address;
   }
-  endpoint["temperature"] = update.temperature;
+  if (update.temperature) endpoint["temperature"] = *update.temperature;
   if (update.reasoning_effort) {
     endpoint["reasoning_effort"] =
         std::string(products::ReasoningEffortName(*update.reasoning_effort));

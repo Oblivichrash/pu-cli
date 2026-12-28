@@ -232,15 +232,19 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     }
     return std::nullopt;
   }();
-  const std::string default_window = listed_window
-      ? std::to_string(*listed_window)
-      : std::to_string(config::kDefaultContextWindow);
-  const std::optional<std::string> window_answer = Ask("Context window", default_window);
-  if (!window_answer) return std::nullopt;
-  const std::string window_text = Trimmed(*window_answer);
-  if (window_text.empty()) {
-    choice.context_window = listed_window.value_or(config::kDefaultContextWindow);
-  } else {
+  const std::string default_window = listed_window ? std::to_string(*listed_window) : "";
+  for (;;) {
+    const std::optional<std::string> window_answer = Ask("Context window", default_window);
+    if (!window_answer) return std::nullopt;
+    const std::string window_text = Trimmed(*window_answer);
+    if (window_text.empty()) {
+      if (listed_window) {
+        choice.context_window = *listed_window;
+        break;
+      }
+      std::cerr << "A context window is required: name one for the model.\n";
+      continue;
+    }
     int window_value = 0;
     try {
       std::size_t consumed = 0;
@@ -248,9 +252,10 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
       if (consumed != window_text.size() || window_value <= 0) throw std::invalid_argument("positive integer");
     } catch (const std::exception&) {
       std::cerr << "Not a positive context window: " << window_text << "\n";
-      return std::nullopt;
+      continue;
     }
     choice.context_window = window_value;
+    break;
   }
 
   try {

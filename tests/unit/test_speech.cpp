@@ -20,6 +20,8 @@ namespace {
 
 products::ModelBinding OmniEndpoint() {
   products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:8492/v1";
   cfg.model = "LFM3-Omni-2B";
   return cfg;

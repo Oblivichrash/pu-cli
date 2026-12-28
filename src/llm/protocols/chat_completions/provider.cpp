@@ -136,8 +136,8 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
       {"model", config_.model},
       {"stream", true},
       {"stream_options", {{"include_usage", true}}},
-      {"temperature", config_.temperature},
   };
+  if (config_.temperature) req.as_object()["temperature"] = *config_.temperature;
   if (config_.max_tokens) req.as_object()[std::string(wire.max_tokens_field)] = *config_.max_tokens;
   if (config_.top_p) req.as_object()["top_p"] = *config_.top_p;
   if (config_.frequency_penalty) req.as_object()["frequency_penalty"] = *config_.frequency_penalty;

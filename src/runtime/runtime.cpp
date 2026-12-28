@@ -413,12 +413,12 @@ const products::ModelProfile& Runtime::CurrentProfile() const {
   return *impl_->profile;
 }
 
-int Runtime::ContextWindow() const {
+std::optional<int> Runtime::ContextWindow() const {
   const products::ModelBinding current = CurrentModelBinding();
   if (current.context_window) return *current.context_window;
   const products::ModelProfile& profile = CurrentProfile();
   if (profile.max_input_tokens && *profile.max_input_tokens > 0) return *profile.max_input_tokens;
-  return config::kDefaultContextWindow;
+  return std::nullopt;
 }
 
 std::optional<products::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
@@ -574,7 +574,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
                                         attachment.name);
       if (stored == nullptr) {
         Executor::RefuseTurn(result, "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
-            std::to_string(impl_->pager.budget().max_payload_bytes) +
+            std::to_string(impl_->pager.budget().max_payload_bytes.value_or(5u << 20)) +
             "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
             "something smaller");
         co_return result;
@@ -783,7 +783,7 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
 
   if (config::EnablesTool(agent, "bash")) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
-        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
+        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root.value_or("")).string(), impl_->pager));
   }
   if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
@@ -848,7 +848,7 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   RegisterMcpTools(agent);
 
   auto security = agent.security;
-  security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root).string();
+  security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root.value_or("")).string();
 
   impl_->executor->Configure(security, config::ComposeSystemPrompt(agent));
   impl_->agent_manager->SetActiveAgent(agent.name);

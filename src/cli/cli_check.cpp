@@ -51,11 +51,11 @@ std::string ApiKeyState(const products::ModelBinding& endpoint, std::vector<std:
 
 std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& workspace,
                          std::vector<std::string>& warnings) {
-  const fs::path resolved = ResolveWorkspacePath(workspace, policy.sandbox_root);
+  const fs::path resolved = ResolveWorkspacePath(workspace, policy.sandbox_root.value_or(""));
   std::error_code ec;
   const fs::path canonical = fs::weakly_canonical(resolved, ec);
   if (ec) {
-    warnings.push_back("sandbox_root '" + policy.sandbox_root + "' does not resolve: " +
+    warnings.push_back("sandbox_root '" + *policy.sandbox_root + "' does not resolve: " +
                        ec.message());
     return resolved.string() + " (unresolved)";
   }
@@ -68,7 +68,7 @@ std::size_t ToolDefinitionTokens(const config::AgentEntry& entry, const fs::path
   tools::Pager pager;
   Toolbox box;
   const std::string sandbox =
-      ResolveWorkspacePath(workspace, entry.security.sandbox_root).string();
+      ResolveWorkspacePath(workspace, entry.security.sandbox_root.value_or("")).string();
   if (config::EnablesTool(entry, "bash"))
     box.RegisterTool(std::make_unique<tools::BashTool>(sandbox, pager));
   if (config::EnablesTool(entry, "read_file"))

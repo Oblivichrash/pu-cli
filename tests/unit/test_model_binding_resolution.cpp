@@ -152,6 +152,7 @@ TEST_CASE("A model binding keeps its type through a round trip", "[model-binding
                                          products::ProductId::kWorkBuddy}) {
     products::ModelBinding cfg;
     cfg.product = type;
+    cfg.protocol = products::Protocol::kChatCompletions;
     cfg.context_window = 8192;
     cfg.address = "https://example.invalid/v1";
     cfg.model = "test-model";

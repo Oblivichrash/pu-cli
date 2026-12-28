@@ -360,7 +360,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["product"] = products::ProductName(endpoint.product);
   body["model_binding_model"] = endpoint.model;
   body["model_binding_address"] = endpoint.address;
-  body["context_window"] = runtime.ContextWindow();
+  if (const auto window = runtime.ContextWindow()) body["context_window"] = *window;
   body["reasoning_effort"] = endpoint.reasoning.effort
                                   ? boost::json::value(std::string(products::ReasoningEffortName(
                                         *endpoint.reasoning.effort)))
@@ -458,7 +458,7 @@ boost::json::value ModelBindingAsJson(Call& call) {
       {"address", current.address},
       {"protocol", std::string(products::ProtocolName(current.protocol))},
   };
-  body["temperature"] = current.temperature;
+  if (current.temperature) body["temperature"] = *current.temperature;
   body["max_tokens"] = current.max_tokens ? boost::json::value(*current.max_tokens) : boost::json::value();
   body["top_p"] = current.top_p ? boost::json::value(*current.top_p) : boost::json::value();
   body["frequency_penalty"] = current.frequency_penalty
@@ -850,7 +850,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
-      "temperature", [&next] { next.temperature = 0.7f; }, "must be between 0 and 2",
+      "temperature", [&next] { next.temperature.reset(); }, "must be between 0 and 2",
       [](double v) { return v >= 0.0 && v <= 2.0; },
       [&next](float v) { next.temperature = v; });
   read_number(

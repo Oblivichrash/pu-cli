@@ -136,7 +136,7 @@ class Runtime {
 
   std::optional<products::ReasoningEffort> CurrentReasoningEffort() const;
   std::optional<int> CurrentReasoningBudget() const;
-  int ContextWindow() const;
+  std::optional<int> ContextWindow() const;
   // What the catalogue says about the model in force: the entry named by the binding,
   // read from the product's catalogue when it can be reached, and all-unstated when it
   // cannot. Cached for the binding it was read for.

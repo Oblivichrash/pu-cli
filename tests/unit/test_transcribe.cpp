@@ -24,6 +24,7 @@ namespace {
 products::ModelBinding LlamaCppEndpoint() {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kLlamaCpp;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:9931/v1";
   cfg.model = "voxtral";
   return cfg;

@@ -5,8 +5,8 @@
 const MAX_BUSY_RETRIES = 2;
 
 const PU = {
-  sessionContextWindow: 8192,
-  contextWindowSource: "fallback",
+  sessionContextWindow: null,
+  contextWindowSource: "unset",
   ws: null,
   self: { origin: window.location.origin },
   isStreaming: false,
@@ -94,13 +94,13 @@ function setContextWindow(product, model, window) {
   const listed = catalogue && catalogue.capabilities
     ? Number(catalogue.capabilities.max_input_tokens) : NaN;
   const chosen = Number(window);
-  const value = Number.isFinite(listed) && listed > 0 ? listed
-    : (Number.isFinite(chosen) && chosen > 0 ? chosen : 8192);
-  PU.sessionContextWindow = value;
-  PU.contextWindowSource = Number.isFinite(listed) && listed > 0 ? "catalogue"
-    : (Number.isFinite(chosen) && chosen > 0 ? "agents.json" : "fallback");
+  const value = Number.isFinite(chosen) && chosen > 0 ? chosen
+    : (Number.isFinite(listed) && listed > 0 ? listed : NaN);
+  PU.sessionContextWindow = Number.isFinite(value) ? value : null;
+  PU.contextWindowSource = Number.isFinite(chosen) && chosen > 0 ? "agents.json"
+    : (Number.isFinite(listed) && listed > 0 ? "catalogue" : "unset");
   const placeholderInput = document.getElementById("md-context-window");
-  if (placeholderInput) placeholderInput.placeholder = String(value);
+  if (placeholderInput) placeholderInput.placeholder = Number.isFinite(value) ? String(value) : "set in agents.json";
 }
 
 function createSystemMessage(text) {

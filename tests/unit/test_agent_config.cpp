@@ -48,21 +48,33 @@ void WriteAgentsConfigForTest(const std::string& config_path, const config::Agen
       {"name", entry.name},
       {"description", entry.description},
   };
-  json::value security = {
-      {"sandbox_root", entry.security.sandbox_root},
-      {"max_command_length", entry.security.max_command_length},
-  };
-  security.as_object()["forbidden_patterns"] =
-      boost::json::value_from(entry.security.forbidden_patterns);
-  j.as_object()["security"] = security;
+  if (entry.security.sandbox_root || entry.security.max_command_length ||
+      !entry.security.forbidden_patterns.empty() || !entry.security.approval_patterns.empty()) {
+    json::value security = {};
+    if (entry.security.sandbox_root) security.as_object()["sandbox_root"] = *entry.security.sandbox_root;
+    if (entry.security.max_command_length) {
+      security.as_object()["max_command_length"] = *entry.security.max_command_length;
+    }
+    if (!entry.security.forbidden_patterns.empty()) {
+      security.as_object()["forbidden_patterns"] =
+          boost::json::value_from(entry.security.forbidden_patterns);
+    }
+    if (!entry.security.approval_patterns.empty()) {
+      security.as_object()["approval_patterns"] =
+          boost::json::value_from(entry.security.approval_patterns);
+    }
+    j.as_object()["security"] = security;
+  }
 
   json::value endpoint = {
       {"product", (entry.model_binding.product == products::ProductId::kOpenAI) ? "openai" : "ollama"},
       {"protocol", std::string(products::ProtocolName(entry.model_binding.protocol))},
       {"address", entry.model_binding.address},
       {"model", entry.model_binding.model},
-      {"temperature", entry.model_binding.temperature},
   };
+  if (entry.model_binding.temperature) {
+    endpoint.as_object()["temperature"] = *entry.model_binding.temperature;
+  }
   if (entry.model_binding.reasoning.effort) {
     endpoint.as_object()["reasoning_effort"] =
         std::string(products::ReasoningEffortName(*entry.model_binding.reasoning.effort));
@@ -228,7 +240,7 @@ TEST_CASE("A one-agent file uses the top-level name and endpoint shape", "[agent
   REQUIRE(cfg.name == "solo");
   REQUIRE(cfg.model_binding.product == products::ProductId::kOllama);
   REQUIRE(cfg.model_binding.model == "qwen2.5:0.5b");
-  REQUIRE(cfg.model_binding.address == products::DefaultAddressFor(products::ProductId::kOllama));
+  REQUIRE(cfg.model_binding.address.empty());
 }
 
 TEST_CASE("delegation is open or closed, and silence is closed", "[agent_config][delegation]") {
@@ -394,8 +406,10 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
           "[setup]") {
   config::SetupChoice choice;
   choice.product = products::ProductId::kOllama;
+  choice.protocol = products::Protocol::kOllamaNative;
   choice.address = "http://localhost:9999";
   choice.model = "qwen2.5:0.5b";
+  choice.context_window = 4096;
   choice.agent_name = "default";
 
   const std::string text = config::RenderSetupConfig(choice);
@@ -409,7 +423,7 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("product")) == "ollama");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("address")) == "http://localhost:9999");
   REQUIRE(boost::json::value_to<std::string>(endpoint.at("model")) == "qwen2.5:0.5b");
-  REQUIRE(endpoint.at("context_window") == config::kDefaultContextWindow);
+  REQUIRE(endpoint.at("context_window") == 4096);
   REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 
@@ -454,7 +468,10 @@ TEST_CASE("WriteSetupConfig refuses to overwrite a file that is already there", 
 
   config::SetupChoice choice;
   choice.product = products::ProductId::kOllama;
+  choice.protocol = products::Protocol::kOllamaNative;
+  choice.address = "http://localhost:11434";
   choice.model = "other";
+  choice.context_window = 8192;
 
   REQUIRE_THROWS_WITH(config::WriteSetupConfig(choice, workspace.string()),
                       Catch::Matchers::ContainsSubstring("already there"));
@@ -513,7 +530,7 @@ TEST_CASE("An endpoint may leave out the address its product supplies", "[agent_
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
 
-  REQUIRE(cfg.model_binding.address == "http://localhost:11434");
+  REQUIRE(cfg.model_binding.address.empty());
 }
 
 TEST_CASE("An endpoint without a model is still refused", "[agent_config]") {
@@ -543,6 +560,7 @@ TEST_CASE("Agents config writer produces valid JSON", "[agent_config]") {
   entry.name = "test";
   entry.description = "desc";
   entry.model_binding.product = products::ProductId::kOpenAI;
+  entry.model_binding.protocol = products::Protocol::kChatCompletions;
   entry.model_binding.address = "https://api.test.com";
   entry.model_binding.model = "test-model";
   entry.model_binding.context_window = 8192;
@@ -594,6 +612,7 @@ TEST_CASE("CreateProvider creates OllamaEndpoint", "[agent_config]") {
 TEST_CASE("CreateProvider creates OpenAIEndpoint", "[agent_config]") {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kOpenAI;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "https://api.openai.com/v1";
   cfg.model = "gpt-4o-mini";
   cfg.api_key = "key";
@@ -725,6 +744,7 @@ TEST_CASE("Agents config writer round-trips a reasoning effort", "[agent_config]
   entry.name = "deepseek";
   entry.model_binding.product = products::ProductId::kOpenAI;
   entry.model_binding.address = "https://api.deepseek.com/v1";
+  entry.model_binding.protocol = products::Protocol::kChatCompletions;
   entry.model_binding.model = "deepseek-reasoner";
   entry.model_binding.context_window = 8192;
   entry.model_binding.reasoning.effort = products::ReasoningEffort::kMedium;
@@ -915,7 +935,7 @@ TEST_CASE("An endpoint write keeps the file's own spelling of every key it was n
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
   CHECK(cfg.model_binding.product == products::ProductId::kOllama);
   CHECK(cfg.model_binding.model == "qwen");
-  CHECK(cfg.model_binding.address == products::DefaultAddressFor(products::ProductId::kOllama));
+  CHECK(cfg.model_binding.address.empty());
   CHECK(cfg.model_binding.context_window.has_value());
 }
 

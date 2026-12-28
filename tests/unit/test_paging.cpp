@@ -213,7 +213,7 @@ TEST_CASE("The pager drops the oldest buffer when the budget is spent", "[paging
 TEST_CASE("The pager keeps the number of buffers its budget names", "[paging]") {
   Pager pager;
   std::vector<std::string> ids;
-  for (std::size_t i = 0; i < pager.budget().retain_buffers + 2; ++i) {
+  for (std::size_t i = 0; i < pager.budget().retain_buffers.value_or(8) + 2; ++i) {
     ids.push_back(pager.Store(core::Captured{"x" + std::to_string(i) + "\n", {}},
                               VerdictOf("ls"))
                       ->id());

@@ -170,7 +170,7 @@ function renderBindingFacts() {
     ? tipDim("empty") : String(typedWindow);
   setFieldTip("md-context-window", [
     ["source", tipDim(PU.contextWindowSource === "agents.json" ? "agents.json"
-      : (PU.contextWindowSource === "catalogue" ? "catalogue" : "fallback: 8192"))],
+      : (PU.contextWindowSource === "catalogue" ? "catalogue" : "not set"))],
     ["in force", Number.isFinite(Number(window)) && Number(window) > 0
       ? `${Number(window).toLocaleString()} tokens` : tipDim("not known yet")],
     ["typed", typed],
