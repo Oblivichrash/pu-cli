@@ -93,11 +93,12 @@ function setContextWindow(product, model, window) {
   PU.sessionContextWindow = value;
   const placeholderInput = document.getElementById("md-context-window");
   if (placeholderInput) placeholderInput.placeholder = String(value);
-  const fieldNote = document.querySelector("#md-context-window + .field-note");
+  const holder = placeholderInput ? placeholderInput.closest(".field") : null;
+  const fieldNote = holder ? holder.querySelector(".field-note") : null;
   if (!fieldNote) return;
-  if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "catalogue";
+  if (Number.isFinite(listed) && listed > 0) fieldNote.textContent = "Catalogue";
   else if (Number.isFinite(chosen) && chosen > 0) fieldNote.textContent = "agents.json";
-  else fieldNote.textContent = "fallback: 8192";
+  else fieldNote.textContent = "Fallback: 8192";
 }
 
 function createSystemMessage(text) {

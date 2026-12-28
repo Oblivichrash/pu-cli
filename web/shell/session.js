@@ -129,12 +129,12 @@ async function loadEndpoints() {
     ]);
     refreshAttachCapabilities();
     if (!answer.success) {
-      setModelBindingError(answer.error || "The endpoint in force could not be read.");
+      setModelBindingError(answer.error || "Could not read the model binding in force.");
       return;
     }
     const binding = answer.model_binding || {};
     const products = catalogue.success ? catalogue.products || [] : [];
-    if (!catalogue.success) setModelBindingError(catalogue.error || "The product list could not be read.");
+    if (!catalogue.success) setModelBindingError(catalogue.error || "Could not read the product list.");
     if (catalogue.success && catalogue.default_protocols) {
       PU.productDefaultProtocols = catalogue.default_protocols;
     }
@@ -271,7 +271,7 @@ async function loadWebSearch() {
   if (status) {
     status.textContent = web.address && web.api_key
       ? "Configured"
-      : "Not configured";
+      : "Not configured — set an address and a key.";
   }
 }
 
@@ -284,7 +284,7 @@ async function saveWebSearch() {
   try {
     const data = await postJson("/api/web-search", payload);
     if (!data.success) {
-      setWebSearchError(data.error || "The web search settings could not be saved");
+      setWebSearchError(data.error || "Could not save the web search settings.");
       return false;
     }
     const web = data.web_search || {};
@@ -292,7 +292,7 @@ async function saveWebSearch() {
     if (status) {
       status.textContent = web.address && web.api_key
         ? "Configured"
-        : "Not configured";
+        : "Not configured — set an address and a key.";
     }
     setWebSearchError("");
     return true;
@@ -314,8 +314,8 @@ async function loadTranscription() {
   if (model) model.value = voice.model || "";
   if (status) {
     status.textContent = voice.available
-      ? "Microphone shown in the composer"
-      : "No dictation route for this binding";
+      ? "Available — the microphone button is shown in the composer."
+      : "Unavailable — no transcription route for this model.";
   }
   PU.transcriptionAvailable = voice.available === true;
   renderMicButton();
@@ -330,15 +330,15 @@ async function saveTranscription() {
   try {
     const data = await postJson("/api/transcription", payload);
     if (!data.success) {
-      setVoiceError(data.error || "The voice settings could not be saved");
+      setVoiceError(data.error || "Could not save the voice input settings.");
       return false;
     }
     const voice = data.transcription || {};
     const status = document.getElementById("voice-status");
     if (status) {
       status.textContent = voice.available
-        ? "Microphone shown in the composer"
-        : "No dictation route for this binding";
+        ? "Available — the microphone button is shown in the composer."
+        : "Unavailable — no transcription route for this model.";
     }
     PU.transcriptionAvailable = voice.available === true;
     renderMicButton();
@@ -380,7 +380,7 @@ async function saveSettings() {
   const model = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value.trim() : "");
   if (!model) {
     modelError(PU.modelTyped
-      ? "Name a model: this account's catalogue is empty, so nothing is listed to pick."
+      ? "Type a model ID: this account returned no model list, so nothing is offered to pick."
       : "Pick a model from the list.");
     return false;
   }

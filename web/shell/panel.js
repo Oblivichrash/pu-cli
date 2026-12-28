@@ -146,8 +146,7 @@ function renderContextBar() {
     agentBtn.classList.toggle("high", measure.level === "high");
     agentBtn.title = measure.text
         ? `Context ${measure.text} — last reply`
-        : "How much context the last reply ran against";
-  }
+        : "How much context the last reply ran against";  }
   const hoverContext = document.getElementById("agent-hover-context");
   const hoverContextValue = document.getElementById("agent-hover-context-value");
   if (hoverContext && hoverContextValue) {
@@ -163,11 +162,12 @@ function renderToolList(tools) {
 
   const count = Array.isArray(tools) ? tools.length : 0;
   const heading = document.getElementById(TOOLS_HEADING_ID);
-  if (heading) heading.textContent = "Tools";
+  if (heading) heading.textContent = "Available tools";
   const note = document.getElementById("tools-note");
   if (note) note.textContent = count === 0
-      ? "No tools are available in this conversation."
-      : `${count} tools are available in this conversation. Items marked "mcp" come from an MCP server.`;
+      ? "This conversation has no tools available."
+      : (count === 1 ? "1 tool is" : `${count} tools are`)
+        + " available in this conversation. Items marked \"mcp\" come from an MCP server.";
 
   if (count === 0) return;
   tools.forEach((name, index) => {

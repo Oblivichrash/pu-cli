@@ -287,12 +287,11 @@ function cancelEdit(restore) {
 function setComposerMode(mode) {
   const input = PU.composer.inputEl;
   if (mode === "edit") {
-    input.placeholder =
-        "Editing this message… (Enter to replace it, Shift+Enter for a newline, Escape to cancel)";
+    input.placeholder = "Editing this message…";
     input.dataset.editing = "1";
   } else {
     delete input.dataset.editing;
-    input.placeholder = "Type a message… (Enter to send, Shift+Enter for a newline)";
+    input.placeholder = "Message…";
   }
   renderSendButton();
 }

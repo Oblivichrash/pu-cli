@@ -23,7 +23,7 @@
     </div>
     <div class="header-right">
 
-      <button id="config-open" title="Tools" aria-label="Show tools">
+      <button id="config-open" title="Settings" aria-label="Open settings">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -57,7 +57,7 @@
         <div id="composer-shell">
 
           <div id="composer-identity">
-            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Open settings"
+            <button id="agent-open" class="composer-btn agent-btn" type="button" aria-label="Model settings"
                     aria-describedby="agent-hover">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <circle cx="12" cy="8" r="4"/>
@@ -89,7 +89,7 @@
             </button>
 
             <input id="attach-file" type="file" multiple hidden>
-            <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
+            <textarea id="input" rows="1" placeholder="Message…" autofocus></textarea>
 
             <button id="send" class="composer-btn" aria-label="Send" title="Send (Enter)">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -106,203 +106,276 @@
 
     <section id="model-page" hidden aria-labelledby="model-page-title">
       <div class="page-head">
-        <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
+        <button type="button" class="page-back" title="Back to chat (Esc)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          Back to chat
+        </button>
         <div class="page-title" id="model-page-title">Model</div>
-        <div class="page-subtitle">Where it connects, and what it answers</div>
+        <div class="page-subtitle">Choose the product, model and generation parameters.</div>
         <p class="page-note">
-          Keys below are the names written to <code>agents.json</code> and sent to the
-          provider.
+          The names below are written to <code>agents.json</code> and sent to the product
+          as-is. An empty value means <code>unset</code>: no key is sent, and the
+          product's own default applies.
         </p>
       </div>
 
       <div class="page-body">
 
         <section class="config-section">
-          <div class="section-head"><span class="section-no">01</span><h2 class="section-title">Connection</h2></div>
-          <p class="section-note">Routes and defaults are read from <code>/api/products</code>; an empty address uses the route's own default.</p>
+          <div class="section-head">
+            <h2 class="section-title">Connection</h2>
+            <p class="section-note">Products and routes come from <code>/api/products</code>.</p>
+          </div>
           <div class="field-grid">
             <label class="field">
-              <span>product<small>the product serving the model</small></span>
-              <select id="product-select"></select>
+              <span class="field-label">product</span>
               <span class="field-note">/api/products</span>
+              <span class="field-help">The product serving the model.</span>
+              <select id="product-select"></select>
             </label>
             <label class="field" id="protocol-field">
-              <span>protocol<small>the wire this route speaks</small></span>
-              <select id="protocol-select"></select>
+              <span class="field-label">protocol</span>
               <span id="protocol-note" class="field-note"></span>
+              <span class="field-help">The API protocol this route speaks.</span>
+              <select id="protocol-select"></select>
             </label>
             <label class="field">
-              <span>address<small>base URL of this route</small></span>
-              <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="route default">
+              <span class="field-label">address</span>
               <span class="field-note">agents.json</span>
+              <span class="field-help">Base URL of this route.</span>
+              <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="Product default">
             </label>
           </div>
-          <div id="gw-error" class="model-binding-error" hidden></div>
+          <div id="gw-error" class="model-binding-error" role="alert" hidden></div>
         </section>
 
         <section class="config-section">
-          <div class="section-head"><span class="section-no">02</span><h2 class="section-title">Model</h2></div>
-          <p class="section-note">Names are read from <code>/api/catalogue</code> for the selected route.</p>
+          <div class="section-head">
+            <h2 class="section-title">Model</h2>
+            <p class="section-note">Names are read from <code>/api/catalogue</code> for the selected route.</p>
+          </div>
           <div class="field-grid">
             <label class="field" id="md-name-field">
-              <span>model<small>the name the provider serves</small></span>
+              <span class="field-label">model</span>
+              <span class="field-note">Catalogue</span>
+              <span class="field-help">The model ID the product serves.</span>
               <select id="md-name"></select>
-              <span class="field-note">catalogue</span>
             </label>
             <label class="field" id="md-typed-field" hidden>
-              <span>model<small>type a name this product serves</small></span>
+              <span class="field-label">model</span>
+              <span class="field-note">Catalogue</span>
+              <span class="field-help">Type a model ID this product serves.</span>
               <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="provider model id">
-              <span class="field-note">catalogue</span>
+                     placeholder="e.g. gpt-4o-mini">
             </label>
           </div>
-          <small id="md-loading" hidden>Reading this product's catalogue…</small>
+          <small id="md-loading" hidden>Loading models…</small>
         </section>
 
         <section class="config-section">
-          <div class="section-head"><span class="section-no">03</span><h2 class="section-title">Parameters</h2></div>
-          <p class="section-note">An empty value means <code>unset</code>: no key is sent, and the product's own default applies.</p>
+          <div class="section-head">
+            <h2 class="section-title">Parameters</h2>
+            <p class="section-note">
+              The reasoning fields appear only for routes that carry them. An empty value
+              is not written, so the product's own default applies.
+            </p>
+          </div>
+
           <div class="field-grid">
             <label class="field">
-              <span>temperature<small>sampling randomness, 0–2</small></span>
-              <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
+              <span class="field-label">temperature</span>
               <span class="field-note">agents.json</span>
+              <span class="field-help">How random the sampling is. Range 0–2.</span>
+              <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="Default">
             </label>
             <label class="field">
-              <span>reasoning_effort<small>reasoning level the route accepts</small></span>
-              <select id="md-reasoning-effort">
-                <option value="auto">auto (the product decides)</option>
-              </select>
-              <span class="field-note">route</span>
-            </label>
-            <label class="field">
-              <span>reasoning_budget<small>token budget, when the route uses one</small></span>
-              <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
-              <span class="field-note">route</span>
-            </label>
-            <label class="field">
-              <span>max_tokens<small>upper bound on the reply</small></span>
-              <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
+              <span class="field-label">max_tokens</span>
               <span class="field-note">agents.json</span>
+              <span class="field-help">Maximum number of tokens in the reply.</span>
+              <input id="md-max-tokens" type="number" min="1" step="1" placeholder="No limit">
             </label>
             <label class="field">
-              <span>top_p<small>nucleus sampling, 0.01–1</small></span>
-              <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                     placeholder="the product's own">
+              <span class="field-label">context_window</span>
               <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>frequency_penalty<small>discourage repeated tokens, −2–2</small></span>
-              <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
-                     placeholder="unset">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>presence_penalty<small>discourage repeated topics, −2–2</small></span>
-              <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
-                     placeholder="unset">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>seed<small>fixed sampling seed</small></span>
-              <input id="md-seed" type="number" step="1" placeholder="not pinned">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>context_window<small>advisory tokens for this session</small></span>
+              <span class="field-help">Context window used for this session. Advisory only.</span>
               <input id="md-context-window" type="number" min="1" step="1"
-                     placeholder="catalogue, else 8192">
-              <span class="field-note">agents.json</span>
+                     placeholder="From catalogue, otherwise 8192">
             </label>
           </div>
-          <div id="md-error" class="model-binding-error" hidden></div>
+
+          <details class="config-advanced">
+            <summary>Advanced parameters</summary>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">reasoning_effort</span>
+                <span class="field-note">Route</span>
+                <span class="field-help">How much the model should reason before answering.</span>
+                <select id="md-reasoning-effort"></select>
+              </label>
+              <label class="field">
+                <span class="field-label">reasoning_budget</span>
+                <span class="field-note">Route</span>
+                <span class="field-help">Token budget for reasoning, when the route uses one.</span>
+                <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="Default">
+              </label>
+              <label class="field">
+                <span class="field-label">top_p</span>
+                <span class="field-note">agents.json</span>
+                <span class="field-help">Nucleus sampling. Range 0.01–1.</span>
+                <input id="md-top-p" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
+              </label>
+              <label class="field">
+                <span class="field-label">frequency_penalty</span>
+                <span class="field-note">agents.json</span>
+                <span class="field-help">Penalises repeated tokens. Range −2 to 2.</span>
+                <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+              </label>
+              <label class="field">
+                <span class="field-label">presence_penalty</span>
+                <span class="field-note">agents.json</span>
+                <span class="field-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</span>
+                <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+              </label>
+              <label class="field">
+                <span class="field-label">seed</span>
+                <span class="field-note">agents.json</span>
+                <span class="field-help">Fixed seed for reproducible sampling.</span>
+                <input id="md-seed" type="number" step="1" placeholder="Not set">
+              </label>
+            </div>
+          </details>
+
+          <div id="md-error" class="model-binding-error" role="alert" hidden></div>
         </section>
 
-        <div class="product-actions">
-          <button id="model-save" type="button" class="product-button product-button-primary">Save</button>
+        <div class="page-actions">
+          <button id="model-save" type="button" class="product-button product-button-primary">Save model</button>
         </div>
       </div>
     </section>
 
     <section id="settings-page" hidden aria-labelledby="settings-page-title">
       <div class="page-head">
-        <button type="button" class="page-back" title="Back to chat (Esc)">← Back to chat</button>
+        <button type="button" class="page-back" title="Back to chat (Esc)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          Back to chat
+        </button>
         <div class="page-title" id="settings-page-title">Settings</div>
-        <div class="page-subtitle">Conversation tools and dictation</div>
+        <div class="page-subtitle">Tools, voice input and web search.</div>
         <p class="page-note">
-          The tool list comes from <code>/api/session</code>. Voice input is shared
-          across model bindings; for model, connection and context settings, use
-          the user icon in the message box.
+          The tool list comes from <code>/api/session</code>. Voice input and web search
+          are shared by every model binding. Model settings are opened from the composer.
         </p>
       </div>
 
-      <div class="page-body">
-        <section class="config-section">
-          <div class="section-head"><span class="section-no">01</span><h2 class="section-title" id="tools-heading">Tools</h2></div>
-          <p class="section-note" id="tools-note"></p>
-          <ol id="panel-tools" class="tool-list"></ol>
-        </section>
+      <div class="page-layout">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <div class="nav-group">Tools</div>
+          <button type="button" class="nav-link" data-section="tools-available">Available tools</button>
+          <button type="button" class="nav-link" data-section="voice-input">Voice input</button>
+          <button type="button" class="nav-link" data-section="web-search">Web search</button>
+        </nav>
 
-        <section class="config-section">
-          <div class="section-head"><span class="section-no">02</span><h2 class="section-title">Voice input</h2></div>
-          <p class="section-note">Shared across model bindings. An empty address uses the chat address; an empty path uses the product route when no dedicated address is set.</p>
-          <div class="field-grid">
-            <label class="field">
-              <span>address<small>server that turns a recording into words</small></span>
-              <input id="voice-address" type="text" placeholder="the chat address">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>path<small>route on that server</small></span>
-              <input id="voice-path" type="text" placeholder="product route">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>model<small>model decoding the recording</small></span>
-              <input id="voice-model" type="text" placeholder="the chat model">
-              <span class="field-note">agents.json</span>
-            </label>
-            <div class="field">
-              <span>status<small>microphone availability</small></span>
-              <span id="voice-status" class="field-note"></span>
-            </div>
-          </div>
-          <div id="voice-error" class="model-binding-error" hidden></div>
-          <div class="product-actions">
-            <button id="voice-save" type="button" class="product-button product-button-primary">Save voice input</button>
-          </div>
-        </section>
+        <div class="page-body">
+          <div class="config-group">
+            <h2 class="group-title">Tools</h2>
 
-        <section class="config-section">
-          <div class="section-head"><span class="section-no">03</span><h2 class="section-title">Web search</h2></div>
-          <p class="section-note">Shared across model bindings. The address is the search endpoint; the key is the bearer token sent with each search request.</p>
-          <div class="field-grid">
-            <label class="field">
-              <span>address<small>search endpoint</small></span>
-              <input id="web-search-address" type="text" placeholder="https://www.workbuddy.cn">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>path<small>search API path</small></span>
-              <input id="web-search-path" type="text" placeholder="/agenttool/v1/search">
-              <span class="field-note">agents.json</span>
-            </label>
-            <label class="field">
-              <span>api key<small>bearer token for the search endpoint</small></span>
-              <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
-              <span class="field-note">agents.json</span>
-            </label>
-            <div class="field">
-              <span>status<small>search availability</small></span>
-              <span id="web-search-status" class="field-note"></span>
-            </div>
+            <section class="config-section" id="tools-available">
+              <div class="section-head">
+                <h3 class="section-title" id="tools-heading">Available tools</h3>
+                <p class="section-note" id="tools-note"></p>
+              </div>
+              <ol id="panel-tools" class="tool-list"></ol>
+            </section>
+
+            <section class="config-section" id="voice-input">
+              <div class="section-head">
+                <h3 class="section-title">Voice input</h3>
+                <p class="section-note">
+                  Shared across model bindings. An empty address uses the chat address; an
+                  empty path uses the product route when no dedicated address is set.
+                </p>
+              </div>
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field-label">address</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Server that turns a recording into words.</span>
+                  <input id="voice-address" type="text" placeholder="Same as chat">
+                </label>
+                <label class="field">
+                  <span class="field-label">path</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Route on that server.</span>
+                  <input id="voice-path" type="text" placeholder="Product default">
+                </label>
+                <label class="field">
+                  <span class="field-label">model</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Model decoding the recording.</span>
+                  <input id="voice-model" type="text" placeholder="Same as chat model">
+                </label>
+                <div class="field">
+                  <span class="field-label">status</span>
+                  <span class="field-note">Microphone</span>
+                  <span class="field-help">Whether dictation reaches a route.</span>
+                  <span id="voice-status" class="field-status"></span>
+                </div>
+              </div>
+              <div id="voice-error" class="model-binding-error" role="alert" hidden></div>
+              <div class="card-actions">
+                <button id="voice-save" type="button" class="product-button product-button-primary">Save voice input</button>
+              </div>
+            </section>
+
+            <section class="config-section" id="web-search">
+              <div class="section-head">
+                <h3 class="section-title">Web search</h3>
+                <p class="section-note">
+                  Shared across model bindings. The address is the search endpoint; the key
+                  is the bearer token sent with each search request.
+                </p>
+              </div>
+              <div class="field-grid">
+                <label class="field">
+                  <span class="field-label">address</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Search endpoint.</span>
+                  <input id="web-search-address" type="text" placeholder="https://www.workbuddy.cn">
+                </label>
+                <label class="field">
+                  <span class="field-label">path</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Search API path.</span>
+                  <input id="web-search-path" type="text" placeholder="/agenttool/v1/search">
+                </label>
+                <label class="field">
+                  <span class="field-label">api_key</span>
+                  <span class="field-note">agents.json</span>
+                  <span class="field-help">Bearer token for the search endpoint.</span>
+                  <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
+                </label>
+                <div class="field">
+                  <span class="field-label">status</span>
+                  <span class="field-note">Search</span>
+                  <span class="field-help">Whether an address and a key are set.</span>
+                  <span id="web-search-status" class="field-status"></span>
+                </div>
+              </div>
+              <div id="web-search-error" class="model-binding-error" role="alert" hidden></div>
+              <div class="card-actions">
+                <button id="web-search-save" type="button" class="product-button product-button-primary">Save web search</button>
+              </div>
+            </section>
           </div>
-          <div id="web-search-error" class="model-binding-error" hidden></div>
-          <div class="product-actions">
-            <button id="web-search-save" type="button" class="product-button product-button-primary">Save web search</button>
-          </div>
-        </section>
+        </div>
       </div>
     </section>
 

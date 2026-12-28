@@ -23,7 +23,9 @@ function renderReasoningChoices() {
   const wanted = PU.reasoningChoiceTouched && levels.includes(held) ? held : named;
   const target = levels.includes(wanted) ? wanted : levels[0];
   select.replaceChildren();
-  for (const level of levels) select.append(new Option(level, level));
+  for (const level of levels) {
+    select.append(new Option(level === "auto" ? "Auto — let the product decide" : level, level));
+  }
   select.value = target;
   if (budget) budget.value = PU.modelBindingParamsShown.reasoning_budget === null
     || PU.modelBindingParamsShown.reasoning_budget === undefined
@@ -61,9 +63,9 @@ function fillModelChoices(models, current, error, loading) {
   if (empty) {
     if (typed) typed.value = shown;
     if (error) {
-      modelError("The catalogue could not be read (" + error + "). Name a model this product serves.");
+      modelError("Could not load models (" + error + "). Type a model ID this product serves.");
     } else if (!loading && shown) {
-      modelError("This account's catalogue is empty; the name in force is offered until you name another.");
+      modelError("This account returned no model list. The model in force is kept until you type another.");
     } else if (!loading) {
       modelError("");
     }
