@@ -25,7 +25,7 @@ Beside the usual `success`/`output`/`error`/`exit_code`, a result carries three 
 
 ## A page is sized like a terminal window
 
-Page sizes match a terminal window, not a token count: `page_lines = 80` (about two screens of scrollback) and `page_bytes = 16384`, both owned by [`paging`](configuration.md#paging). The byte bound exists because a line count alone is not a size — one two-megabyte minified JSON line would be the whole context. A single line wider than the byte bound is still shown, since one line is the smallest page there is and an empty page cannot be told from a command that printed nothing.
+Page sizes match a terminal window, not a token count: the defaults for `page_lines` (about two screens of scrollback) and `page_bytes` are owned by [`paging`](configuration.md#paging). The byte bound exists because a line count alone is not a size — one two-megabyte minified JSON line would be the whole context. A single line wider than the byte bound is still shown, since one line is the smallest page there is and an empty page cannot be told from a command that printed nothing.
 
 ## Reading stored output needs no command
 
@@ -36,7 +36,7 @@ Page sizes match a terminal window, not a token count: `page_lines = 80` (about 
 Two limits follow from the store being a store:
 
 - **Reading never re-runs the command and never replaces what is stored.** Only running a new command stores a new run, so a model may read as much of one command's output as it needs before running the next.
-- **A stored run expires only when it is dropped** — the last 8 runs within 4 MiB, both configurable under [`paging`](configuration.md#paging). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake. A line number whose run is gone is refused.
+- **A stored run expires only when it is dropped** — the last `retain_buffers` runs within `retain_bytes`, both configurable under [`paging`](configuration.md#paging). The buffers belong to the runtime, not to a tool, so a page still reads after the toolbox is rebuilt, which is what switching model or agent does. A buffer id carries the mark of the pager that stored it, so a cursor written by an earlier process finds nothing here rather than a namesake. A line number whose run is gone is refused.
 
 ## A turn keeps one page per source
 

@@ -923,3 +923,22 @@ TEST_CASE("An unexpected callback exception reaches the caller instead of becomi
                       {.provider = &async_provider, .toolbox = &toolbox, .output_callback = throwing}),
       std::runtime_error);
 }
+
+TEST_CASE("The executor's default context window is one megabyte of tokens",
+          "[executor][context]") {
+  Executor executor;
+  REQUIRE(executor.EffectiveContextWindow() == 1048576);
+}
+
+TEST_CASE("A model profile's input token window overrides the executor default",
+          "[executor][context]") {
+  Executor executor;
+  products::ModelProfile profile;
+  profile.max_input_tokens = 4096;
+  executor.SetModelProfile(std::move(profile));
+  REQUIRE(executor.EffectiveContextWindow() == 4096);
+
+  products::ModelProfile empty;
+  executor.SetModelProfile(std::move(empty));
+  REQUIRE(executor.EffectiveContextWindow() == 1048576);
+}

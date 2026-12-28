@@ -13,9 +13,9 @@ What this build does not do, or does deliberately in a way a reader would otherw
 
 ## What is kept, and how long
 
-- **A cursor does not outlive its buffer.** The pager keeps the last 8 buffers within 4 MiB; a page for a dropped buffer is refused rather than answered from another command's output. A cursor names its own run, so a page request cannot reach a different command's output. [paging.md](paging.md) owns the shapes.
+- **A cursor does not outlive its buffer.** The pager keeps the last `retain_buffers` buffers within `retain_bytes` ([`paging`](configuration.md#paging)); a page for a dropped buffer is refused rather than answered from another command's output. A cursor names its own run, so a page request cannot reach a different command's output. [paging.md](paging.md) owns the shapes.
 - **The store is only persisted after a completed interaction and on shutdown.** A crash loses everything since the last save, and the store is held in memory in between.
-- **An attachment is not in the session file.** A message stores the id of a payload, and the payload lives in the pager: 20 MiB across all of them, 5 MiB for any one, both configurable. Reopening a session whose picture has been evicted leaves a block that names nothing, and the turn that would send it is refused rather than sent without it — attaching the file again is the recovery. This is deliberate: a transcript with a picture folded into it stops being a description of the conversation.
+- **An attachment is not in the session file.** A message stores the id of a payload, and the payload lives in the pager, bounded by `retain_payload_bytes` overall and the per-medium `max_*_bytes` under [`paging`](configuration.md#paging). Reopening a session whose picture has been evicted leaves a block that names nothing, and the turn that would send it is refused rather than sent without it — attaching the file again is the recovery. This is deliberate: a transcript with a picture folded into it stops being a description of the conversation.
 
 ## Delegation
 

@@ -71,9 +71,7 @@ Each fact has one home — link to it instead of copying it. When a change alter
 | The trust boundary, loopback-only routes, sandbox and approval patterns | `docs/security.md` |
 | What an endpoint puts on the wire | `docs/providers.md` |
 | An external system's contract, or a design considered before code | `docs/design/` |
-| WorkBuddy upstream contract | `docs/design/workbuddy-upstream.md` |
 | Canonical reasoning effort and its ownership | `docs/design/reasoning-effort.md` |
-| Observed native reasoning vocabularies and sampling keys a model fixes at runtime | `docs/design/reasoning-effort-fieldnotes.md` |
 
 A document in `docs/design/` records what an outside system answers; the code that follows from it belongs to the files above. A stale document is a bug. Every user-visible behavior change updates the document that owns it in the same change.
 

@@ -132,7 +132,7 @@ class Executor {
     if (model_profile_.max_input_tokens && *model_profile_.max_input_tokens > 0) {
       return *model_profile_.max_input_tokens;
     }
-    return 8192;
+    return 1048576;
   }
 
   void EnableApprovalGate() { approval_asks_ = true; }

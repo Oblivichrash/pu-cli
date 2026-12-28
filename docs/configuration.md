@@ -53,22 +53,9 @@ One agent at the top level; `name` and `model_binding` are required (a turn, a s
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
 | `reasoning_effort` | `auto` | A canonical reasoning effort: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. `auto` sends no control and lets the product and model decide. The product route maps the canonical value to its native vocabulary; `max` and `ultra` are distinct and are never converted into one another. Set it per session with `/reasoning`, the configuration sheet, or `POST /api/settings` with `{"name":"reasoning_effort","value":"low"}`. Only an effort route accepts this key; another route refuses it rather than ignoring it. The contract is in [reasoning-effort.md](design/reasoning-effort.md) |
 | `reasoning_budget` | — | The Anthropic `messages` route's reasoning control: a positive number of tokens sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Naming it on another route, or naming `reasoning_effort` on this one, is refused when the model binding is read |
-| `context_window` | `8192` | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. The setup wizard writes the model's catalogue window when the listing states one, otherwise `8192`; when the file omits it, the runtime falls back to the catalogue window and then `8192`. It is the figure the Web page's usage reading measures the last reply against. `pu models --detail caps` prints what the product's own catalogue says, which is where a larger number comes from |
+| `context_window` | `1048576` | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. The setup wizard offers the catalogue window when the listing states one, otherwise this default; at runtime the window is resolved from `agents.json`, then the catalogue, then this default. It is the figure the Web page's usage reading measures the last reply against. `pu models --detail caps` prints what the product's own catalogue says, which is where a larger number comes from |
 
 The key comes from one fixed environment variable per product (`NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy`), never from the file: an `api_key` entry is refused with the variable to set, and a missing key is refused before the request leaves.
-
-### WorkBuddy
-
-WorkBuddy is a direct upstream; its route, catalogue and entrance contract live in [workbuddy-upstream.md](design/workbuddy-upstream.md).
-
-```json
-"model_binding": {
-  "product": "workbuddy",
-  "protocol": "chat-completions",
-  "address": "https://www.workbuddy.cn/v2",
-  "model": "deepseek-v4-flash"
-}
-```
 
 ### Asking a directory that is not an agent of yours
 

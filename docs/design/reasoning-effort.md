@@ -48,5 +48,3 @@ An Anthropic messages route carries a token budget rather than named levels. It 
 | Levels supported by one model | Normalized model catalogue |
 | Wire field and shape | Protocol |
 | Session override and user-facing value | Session and Web API |
-
-The native vocabularies are in [reasoning-effort-fieldnotes.md](reasoning-effort-fieldnotes.md); they are not the user-facing contract.
