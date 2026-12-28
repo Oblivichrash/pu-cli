@@ -2,10 +2,10 @@
 
 "use strict";
 
-// Hover detail for a setting. A setting already shows its own value, so nothing
-// here repeats it: the tip says where the value comes from, what is in force
-// right now, and whether a session override outranks the file. It is a tooltip
-// beside the control, never a row of its own in the page.
+// Hover detail for a setting. The page itself shows only what can be typed, so
+// the tip carries everything else: the setting's own gloss, where the value
+// comes from, what is in force right now, and whether a session override
+// outranks the file. It is a note beside the control, never a row of its own.
 
 // Rows: [[term, value], ...]. A value may be a Node instead of a string.
 // A Node can only live in one place, so every call must build its own rows:
@@ -13,11 +13,10 @@
 function setFieldTip(id, rows) {
   const tip = document.getElementById(`${id}-tip`);
   if (!tip) return;
-  tip.replaceChildren();
-  if (!rows || rows.length === 0) {
-    tip.hidden = true;
-    return;
-  }
+  // The gloss is authored in the markup and stays; only the rows are rebuilt.
+  for (const old of tip.querySelectorAll(".tip-rows")) old.remove();
+  tip.hidden = false;
+  if (!rows || rows.length === 0) return;
   const list = document.createElement("dl");
   list.className = "tip-rows";
   for (const [term, value] of rows) {

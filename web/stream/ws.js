@@ -131,7 +131,7 @@ function handleError(payload) {
   if (PU.currentAssistantEl) {
     discardAssistantRender();
     PU.currentAssistantEl.classList.remove("typing");
-    PU.currentAssistantEl.className = "msg error";
+    PU.currentAssistantEl.className = "msg note-error";
     PU.currentAssistantEl.textContent = `${origin}: ${errMsg}`;
     PU.currentAssistantEl = null;
     PU.currentAssistantBlocks = [];

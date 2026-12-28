@@ -44,10 +44,10 @@
           <span class="approval-label">Run this command?</span>
           <button id="approval-command" class="approval-command" title="Show the whole command"></button>
         </div>
-        <input id="approval-note" placeholder="Optional note for the model…">
-        <div class="approval-actions">
-          <button id="approval-deny">Deny <kbd>Esc</kbd></button>
-          <button id="approval-allow">Approve <kbd>Enter</kbd></button>
+        <input id="approval-note" class="line" placeholder="Optional note for the model…">
+        <div class="actions">
+          <button id="approval-deny" class="btn">Deny <kbd>Esc</kbd></button>
+          <button id="approval-allow" class="btn btn-primary">Approve <kbd>Enter</kbd></button>
         </div>
       </div>
 
@@ -69,15 +69,17 @@
                 </svg>
                 <span class="agent-badge" aria-hidden="true"></span>
               </button>
-              <div class="agent-hover" id="agent-hover-0" role="tooltip">
-                <div class="agent-hover-row"><span>Product</span><strong class="agent-hover-product">—</strong></div>
-                <div class="agent-hover-row"><span>Model</span><strong class="agent-hover-model">—</strong></div>
-                <div class="agent-hover-row agent-hover-context" hidden><span>Context</span><strong class="agent-hover-context-value">—</strong></div>
+              <div class="tip agent-hover" id="agent-hover-0" role="tooltip">
+                <dl class="tip-rows">
+                  <div class="agent-hover-row"><dt>Product</dt><dd class="agent-hover-product">—</dd></div>
+                  <div class="agent-hover-row"><dt>Model</dt><dd class="agent-hover-model">—</dd></div>
+                  <div class="agent-hover-row agent-hover-context" hidden><dt>Context</dt><dd class="agent-hover-context-value">—</dd></div>
+                </dl>
               </div>
             </div>
           </div>
 
-          <div id="composer-row">
+          <div id="composer-row" class="line">
             <button id="attach" class="composer-btn" type="button" aria-label="Add attachment" title="Add an image or a file">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 4v16"/>
@@ -140,34 +142,37 @@
               <div class="field-main">
                 <label class="field-label" for="product-select">product</label>
                 <div class="field-control">
-                  <select id="product-select"></select>
+                  <select id="product-select" class="line"></select>
                 </div>
               </div>
-              <p class="field-help">The product serving the model.</p>
-              <div class="field-tip" id="product-select-tip" role="tooltip"></div>
+              <div class="tip" id="product-select-tip" role="tooltip">
+                <p class="tip-help">The product serving the model.</p>
+              </div>
             </div>
             <div class="field" id="protocol-field">
               <div class="field-main">
                 <label class="field-label" for="protocol-select">protocol</label>
                 <div class="field-control">
-                  <select id="protocol-select"></select>
+                  <select id="protocol-select" class="line"></select>
                 </div>
               </div>
-              <p class="field-help">The API protocol this route speaks.</p>
-              <div class="field-tip" id="protocol-select-tip" role="tooltip"></div>
+              <div class="tip" id="protocol-select-tip" role="tooltip">
+                <p class="tip-help">The API protocol this route speaks.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="model-binding-address">address</label>
                 <div class="field-control">
-                  <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off" placeholder="Product default">
+                  <input id="model-binding-address" class="line" type="text" spellcheck="false" autocomplete="off" placeholder="Product default">
                 </div>
               </div>
-              <p class="field-help">Base URL of this route.</p>
-              <div class="field-tip" id="model-binding-address-tip" role="tooltip"></div>
+              <div class="tip" id="model-binding-address-tip" role="tooltip">
+                <p class="tip-help">Base URL of this route.</p>
+              </div>
             </div>
           </div>
-          <div id="gw-error" class="model-binding-error" role="alert" hidden></div>
+          <div id="gw-error" class="note-error" role="alert" hidden></div>
         </section>
 
         <section class="config-section">
@@ -180,21 +185,23 @@
               <div class="field-main">
                 <label class="field-label" for="md-name">model</label>
                 <div class="field-control">
-                  <select id="md-name"></select>
+                  <select id="md-name" class="line"></select>
                 </div>
               </div>
-              <p class="field-help">The model ID the product serves.</p>
-              <div class="field-tip" id="md-name-tip" role="tooltip"></div>
+              <div class="tip" id="md-name-tip" role="tooltip">
+                <p class="tip-help">The model ID the product serves.</p>
+              </div>
             </div>
             <div class="field" id="md-typed-field" hidden>
               <div class="field-main">
                 <label class="field-label" for="md-typed">model</label>
                 <div class="field-control">
-                  <input id="md-typed" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. gpt-4o-mini">
+                  <input id="md-typed" class="line" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. gpt-4o-mini">
                 </div>
               </div>
-              <p class="field-help">Type a model ID this product serves.</p>
-              <div class="field-tip" id="md-typed-tip" role="tooltip"></div>
+              <div class="tip" id="md-typed-tip" role="tooltip">
+                <p class="tip-help">Type a model ID this product serves.</p>
+              </div>
             </div>
           </div>
           <small id="md-loading" hidden>Loading models…</small>
@@ -214,31 +221,34 @@
               <div class="field-main">
                 <label class="field-label" for="md-temperature">temperature</label>
                 <div class="field-control">
-                  <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="Default">
+                  <input id="md-temperature" class="line" type="number" min="0" max="2" step="0.1" placeholder="Default">
                 </div>
               </div>
-              <p class="field-help">How random the sampling is. Range 0–2.</p>
-              <div class="field-tip" id="md-temperature-tip" role="tooltip"></div>
+              <div class="tip" id="md-temperature-tip" role="tooltip">
+                <p class="tip-help">How random the sampling is. Range 0–2.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-max-tokens">max_tokens</label>
                 <div class="field-control">
-                  <input id="md-max-tokens" type="number" min="1" step="1" placeholder="No limit">
+                  <input id="md-max-tokens" class="line" type="number" min="1" step="1" placeholder="No limit">
                 </div>
               </div>
-              <p class="field-help">Maximum number of tokens in the reply.</p>
-              <div class="field-tip" id="md-max-tokens-tip" role="tooltip"></div>
+              <div class="tip" id="md-max-tokens-tip" role="tooltip">
+                <p class="tip-help">Maximum number of tokens in the reply.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-context-window">context_window</label>
                 <div class="field-control">
-                  <input id="md-context-window" type="number" min="1" step="1" placeholder="From catalogue, otherwise 8192">
+                  <input id="md-context-window" class="line" type="number" min="1" step="1" placeholder="From catalogue, otherwise 8192">
                 </div>
               </div>
-              <p class="field-help">Context window used for this session. Advisory only.</p>
-              <div class="field-tip" id="md-context-window-tip" role="tooltip"></div>
+              <div class="tip" id="md-context-window-tip" role="tooltip">
+                <p class="tip-help">Context window used for this session. Advisory only.</p>
+              </div>
             </div>
           </div>
 
@@ -249,69 +259,75 @@
               <div class="field-main">
                 <label class="field-label" for="md-reasoning-effort">reasoning_effort</label>
                 <div class="field-control">
-                  <select id="md-reasoning-effort"></select>
+                  <select id="md-reasoning-effort" class="line"></select>
                 </div>
               </div>
-              <p class="field-help">How much the model should reason before answering.</p>
-              <div class="field-tip" id="md-reasoning-effort-tip" role="tooltip"></div>
+              <div class="tip" id="md-reasoning-effort-tip" role="tooltip">
+                <p class="tip-help">How much the model should reason before answering.</p>
+              </div>
             </div>
             <div class="field" id="md-reasoning-budget-field">
               <div class="field-main">
                 <label class="field-label" for="md-reasoning-budget">reasoning_budget</label>
                 <div class="field-control">
-                  <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="Default">
+                  <input id="md-reasoning-budget" class="line" type="number" min="1" step="1" placeholder="Default">
                 </div>
               </div>
-              <p class="field-help">Token budget for reasoning, when the route uses one.</p>
-              <div class="field-tip" id="md-reasoning-budget-tip" role="tooltip"></div>
+              <div class="tip" id="md-reasoning-budget-tip" role="tooltip">
+                <p class="tip-help">Token budget for reasoning, when the route uses one.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-top-p">top_p</label>
                 <div class="field-control">
-                  <input id="md-top-p" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
+                  <input id="md-top-p" class="line" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
                 </div>
               </div>
-              <p class="field-help">Nucleus sampling. Range 0.01–1.</p>
-              <div class="field-tip" id="md-top-p-tip" role="tooltip"></div>
+              <div class="tip" id="md-top-p-tip" role="tooltip">
+                <p class="tip-help">Nucleus sampling. Range 0.01–1.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-frequency-penalty">frequency_penalty</label>
                 <div class="field-control">
-                  <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                  <input id="md-frequency-penalty" class="line" type="number" min="-2" max="2" step="0.01" placeholder="Default">
                 </div>
               </div>
-              <p class="field-help">Penalises repeated tokens. Range −2 to 2.</p>
-              <div class="field-tip" id="md-frequency-penalty-tip" role="tooltip"></div>
+              <div class="tip" id="md-frequency-penalty-tip" role="tooltip">
+                <p class="tip-help">Penalises repeated tokens. Range −2 to 2.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-presence-penalty">presence_penalty</label>
                 <div class="field-control">
-                  <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                  <input id="md-presence-penalty" class="line" type="number" min="-2" max="2" step="0.01" placeholder="Default">
                 </div>
               </div>
-              <p class="field-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</p>
-              <div class="field-tip" id="md-presence-penalty-tip" role="tooltip"></div>
+              <div class="tip" id="md-presence-penalty-tip" role="tooltip">
+                <p class="tip-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="md-seed">seed</label>
                 <div class="field-control">
-                  <input id="md-seed" type="number" step="1" placeholder="Not set">
+                  <input id="md-seed" class="line" type="number" step="1" placeholder="Not set">
                 </div>
               </div>
-              <p class="field-help">Fixed seed for reproducible sampling.</p>
-              <div class="field-tip" id="md-seed-tip" role="tooltip"></div>
+              <div class="tip" id="md-seed-tip" role="tooltip">
+                <p class="tip-help">Fixed seed for reproducible sampling.</p>
+              </div>
             </div>
             </div>
           </details>
-          <div id="md-error" class="model-binding-error" role="alert" hidden></div>
+          <div id="md-error" class="note-error" role="alert" hidden></div>
         </section>
 
-        <div class="page-actions">
-          <button id="model-save" type="button" class="product-button product-button-primary">Save model</button>
+        <div class="actions actions-sticky">
+          <button id="model-save" type="button" class="btn btn-primary">Save model</button>
         </div>
       </div>
     </section>
@@ -344,8 +360,6 @@
 
         <div class="page-body">
           <div class="config-group">
-            <h2 class="group-title">Tools</h2>
-
             <section class="config-section" id="tools-available">
               <div class="section-head">
                 <h3 class="section-title" id="tools-heading">Available tools</h3>
@@ -367,36 +381,39 @@
               <div class="field-main">
                 <label class="field-label" for="voice-address">address</label>
                 <div class="field-control">
-                  <input id="voice-address" type="text" placeholder="Same as chat">
+                  <input id="voice-address" class="line" type="text" placeholder="Same as chat">
                 </div>
               </div>
-              <p class="field-help">Server that turns a recording into words.</p>
-              <div class="field-tip" id="voice-address-tip" role="tooltip"></div>
+              <div class="tip" id="voice-address-tip" role="tooltip">
+                <p class="tip-help">Server that turns a recording into words.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="voice-path">path</label>
                 <div class="field-control">
-                  <input id="voice-path" type="text" placeholder="Product default">
+                  <input id="voice-path" class="line" type="text" placeholder="Product default">
                 </div>
               </div>
-              <p class="field-help">Route on that server.</p>
-              <div class="field-tip" id="voice-path-tip" role="tooltip"></div>
+              <div class="tip" id="voice-path-tip" role="tooltip">
+                <p class="tip-help">Route on that server.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="voice-model">model</label>
                 <div class="field-control">
-                  <input id="voice-model" type="text" placeholder="Same as chat model">
+                  <input id="voice-model" class="line" type="text" placeholder="Same as chat model">
                 </div>
               </div>
-              <p class="field-help">Model decoding the recording.</p>
-              <div class="field-tip" id="voice-model-tip" role="tooltip"></div>
+              <div class="tip" id="voice-model-tip" role="tooltip">
+                <p class="tip-help">Model decoding the recording.</p>
+              </div>
             </div>
               </div>
-              <div id="voice-error" class="model-binding-error" role="alert" hidden></div>
-              <div class="card-actions">
-                <button id="voice-save" type="button" class="product-button product-button-primary">Save voice input</button>
+              <div id="voice-error" class="note-error" role="alert" hidden></div>
+              <div class="actions">
+                <button id="voice-save" type="button" class="btn btn-primary">Save voice input</button>
               </div>
             </section>
 
@@ -413,36 +430,39 @@
               <div class="field-main">
                 <label class="field-label" for="web-search-address">address</label>
                 <div class="field-control">
-                  <input id="web-search-address" type="text" placeholder="https://www.workbuddy.cn">
+                  <input id="web-search-address" class="line" type="text" placeholder="https://www.workbuddy.cn">
                 </div>
               </div>
-              <p class="field-help">Search endpoint.</p>
-              <div class="field-tip" id="web-search-address-tip" role="tooltip"></div>
+              <div class="tip" id="web-search-address-tip" role="tooltip">
+                <p class="tip-help">Search endpoint.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="web-search-path">path</label>
                 <div class="field-control">
-                  <input id="web-search-path" type="text" placeholder="/agenttool/v1/search">
+                  <input id="web-search-path" class="line" type="text" placeholder="/agenttool/v1/search">
                 </div>
               </div>
-              <p class="field-help">Search API path.</p>
-              <div class="field-tip" id="web-search-path-tip" role="tooltip"></div>
+              <div class="tip" id="web-search-path-tip" role="tooltip">
+                <p class="tip-help">Search API path.</p>
+              </div>
             </div>
             <div class="field">
               <div class="field-main">
                 <label class="field-label" for="web-search-api-key">api_key</label>
                 <div class="field-control">
-                  <input id="web-search-api-key" type="password" placeholder="TENCENT_API_KEY">
+                  <input id="web-search-api-key" class="line" type="password" placeholder="TENCENT_API_KEY">
                 </div>
               </div>
-              <p class="field-help">Bearer token for the search endpoint.</p>
-              <div class="field-tip" id="web-search-api-key-tip" role="tooltip"></div>
+              <div class="tip" id="web-search-api-key-tip" role="tooltip">
+                <p class="tip-help">Bearer token for the search endpoint.</p>
+              </div>
             </div>
               </div>
-              <div id="web-search-error" class="model-binding-error" role="alert" hidden></div>
-              <div class="card-actions">
-                <button id="web-search-save" type="button" class="product-button product-button-primary">Save web search</button>
+              <div id="web-search-error" class="note-error" role="alert" hidden></div>
+              <div class="actions">
+                <button id="web-search-save" type="button" class="btn btn-primary">Save web search</button>
               </div>
             </section>
           </div>

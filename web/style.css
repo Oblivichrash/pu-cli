@@ -9,10 +9,10 @@
   --celadon: #6d8a82;
   --accent: #b5312a;
 
-  --accent-soft: rgba(181, 49, 42, 0.1);
   --user-bg: #f5efe8;
   --assistant-bg: #ffffff;
   --surface: #fffdf9;
+  --veil: rgba(255, 252, 245, 0.7);
 
   --wash: rgba(0, 0, 0, 0.035);
   --error-border: #b5312a;
@@ -47,6 +47,106 @@ body {
   line-height: 1.6;
 }
 
+/* ---- shared components -------------------------------------------------
+   One look for each kind of thing, used by the chat and by both settings
+   pages: a tip, a control, a button, an action row, an error note. A page
+   positions its tip and sizes its control; it never restyles one. */
+.tip {
+  position: absolute;
+  z-index: 20;
+  padding: 10px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--celadon);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s, visibility 0.12s;
+}
+.tip[hidden] { display: none; }
+.tip p { margin: 0; }
+.tip .tip-help { margin: 0 0 8px; color: var(--ink-light); }
+.tip .tip-help:last-child { margin-bottom: 0; }
+
+/* A control is a ruled line: no box and no radius, only a hairline that turns
+   accent while it holds the caret. */
+.line {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.line:focus,
+.line:focus-within { border-bottom-color: var(--accent); }
+.line::placeholder { color: var(--muted); }
+.line:disabled { opacity: 0.55; cursor: not-allowed; }
+.line[type="number"] {
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.line[type="number"]::-webkit-inner-spin-button,
+.line[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.btn {
+  padding: 7px 16px;
+  background: transparent;
+  color: var(--ink-light);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.btn:hover { color: var(--ink); border-color: var(--ink); }
+.btn-primary {
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.btn-primary:hover {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+  border-color: color-mix(in srgb, var(--accent) 86%, #000);
+}
+.btn-sm { padding: 3px 10px; font-size: 12px; }
+.btn[aria-busy="true"] { opacity: 0.7; cursor: progress; }
+.btn kbd {
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--ink-light);
+  border: 1px solid var(--border);
+  padding: 0 4px;
+  margin-left: 4px;
+}
+.btn-primary kbd { color: rgba(255, 255, 255, 0.75); border-color: rgba(255, 255, 255, 0.4); }
+
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.actions-sticky {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 0;
+  margin-top: 4px;
+  background: var(--paper);
+}
+
+/* An error is a red rule in the margin, not a red box. */
+.note-error {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--error-text);
+  border-left: 3px solid var(--error-border);
+  padding-left: 10px;
+}
+.note-error[hidden] { display: none; }
+
 #shell {
   height: 100%;
   display: flex;
@@ -60,7 +160,7 @@ header {
   gap: 16px;
   padding: 10px 18px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 252, 245, 0.7);
+  background: var(--veil);
   flex: 0 0 auto;
 }
 .brand {
@@ -96,7 +196,6 @@ header {
   justify-content: center;
   background: transparent;
   border: none;
-  border-radius: 2px;
   color: var(--ink-light);
   padding: 4px;
   cursor: pointer;
@@ -169,7 +268,6 @@ main {
 .msg-bubble {
   position: relative;
   padding: 8px 14px;
-  border-radius: 6px;
   border: 1px solid transparent;
 }
 .msg.user,
@@ -208,7 +306,7 @@ main {
 }
 .msg.user .msg-bubble {
   background: var(--user-bg);
-  border-color: #d0c4b0;
+  border-color: var(--border);
 }
 
 .msg.assistant .msg-bubble {
@@ -216,14 +314,12 @@ main {
   background: transparent;
   border-color: transparent;
 }
-.msg.error .msg-bubble {
-  padding: 8px 14px;
-  background: rgba(184, 58, 42, 0.06);
-  border-color: var(--error-border);
-  color: var(--error-text);
-  font-family: var(--mono);
-  font-size: 13px;
-  white-space: pre-wrap;
+/* A failed turn is the shared error note. Its rule has to start at the message
+   column, not at the window edge, and a margin is what moves a border. */
+.msg.note-error {
+  width: auto;
+  margin-left: var(--gutter);
+  padding-left: 10px;
 }
 
 .msg-meta {
@@ -265,9 +361,10 @@ main {
 }
 
 .msg.user.editing { cursor: default; }
-
-
-.msg.user.editing .msg-bubble { border-color: var(--accent); }
+.msg.user.editing .msg-bubble {
+  cursor: text;
+  border-color: var(--accent);
+}
 
 .blocks-container { width: 100%; }
 
@@ -327,7 +424,7 @@ main {
 }
 .block-thinking .block-header:hover,
 .block-tool .block-header:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--wash);
 }
 .block-thinking .block-body,
 .block-tool .block-body {
@@ -337,7 +434,7 @@ main {
   word-break: break-word;
   min-width: 0;
   border-top: 1px solid var(--border);
-  background: rgba(255, 252, 245, 0.3);
+  background: var(--wash);
 }
 .block-body.collapsed { display: none; }
 
@@ -373,17 +470,12 @@ main {
 .tool-result pre {
   margin: 0;
   padding: 6px 10px;
-  background: var(--paper);
-  border-radius: 2px;
+  background: var(--wash);
+  border: 1px solid var(--border);
   font-size: 13px;
   font-family: var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.tool-error {
-  color: var(--error-text);
-  border-left: 3px solid var(--error-border);
-  padding-left: 10px;
 }
 
 
@@ -393,7 +485,7 @@ main {
   gap: 8px;
   padding: 10px 0 12px;
   border-top: 1px solid var(--border);
-  background: rgba(255, 252, 245, 0.7);
+  background: var(--veil);
   flex: 0 0 auto;
 }
 
@@ -449,7 +541,6 @@ main {
 .agent-btn.warn .agent-badge { background: var(--warn); }
 .agent-btn.high .agent-badge { background: var(--accent); }
 .agent-hover {
-  position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
   z-index: 40;
@@ -458,33 +549,14 @@ main {
   gap: 4px;
   min-width: 200px;
   max-width: min(320px, calc(100vw - 40px));
-  padding: 8px 10px;
-  background: var(--assistant-bg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-  font-size: 12px;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.15s, visibility 0.15s;
 }
 .agent-btn:hover ~ .agent-hover,
 .agent-btn:focus-visible ~ .agent-hover { opacity: 1; visibility: visible; }
-.agent-hover-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  overflow: hidden;
-}
-.agent-hover-row span {
-  flex: 0 0 auto;
-  color: var(--ink-light);
-}
+/* A row of that list has no box of its own, so its term and value line up in
+   the tip's own columns. */
+.agent-hover-row { display: contents; }
 .agent-hover-row[hidden] { display: none; }
-.agent-hover-row strong {
-  font-weight: 400;
-  color: var(--ink);
+.agent-hover dd {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -496,15 +568,7 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--assistant-bg);
   padding: 6px 8px;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-#composer-row:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .composer-btn {
@@ -536,11 +600,6 @@ main {
 #mic.recording:hover { background: color-mix(in srgb, var(--accent) 82%, #000); }
 #mic:disabled { cursor: not-allowed; opacity: 0.5; }
 
-.msg-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .msg-copy {
   display: flex;
   align-items: center;
@@ -570,9 +629,8 @@ main {
   align-items: center;
   gap: 6px;
   padding: 3px 4px 3px 3px;
-  background: var(--paper, rgba(0, 0, 0, 0.03));
+  background: var(--wash);
   border: 1px solid var(--border);
-  border-radius: 2px;
   font-size: 12px;
   max-width: 220px;
 }
@@ -580,7 +638,6 @@ main {
   width: 28px;
   height: 28px;
   object-fit: cover;
-  border-radius: 1px;
   flex: 0 0 auto;
 }
 .attach-name {
@@ -601,7 +658,6 @@ main {
   background: transparent;
   color: var(--muted);
   border: none;
-  border-radius: 1px;
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
@@ -652,8 +708,7 @@ main {
   margin: 0 var(--gutter);
   padding: 12px 14px;
   border: 1px solid var(--accent);
-  border-radius: 2px;
-  background: rgba(181, 49, 42, 0.05);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -693,55 +748,18 @@ main {
 }
 #approval-note {
   width: 100%;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 6px 10px;
+  padding: 6px 2px;
   font-family: inherit;
   font-size: 14px;
   color: var(--ink);
-  outline: none;
 }
-#approval-note:focus { border-color: var(--accent); }
-.approval-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-}
-.approval-actions button {
-  font-family: inherit;
-  font-size: 14px;
-  padding: 6px 16px;
-  border-radius: 2px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--ink);
-}
-#approval-allow {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-}
-#approval-allow:hover { background: var(--ok); border-color: var(--ok); }
-#approval-deny:hover { color: var(--accent); border-color: var(--accent); }
-.approval-actions kbd {
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--ink-light);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 0 4px;
-  margin-left: 4px;
-}
-#approval-allow kbd { color: rgba(255, 255, 255, 0.75); border-color: rgba(255, 255, 255, 0.4); }
 
 
 #notice-bar {
   margin: 0 var(--gutter) 8px;
   padding: 8px 12px;
   border-left: 3px solid var(--warn);
-  background: rgba(181, 137, 42, 0.08);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
   color: var(--ink);
   font-size: 13px;
   display: flex;
@@ -760,14 +778,6 @@ main {
   line-height: 1;
 }
 
-
-.field-flash {
-  animation: field-flash 1.2s ease-out;
-}
-@keyframes field-flash {
-  0%, 40% { box-shadow: 0 0 0 3px var(--accent-soft); }
-  100% { box-shadow: 0 0 0 3px transparent; }
-}
 
 #messages::-webkit-scrollbar,
 #model-page::-webkit-scrollbar,
@@ -797,16 +807,15 @@ main {
 .msg .block-text h3 + *,
 .msg .block-text h4 + * { margin-top: 0.4em; }
 
-.msg .block-text pre { margin-top: 0.75em; }
 .msg .block-text pre + * { margin-top: 0.75em; }
 
 
 
 .msg .block-text pre {
+  margin-top: 0.75em;
   padding: 8px 10px;
   background: var(--wash);
   border: 1px solid var(--border);
-  border-radius: 2px;
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.5;
@@ -841,7 +850,6 @@ main {
 .msg .block-text :not(pre) > code {
   padding: 1px 4px;
   background: var(--wash);
-  border-radius: 2px;
   font-family: var(--mono);
   font-size: 0.9em;
   word-break: break-word;
@@ -909,15 +917,6 @@ main[hidden] { display: none; }
   padding-bottom: 28px;
   border-bottom: 1px solid var(--border);
   position: relative;
-}
-.page-head::after {
-  content: "";
-  position: absolute;
-  right: var(--gutter);
-  bottom: -1px;
-  width: 24px;
-  height: 2px;
-  background: var(--accent);
 }
 .page-back {
   display: inline-flex;
@@ -1015,24 +1014,12 @@ main[hidden] { display: none; }
 .config-group {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-.group-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
+  gap: 32px;
 }
 .config-section {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 22px 22px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   scroll-margin-top: 24px;
 }
 .config-section[hidden],
@@ -1090,64 +1077,25 @@ main[hidden] { display: none; }
   color: var(--ink);
 }
 .field-control { min-width: 0; }
-.field-control input,
-.field-control select {
+.field-control .line {
   width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  font-size: 14px;
+  height: 32px;
+  padding: 0 2px;
   font-family: inherit;
+  font-size: 14px;
   color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
 }
-.field-control input::placeholder { color: var(--muted); }
-.field-control input:focus,
-.field-control select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.field-control input:disabled,
-.field-control select:disabled { opacity: 0.55; cursor: not-allowed; }
-.field-control input[type="number"] { font-variant-numeric: tabular-nums; }
-.field-help {
-  margin: 0;
-  padding-left: 204px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-light);
-}
-
 /* ---- hover tip: where a value comes from and what is in force ---- */
-.field-tip {
-  position: absolute;
-  z-index: 20;
+/* The hovered row is lifted so its tip paints over the rows below it; without
+   this every later .field is a positioned box and wins the stacking order. */
+.field:hover { z-index: 30; }
+.field > .tip {
   left: 204px;
   right: 0;
   top: calc(100% - 4px);
   max-width: 520px;
-  padding: 10px 12px;
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 6px;
-  font-size: 12px;
-  line-height: 1.5;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.12s, visibility 0.12s;
 }
-.field-tip[hidden] { display: none; }
-/* The hovered row is lifted so its tip paints over the rows below it; without
-   this every later .field is a positioned box and wins the stacking order. */
-.field:hover,
-.field:focus-within { z-index: 30; }
-.field:hover > .field-tip,
-.field:focus-within > .field-tip {
+.field:hover > .tip {
   opacity: 1;
   visibility: visible;
 }
@@ -1160,15 +1108,14 @@ main[hidden] { display: none; }
 .tip-rows dt {
   font-family: var(--mono);
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--muted);
 }
 .tip-rows dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.tip-dim { color: rgba(255, 255, 255, 0.62); }
-.field-tip p { margin: 0; }
+.tip-dim { color: var(--muted); }
 
 #md-loading {
   display: block;
@@ -1202,55 +1149,8 @@ main[hidden] { display: none; }
 .config-advanced > summary:hover { color: var(--ink); }
 .config-advanced > .field-grid { margin-top: 16px; }
 
-.model-binding-error {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--error-text);
-  border-left: 3px solid var(--error-border);
-  padding-left: 10px;
-}
-.model-binding-error[hidden] { display: none; }
 
 /* ---- actions ---- */
-.card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 4px;
-}
-.page-actions {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 14px 0;
-  margin-top: 4px;
-  background: linear-gradient(to top, var(--paper) 70%, transparent);
-}
-.product-button {
-  background: transparent;
-  color: var(--ink-light);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 16px;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-}
-.product-button:hover { color: var(--ink); border-color: var(--ink); }
-.product-button-primary {
-  color: var(--paper);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.product-button-primary:hover {
-  color: var(--paper);
-  background: color-mix(in srgb, var(--accent) 86%, #000);
-  border-color: color-mix(in srgb, var(--accent) 86%, #000);
-}
-.product-button[aria-busy="true"] { opacity: 0.7; cursor: progress; }
 
 /* ---- tools: one row per tool, name and state, description on hover ---- */
 .tool-list {
@@ -1289,7 +1189,6 @@ main[hidden] { display: none; }
   font-size: 10px;
   color: var(--ink-light);
   border: 1px solid var(--border);
-  border-radius: 2px;
   padding: 0 4px;
 }
 .tool-state {
@@ -1298,29 +1197,15 @@ main[hidden] { display: none; }
   white-space: nowrap;
 }
 .tool-state-none { color: var(--muted); }
-.tool-config {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 3px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--ink-light);
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-.tool-config:hover { color: var(--ink); border-color: var(--ink); }
-/* The description is the server's own words, shown on hover or focus only. */
+/* The description is the server's own words, shown on hover only. */
 .tool-tip {
   left: 0;
   right: auto;
   top: calc(100% - 2px);
   max-width: 560px;
 }
-.tool-list li:hover,
-.tool-list li:focus-within { z-index: 30; }
-.tool-list li:hover > .tool-tip,
-.tool-list li:focus-within > .tool-tip {
+.tool-list li:hover { z-index: 30; }
+.tool-list li:hover > .tip {
   opacity: 1;
   visibility: visible;
 }
@@ -1348,10 +1233,8 @@ main[hidden] { display: none; }
   }
   .nav-link.active { border-bottom-color: var(--accent); }
   .page-layout .page-body { padding-top: 20px; }
-  .config-section { padding: 16px; }
   .field-main { grid-template-columns: 1fr; gap: 6px; }
-  .field-help { padding-left: 0; }
-  .field-tip { left: 0; }
+  .field > .tip { left: 0; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1371,12 +1254,9 @@ main[hidden] { display: none; }
     --error-text: #e08b82;
     --ok: #6fa07d;
     --warn: #c9a24a;
+    --veil: rgba(28, 26, 23, 0.7);
   }
-  header, #composer { background: rgba(28, 26, 23, 0.7); }
   .agent-btn .agent-badge { border-color: var(--paper); }
-  #approval-allow { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  .tool-args pre,
-  .tool-result pre { background: #262320; }
 }
 
 
@@ -1396,9 +1276,7 @@ main[hidden] { display: none; }
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 4px;
-
-  box-shadow: 0 0 0 1px var(--border);
+  border: 1px solid var(--border);
 }
 
 .attachment-image figcaption {
@@ -1414,7 +1292,6 @@ main[hidden] { display: none; }
   align-items: baseline;
   gap: 6px;
   padding: 4px 8px;
-  border-radius: 4px;
   background: var(--wash);
   font-size: 12px;
 }

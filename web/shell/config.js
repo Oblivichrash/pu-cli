@@ -30,15 +30,7 @@ function openPage(page, selector) {
   if (selector) {
     requestAnimationFrame(() => {
       const field = page.querySelector(selector);
-      if (!field) return;
-      field.focus({ preventScroll: false });
-      const holder = field.closest(".field") || field;
-      for (const lit of page.querySelectorAll(".field-flash")) {
-        if (lit !== holder) lit.classList.remove("field-flash");
-      }
-      holder.classList.add("field-flash");
-      clearTimeout(holder.flashTimer);
-      holder.flashTimer = setTimeout(() => holder.classList.remove("field-flash"), 1200);
+      if (field) field.focus({ preventScroll: false });
     });
   }
 }

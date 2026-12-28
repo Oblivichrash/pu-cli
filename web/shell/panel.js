@@ -127,15 +127,17 @@ function addAgentEntry(binding) {
     + '<span class="agent-badge" aria-hidden="true"></span>';
 
   const hover = document.createElement("div");
-  hover.className = "agent-hover";
+  hover.className = "tip agent-hover";
   hover.id = `agent-hover-${index}`;
   hover.setAttribute("role", "tooltip");
-  hover.innerHTML = '<div class="agent-hover-row"><span>Product</span>'
-    + '<strong class="agent-hover-product">\u2014</strong></div>'
-    + '<div class="agent-hover-row"><span>Model</span>'
-    + '<strong class="agent-hover-model">\u2014</strong></div>'
-    + '<div class="agent-hover-row agent-hover-context" hidden><span>Context</span>'
-    + '<strong class="agent-hover-context-value">\u2014</strong></div>';
+  // The rows are the same term/value list a setting tip uses.
+  hover.innerHTML = '<dl class="tip-rows">'
+    + '<div class="agent-hover-row"><dt>Product</dt>'
+    + '<dd class="agent-hover-product">\u2014</dd></div>'
+    + '<div class="agent-hover-row"><dt>Model</dt>'
+    + '<dd class="agent-hover-model">\u2014</dd></div>'
+    + '<div class="agent-hover-row agent-hover-context" hidden><dt>Context</dt>'
+    + '<dd class="agent-hover-context-value">\u2014</dd></div></dl>';
 
   entry.append(btn, hover);
   holder.appendChild(entry);
@@ -307,7 +309,7 @@ function renderToolList(tools) {
     if (setting) {
       const link = document.createElement("button");
       link.type = "button";
-      link.className = "tool-config";
+      link.className = "btn btn-sm";
       link.textContent = setting.label;
       link.addEventListener("click", () => {
         const target = document.getElementById(setting.section);
@@ -322,11 +324,15 @@ function renderToolList(tools) {
     main.append(text, state);
 
     const tip = document.createElement("div");
-    tip.className = "field-tip tool-tip";
+    tip.className = "tip tool-tip";
     tip.id = tipId;
     tip.setAttribute("role", "tooltip");
+    // A <p> keeps the description clear of the .tip p margin rule.
     const described = String(tool.description || "").trim();
-    tip.textContent = described || "This tool registered no description.";
+    const gloss = document.createElement("p");
+    gloss.className = "tip-help";
+    gloss.textContent = described || "This tool registered no description.";
+    tip.appendChild(gloss);
     tip.hidden = false;
 
     li.append(main, tip);
