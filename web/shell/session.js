@@ -377,12 +377,17 @@ async function saveSettings() {
     }
     payload[key] = value;
   }
+  // Name only the control this route reads. The server refuses a key the route
+  // does not carry, and a hidden row says nothing about the route: the rows are
+  // drawn from the route list, so the body is built from the same list.
+  const route = productRoutes(product).find((item) => item.protocol === protocol);
+  const control = route ? route.reasoning_control : "none";
   const effort = document.getElementById("md-reasoning-effort");
-  if (effort && !effort.parentElement.hidden) {
+  if (control === "effort" && effort) {
     payload.reasoning_effort = effort.value === "auto" ? null : effort.value;
   }
   const budget = document.getElementById("md-reasoning-budget");
-  if (budget && !budget.parentElement.hidden) {
+  if (control === "budget" && budget) {
     const text = budget.value.trim();
     payload.reasoning_budget = text === "" ? null : Number(text);
     if (text !== "" && (!Number.isFinite(payload.reasoning_budget) || payload.reasoning_budget <= 0)) {
