@@ -14,6 +14,10 @@
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -459,13 +463,15 @@ TEST_CASE("serve API /api/transcription keeps placeholders and rejects a failed 
   CHECK(voice.at("model") == "whisper-1");
   CHECK(text.find("secret-audio-key") == std::string::npos);
 
-  std::error_code ec;
 #ifdef _WIN32
-  fs::remove(config, ec);
-  REQUIRE_FALSE(ec);
-  fs::create_directories(config, ec);
-  REQUIRE_FALSE(ec);
+  // Hold a read-shared (no delete) handle so the subsequent replace fails,
+  // but the file itself stays readable so we can verify it was not modified.
+  HANDLE held = ::CreateFileW(config.wstring().c_str(), GENERIC_READ,
+                              FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+  REQUIRE(held != INVALID_HANDLE_VALUE);
 #else
+  std::error_code ec;
   fs::permissions(config.parent_path(), fs::perms::owner_read, ec);
   REQUIRE_FALSE(ec);
 #endif
@@ -474,6 +480,9 @@ TEST_CASE("serve API /api/transcription keeps placeholders and rejects a failed 
 #ifndef _WIN32
   fs::permissions(config.parent_path(), fs::perms::owner_read | fs::perms::owner_write |
                                             fs::perms::owner_exec, ec);
+#endif
+#ifdef _WIN32
+  ::CloseHandle(held);
 #endif
   harness.Stop();
   CHECK(failed.status == 500);
