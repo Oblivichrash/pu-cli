@@ -52,6 +52,15 @@ pu::OutputBlock ToolBlock(const std::string& id, const std::string& name,
                          pu::OutputToolStatus::kPending};
 }
 
+// Read the whole file and return its contents. The stream is scoped inside
+// this helper, so its handle is always released before the caller touches the
+// file again (e.g. fs::remove or an HTTP request that replaces the file).
+std::string ReadFileText(const fs::path& path) {
+  std::ifstream file(path, std::ios::binary);
+  REQUIRE(file.is_open());
+  return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
 }  // namespace
 
 namespace {
@@ -355,9 +364,7 @@ TEST_CASE("serve API /api/transcription is shared across model bindings", "[serv
   CHECK(body.at("available") == true);
   CHECK(body.at("model") == "whisper-1");
 
-  std::ifstream file(harness.Home() / ".pu" / "agents.json", std::ios::binary);
-  REQUIRE(file.is_open());
-  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const std::string text = ReadFileText(harness.Home() / ".pu" / "agents.json");
   const boost::json::value& root = boost::json::parse(text);
   const boost::json::value& voice = root.at("transcription");
   CHECK(voice.at("address") == "http://127.0.0.1:8099");
@@ -383,10 +390,7 @@ TEST_CASE("serve API /api/transcription is shared across model bindings", "[serv
   REQUIRE(cleared.status == 200);
   const auto cleared_body = ParseJson(cleared.body).at("transcription");
   CHECK(cleared_body.at("available") == false);
-  std::ifstream cleared_file(harness.Home() / ".pu" / "agents.json", std::ios::binary);
-  REQUIRE(cleared_file.is_open());
-  const std::string cleared_text((std::istreambuf_iterator<char>(cleared_file)),
-                                 std::istreambuf_iterator<char>());
+  const std::string cleared_text = ReadFileText(harness.Home() / ".pu" / "agents.json");
   CHECK(boost::json::parse(cleared_text).as_object().if_contains("transcription") == nullptr);
 }
 
@@ -446,10 +450,7 @@ TEST_CASE("serve API /api/transcription keeps placeholders and rejects a failed 
   CHECK(after.at("path") == "/audio/transcriptions");
   CHECK(after.at("model") == "whisper-1");
 
-  std::ifstream written(config, std::ios::binary);
-  REQUIRE(written.is_open());
-  const std::string text((std::istreambuf_iterator<char>(written)),
-                         std::istreambuf_iterator<char>());
+  const std::string text = ReadFileText(config);
   const boost::json::value root = boost::json::parse(text);
   const boost::json::object& voice = root.at("transcription").as_object();
   CHECK(voice.at("address") == "${PU_TEST_VOICE_HOST}");

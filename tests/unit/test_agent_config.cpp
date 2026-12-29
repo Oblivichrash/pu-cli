@@ -1009,7 +1009,7 @@ TEST_CASE("An endpoint write leaves no staged file behind", "[agent_config][writ
 #ifdef _WIN32
 TEST_CASE("A Windows endpoint write names the operating system's reason", "[agent_config][write]") {
   TempConfigFile tmp;
-  tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m"}})");
+  tmp.write(R"({"name": "a", "model_binding": {"product": "ollama", "protocol": "ollama-native", "model": "m", "context_window": 8192}})");
 
   HANDLE held = ::CreateFileW(tmp.path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);

@@ -21,6 +21,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <ranges>
 #include <sstream>
@@ -217,170 +218,170 @@ void ReplaceFileText(const std::string& path, const std::string& text) {
 #endif
 }
 
-void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update) {
-  ConfigLock lock(config_path);
+// UpdateJsonFile reads the config file, applies the transform to its JSON,
+// then atomically replaces it. The ifstream is scoped inside this helper so
+// its handle is always released before ReplaceFileText runs, which on Windows
+// would otherwise fail with "the file is being used by another process".
+void UpdateJsonFile(const std::string& path,
+                    std::function<boost::json::value(boost::json::value)> transform) {
   std::string original;
   {
-    std::ifstream file(config_path);
+    std::ifstream file(path);
     if (!file.is_open())
-      throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
+      throw std::system_error{config::errc::invalid_config, "cannot open " + path + OsReason()};
     original.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
   }
   std::optional<json::value> parsed = json::TryParse(original);
-  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
-  json::value& root = *parsed;
-  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
-  if (!json::HasKey(root, "model_binding") || !root.at("model_binding").is_object())
-    throw std::system_error{config::errc::invalid_config, config_path + " has no endpoint to change"};
-  boost::json::object& endpoint = root.at("model_binding").as_object();
-  endpoint["product"] = update.product;
-  endpoint["model"] = update.model;
-  endpoint["protocol"] = update.protocol;
-  if (update.address.empty()) {
-    endpoint.erase("address");
-  } else {
-    endpoint["address"] = update.address;
-  }
-  if (update.temperature) endpoint["temperature"] = *update.temperature;
-  if (update.reasoning_effort) {
-    endpoint["reasoning_effort"] =
-        std::string(products::ReasoningEffortName(*update.reasoning_effort));
-  } else {
-    endpoint.erase("reasoning_effort");
-  }
-  if (update.reasoning_budget) {
-    endpoint["reasoning_budget"] = *update.reasoning_budget;
-  } else {
-    endpoint.erase("reasoning_budget");
-  }
-  if (update.max_tokens) {
-    endpoint["max_tokens"] = *update.max_tokens;
-  } else {
-    endpoint.erase("max_tokens");
-  }
-  if (update.top_p) {
-    endpoint["top_p"] = *update.top_p;
-  } else {
-    endpoint.erase("top_p");
-  }
-  if (update.frequency_penalty) {
-    endpoint["frequency_penalty"] = *update.frequency_penalty;
-  } else {
-    endpoint.erase("frequency_penalty");
-  }
-  if (update.presence_penalty) {
-    endpoint["presence_penalty"] = *update.presence_penalty;
-  } else {
-    endpoint.erase("presence_penalty");
-  }
-  if (update.seed) {
-    endpoint["seed"] = *update.seed;
-  } else {
-    endpoint.erase("seed");
-  }
-  if (update.context_window) {
-    endpoint["context_window"] = *update.context_window;
-  }
-  // context_window is required: never erase it on an update
-  const std::string text = boost::json::serialize(root);
+  if (!parsed) throw std::system_error{config::errc::invalid_config, path + " is not JSON"};
+  if (!parsed->is_object())
+    throw std::system_error{config::errc::invalid_config, path + " is not a JSON object"};
+
+  boost::json::value updated = transform(std::move(*parsed));
+
+  const std::string text = boost::json::serialize(updated);
   std::optional<json::value> written = json::TryParse(text);
-  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
+  if (!written) throw std::system_error{config::errc::invalid_config,
+                                        path + " would not read back as JSON"};
   ReadAgentEntry(*written);
 
-  ReplaceFileText(config_path, text);
+  ReplaceFileText(path, text);
+}
+
+void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update) {
+  ConfigLock lock(config_path);
+  UpdateJsonFile(config_path, [&](boost::json::value root) {
+    if (!root.is_object()) throw std::system_error{config::errc::invalid_config,
+                                                   config_path + " is not a JSON object"};
+    if (!json::HasKey(root, "model_binding") || !root.at("model_binding").is_object())
+      throw std::system_error{config::errc::invalid_config,
+                              config_path + " has no endpoint to change"};
+    boost::json::object& endpoint = root.at("model_binding").as_object();
+    endpoint["product"] = update.product;
+    endpoint["model"] = update.model;
+    endpoint["protocol"] = update.protocol;
+    if (update.address.empty()) {
+      endpoint.erase("address");
+    } else {
+      endpoint["address"] = update.address;
+    }
+    if (update.temperature) endpoint["temperature"] = *update.temperature;
+    if (update.reasoning_effort) {
+      endpoint["reasoning_effort"] =
+          std::string(products::ReasoningEffortName(*update.reasoning_effort));
+    } else {
+      endpoint.erase("reasoning_effort");
+    }
+    if (update.reasoning_budget) {
+      endpoint["reasoning_budget"] = *update.reasoning_budget;
+    } else {
+      endpoint.erase("reasoning_budget");
+    }
+    if (update.max_tokens) {
+      endpoint["max_tokens"] = *update.max_tokens;
+    } else {
+      endpoint.erase("max_tokens");
+    }
+    if (update.top_p) {
+      endpoint["top_p"] = *update.top_p;
+    } else {
+      endpoint.erase("top_p");
+    }
+    if (update.frequency_penalty) {
+      endpoint["frequency_penalty"] = *update.frequency_penalty;
+    } else {
+      endpoint.erase("frequency_penalty");
+    }
+    if (update.presence_penalty) {
+      endpoint["presence_penalty"] = *update.presence_penalty;
+    } else {
+      endpoint.erase("presence_penalty");
+    }
+    if (update.seed) {
+      endpoint["seed"] = *update.seed;
+    } else {
+      endpoint.erase("seed");
+    }
+    if (update.context_window) {
+      endpoint["context_window"] = *update.context_window;
+    }
+    // context_window is required: never erase it on an update
+    return root;
+  });
 }
 
 void UpdateAgentTranscription(const std::string& config_path, const TranscriptionPatch& patch) {
   ConfigLock lock(config_path);
-  std::ifstream file(config_path);
-  if (!file.is_open())
-    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
-  const std::string original((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-  std::optional<json::value> parsed = json::TryParse(original);
-  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
-  json::value& root = *parsed;
-  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  UpdateJsonFile(config_path, [&](boost::json::value root) {
+    if (!root.is_object()) throw std::system_error{config::errc::invalid_config,
+                                                   config_path + " is not a JSON object"};
 
-  boost::json::value* raw_transcription = root.as_object().if_contains("transcription");
-  if (raw_transcription != nullptr && !raw_transcription->is_object()) {
-    throw std::system_error{config::errc::invalid_config,
-                            config_path + " has a transcription field that is not an object"};
-  }
-  boost::json::object* transcription =
-      raw_transcription != nullptr ? &raw_transcription->as_object() : nullptr;
-
-  auto assign = [&root, &transcription](const char* key, const std::string& value) {
-    if (value.empty()) {
-      if (transcription != nullptr) transcription->erase(key);
-      return;
+    boost::json::value* raw_transcription = root.as_object().if_contains("transcription");
+    if (raw_transcription != nullptr && !raw_transcription->is_object()) {
+      throw std::system_error{config::errc::invalid_config,
+                              config_path + " has a transcription field that is not an object"};
     }
-    if (transcription == nullptr) {
-      root.as_object()["transcription"] = boost::json::object{};
-      transcription = &root.at("transcription").as_object();
+    boost::json::object* transcription =
+        raw_transcription != nullptr ? &raw_transcription->as_object() : nullptr;
+
+    auto assign = [&root, &transcription](const char* key, const std::string& value) {
+      if (value.empty()) {
+        if (transcription != nullptr) transcription->erase(key);
+        return;
+      }
+      if (transcription == nullptr) {
+        root.as_object()["transcription"] = boost::json::object{};
+        transcription = &root.at("transcription").as_object();
+      }
+      (*transcription)[key] = value;
+    };
+    assign("address", patch.address);
+    assign("path", patch.path);
+    assign("model", patch.model);
+
+    if (transcription != nullptr && transcription->empty()) {
+      root.as_object().erase("transcription");
     }
-    (*transcription)[key] = value;
-  };
-  assign("address", patch.address);
-  assign("path", patch.path);
-  assign("model", patch.model);
 
-  if (transcription != nullptr && transcription->empty()) {
-    root.as_object().erase("transcription");
-  }
-
-  const std::string text = boost::json::serialize(root);
-  std::optional<json::value> written = json::TryParse(text);
-  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
-  ReadAgentEntry(*written);
-
-  ReplaceFileText(config_path, text);
+    return root;
+  });
 }
 
 void UpdateAgentWebSearch(const std::string& config_path,
                           const WebSearchPatch& patch) {
   ConfigLock lock(config_path);
-  std::ifstream file(config_path);
-  if (!file.is_open())
-    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path + OsReason()};
-  const std::string original((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-  std::optional<json::value> parsed = json::TryParse(original);
-  if (!parsed) throw std::system_error{config::errc::invalid_config, config_path + " is not JSON"};
-  json::value& root = *parsed;
-  if (!root.is_object()) throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  UpdateJsonFile(config_path, [&](boost::json::value root) {
+    if (!root.is_object()) throw std::system_error{config::errc::invalid_config,
+                                                   config_path + " is not a JSON object"};
 
-  boost::json::value* raw_web_search = root.as_object().if_contains("web_search");
-  if (raw_web_search != nullptr && !raw_web_search->is_object()) {
-    throw std::system_error{config::errc::invalid_config,
-                            config_path + " has a web_search field that is not an object"};
-  }
-  boost::json::object* web_search =
-      raw_web_search != nullptr ? &raw_web_search->as_object() : nullptr;
-
-  auto assign = [&root, &web_search](const char* key, const std::string& value) {
-    if (value.empty()) {
-      if (web_search != nullptr) web_search->erase(key);
-      return;
+    boost::json::value* raw_web_search = root.as_object().if_contains("web_search");
+    if (raw_web_search != nullptr && !raw_web_search->is_object()) {
+      throw std::system_error{config::errc::invalid_config,
+                              config_path + " has a web_search field that is not an object"};
     }
-    if (web_search == nullptr) {
-      root.as_object()["web_search"] = boost::json::object{};
-      web_search = &root.at("web_search").as_object();
+    boost::json::object* web_search =
+        raw_web_search != nullptr ? &raw_web_search->as_object() : nullptr;
+
+    auto assign = [&root, &web_search](const char* key, const std::string& value) {
+      if (value.empty()) {
+        if (web_search != nullptr) web_search->erase(key);
+        return;
+      }
+      if (web_search == nullptr) {
+        root.as_object()["web_search"] = boost::json::object{};
+        web_search = &root.at("web_search").as_object();
+      }
+      (*web_search)[key] = value;
+    };
+    assign("address", patch.address);
+    assign("path", patch.path);
+    assign("api_key", patch.api_key);
+
+    if (web_search != nullptr && web_search->empty()) {
+      root.as_object().erase("web_search");
     }
-    (*web_search)[key] = value;
-  };
-  assign("address", patch.address);
-  assign("path", patch.path);
-  assign("api_key", patch.api_key);
 
-  if (web_search != nullptr && web_search->empty()) {
-    root.as_object().erase("web_search");
-  }
-
-  const std::string text = boost::json::serialize(root);
-  std::optional<json::value> written = json::TryParse(text);
-  if (!written) throw std::system_error{config::errc::invalid_config, config_path + " would not read back as JSON"};
-  ReadAgentEntry(*written);
-
-  ReplaceFileText(config_path, text);
+    return root;
+  });
 }
 
 std::optional<ServeOptions> FindServeOptions() {
