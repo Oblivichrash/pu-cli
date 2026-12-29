@@ -19,7 +19,6 @@
 #include <boost/json.hpp>
 
 #include "pu/config/agents.hpp"
-#include "config/agent_setup.hpp"
 #include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"

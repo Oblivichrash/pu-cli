@@ -819,11 +819,11 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   next.protocol = protocol;
   next.model = model;
   const auto read_number = [&body](std::string_view key, auto clear, std::string_view message,
-                                   auto acceptable, auto set) {
+                                   auto acceptable, auto set, bool clearable = true) {
     const std::string name(key);
     if (!json::HasKey(body, name)) return;
     if (body.at(name).is_null()) {
-      clear();
+      if (clearable) clear();
       return;
     }
     if (const std::optional<std::int64_t> want = json::OptionalOrDefault<std::int64_t>(body, name)) {
@@ -875,7 +875,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   read_number(
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
-      [&next](int v) { next.context_window = v; });
+      [&next](int v) { next.context_window = v; }, false);
   if (json::HasKey(body, "reasoning_effort")) {
     if (next.Route().reasoning_control != products::ReasoningControl::kEffort) {
       throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};

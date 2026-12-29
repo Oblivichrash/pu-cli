@@ -427,6 +427,18 @@ TEST_CASE("RenderSetupConfig writes the single-agent form with no key when there
   REQUIRE(endpoint.find("api_key") == endpoint.end());
 }
 
+TEST_CASE("RenderSetupConfig writes the default context window without asking", "[setup]") {
+  config::SetupChoice choice;
+  choice.product = products::ProductId::kOllama;
+  choice.protocol = products::Protocol::kOllamaNative;
+  choice.address = "http://localhost:11434";
+  choice.model = "qwen2.5:0.5b";
+  choice.agent_name = "default";
+
+  const json::value parsed = json::parse(config::RenderSetupConfig(choice));
+  REQUIRE(parsed.at("model_binding").at("context_window") == 1048576);
+}
+
 TEST_CASE("The refusal names the variable the key would come from", "[setup]") {
   config::SetupChoice choice;
   choice.product = products::ProductId::kOpenAI;

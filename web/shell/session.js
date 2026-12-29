@@ -41,7 +41,7 @@ async function loadSession() {
     const label = document.getElementById("server-current");
     if (label && data.server) label.textContent = data.server.name || "";
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
-    setContextWindow(data.product, data.model_binding_model, data.context_window);
+    setSessionContextWindow(data.context_window);
     PU.sessionOverrides = {};
     if (data.reasoning_effort_override !== undefined) {
       PU.sessionOverrides.reasoning_effort = data.reasoning_effort_override;
@@ -367,7 +367,9 @@ async function saveSettings() {
   };
   for (const [key, text] of Object.entries(numeric)) {
     if (text === "") {
-      payload[key] = key === "temperature" ? 0.7 : null;
+      // context_window lives in agents.json; an empty input leaves the file's
+      // value alone rather than trying to clear a required key.
+      if (key !== "context_window") payload[key] = key === "temperature" ? 0.7 : null;
       continue;
     }
     const value = Number(text);

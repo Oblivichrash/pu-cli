@@ -224,40 +224,6 @@ std::optional<config::SetupChoice> RunSetupWizard(const std::filesystem::path& w
     break;
   }
 
-  const std::optional<int> listed_window = [&]() -> std::optional<int> {
-    for (const products::ModelEntry& entry : listed) {
-      if (entry.id == choice.model && entry.caps.max_input_tokens && *entry.caps.max_input_tokens > 0) {
-        return *entry.caps.max_input_tokens;
-      }
-    }
-    return std::nullopt;
-  }();
-  const std::string default_window = listed_window ? std::to_string(*listed_window) : "";
-  for (;;) {
-    const std::optional<std::string> window_answer = Ask("Context window", default_window);
-    if (!window_answer) return std::nullopt;
-    const std::string window_text = Trimmed(*window_answer);
-    if (window_text.empty()) {
-      if (listed_window) {
-        choice.context_window = *listed_window;
-        break;
-      }
-      std::cerr << "A context window is required: name one for the model.\n";
-      continue;
-    }
-    int window_value = 0;
-    try {
-      std::size_t consumed = 0;
-      window_value = std::stoi(window_text, &consumed);
-      if (consumed != window_text.size() || window_value <= 0) throw std::invalid_argument("positive integer");
-    } catch (const std::exception&) {
-      std::cerr << "Not a positive context window: " << window_text << "\n";
-      continue;
-    }
-    choice.context_window = window_value;
-    break;
-  }
-
   try {
     config::ValidateSetupChoice(choice);
   } catch (const std::exception& e) {

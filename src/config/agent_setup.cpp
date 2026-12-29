@@ -23,6 +23,9 @@ namespace {
 
 namespace json = pu::json;
 
+// Written into agents.json by the setup wizard; there is no runtime fallback.
+constexpr int kDefaultContextWindow = 1048576;
+
 std::string Trimmed(const std::string& text) {
   const std::size_t first = text.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) return {};
@@ -113,7 +116,7 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
     endpoint["stop"] = std::move(stop_arr);
   }
   if (choice.response_schema) endpoint["response_schema"] = *choice.response_schema;
-  SetIfPresent(endpoint, "context_window", choice.context_window);
+  endpoint["context_window"] = choice.context_window.value_or(kDefaultContextWindow);
   SetIfPresentStr(endpoint, "reasoning_effort", choice.reasoning_effort);
   SetIfPresent(endpoint, "reasoning_budget", choice.reasoning_budget);
   SetIfPresentStr(endpoint, "speech_address", choice.speech_address);

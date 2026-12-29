@@ -6,7 +6,6 @@ const MAX_BUSY_RETRIES = 2;
 
 const PU = {
   sessionContextWindow: null,
-  contextWindowSource: "unset",
   ws: null,
   self: { origin: window.location.origin },
   isStreaming: false,
@@ -86,21 +85,12 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function setContextWindow(product, model, window) {
-  const shownProduct = product || PU.productShown;
-  const route = modelQueryRoute(shownProduct);
-  const catalogue = modelEntryFor(shownProduct, route)
-    || modelEntryFor(PU.productShown, PU.protocolShown);
-  const listed = catalogue && catalogue.capabilities
-    ? Number(catalogue.capabilities.max_input_tokens) : NaN;
+function setSessionContextWindow(window) {
   const chosen = Number(window);
-  const value = Number.isFinite(chosen) && chosen > 0 ? chosen
-    : (Number.isFinite(listed) && listed > 0 ? listed : NaN);
-  PU.sessionContextWindow = Number.isFinite(value) ? value : null;
-  PU.contextWindowSource = Number.isFinite(chosen) && chosen > 0 ? "agents.json"
-    : (Number.isFinite(listed) && listed > 0 ? "catalogue" : "unset");
+  const value = Number.isFinite(chosen) && chosen > 0 ? chosen : null;
+  PU.sessionContextWindow = value;
   const placeholderInput = document.getElementById("md-context-window");
-  if (placeholderInput) placeholderInput.placeholder = Number.isFinite(value) ? String(value) : "set in agents.json";
+  if (placeholderInput) placeholderInput.placeholder = value !== null ? String(value) : "set in agents.json";
 }
 
 function createSystemMessage(text) {

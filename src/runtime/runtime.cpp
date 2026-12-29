@@ -19,7 +19,6 @@
 #include "core/workspace_path.hpp"
 
 #include "config/agent_reader.hpp"
-#include "config/agent_setup.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
@@ -414,11 +413,7 @@ const products::ModelProfile& Runtime::CurrentProfile() const {
 }
 
 std::optional<int> Runtime::ContextWindow() const {
-  const products::ModelBinding current = CurrentModelBinding();
-  if (current.context_window) return *current.context_window;
-  const products::ModelProfile& profile = CurrentProfile();
-  if (profile.max_input_tokens && *profile.max_input_tokens > 0) return *profile.max_input_tokens;
-  return std::nullopt;
+  return CurrentModelBinding().context_window;
 }
 
 std::optional<products::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
