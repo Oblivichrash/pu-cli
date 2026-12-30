@@ -15,6 +15,7 @@
 #include "pu/config/agents.hpp"
 #include "core/logging.hpp"
 #include "pu/llm/protocol_spec.hpp"
+#include "pu/config/agent_manager.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
 #include "tests/mocks/test_helpers.hpp"

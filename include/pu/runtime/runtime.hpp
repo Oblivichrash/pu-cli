@@ -17,24 +17,33 @@
 
 #include <boost/json.hpp>
 
-#include "pu/config/agent_manager.hpp"
-#include "pu/config/agents.hpp"
-
 #include "pu/core/http_client.hpp"
+#include "pu/runtime/command_context.hpp"
 #include "pu/runtime/executor.hpp"
-#include "pu/runtime/command_router.hpp"
-#include "pu/products/profile.hpp"
 #include "pu/session/session.hpp"
+
+// Forward declarations: the implementation lives in src/runtime/runtime_impl.hpp
+// and is not part of this header's public interface.
+namespace pu {
+
+class AgentManager;
+class CommandRouter;
+class Executor;
+class Session;
+
+}  // namespace pu
 
 namespace pu {
 
-class Runtime {
+class Runtime : public ICommandContext {
  public:
   Runtime();
   ~Runtime();
 
   Runtime(const Runtime&) = delete;
   Runtime& operator=(const Runtime&) = delete;
+  Runtime(Runtime&&);
+  Runtime& operator=(Runtime&&);
 
   struct Options {
     std::filesystem::path workspace_root;
@@ -47,6 +56,22 @@ class Runtime {
   };
 
   explicit Runtime(Options options);
+
+  // Dependency injection: the assembler (src/app/) builds collaborators and hands
+  // them in. Any collaborator left null is created by Initialize() itself, so
+  // existing call sites keep working unchanged.
+  Runtime(std::unique_ptr<AgentManager> agent_manager,
+          std::unique_ptr<CommandRouter> command_router,
+          std::unique_ptr<Executor> executor,
+          std::shared_ptr<pu::http::HttpClient> http_client,
+          Options options);
+
+  // Set collaborators assembled outside Runtime (see src/app/runtime_assembler.cpp).
+  // Each may be called at most once, before Initialize().
+  void SetAgentManager(std::unique_ptr<AgentManager> agent_manager);
+  void SetCommandRouter(std::unique_ptr<CommandRouter> command_router);
+  void SetExecutor(std::unique_ptr<Executor> executor);
+  void SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client);
 
   void SetWorkspaceRoot(std::filesystem::path root);
   void SetEphemeral(bool ephemeral = true);
@@ -123,6 +148,7 @@ class Runtime {
   std::shared_ptr<Session> DefaultSession();
 
   const config::AgentEntry& ActiveAgent() const;
+  const config::AgentEntry* AgentConfig(const std::string& name) const;
 
   bool RewindBefore(size_t turn);
 

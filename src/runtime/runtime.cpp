@@ -41,107 +41,18 @@
 #include "tools/paging.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
-#include "runtime/mcp_tool.hpp"
+#include "runtime_impl.hpp"
+#include "tools/mcp_tool.hpp"
 
 namespace pu {
 
-struct Runtime::Impl {
-  bool is_initialized = false;
-  std::unique_ptr<AgentManager> agent_manager;
-  std::unique_ptr<CommandRouter> command_router;
-  std::shared_ptr<pu::http::HttpClient> http_client;
-  Toolbox toolbox;
-  std::unique_ptr<Executor> executor;
-  tools::Pager pager;
-  std::filesystem::path workspace_root;
-
-  bool delegated = false;
-  bool ephemeral = false;
-  CancellationToken turn_cancel;
-  std::chrono::steady_clock::time_point turn_deadline{};  // zero: no deadline
-  std::shared_ptr<Session> current_session;
-  mutable std::mutex overrides_mutex;
-
-  std::string default_agent_override;
-  std::string config_path;
-  Runtime::Options options;
-
-  std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients;
-
-  mutable std::mutex profile_mutex;
-  mutable std::optional<products::ModelProfile> profile;
-  mutable std::string profile_key;
-};
-
-namespace {
-
-void BackupUnreadableSession(const std::filesystem::path& path, const std::string& reason) {
-  std::error_code ec;
-  auto backup_path = path;
-  backup_path += ".bak";
-
-  std::filesystem::remove(backup_path, ec);
-  std::error_code rename_ec;
-  std::filesystem::rename(path, backup_path, rename_ec);
-  if (rename_ec) {
-    std::filesystem::remove(path, ec);
-    spdlog::error("failed to back up session.json: {}", rename_ec.message());
-  }
-
-  spdlog::error(
-      "session.json cannot be loaded by this build, so it is discarded and a fresh conversation starts.\n"
-      "  file:    {}\n"
-      "  backup:  {}\n"
-      "  reason:  {}",
-      path.string(), backup_path.string(), reason);
-}
-
-std::shared_ptr<Session> LoadSessionFromFile(const std::filesystem::path& path) {
-  if (!std::filesystem::exists(path)) return nullptr;
-
-  boost::json::value j;
-  {
-    std::ifstream file(path);
-    if (!file.is_open()) return nullptr;
-
-    try {
-      file >> j;
-    } catch (const std::exception& e) {
-      BackupUnreadableSession(path, std::string("body does not parse: ") + e.what());
-      return nullptr;
-    }
-  }
-
-  auto session = Session::Deserialize(j);
-  if (session) return session;
-
-  std::string reason;
-  if (!json::HasKey(j, "schema_version")) {
-    reason = "missing schema_version";
-  } else if (const int version = json::ValueOrDefault<int>(j, "schema_version", 0);
-             version != kSessionSchemaVersion) {
-    reason = "schema_version " + std::to_string(version) + ", this build reads " +
-             std::to_string(kSessionSchemaVersion);
-  } else {
-    reason = "history is not node storage";
-  }
-  BackupUnreadableSession(path, reason);
-  return nullptr;
-}
-
-std::size_t HighestRankIn(const Session& session) {
-  std::size_t highest = 0;
-  for (const session::MessageNode* node : session.Messages().Chain()) {
-    const auto* receipt = std::get_if<session::ToolPayload>(&node->payload);
-    if (receipt == nullptr || !receipt->origin) continue;
-    highest = std::max(highest, receipt->origin->rank);
-  }
-  return highest;
-}
-
-}  // namespace
-
 Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
+
+Runtime::Runtime(Runtime&& other) : impl_(std::move(other.impl_)) {}
+Runtime& Runtime::operator=(Runtime&& other) {
+  impl_ = std::move(other.impl_);
+  return *this;
+}
 
 Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
   impl_->options = std::move(options);
@@ -154,10 +65,44 @@ Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
   impl_->config_path = impl_->options.config_path;
 }
 
+Runtime::Runtime(std::unique_ptr<AgentManager> agent_manager,
+                 std::unique_ptr<CommandRouter> command_router,
+                 std::unique_ptr<Executor> executor,
+                 std::shared_ptr<pu::http::HttpClient> http_client,
+                 Options options)
+    : impl_(std::make_unique<Impl>()) {
+  impl_->options = std::move(options);
+  impl_->workspace_root = impl_->options.workspace_root;
+  impl_->ephemeral = impl_->options.ephemeral;
+  impl_->delegated = impl_->options.delegated;
+  impl_->default_agent_override = impl_->options.default_agent;
+  impl_->turn_cancel = impl_->options.cancel_token;
+  impl_->turn_deadline = impl_->options.deadline;
+  impl_->config_path = impl_->options.config_path;
+
+  impl_->agent_manager = std::move(agent_manager);
+  impl_->command_router = std::move(command_router);
+  impl_->executor = std::move(executor);
+  impl_->http_client = std::move(http_client);
+}
+
 Runtime::~Runtime() = default;
 
 void Runtime::SetWorkspaceRoot(std::filesystem::path root) {
   impl_->workspace_root = std::move(root);
+}
+
+void Runtime::SetAgentManager(std::unique_ptr<AgentManager> agent_manager) {
+  impl_->agent_manager = std::move(agent_manager);
+}
+void Runtime::SetCommandRouter(std::unique_ptr<CommandRouter> command_router) {
+  impl_->command_router = std::move(command_router);
+}
+void Runtime::SetExecutor(std::unique_ptr<Executor> executor) {
+  impl_->executor = std::move(executor);
+}
+void Runtime::SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client) {
+  impl_->http_client = std::move(http_client);
 }
 
 void Runtime::SetEphemeral(bool ephemeral) { impl_->ephemeral = ephemeral; }
@@ -215,25 +160,49 @@ void Runtime::Initialize(const std::string& config_path) {
 
   const std::string& active_agent = agents_cfg.name;
 
-  impl_->agent_manager = std::make_unique<AgentManager>();
-  impl_->agent_manager->SetActiveAgent(active_agent);
-  impl_->agent_manager->LoadAgentConfigs({agents_cfg});
+  if (!impl_->agent_manager) {
+    impl_->agent_manager = std::make_unique<AgentManager>();
+    impl_->agent_manager->SetActiveAgent(active_agent);
+    impl_->agent_manager->LoadAgentConfigs({agents_cfg});
+  } else {
+    impl_->agent_manager->SetActiveAgent(active_agent);
+    impl_->agent_manager->LoadAgentConfigs({agents_cfg});
+  }
 
-  impl_->command_router = std::make_unique<CommandRouter>(*this);
+  if (!impl_->command_router) {
+    impl_->command_router = std::make_unique<CommandRouter>(*this);
+  }
 
-  impl_->executor = std::make_unique<Executor>();
-  impl_->executor->SetDelegate([this](const Delegation& request) {
-    return Delegate(request);
-  });
-  impl_->executor->SetStopCheck([this] { return StopRequested(); });
-  impl_->http_client = std::make_shared<pu::http::BeastHttpClient>();
+  if (!impl_->executor) {
+    impl_->executor = std::make_unique<Executor>();
+    impl_->executor->SetDelegate([this](const Delegation& request) {
+      return Delegate(request);
+    });
+    impl_->executor->SetStopCheck([this] { return StopRequested(); });
+  }
+
+  if (!impl_->http_client) {
+    impl_->http_client = std::make_shared<pu::http::BeastHttpClient>();
+  }
 
   RebuildToolbox(agents_cfg);
 
+  if (!impl_->session_store) {
+    impl_->session_store = std::make_unique<JsonSessionStore>();
+  }
+
   const auto session_path = impl_->workspace_root / ".pu" / "session.json";
   if (!impl_->ephemeral && std::filesystem::exists(session_path)) {
-    impl_->current_session = LoadSessionFromFile(session_path);
-    if (impl_->current_session != nullptr) impl_->pager.ContinueRankingFrom(HighestRankIn(*impl_->current_session));
+    if (auto loaded = impl_->session_store->Load(session_path)) {
+      impl_->current_session = std::make_shared<Session>(std::move(*loaded));
+      std::size_t highest = 0;
+      for (const session::MessageNode* node : impl_->current_session->Messages().Chain()) {
+        const auto* receipt = std::get_if<session::ToolPayload>(&node->payload);
+        if (receipt == nullptr || !receipt->origin) continue;
+        highest = std::max(highest, receipt->origin->rank);
+      }
+      impl_->pager.ContinueRankingFrom(highest);
+    }
   }
   DefaultSession();
 
@@ -304,14 +273,7 @@ void Runtime::SaveCurrentSession() {
   if (!impl_->current_session || impl_->ephemeral) return;
   if (impl_->current_session->Messages().Graph().Size() == 0) return;
   auto path = impl_->workspace_root / ".pu" / "session.json";
-  std::filesystem::create_directories(path.parent_path());
-  std::ofstream file(path);
-  if (file.is_open()) {
-    auto j = impl_->current_session->Serialize();
-    file << json::PrettyPrint(j);
-  } else {
-    spdlog::warn("Failed to write session file: {}", path.string());
-  }
+  impl_->session_store->Save(path, *impl_->current_session);
 }
 
 bool Runtime::RewindBefore(size_t turn) {
@@ -337,6 +299,10 @@ std::shared_ptr<Session> Runtime::DefaultSession() {
 
 const config::AgentEntry& Runtime::ActiveAgent() const {
   return *impl_->agent_manager->AgentConfig(impl_->agent_manager->ActiveAgentName());
+}
+
+const config::AgentEntry* Runtime::AgentConfig(const std::string& name) const {
+  return impl_->agent_manager->AgentConfig(name);
 }
 
 products::ModelBinding Runtime::ConfiguredModelBinding() const {

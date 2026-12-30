@@ -4,7 +4,7 @@
 #include <vector>
 #include <string>
 
-#include "pu/runtime/runtime.hpp"
+#include "pu/config/agent_manager.hpp"
 
 using namespace pu;
 TEST_CASE("AgentManager AgentNames returns names from configs", "[agent]") {
