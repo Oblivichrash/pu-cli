@@ -43,6 +43,7 @@ add_subdirectory(src/tools/voice)
 add_subdirectory(src/tools)
 add_subdirectory(src/runtime)
 add_subdirectory(src/serve)
+add_subdirectory(src/app)
 add_subdirectory(src/cli)
 
 add_executable(pu

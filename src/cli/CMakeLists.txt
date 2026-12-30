@@ -13,5 +13,6 @@ add_library(pu_cli STATIC
 target_include_directories(pu_cli PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu_cli PUBLIC
     pu_serve
+    pu_app
     Boost::program_options
 )

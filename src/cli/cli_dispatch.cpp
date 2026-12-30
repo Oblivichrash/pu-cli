@@ -13,7 +13,7 @@
 #include "pu/build_config.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
-#include "pu/runtime/runtime.hpp"
+#include "app/runtime_assembler.hpp"
 
 #include "cli/cli_status.hpp"
 
@@ -168,7 +168,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
   }
 
-  pu::Runtime runtime;
+  pu::Runtime runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
 
   if (vm.count("directory") > 0) {
     const std::string dir = vm["directory"].as<std::string>();
