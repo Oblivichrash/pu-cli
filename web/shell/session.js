@@ -2,25 +2,18 @@
 
 "use strict";
 
-async function refreshChainLength() {
-  try {
-    const history = (await fetchJson("/api/history")).messages;
-    if (Array.isArray(history)) PU.chainLength = history.length;
-  } catch (_) {}
-}
-
 function turnOf(el) {
   const turn = Number(el && el.dataset ? el.dataset.turn : NaN);
   return Number.isFinite(turn) && turn > 0 ? turn : 0;
 }
 
 async function loadHistory() {
-  const gen = ++PU.loadHistGen;
   try {
     const history = (await fetchJson("/api/history")).messages;
-    if (gen !== PU.loadHistGen) return;
     if (!Array.isArray(history)) return;
-    for (const turn of groupHistory(history)) {
+    PU.composer.messagesEl.replaceChildren();
+    const turns = groupHistory(history);
+    for (const turn of turns) {
       if (turn.role === "system") {
         createSystemMessage(turn.text);
       } else if (turn.role === "user") {
@@ -31,91 +24,13 @@ async function loadHistory() {
       }
     }
     PU.chainLength = history.length;
-    const replies = groupHistory(history).filter((turn) => turn.role === "assistant" && turn.usage);
+    const replies = turns.filter((turn) => turn.role === "assistant" && turn.usage);
     if (replies.length > 0) showUsage(replies[replies.length - 1].usage);
-  } catch (_) {
-  }
-}
-
-
-function describeSetting(entry) {
-  const shown = entry.value === null || entry.value === undefined ? "—" : String(entry.value);
-  return entry.source === "session" ? `${shown} (this session)` : `${shown} (from the agent)`;
-}
-
-function settingControl(entry) {
-  let control;
-  if (entry.type === "enum" && entry.name === "reasoning_effort") {
-    control = document.createElement("select");
-    for (const level of reasoningLevelsNow()) {
-      const option = document.createElement("option");
-      option.value = level;
-      option.textContent = level;
-      control.appendChild(option);
-    }
-    control.value = entry.value === null || entry.value === undefined ? "auto" : String(entry.value);
-  } else {
-    control = document.createElement("input");
-    control.type = "number";
-    control.step = entry.type === "float" ? "0.1" : "1";
-    control.value = entry.value === null || entry.value === undefined ? "" : String(entry.value);
-    control.placeholder = entry.agent_value === null || entry.agent_value === undefined
-        ? "none" : String(entry.agent_value);
-  }
-  control.dataset.setting = entry.name;
-  control.title = describeSetting(entry);
-  control.disabled = PU.isStreaming;
-  control.addEventListener("change", () => setSetting(entry.name, control));
-  return control;
-}
-
-function renderSettings(settings) {
-  PU.composer.settings = Array.isArray(settings) ? settings : [];
-  const rows = PU.composer.settingsRows;
-  if (!rows) return;
-  rows.replaceChildren();
-  const modelOwned = new Set(["temperature", "max_tokens", "reasoning_effort", "reasoning_budget"]);
-  for (const entry of PU.composer.settings) {
-    if (modelOwned.has(entry.name)) continue;
-    const row = document.createElement("label");
-    row.className = "field";
-    const label = document.createElement("span");
-    label.textContent = entry.name.replace(/_/g, " ");
-    row.appendChild(label);
-    row.appendChild(settingControl(entry));
-    rows.appendChild(row);
-  }
-  renderStatusBar();
-}
-
-async function setSetting(name, control) {
-  let value = control.value;
-  if (control.type === "number") {
-    value = control.value.trim() === "" ? null : Number(control.value);
-  }
-  try {
-    const data = await postJson("/api/settings", { name, value });
-    if (!data.success) {
-      showNotice(`Setting ${name} was refused: ${data.error || "unknown error"}`);
-      return;
-    }
-    renderSettings(data.settings);
-    renderUsageTotal(data.usage_total);
-  } catch (e) {
-    showNotice(`Setting ${name} could not be set: ${e.message}`);
-  }
-}
-
-async function resetSettings() {
-  try {
-    const data = await postJson("/api/settings/reset", {});
-    if (!data.success) {
-      showNotice(`Settings could not be reset: ${data.error || "unknown error"}`);
-      return;
-    }
-    renderSettings(data.settings);
-  } catch (e) {
-    showNotice(`Settings could not be reset: ${e.message}`);
+    renderAgentStatus();
+    PU.historyLoaded = true;
+  } catch (error) {
+    console.error("loadHistory error:", error);
+    showNotice("Could not load conversation history.");
   }
 }
 
@@ -126,22 +41,25 @@ async function loadSession() {
     const label = document.getElementById("server-current");
     if (label && data.server) label.textContent = data.server.name || "";
     setModelBindingLabel(data.product, data.model_binding_model, data.model_binding_address);
-    setContextWindow(data.product, data.model_binding_model, data.context_window);
-    renderContextBar();
-    renderSettings(data.settings);
-    renderUsageTotal(data.usage_total);
+    setSessionContextWindow(data.context_window);
+    PU.sessionOverrides = {};
+    if (data.reasoning_effort_override !== undefined) {
+      PU.sessionOverrides.reasoning_effort = data.reasoning_effort_override;
+    }
+    if (data.reasoning_budget_override !== undefined) {
+      PU.sessionOverrides.reasoning_budget = data.reasoning_budget_override;
+    }
     renderToolList(data.tools);
-    renderStatusBar();
+    renderAgentStatus();
+    renderBindingFacts();
   } catch (_) {}
 }
 
 async function requestCatalogue(product, protocol) {
   if (!product) return null;
   const key = product + "\u0000" + protocol;
-  if (!PU.modelCache) PU.modelCache = new Map();
   const cached = PU.modelCache.get(key);
   if (cached) return cached;
-  if (!PU.cataloguePending) PU.cataloguePending = new Map();
   const inFlight = PU.cataloguePending.get(key);
   if (inFlight) return inFlight;
   const asked = (async () => {
@@ -151,27 +69,24 @@ async function requestCatalogue(product, protocol) {
       const models = (reply.models || []).map((m) => (typeof m === "string" ? {id: m} : m));
       const entry = { models, error: reply.error || "" };
       if (!entry.error) PU.modelCache.set(key, entry);
-      settleCatalogue(key, entry.error || "");
+      settleCatalogue(key);
       return entry;
     } catch (e) {
       console.error("loadModels error:", e);
       const error = String(e && e.body && e.body.error ? e.body.error
         : (e && e.message ? e.message : e));
-      settleCatalogue(key, error);
+      settleCatalogue(key);
       return { models: [], error };
     }
   })();
   PU.cataloguePending.set(key, asked);
-  renderStatusTitles();
+  renderAgentStatus();
   return asked;
 }
 
-function settleCatalogue(key, error) {
+function settleCatalogue(key) {
   PU.cataloguePending.delete(key);
-  if (!PU.catalogueFailed) PU.catalogueFailed = new Map();
-  if (error) PU.catalogueFailed.set(key, error);
-  else PU.catalogueFailed.delete(key);
-  renderStatusTitles();
+  renderAgentStatus();
 }
 
 function offeredModel(entry) {
@@ -190,10 +105,7 @@ function offeredModel(entry) {
 
 function modelQueryRoute(product) {
   const { protocolSelect } = PU.composer;
-  const protocolField = document.getElementById("protocol-field");
-  if (protocolSelect && protocolField && !protocolField.hidden && protocolSelect.value) {
-    return protocolSelect.value;
-  }
+  if (protocolSelect && protocolSelect.value) return protocolSelect.value;
   return productDefaultProtocol(product);
 }
 
@@ -208,22 +120,13 @@ async function loadModelsFor(product, protocol) {
   }
   const entry = await requestCatalogue(product, route);
   if (!entry) return null;
-  pumpCatalogue();
   const shownProduct = productSelect ? productSelect.value : PU.productShown;
   if (product !== shownProduct) return entry;
   if (route !== modelQueryRoute(product)) return entry;
   if (loadSeq !== PU.modelLoadSeq) return entry;
-  renderModels(entry.models, PU.modelBindingModelShown, entry.error);
+  if (entry.error) setModelBindingError(entry.error);
   fillModelChoices(entry.models, offeredModel(entry), entry.error, false);
   return entry;
-}
-
-function pumpCatalogue() {
-  const wanted = PU.catalogueWanted;
-  if (!wanted || !wanted.product || !wanted.protocol) return;
-  if (PU.cataloguePumped === wanted.product + "\u0000" + wanted.protocol) return;
-  PU.cataloguePumped = wanted.product + "\u0000" + wanted.protocol;
-  loadModelsFor(wanted.product, wanted.protocol);
 }
 
 async function loadEndpoints() {
@@ -234,12 +137,12 @@ async function loadEndpoints() {
     ]);
     refreshAttachCapabilities();
     if (!answer.success) {
-      setModelBindingError(answer.error || "The endpoint in force could not be read.");
+      setModelBindingError(answer.error || "Could not read the model binding in force.");
       return;
     }
     const binding = answer.model_binding || {};
     const products = catalogue.success ? catalogue.products || [] : [];
-    if (!catalogue.success) setModelBindingError(catalogue.error || "The product list could not be read.");
+    if (!catalogue.success) setModelBindingError(catalogue.error || "Could not read the product list.");
     if (catalogue.success && catalogue.default_protocols) {
       PU.productDefaultProtocols = catalogue.default_protocols;
     }
@@ -255,11 +158,13 @@ async function loadEndpoints() {
       reasoning_effort: binding.reasoning_effort === undefined ? "auto" : binding.reasoning_effort,
       reasoning_budget: binding.reasoning_budget === undefined ? null : binding.reasoning_budget,
     };
-    renderModelBindingChoices(binding.product, products, binding.model, null, "", binding.address,
-                         binding.protocol || "");
-    renderStatusTitles();
-    PU.catalogueWanted = { product: PU.productShown, protocol: PU.protocolShown };
-    pumpCatalogue();
+
+    renderModelBindingChoices(binding.product, products, binding.model, binding.address,
+                              binding.protocol || "");
+    renderAgentStatus();
+    renderMicButton();
+    renderBindingFacts();
+    loadModelsFor(PU.productShown, PU.protocolShown);
   } catch (e) {
     console.error("loadEndpoints error:", e);
     setModelBindingError(String(e && e.message ? e.message : e));
@@ -281,19 +186,12 @@ function renderProducts(products, product) {
   if (PU.productShown) productSelect.value = PU.productShown;
 }
 
-function renderModels(models, current, error) {
-  if (current) PU.modelBindingModelShown = current;
-  if (Array.isArray(models)) PU.modelsShown = models.slice();
-  setModelBindingError(error || "");
-}
-
-function renderModelBindingChoices(product, products, model, models, modelError, address, protocol) {
+function renderModelBindingChoices(product, products, model, address, protocol) {
   renderProducts(products, product);
   PU.protocolShown = protocol || "";
-  PU.modelBindingProtocolShown = protocol || "";
   renderProtocolChoices(product, PU.protocolShown);
   if (model) PU.modelBindingModelShown = model;
-  renderModels(models, model, modelError);
+  setModelBindingError("");
   setModelBindingLabel(product, null, address === undefined ? "" : address);
 }
 
@@ -321,25 +219,12 @@ function routeAddress(product, protocol) {
   return "";
 }
 
-function protocolSummary(route) {
-  if (!route || !route.capabilities) return "";
-  const c = route.capabilities;
-  const parts = [];
-  if (c.structured_output) parts.push("structured output");
-  if (c.file_input) parts.push("files");
-  if (c.image_input) parts.push("images");
-  if (c.tool_calls) parts.push("tools");
-  if (c.server_state) parts.push("remote continuation");
-  return parts.join(", ");
-}
-
 function renderProtocolChoices(product, protocol) {
   const field = document.getElementById("protocol-field");
   const { protocolSelect } = PU.composer;
   const routes = productRoutes(product);
   const protocols = protocolNames(product);
   if (!field || !protocolSelect) return;
-  field.hidden = protocols.length <= 1;
   const drawn = Array.from(protocolSelect.options, (o) => o.value).join("\n");
   if (drawn !== protocols.join("\n")) {
     protocolSelect.textContent = "";
@@ -348,10 +233,91 @@ function renderProtocolChoices(product, protocol) {
   if (protocols.includes(protocol)) protocolSelect.value = protocol;
   else protocolSelect.value = protocols.length > 0 ? protocols[0] : "";
 
-  const note = document.getElementById("protocol-note");
-  if (note) {
-    const route = routes.find((item) => item.protocol === protocolSelect.value);
-    note.textContent = route ? protocolSummary(route) : "";
+  renderRouteFacts();
+}
+
+function setVoiceError(message) {
+  const el = document.getElementById("voice-error");
+  if (!el) return;
+  el.textContent = message || "";
+  el.hidden = !message;
+}
+
+function setWebSearchError(message) {
+  const el = document.getElementById("web-search-error");
+  if (!el) return;
+  el.textContent = message || "";
+  el.hidden = !message;
+}
+
+async function loadWebSearch() {
+  const data = await fetchJson("/api/web-search");
+  const web = data.web_search || {};
+  const address = document.getElementById("web-search-address");
+  const path = document.getElementById("web-search-path");
+  const apiKey = document.getElementById("web-search-api-key");
+  if (address) address.value = web.address || "";
+  if (path) path.value = web.path || "";
+  if (apiKey) apiKey.value = web.api_key || "";
+  renderWebSearchFacts(web);
+}
+
+async function saveWebSearch() {
+  const payload = {
+    address: fieldValue("web-search-address").trim(),
+    path: fieldValue("web-search-path").trim(),
+    api_key: fieldValue("web-search-api-key").trim(),
+  };
+  try {
+    const data = await postJson("/api/web-search", payload);
+    if (!data.success) {
+      setWebSearchError(data.error || "Could not save the web search settings.");
+      return false;
+    }
+    renderWebSearchFacts(data.web_search || {});
+    setWebSearchError("");
+    return true;
+  } catch (e) {
+    setWebSearchError((e && e.body && e.body.error) || (e && e.message) || String(e));
+    return false;
+  }
+}
+
+async function loadTranscription() {
+  const data = await fetchJson("/api/transcription");
+  const voice = data.transcription || {};
+  const address = document.getElementById("voice-address");
+  const path = document.getElementById("voice-path");
+  const model = document.getElementById("voice-model");
+  if (address) address.value = voice.address || "";
+  if (path) path.value = voice.path || "";
+  if (model) model.value = voice.model || "";
+  PU.transcriptionAvailable = voice.available === true;
+  renderVoiceFacts(voice);
+  renderMicButton();
+}
+
+async function saveTranscription() {
+  const payload = {
+    address: fieldValue("voice-address").trim(),
+    path: fieldValue("voice-path").trim(),
+    model: fieldValue("voice-model").trim(),
+  };
+  try {
+    const data = await postJson("/api/transcription", payload);
+    if (!data.success) {
+      setVoiceError(data.error || "Could not save the voice input settings.");
+      return false;
+    }
+    const voice = data.transcription || {};
+    PU.transcriptionAvailable = voice.available === true;
+    renderVoiceFacts(voice);
+    renderMicButton();
+    setVoiceError("");
+    return true;
+  } catch (e) {
+    setVoiceError((e && e.body && e.body.error) || (e && e.message) || String(e));
+    return false;
   }
 }
 
@@ -378,15 +344,14 @@ async function saveSettings() {
     setModelBindingError("Pick a product.");
     return false;
   }
-  const protocol = protocolSelect && !document.getElementById("protocol-field").hidden
-    ? protocolSelect.value : productDefaultProtocol(product);
+  const protocol = protocolSelect ? protocolSelect.value : productDefaultProtocol(product);
   const address = addressInput ? addressInput.value.trim() : "";
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const model = PU.modelTyped ? (typed ? typed.value.trim() : "") : (menu ? menu.value.trim() : "");
   if (!model) {
     modelError(PU.modelTyped
-      ? "Name a model: this account's catalogue is empty, so nothing is listed to pick."
+      ? "Type a model ID: this account returned no model list, so nothing is offered to pick."
       : "Pick a model from the list.");
     return false;
   }
@@ -402,7 +367,9 @@ async function saveSettings() {
   };
   for (const [key, text] of Object.entries(numeric)) {
     if (text === "") {
-      payload[key] = key === "temperature" ? 0.7 : null;
+      // context_window lives in agents.json; an empty input leaves the file's
+      // value alone rather than trying to clear a required key.
+      if (key !== "context_window") payload[key] = key === "temperature" ? 0.7 : null;
       continue;
     }
     const value = Number(text);
@@ -412,12 +379,17 @@ async function saveSettings() {
     }
     payload[key] = value;
   }
+  // Name only the control this route reads. The server refuses a key the route
+  // does not carry, and a hidden row says nothing about the route: the rows are
+  // drawn from the route list, so the body is built from the same list.
+  const route = productRoutes(product).find((item) => item.protocol === protocol);
+  const control = route ? route.reasoning_control : "none";
   const effort = document.getElementById("md-reasoning-effort");
-  if (effort && !effort.parentElement.hidden) {
+  if (control === "effort" && effort) {
     payload.reasoning_effort = effort.value === "auto" ? null : effort.value;
   }
   const budget = document.getElementById("md-reasoning-budget");
-  if (budget && !budget.parentElement.hidden) {
+  if (control === "budget" && budget) {
     const text = budget.value.trim();
     payload.reasoning_budget = text === "" ? null : Number(text);
     if (text !== "" && (!Number.isFinite(payload.reasoning_budget) || payload.reasoning_budget <= 0)) {

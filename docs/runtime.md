@@ -108,7 +108,7 @@ Each stored node is rendered into one `ChatMessage` on the way out ([`request.hp
 
 ### A model that refuses a sampling key
 
-A sampling key belongs to the model, not to the model binding: the model binding carries the value the reader chose, and a model may fix one of them and refuse the rest. NVIDIA's `moonshotai/kimi-k3.1-pro` fixes `top_p` at 0.95 and answers `400` for any other value. The native refusals are in [design/reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md#sampling-keys-a-model-fixes).
+A sampling key belongs to the model, not to the model binding: the model binding carries the value the reader chose, and a model may fix one of them and refuse the rest. When a provider answers `400` naming one of the keys the request carried, the turn is replayed without that key and the reader is told which key and why.
 
 The catalogue says nothing about it -- the model entry carries the window and the modalities, and no sampling key -- so the refusal is the only place the fact is readable. When a provider answers `400` and the message names one of the keys the request carried, the turn is replayed without that key and the reader is told which key and why. The key stays out for the rest of the turn.
 
@@ -212,19 +212,13 @@ Implemented. The handle is memory, not transcript. The local session is the conv
 A `responses` route may continue from the server's state: the handle one round earns is the next round's prefix, so a turn sends `previous_response_id` and only the input that follows the last assistant item. `instructions` is sent every turn — the system prompt is agent configuration, not remote state.
 
 - `Session` holds one `Continuation` — the `response_id` and the endpoint fingerprint it answers for. Never serialized; a restart replays.
-- `Runtime` hands the slot to a turn only when the route's `server_state` capability is set. A route may override the protocol default, as `nim/responses` does, and `Runtime` clears the slot on endpoint switch, agent switch, and rewind.
+- `Runtime` hands the slot to a turn only when the route's `server_state` capability is set. A route may override the protocol default, and `Runtime` clears the slot on endpoint switch, agent switch, and rewind.
 - `Executor` offers the handle when the fingerprint names the endpoint in force, and stores each reply's `response_id` back. A failed round clears it.
 - `ResponsesProvider` is the only code that reads or writes the field on the wire.
 
-A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle. Whether a failure counts as a refusal of the handle is the product's own rule, carried by its `RouteAdapter::RefusesContinuation`: the generic streaming layer asks the route rather than guessing from any `system_error`. `remote_state_refused` on `ChatResult` / `ExecutionResult` is the resulting protocol-neutral telemetry, not a NIM-only flag.
+A product that refuses the handle — expired, or never implemented — costs one attempt: the provider replays the local history whole, and the reply earned that way earns no handle. Whether a failure counts as a refusal of the handle is the product's own rule, carried by its `RouteAdapter::RefusesContinuation`: the generic streaming layer asks the route rather than guessing from any `system_error`. `remote_state_refused` on `ChatResult` / `ExecutionResult` is the resulting protocol-neutral telemetry.
 
-| Product | `previous_response_id` | Behavior |
-|---|---|---|
-| openai | yes | The protocol's own; state is stored server-side |
-| nim | no | 501 `previous_response_id is not supported`; the route declares `server_state = false` and never sends the handle. A model the product does not route there answers 404 |
-| deepseek | no | The field is accepted but ignored and the reply carries `previous_response_id: null`; the route declares `server_state = false` and never sends the handle |
-| workbuddy | — | No route declares either protocol for this product; the declared route is chat completions |
-| others | — | The protocol has no such field |
+A route that does not support the field declares `server_state = false` and never sends the handle; a refusal answers `501`.
 
 ## Toolbox & MCP lifecycle
 

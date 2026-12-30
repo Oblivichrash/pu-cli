@@ -57,8 +57,19 @@ const ProtocolSpec& ResponsesSpec() {
                        .structured_output = true,
                        .reasoning = true,
                        .usage = true,
-                       .server_state = true},
+                       .server_state = true,
+                       .tool_arguments = llm::ToolArgumentsEncoding::kJsonString,
+                       .tool_schema_format =
+                           ProtocolCapabilities::ToolSchemaFormat::kFlat},
       .reply = kReply,
+      .reasoning_wire = {
+          .effort_field = "reasoning",
+          .effort_encoding = ProtocolSpec::ReasoningWire::EffortEncoding::kObjectEffort,
+          .supports_budget = false,
+      },
+      .system_prompt_location = ProtocolSpec::SystemPromptLocation::kInstructions,
+      .max_tokens_field = "max_output_tokens",
+      .stop_field = "stop",
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
   };

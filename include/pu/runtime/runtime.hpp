@@ -126,10 +126,17 @@ class Runtime {
   bool RewindBefore(size_t turn);
 
   products::ModelBinding CurrentModelBinding() const;
+  const config::TranscriptionConfig& CurrentTranscription() const;
+  config::TranscriptionPatch CurrentTranscriptionPatch() const;
+  void SetTranscription(const config::TranscriptionPatch& patch);
+
+  const config::WebSearchConfig& CurrentWebSearch() const;
+  config::WebSearchPatch CurrentWebSearchPatch() const;
+  void SetWebSearch(const config::WebSearchPatch& patch);
 
   std::optional<products::ReasoningEffort> CurrentReasoningEffort() const;
   std::optional<int> CurrentReasoningBudget() const;
-  int ContextWindow() const;
+  std::optional<int> ContextWindow() const;
   // What the catalogue says about the model in force: the entry named by the binding,
   // read from the product's catalogue when it can be reached, and all-unstated when it
   // cannot. Cached for the binding it was read for.

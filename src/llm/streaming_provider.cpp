@@ -5,7 +5,6 @@
 #include "pu/core/retry.hpp"
 #include <system_error>
 #include "llm/streaming_provider.hpp"
-#include "pu/core/status_error.hpp"
 
 #include "pu/core/json.hpp"
 #include "core/sse_parser.hpp"
@@ -48,12 +47,18 @@ std::string RefusedSamplingKey(std::string_view message, const std::string& body
   const boost::json::object* fields = parsed->if_object();
   if (fields == nullptr) return "";
 
+  // A refusal that names two or more sampling keys is not guessed at: the
+  // build does not pick which one the model wanted changed.
+  int named_in_message = 0;
+  for (const std::string_view key : kSamplingKeys) {
+    if (message.find(key) != std::string_view::npos) ++named_in_message;
+  }
+  if (named_in_message >= 2) return "";
+
   std::string named;
   for (const std::string_view key : kSamplingKeys) {
     if (!fields->contains(boost::json::string_view(key))) continue;
     if (message.find(key) == std::string_view::npos) continue;
-    // Two keys named is a refusal the build does not read: it does not guess
-    // which one the model wanted changed.
     if (!named.empty()) return "";
     named = std::string(key);
   }
@@ -299,7 +304,7 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
 
   try {
     co_await send(body);
-  } catch (const http::StatusError& e) {
+  } catch (const std::system_error& e) {
     if (delivered_this_attempt_ || saw_data_event_) throw;
 
     if (request.previous_response_id && RefusesContinuation(e)) {
@@ -311,22 +316,6 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
     } else {
       throw;
     }
-
-  } catch (const std::system_error& e) {
-    if (delivered_this_attempt_ || saw_data_event_) throw;
-    if (request.previous_response_id) throw;
-
-    const std::string key = RefusedSamplingKey(e.what(), body);
-    if (key.empty()) throw;
-
-    refused_keys_.push_back(key);
-    notice_ = "The model refused " + key + "; the turn went without it. " + e.what();
-    spdlog::warn("{} refused {}; the turn goes without it", LogTag(), key);
-    acc_ = Accumulators{};
-    ResetTurnState();
-    text_start_pending_ = false;
-    text_start_pending_id_.clear();
-    refused_key = true;
   }
   if (refused_key) {
     co_await send(WithoutKeys(body, refused_keys_));
@@ -360,7 +349,7 @@ boost::asio::awaitable<ChatResult> StreamingProvider::ChatAsync(
     bool replay = false;
     try {
       std::rethrow_exception(failure);
-    } catch (const http::StatusError& e) {
+    } catch (const std::system_error& e) {
       if (!request.previous_response_id || delivered_this_turn_ ||
           !RefusesContinuation(e)) {
         throw;
@@ -391,18 +380,7 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
   const int attempts = std::max(1, retry_.max_attempts);
   for (int i = 0;; ++i) {
     std::optional<std::chrono::milliseconds> delay;
-    auto should_retry = [&](const std::system_error& e,
-                            const std::string& retry_after,
-                            const std::string& body) -> bool {
-      auto asked = core::AskedRetryDelay(retry_after);
-      if (!asked.has_value() && !body.empty()) {
-        asked = llm::ParseUpstreamFailure(body).retry_after;
-      }
-      if (asked.has_value()) {
-        if (i + 1 >= attempts || delivered_this_turn_) return false;
-        delay = asked;
-        return true;
-      }
+    auto should_retry = [&](const std::system_error& e) -> bool {
       if (delivered_this_turn_) return false;
       const std::error_code& code = e.code();
       const bool retryable =
@@ -423,10 +401,8 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
     try {
       co_await AttemptAsync(request, ioc, cancel_token);
       co_return;
-    } catch (const http::StatusError& e) {
-      if (!should_retry(e, e.retry_after(), e.body())) throw;
     } catch (const std::system_error& e) {
-      if (!should_retry(e, {}, {})) throw;
+      if (!should_retry(e)) throw;
     }
     if (delay.has_value() && delay->count() > 0) {
       boost::asio::steady_timer timer(ioc);

@@ -42,7 +42,7 @@ TEST_CASE("A command the policy parks for approval is refused when nobody can an
           "[tools][refusal]") {
   const config::SecurityPolicy policy = PolicyNaming("my_script");
   ToolContext ctx = ContextNeedingApproval(policy);
-  tools::BashTool tool(policy.sandbox_root, Store());
+  tools::BashTool tool(*policy.sandbox_root, Store());
 
   const std::string raw = tool.Execute(boost::json::object{{"command", "my_script --go"}}, ctx);
 
@@ -56,7 +56,7 @@ TEST_CASE("A command the policy parks for approval is refused when nobody can an
 TEST_CASE("The same policy leaves a command it does not name alone", "[tools][refusal]") {
   const config::SecurityPolicy policy = PolicyNaming("my_script");
   ToolContext ctx = ContextNeedingApproval(policy);
-  tools::BashTool tool(policy.sandbox_root, Store());
+  tools::BashTool tool(*policy.sandbox_root, Store());
 
   const std::string raw = tool.Execute(boost::json::object{{"command", "true"}}, ctx);
   const tools::ToolResult parsed = tools::ParseToolResult(raw);

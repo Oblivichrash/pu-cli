@@ -71,10 +71,11 @@ boost::json::value BashTool::ParametersSchema() const {
 
 std::size_t BashTool::PageLines(const boost::json::value& args) const {
   const config::Budget budget = pager_.budget();
+  const std::size_t default_page_lines = budget.page_lines.value_or(80);
   std::size_t lines =
-      json::OptionalOrDefault<std::size_t>(args, "limit").value_or(budget.page_lines);
-  if (lines == 0) lines = budget.page_lines;
-  return std::min(lines, budget.max_lines);
+      json::OptionalOrDefault<std::size_t>(args, "limit").value_or(default_page_lines);
+  if (lines == 0) lines = default_page_lines;
+  return std::min(lines, budget.max_lines.value_or(400));
 }
 
 std::string BashTool::SourceKey(const std::string& command) const {
@@ -86,7 +87,7 @@ std::string BashTool::SourceKey(const std::string& command) const {
 
 std::string BashTool::PageResult(const Buffer& buffer, const Anchor& anchor,
                                  std::size_t lines) const {
-  const Page page = Read(buffer, anchor, lines, pager_.budget().page_bytes);
+  const Page page = Read(buffer, anchor, lines, pager_.budget().page_bytes.value_or(16384));
   const core::Verdict& verdict = buffer.verdict();
   boost::json::object extra = Envelope(buffer, page);
   return MakeToolResultJson(verdict.ok, page.text, verdict.error, verdict.exit_code, false,
@@ -112,7 +113,7 @@ std::string BashTool::RunAndPage(const std::string& command, const Anchor& ancho
   const pu::CancellationToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancellationToken::None();
   const config::Budget budget = pager_.budget();
 
-  auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes,
+  auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes.value_or(262144),
                        anchor.from_end() ? core::Keep::kEnd : core::Keep::kHead);
 
   if (ran.verdict.stopped && !approval_note.empty()) {
@@ -181,10 +182,11 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
                        "`query` to search only if you meant to read the last output.");
   }
 
-  if (ctx.security != nullptr && ctx.security->max_command_length > 0 &&
-      command.size() > ctx.security->max_command_length) {
+  if (ctx.security != nullptr && ctx.security->max_command_length.has_value() &&
+      *ctx.security->max_command_length > 0 &&
+      command.size() > *ctx.security->max_command_length) {
     return MakeRefusal("command exceeds maximum allowed length (" +
-                  std::to_string(ctx.security->max_command_length) + ")");
+                  std::to_string(*ctx.security->max_command_length) + ")");
   }
 
   if (ctx.security != nullptr && !ctx.security->forbidden_patterns.empty() &&

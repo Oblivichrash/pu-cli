@@ -20,6 +20,7 @@ add_executable(pu_tests
     unit/test_read_file.cpp
     unit/test_reasoning.cpp
     unit/test_model_binding_resolution.cpp
+    unit/test_nim_messages.cpp
     unit/test_bash_tool.cpp
     unit/test_billing.cpp
     unit/test_capabilities.cpp
@@ -77,6 +78,8 @@ add_executable(pu_tests
     unit/test_session_schema.cpp
     unit/test_session_conversation_ids.cpp
     unit/test_sse.cpp
+    unit/test_web_search.cpp
+    unit/test_tool_argument_parser.cpp
     unit/test_stream_empty.cpp
     unit/test_transcript_chain.cpp
     unit/test_speech.cpp

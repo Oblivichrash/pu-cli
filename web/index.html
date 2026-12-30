@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,11 +17,13 @@
     <div class="brand">· 朴 ·</div>
 
     <div class="header-servers">
+      <span id="conn-dot" class="conn-dot" title="Connection"></span>
       <span id="server-current" class="server-current" title="The workspace this page is talking to">—</span>
+      <span id="conn-text" class="conn-text">connecting</span>
     </div>
     <div class="header-right">
 
-      <button id="config-open" title="Choose the endpoint and this session's settings" aria-label="Configure agent">
+      <button id="config-open" title="Settings" aria-label="Open settings">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -42,171 +44,433 @@
           <span class="approval-label">Run this command?</span>
           <button id="approval-command" class="approval-command" title="Show the whole command"></button>
         </div>
-        <input id="approval-note" placeholder="Optional note for the model…">
-        <div class="approval-actions">
-          <button id="approval-deny">Deny <kbd>Esc</kbd></button>
-          <button id="approval-allow">Approve <kbd>Enter</kbd></button>
+        <input id="approval-note" class="line" placeholder="Optional note for the model…">
+        <div class="actions">
+          <button id="approval-deny" class="btn">Deny <kbd>Esc</kbd></button>
+          <button id="approval-allow" class="btn btn-primary">Approve <kbd>Enter</kbd></button>
         </div>
       </div>
 
       <div id="composer">
 
-
         <div id="attach-strip" hidden></div>
-        <div id="composer-row">
+        <div id="composer-shell">
 
-          <button id="attach" type="button" aria-label="Attach a file" title="Attach an image or a file">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-            </svg>
-          </button>
+          <div id="composer-identity">
+            <!-- One .agent-entry per agent model. The first one is the binding in
+                 force; further entries are added when several agents are
+                 configured at once, so nothing here is a fixed single id. -->
+            <div class="agent-entry" data-agent-index="0">
+              <button class="composer-btn agent-btn agent-open" type="button" aria-label="Model settings"
+                      aria-describedby="agent-hover-0">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="8" r="4"/>
+                  <path d="M4 21a8 8 0 0 1 16 0"/>
+                </svg>
+                <span class="agent-badge" aria-hidden="true"></span>
+              </button>
+              <div class="tip agent-hover" id="agent-hover-0" role="tooltip">
+                <dl class="tip-rows">
+                  <div class="agent-hover-row"><dt>Product</dt><dd class="agent-hover-product">—</dd></div>
+                  <div class="agent-hover-row"><dt>Model</dt><dd class="agent-hover-model">—</dd></div>
+                  <div class="agent-hover-row agent-hover-context" hidden><dt>Context</dt><dd class="agent-hover-context-value">—</dd></div>
+                </dl>
+              </div>
+            </div>
+          </div>
 
+          <div id="composer-row" class="line">
+            <button id="attach" class="composer-btn" type="button" aria-label="Add attachment" title="Add an image or a file">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 4v16"/>
+                <path d="M4 12h16"/>
+              </svg>
+            </button>
 
-          <input id="attach-file" type="file" multiple hidden>
-          <textarea id="input" rows="1" placeholder="Type a message… (Enter to send, Shift+Enter for newline)" autofocus></textarea>
+            <button id="mic" class="composer-btn" type="button" aria-label="Record voice" title="Record voice" hidden>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <path d="M12 19v3"/>
+              </svg>
+            </button>
 
-          <button id="send" aria-label="Send" title="Send (Enter)">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path class="icon-send" d="m5 12 7-7 7 7"/>
-              <path class="icon-send" d="M12 19V5"/>
+            <input id="attach-file" type="file" multiple hidden>
+            <textarea id="input" rows="1" placeholder="Message…" autofocus></textarea>
 
-              <path class="icon-stop" d="M6 6h12v12H6z" hidden/>
-            </svg>
-          </button>
+            <button id="send" class="composer-btn" aria-label="Send" title="Send (Enter)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path class="icon-send" d="m5 12 7-7 7 7"/>
+                <path class="icon-send" d="M12 19V5"/>
+
+                <path class="icon-stop" d="M6 6h12v12H6z" hidden/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </main>
 
-  </div>
-
-  <div id="status-bar">
-    <span class="status-item">
-      <span id="conn-dot" class="conn-dot" title="Connection"></span>
-      <span id="conn-text">connecting</span>
-    </span>
-    <span class="status-item" id="status-product"
-          title="The product that answers">—</span>
-    <span class="status-sep" aria-hidden="true">/</span>
-    <span class="status-item" id="status-model"
-          title="The model that answers">—</span>
-    <span class="status-right">
-      <span class="status-item" id="status-tools" title="Tools this agent can reach">—</span>
-
-      <span class="status-item usage" id="status-usage" title="What this session has spent">
-        <span id="usage-text">—</span>
-        <span class="usage-bar" aria-hidden="true"><span id="usage-fill"></span></span>
-      </span>
-    </span>
-  </div>
-
-  <dialog id="config-dialog" aria-labelledby="config-title">
-    <form method="dialog" class="config-head">
-      <div id="config-title" class="config-title">Agent configuration</div>
-      <button type="submit" class="config-close" title="Close (Esc)" aria-label="Close">✕</button>
-    </form>
-
-    <div class="config-body">
-
-      <section class="config-section">
-        <div class="panel-title">Where the conversation goes</div>
-        <label class="field">
-          <span>Product</span>
-          <select id="product-select"></select>
-        </label>
-        <label class="field" id="protocol-field" hidden>
-          <span>Protocol</span>
-          <select id="protocol-select"></select>
-          <small id="protocol-note"></small>
-        </label>
-        <label class="field">
-          <span>Address</span>
-          <input id="model-binding-address" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="leave blank to use the product's own">
-        </label>
-        <div id="gw-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Model</div>
-        <label class="field" id="md-name-field">
-          <span>Name</span>
-          <select id="md-name"></select>
-        </label>
-        <label class="field" id="md-typed-field" hidden>
-          <span>Type a name</span>
-          <input id="md-typed" type="text" spellcheck="false" autocomplete="off"
-                 placeholder="a model this product serves">
-        </label>
-        <small id="md-loading" hidden>Reading this product's catalogue…</small>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">How it answers</div>
-        <label class="field">
-          <span>Temperature</span>
-          <input id="md-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.7">
-        </label>
-        <label class="field">
-          <span>Reasoning effort</span>
-          <select id="md-reasoning-effort">
-            <option value="auto">auto (the product decides)</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>Reasoning budget</span>
-          <input id="md-reasoning-budget" type="number" min="1" step="1" placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Max tokens</span>
-          <input id="md-max-tokens" type="number" min="1" step="1" placeholder="no cap">
-        </label>
-        <label class="field">
-          <span>Top P</span>
-          <input id="md-top-p" type="number" min="0.01" max="1" step="0.01"
-                 placeholder="the product's own">
-        </label>
-        <label class="field">
-          <span>Frequency penalty</span>
-          <input id="md-frequency-penalty" type="number" min="-2" max="2" step="0.01"
-                 placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Presence penalty</span>
-          <input id="md-presence-penalty" type="number" min="-2" max="2" step="0.01"
-                 placeholder="unset">
-        </label>
-        <label class="field">
-          <span>Seed</span>
-          <input id="md-seed" type="number" step="1" placeholder="not pinned">
-        </label>
-        <label class="field">
-          <span>Context window</span>
-          <input id="md-context-window" type="number" min="1" step="1"
-                 placeholder="whatever the model holds">
-        </label>
-        <div id="md-error" class="model-binding-error" hidden></div>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Session settings</div>
-
-        <div id="settings-rows"></div>
-        <button id="settings-reset" type="button" title="Drop this session's changes and go back to the agent's configuration">
-          Reset to the agent's configuration
+    <section id="model-page" hidden aria-labelledby="model-page-title">
+      <div class="page-head">
+        <button type="button" class="page-back" title="Back to chat (Esc)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          Back to chat
         </button>
-      </section>
-
-      <section class="config-section">
-        <div class="panel-title">Tools</div>
-        <ul id="panel-tools" class="tool-list"></ul>
-      </section>
-      <div class="product-actions">
-        <button id="config-save" type="button" class="product-button product-button-primary">Save</button>
+        <div class="page-title" id="model-page-title">Model</div>
+        <div class="page-subtitle">Choose the product, model and generation parameters.</div>
+        <p class="page-note">
+          The names below are written to <code>agents.json</code> and sent to the product
+          as-is. An empty value means <code>unset</code>: no key is sent, and the
+          product's own default applies. Hover a setting to see where its value comes
+          from and what is in force right now.
+        </p>
       </div>
-    </div>
-  </dialog>
 
-</div>
+      <div class="page-body">
+
+        <section class="config-section">
+          <div class="section-head">
+            <h2 class="section-title">Connection</h2>
+            <p class="section-note">Products and routes come from <code>/api/products</code>.</p>
+          </div>
+          <div class="field-grid">
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="product-select">product</label>
+                <div class="field-control">
+                  <select id="product-select" class="line"></select>
+                </div>
+              </div>
+              <div class="tip" id="product-select-tip" role="tooltip">
+                <p class="tip-help">The product serving the model.</p>
+              </div>
+            </div>
+            <div class="field" id="protocol-field">
+              <div class="field-main">
+                <label class="field-label" for="protocol-select">protocol</label>
+                <div class="field-control">
+                  <select id="protocol-select" class="line"></select>
+                </div>
+              </div>
+              <div class="tip" id="protocol-select-tip" role="tooltip">
+                <p class="tip-help">The API protocol this route speaks.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="model-binding-address">address</label>
+                <div class="field-control">
+                  <input id="model-binding-address" class="line" type="text" spellcheck="false" autocomplete="off" placeholder="Product default">
+                </div>
+              </div>
+              <div class="tip" id="model-binding-address-tip" role="tooltip">
+                <p class="tip-help">Base URL of this route.</p>
+              </div>
+            </div>
+          </div>
+          <div id="gw-error" class="note-error" role="alert" hidden></div>
+        </section>
+
+        <section class="config-section">
+          <div class="section-head">
+            <h2 class="section-title">Model</h2>
+            <p class="section-note">Names are read from <code>/api/catalogue</code> for the selected route.</p>
+          </div>
+          <div class="field-grid">
+            <div class="field" id="md-name-field">
+              <div class="field-main">
+                <label class="field-label" for="md-name">model</label>
+                <div class="field-control">
+                  <select id="md-name" class="line"></select>
+                </div>
+              </div>
+              <div class="tip" id="md-name-tip" role="tooltip">
+                <p class="tip-help">The model ID the product serves.</p>
+              </div>
+            </div>
+            <div class="field" id="md-typed-field" hidden>
+              <div class="field-main">
+                <label class="field-label" for="md-typed">model</label>
+                <div class="field-control">
+                  <input id="md-typed" class="line" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. gpt-4o-mini">
+                </div>
+              </div>
+              <div class="tip" id="md-typed-tip" role="tooltip">
+                <p class="tip-help">Type a model ID this product serves.</p>
+              </div>
+            </div>
+          </div>
+          <small id="md-loading" hidden>Loading models…</small>
+        </section>
+
+        <section class="config-section">
+          <div class="section-head">
+            <h2 class="section-title">Parameters</h2>
+            <p class="section-note">
+              The reasoning fields appear only for routes that carry them. An empty value
+              is not written, so the product's own default applies.
+            </p>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-temperature">temperature</label>
+                <div class="field-control">
+                  <input id="md-temperature" class="line" type="number" min="0" max="2" step="0.1" placeholder="Default">
+                </div>
+              </div>
+              <div class="tip" id="md-temperature-tip" role="tooltip">
+                <p class="tip-help">How random the sampling is. Range 0–2.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-max-tokens">max_tokens</label>
+                <div class="field-control">
+                  <input id="md-max-tokens" class="line" type="number" min="1" step="1" placeholder="No limit">
+                </div>
+              </div>
+              <div class="tip" id="md-max-tokens-tip" role="tooltip">
+                <p class="tip-help">Maximum number of tokens in the reply.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-context-window">context_window</label>
+                <div class="field-control">
+                  <input id="md-context-window" class="line" type="number" min="1" step="1" placeholder="set in agents.json">
+                </div>
+              </div>
+              <div class="tip" id="md-context-window-tip" role="tooltip">
+                <p class="tip-help">Context window used for this session. Advisory only.</p>
+              </div>
+            </div>
+          </div>
+
+          <details class="config-advanced">
+            <summary>Advanced parameters</summary>
+            <div class="field-grid">
+            <div class="field" id="md-reasoning-effort-field">
+              <div class="field-main">
+                <label class="field-label" for="md-reasoning-effort">reasoning_effort</label>
+                <div class="field-control">
+                  <select id="md-reasoning-effort" class="line"></select>
+                </div>
+              </div>
+              <div class="tip" id="md-reasoning-effort-tip" role="tooltip">
+                <p class="tip-help">How much the model should reason before answering.</p>
+              </div>
+            </div>
+            <div class="field" id="md-reasoning-budget-field">
+              <div class="field-main">
+                <label class="field-label" for="md-reasoning-budget">reasoning_budget</label>
+                <div class="field-control">
+                  <input id="md-reasoning-budget" class="line" type="number" min="1" step="1" placeholder="Default">
+                </div>
+              </div>
+              <div class="tip" id="md-reasoning-budget-tip" role="tooltip">
+                <p class="tip-help">Token budget for reasoning, when the route uses one.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-top-p">top_p</label>
+                <div class="field-control">
+                  <input id="md-top-p" class="line" type="number" min="0.01" max="1" step="0.01" placeholder="Product default">
+                </div>
+              </div>
+              <div class="tip" id="md-top-p-tip" role="tooltip">
+                <p class="tip-help">Nucleus sampling. Range 0.01–1.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-frequency-penalty">frequency_penalty</label>
+                <div class="field-control">
+                  <input id="md-frequency-penalty" class="line" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                </div>
+              </div>
+              <div class="tip" id="md-frequency-penalty-tip" role="tooltip">
+                <p class="tip-help">Penalises repeated tokens. Range −2 to 2.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-presence-penalty">presence_penalty</label>
+                <div class="field-control">
+                  <input id="md-presence-penalty" class="line" type="number" min="-2" max="2" step="0.01" placeholder="Default">
+                </div>
+              </div>
+              <div class="tip" id="md-presence-penalty-tip" role="tooltip">
+                <p class="tip-help">Penalises tokens already used, so the model moves on. Range −2 to 2.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="md-seed">seed</label>
+                <div class="field-control">
+                  <input id="md-seed" class="line" type="number" step="1" placeholder="Not set">
+                </div>
+              </div>
+              <div class="tip" id="md-seed-tip" role="tooltip">
+                <p class="tip-help">Fixed seed for reproducible sampling.</p>
+              </div>
+            </div>
+            </div>
+          </details>
+          <div id="md-error" class="note-error" role="alert" hidden></div>
+        </section>
+
+        <div class="actions actions-sticky">
+          <button id="model-save" type="button" class="btn btn-primary">Save model</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings-page" hidden aria-labelledby="settings-page-title">
+      <div class="page-head">
+        <button type="button" class="page-back" title="Back to chat (Esc)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          Back to chat
+        </button>
+        <div class="page-title" id="settings-page-title">Settings</div>
+        <div class="page-subtitle">Tools, voice input and web search.</div>
+        <p class="page-note">
+          Every tool the conversation exposes is listed on its own, whether or not it has
+          settings. Hover a tool to read what it does. Voice input and web search are
+          shared by every model binding; model settings are opened from the composer.
+        </p>
+      </div>
+
+      <div class="page-layout">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <div class="nav-group">Tools</div>
+          <button type="button" class="nav-link" data-section="tools-available">Available tools</button>
+          <button type="button" class="nav-link" data-section="voice-input">Voice input</button>
+          <button type="button" class="nav-link" data-section="web-search">Web search</button>
+        </nav>
+
+        <div class="page-body">
+          <div class="config-group">
+            <section class="config-section" id="tools-available">
+              <div class="section-head">
+                <h3 class="section-title" id="tools-heading">Available tools</h3>
+                <p class="section-note" id="tools-note"></p>
+              </div>
+              <ul id="panel-tools" class="tool-list"></ul>
+            </section>
+
+            <section class="config-section" id="voice-input">
+              <div class="section-head">
+                <h3 class="section-title">Voice input</h3>
+                <p class="section-note">
+                  Shared across model bindings. An empty address uses the chat address; an
+                  empty path uses the product route when no dedicated address is set.
+                </p>
+              </div>
+              <div class="field-grid">
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-address">address</label>
+                <div class="field-control">
+                  <input id="voice-address" class="line" type="text" placeholder="Same as chat">
+                </div>
+              </div>
+              <div class="tip" id="voice-address-tip" role="tooltip">
+                <p class="tip-help">Server that turns a recording into words.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-path">path</label>
+                <div class="field-control">
+                  <input id="voice-path" class="line" type="text" placeholder="Product default">
+                </div>
+              </div>
+              <div class="tip" id="voice-path-tip" role="tooltip">
+                <p class="tip-help">Route on that server.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="voice-model">model</label>
+                <div class="field-control">
+                  <input id="voice-model" class="line" type="text" placeholder="Same as chat model">
+                </div>
+              </div>
+              <div class="tip" id="voice-model-tip" role="tooltip">
+                <p class="tip-help">Model decoding the recording.</p>
+              </div>
+            </div>
+              </div>
+              <div id="voice-error" class="note-error" role="alert" hidden></div>
+              <div class="actions">
+                <button id="voice-save" type="button" class="btn btn-primary">Save voice input</button>
+              </div>
+            </section>
+
+            <section class="config-section" id="web-search">
+              <div class="section-head">
+                <h3 class="section-title">Web search</h3>
+                <p class="section-note">
+                  Shared across model bindings. The address is the search endpoint; the key
+                  is the bearer token sent with each search request.
+                </p>
+              </div>
+              <div class="field-grid">
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-address">address</label>
+                <div class="field-control">
+                  <input id="web-search-address" class="line" type="text" placeholder="https://www.workbuddy.cn">
+                </div>
+              </div>
+              <div class="tip" id="web-search-address-tip" role="tooltip">
+                <p class="tip-help">Search endpoint.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-path">path</label>
+                <div class="field-control">
+                  <input id="web-search-path" class="line" type="text" placeholder="/agenttool/v1/search">
+                </div>
+              </div>
+              <div class="tip" id="web-search-path-tip" role="tooltip">
+                <p class="tip-help">Search API path.</p>
+              </div>
+            </div>
+            <div class="field">
+              <div class="field-main">
+                <label class="field-label" for="web-search-api-key">api_key</label>
+                <div class="field-control">
+                  <input id="web-search-api-key" class="line" type="password" placeholder="TENCENT_API_KEY">
+                </div>
+              </div>
+              <div class="tip" id="web-search-api-key-tip" role="tooltip">
+                <p class="tip-help">Bearer token for the search endpoint.</p>
+              </div>
+            </div>
+              </div>
+              <div id="web-search-error" class="note-error" role="alert" hidden></div>
+              <div class="actions">
+                <button id="web-search-save" type="button" class="btn btn-primary">Save web search</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
 
 <!-- Scripts load in dependency order: core before shell, input after core,
      app.js last. Do not reorder without checking module dependencies. -->
@@ -227,6 +491,7 @@
 <script src="blocks/history.js"></script>
 <script src="stream/ws.js"></script>
 <script src="shell/session.js"></script>
+<script src="shell/facts.js"></script>
 <script src="input/composer.js"></script>
 <script src="shell/config.js"></script>
 <script src="shell/product.js"></script>

@@ -7,7 +7,6 @@
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/core/status_error.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "core/http_error.hpp"
@@ -377,10 +376,8 @@ TEST_CASE("A refused continuation is asked again whole", "[responses]") {
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::http::StatusError{http::errc::not_implemented, 501,
-                                      "Validation: `previous_response_id` is not supported.",
-                                      "https://integrate.api.nvidia.com/v1/responses",
-                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
+          throw std::system_error{http::make_error_code(http::errc::not_implemented),
+                                  "Validation: `previous_response_id` is not supported."};
         }
         const std::string chunk =
             "data: " + std::string(
@@ -410,7 +407,7 @@ TEST_CASE("A 404 on the responses route crosses as the peer raised it", "[respon
   Harness harness(RemoteConfig());
   harness.Mock().simulate_response = [](const std::string&, const std::string&,
                                         const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
-    throw pu::http::StatusError{http::errc::not_found, 404, "page not found"};
+    throw std::system_error{http::make_error_code(http::errc::not_found), "page not found"};
   };
 
   ChatMessage hello;
@@ -422,9 +419,10 @@ TEST_CASE("A 404 on the responses route crosses as the peer raised it", "[respon
   try {
     (void)harness->Chat(ChatRequest(history, {}));
     FAIL("a 404 was accepted");
-  } catch (const pu::http::StatusError& e) {
-    REQUIRE(e.status() == 404);
-    REQUIRE(std::string(e.what()) == "HTTP error 404: page not found: Not Found");
+  } catch (const std::system_error& e) {
+    REQUIRE(e.code() == http::errc::not_found);
+    REQUIRE(e.code().value() == 404);
+    REQUIRE(std::string(e.what()) == "page not found: Not Found");
   }
 }
 
@@ -438,10 +436,8 @@ TEST_CASE("A product that refuses continuations stops being offered one", "[resp
                 std::function<size_t(char*, size_t)> cb) {
         bodies.push_back(body);
         if (body.find("previous_response_id") != std::string::npos) {
-          throw pu::http::StatusError{http::errc::not_implemented, 501,
-                                      "Validation: `previous_response_id` is not supported.",
-                                      "https://integrate.api.nvidia.com/v1/responses",
-                                      R"({"error":{"message":"Validation: `previous_response_id` is not supported."}})"};
+          throw std::system_error{http::make_error_code(http::errc::not_implemented),
+                                  "Validation: `previous_response_id` is not supported."};
         }
         const std::string chunk =
             "data: " + std::string(

@@ -4,17 +4,10 @@
 
 const MAX_BUSY_RETRIES = 2;
 
-const CONTEXT_WINDOWS = {};
-
-const SELF = {
-  origin: window.location.origin,
-  name: "",
-};
-
 const PU = {
+  sessionContextWindow: null,
   ws: null,
-  self: SELF,
-  announce: () => {},
+  self: { origin: window.location.origin },
   isStreaming: false,
   stopRequested: false,
   reconnectAttempts: 0,
@@ -25,7 +18,7 @@ const PU = {
   watchdogTimer: null,
   watchdogToolGrace: false,
   supersededSocket: null,
-  loadHistGen: 0,
+  historyLoaded: false,
 
   chainLength: 0,
   editing: null,
@@ -34,12 +27,12 @@ const PU = {
   productShown: "",
   productRoutes: {},
   productDefaultProtocols: {},
+  modelCache: new Map(),
+  cataloguePending: new Map(),
   protocolShown: "",
-  modelBindingProtocolShown: "",
   modelBindingModelShown: "",
   modelTyped: false,
   modelLoadSeq: 0,
-  modelBindingAddressShown: "",
   reasoningChoiceTouched: false,
   modelBindingParamsShown: {
     temperature: null,
@@ -50,12 +43,18 @@ const PU = {
     seed: null,
     context_window: null,
   },
+  sessionOverrides: {},
+  // One entry per agent model beyond the binding in force, so the composer
+  // identity strip can show several agents at once. Empty until an agent is
+  // configured; the first entry always reads PU.productShown/modelBindingModelShown.
+  agentBindings: [],
   lastTurnPrompt: null,
-  lastTurnLine: "",
-  lastTurnCached: null,
-  lastTurnProduct: "",
-  lastTurnModel: "",
-  usageTotal: null,
+
+  transcriptionAvailable: false,
+  attachments: [],
+  attachKinds: [],
+  recording: false,
+  recordingSession: null,
 
   composer: {
     composing: false,
@@ -64,9 +63,6 @@ const PU = {
     messagesEl: null,
     productSelect: null,
     protocolSelect: null,
-    settings: [],
-    settingsRows: null,
-    settingsReset: null,
   },
 };
 
@@ -77,7 +73,7 @@ function setConnectionState(state) {
     : (state === "offline" ? "Disconnected" : "Reconnecting…");
   if (dot) {
     dot.className = "conn-dot " + state;
-    dot.title = PU.self.name ? `${text} — ${PU.self.name}` : text;
+    dot.title = text;
   }
   const label = document.getElementById("conn-text");
   if (label) label.textContent = text;
@@ -89,21 +85,12 @@ function setConnectionState(state) {
   PU.connState = state;
 }
 
-function contextWindowKey(product, model) {
-  return `${product || ""} · ${model || ""}`;
-}
-
-function contextWindowFor(product, model) {
-  return CONTEXT_WINDOWS[contextWindowKey(product, model)] || null;
-}
-
-function setContextWindow(product, model, window) {
-  const key = contextWindowKey(product, model);
-  if (Number.isFinite(window) && window > 0) {
-    CONTEXT_WINDOWS[key] = window;
-  } else {
-    delete CONTEXT_WINDOWS[key];
-  }
+function setSessionContextWindow(window) {
+  const chosen = Number(window);
+  const value = Number.isFinite(chosen) && chosen > 0 ? chosen : null;
+  PU.sessionContextWindow = value;
+  const placeholderInput = document.getElementById("md-context-window");
+  if (placeholderInput) placeholderInput.placeholder = value !== null ? String(value) : "set in agents.json";
 }
 
 function createSystemMessage(text) {

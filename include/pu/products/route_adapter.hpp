@@ -8,7 +8,6 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/status_error.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/error.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -43,7 +42,7 @@ class RouteAdapter {
   // Whether this product's own HTTP failure says the continuation handle was
   // refused. The rule belongs to the product; the generic layer only hands over
   // the error it caught and replays when the product says so.
-  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+  virtual bool RefusesContinuation(const std::system_error& failure) const {
     (void)failure;
     return false;
   }

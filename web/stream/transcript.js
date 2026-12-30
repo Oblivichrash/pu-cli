@@ -108,7 +108,8 @@ function handleToolEnd(payload) {
 
 function handleTurnSnapshot(payload) {
   if (!payload || payload.finished) return;
-  const blocks = blocksFromSnapshot(payload);
+  const blocks = Array.isArray(payload.blocks)
+    ? JSON.parse(JSON.stringify(payload.blocks)) : [];
   if (!PU.currentAssistantEl) {
     if (blocks.length === 0) return;
     PU.currentAssistantBlocks = [];

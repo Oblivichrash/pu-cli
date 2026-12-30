@@ -25,7 +25,7 @@ function picture(attachment) {
   figure.className = "attachment attachment-image";
 
   const img = document.createElement("img");
-  img.src = `/api/attachment?id=${encodeURIComponent(attachment.source || "")}`;
+  img.src = PU.self.origin + `/api/attachment?id=${encodeURIComponent(attachment.source || "")}`;
   img.alt = attachment.name || "attached picture";
   img.loading = "lazy";
   figure.appendChild(img);

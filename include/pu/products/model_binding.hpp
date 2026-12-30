@@ -15,14 +15,14 @@
 namespace pu::products {
 
 struct ModelBinding {
-  ProductId product = ProductId::kOllama;
-  Protocol protocol = Protocol::kChatCompletions;
+  ProductId product;
+  Protocol protocol;
   std::string address;
   std::string model;
   // The product's key, resolved from the product's own variable when the
   // endpoint is built. A product change resolves it again.
   std::optional<std::string> api_key;
-  float temperature = 0.7f;
+  std::optional<float> temperature;
   std::optional<std::string> system_prompt;
   std::optional<int> max_tokens;
   ReasoningOptions reasoning;
@@ -34,16 +34,8 @@ struct ModelBinding {
   std::vector<std::string> stop;
   std::optional<boost::json::value> response_schema;
   std::optional<int> context_window;
-  std::optional<std::string> transcription_address;
-  std::string transcription_path;
-  std::optional<std::string> transcription_model;
-  std::optional<std::string> transcription_api_key;
   std::optional<std::string> speech_address;
   std::optional<std::string> speech_voice;
-
-  std::string TranscriptionHost() const {
-    return transcription_address.has_value() ? *transcription_address : address;
-  }
 
   std::string SpeechHost() const {
     return speech_address.has_value() ? *speech_address : address;
@@ -63,8 +55,8 @@ inline void tag_invoke(boost::json::value_from_tag, boost::json::value& j,
       {"product", ProductName(cfg.product)},
       {"address", cfg.address},
       {"model", cfg.model},
-      {"temperature", cfg.temperature},
   };
+  if (cfg.temperature) j.as_object()["temperature"] = *cfg.temperature;
   j.as_object()["protocol"] = ProtocolName(cfg.protocol);
   if (cfg.reasoning.effort) {
     j.as_object()["reasoning_effort"] = std::string(ReasoningEffortName(*cfg.reasoning.effort));

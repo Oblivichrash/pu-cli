@@ -116,7 +116,8 @@ const std::array<Setting, 4>& Table() {
        }},
       {"temperature", "float", &ReadTemperature,
        [](const products::ModelBinding& endpoint) {
-         return boost::json::value(static_cast<double>(endpoint.temperature));
+         if (!endpoint.temperature) return boost::json::value();
+         return boost::json::value(static_cast<double>(*endpoint.temperature));
        },
        [](InForce& in_force, const boost::json::value& value) {
          in_force.model_binding.temperature = static_cast<float>(value.as_double());

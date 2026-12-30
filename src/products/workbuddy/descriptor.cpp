@@ -138,6 +138,7 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
         .server_state = std::nullopt,
+        .auth = std::nullopt,
     },
 }};
 

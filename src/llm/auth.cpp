@@ -5,7 +5,9 @@
 
 namespace pu::llm {
 
-AuthSpec BearerAuth() { return AuthSpec{.scheme = AuthScheme::kBearer}; }
+AuthSpec BearerAuth() {
+  return AuthSpec{.scheme = AuthScheme::kBearer, .header = {}, .extra_headers = {}};
+}
 
 AuthSpec AnthropicAuth() {
   return AuthSpec{.scheme = AuthScheme::kHeader,

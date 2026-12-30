@@ -18,7 +18,8 @@ TEST_CASE("An OpenAI-compatible service uses the OpenAI route with a custom addr
     "product": "openai",
     "protocol": "chat-completions",
     "address": "https://models.example.test/v1",
-    "model": "example-model"
+    "model": "example-model",
+    "context_window": 8192
   })");
   products::ModelBinding binding;
   products::ReadModelBindingFields(binding, value);

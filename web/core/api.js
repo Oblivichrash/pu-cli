@@ -33,3 +33,19 @@ function postJson(path, body) {
     body: JSON.stringify(body),
   });
 }
+
+async function postBytes(path, blob, contentType, extraHeaders) {
+  const headers = { ...(extraHeaders || {}) };
+  if (contentType) headers["Content-Type"] = contentType;
+  const res = await fetch(PU.self.origin + path, {
+    method: "POST",
+    headers,
+    body: blob,
+  });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch (_) {}
+  if (!res.ok) throw new ApiError(res.status, body);
+  return body;
+}

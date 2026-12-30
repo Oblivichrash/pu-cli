@@ -113,8 +113,8 @@ std::string EditTool::Execute(const boost::json::value& args, pu::ToolContext& c
 
   std::error_code ec;
   const auto root = std::filesystem::weakly_canonical(
-      std::filesystem::path(ctx.security->sandbox_root), ec);
-  if (ec) return MakeRefusal("cannot resolve sandbox root: " + ctx.security->sandbox_root);
+      std::filesystem::path(ctx.security->sandbox_root.value_or("")), ec);
+  if (ec) return MakeRefusal("cannot resolve sandbox root: " + ctx.security->sandbox_root.value_or(""));
 
   const auto target = std::filesystem::weakly_canonical(root / path, ec);
   if (ec) return MakeRefusal("invalid path: " + ec.message());

@@ -14,7 +14,6 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
-#include "pu/core/status_error.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
@@ -46,7 +45,7 @@ class StreamingProvider : public LLMProvider {
   virtual void FinishStream(const ChatRequest& request) { (void)request; }
   virtual void StreamSentinel() {}
 
-  virtual bool RefusesContinuation(const http::StatusError& failure) const {
+  virtual bool RefusesContinuation(const std::system_error& failure) const {
     (void)failure;
     return false;
   }

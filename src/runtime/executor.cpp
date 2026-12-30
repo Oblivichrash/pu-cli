@@ -110,6 +110,19 @@ void Executor::AbandonApproval() {
   approval_cv_.notify_all();
 }
 
+// Mechanism: record a turn refusal. Strategy (when and why) stays at the call site.
+void Executor::RefuseTurn(ExecutionResult& result, std::string message) {
+  result.has_error = true;
+  result.error_message = std::move(message);
+}
+
+// Mechanism: record a turn failure. Strategy (what failed and why) stays at the call site.
+void Executor::FailTurn(ExecutionResult& result, std::error_code code, std::string message) {
+  result.has_error = true;
+  result.error_code = code;
+  result.error_message = std::move(message);
+}
+
 ExecutionResult Executor::Execute(const std::string& input, Conversation& conversation,
                                   Turn turn, std::vector<ContentBlock> attachments) {
   boost::asio::io_context ioc;

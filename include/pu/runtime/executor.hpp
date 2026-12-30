@@ -128,7 +128,10 @@ class Executor {
     model_profile_ = std::move(profile);
   }
   int EffectiveContextWindow() const {
-    return model_profile_.max_input_tokens.value_or(0);
+    if (model_profile_.max_input_tokens && *model_profile_.max_input_tokens > 0) {
+      return *model_profile_.max_input_tokens;
+    }
+    return 0;
   }
 
   void EnableApprovalGate() { approval_asks_ = true; }
@@ -175,6 +178,14 @@ class Executor {
   // Exceptions propagate unchanged from ExecuteAsync.
   ExecutionResult Execute(const std::string& input, Conversation& conversation, Turn turn,
                           std::vector<ContentBlock> attachments = {});
+
+  // Mechanism: record a turn refusal in an ExecutionResult. Strategy (when and why)
+  // stays at the call site.
+  static void RefuseTurn(ExecutionResult& result, std::string message);
+
+  // Mechanism: record a turn failure (caught exception) in an ExecutionResult.
+  // Strategy (what failed and why) stays at the call site.
+  static void FailTurn(ExecutionResult& result, std::error_code code, std::string message);
 
   void AddToolSpending(ExecutionResult& result) const;
   void SetDelegate(ToolContext::Delegate delegate) { delegate_ = std::move(delegate); }

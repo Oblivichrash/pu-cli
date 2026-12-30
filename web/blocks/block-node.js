@@ -106,12 +106,9 @@ function syncKeyedChildren(children, container, nodeMap) {
 
   for (const [key, node] of keyToNode) {
     if (!wanted.has(key)) {
-      if (node.isConnected) node.remove();
+      node.remove();
       keyToNode.delete(key);
     }
-  }
-  while (container.childNodes.length > children.length) {
-    container.removeChild(container.lastChild);
   }
 }
 

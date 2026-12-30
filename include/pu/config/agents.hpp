@@ -24,10 +24,37 @@ struct McpServerConfig {
   int timeout_ms = 5000;
 };
 
+struct TranscriptionConfig {
+  std::string address;
+  std::string path;
+  std::string model;
+  std::string api_key;
+};
+
+struct TranscriptionPatch {
+  std::string address;
+  std::string path;
+  std::string model;
+};
+
+struct WebSearchConfig {
+  std::string address;
+  std::string path;
+  std::string api_key;
+};
+
+struct WebSearchPatch {
+  std::string address;
+  std::string path;
+  std::string api_key;
+};
+
 struct AgentEntry {
   std::string name;
   std::string description;
   products::ModelBinding model_binding;
+  TranscriptionConfig transcription;
+  WebSearchConfig web_search;
   SecurityPolicy security;
   Budget paging;
   std::vector<McpServerConfig> mcp_servers;
@@ -67,20 +94,21 @@ struct ModelBindingUpdate {
   std::string protocol;
   std::string model;
   std::string address;
-  float temperature = 0.7f;
+  std::optional<float> temperature;
   std::optional<int> max_tokens;
   std::optional<float> top_p;
   std::optional<float> frequency_penalty;
   std::optional<float> presence_penalty;
   std::optional<int> seed;
   std::optional<int> context_window;
-  std::string transcription_address;
-  std::string transcription_path;
   std::optional<products::ReasoningEffort> reasoning_effort;
   std::optional<int> reasoning_budget;
 };
 
 void UpdateAgentModelBinding(const std::string& config_path, const ModelBindingUpdate& update);
+
+void UpdateAgentTranscription(const std::string& config_path, const TranscriptionPatch& patch);
+void UpdateAgentWebSearch(const std::string& config_path, const WebSearchPatch& patch);
 
 const std::vector<std::string>& BuiltinToolNames();
 

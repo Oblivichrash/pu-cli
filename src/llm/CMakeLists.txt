@@ -8,6 +8,7 @@ add_library(pu_llm STATIC
     projection.cpp
     speech.cpp
     streaming_provider.cpp
+    tool_argument_parser.cpp
     transcribe.cpp
     upstream_failure.cpp
     protocols/chat_completions/provider.cpp

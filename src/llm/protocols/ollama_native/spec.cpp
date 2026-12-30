@@ -47,8 +47,19 @@ const ProtocolSpec& OllamaNativeSpec() {
                        .structured_output = false,
                        .reasoning = true,
                        .usage = true,
-                       .server_state = false},
+                       .server_state = false,
+                       .tool_arguments = llm::ToolArgumentsEncoding::kJsonObject,
+                       .tool_schema_format =
+                           ProtocolCapabilities::ToolSchemaFormat::kFunction},
       .reply = kReply,
+      .reasoning_wire = {
+          .effort_field = "think",
+          .effort_encoding = ProtocolSpec::ReasoningWire::EffortEncoding::kFalseForOff,
+          .supports_budget = false,
+      },
+      .system_prompt_location = ProtocolSpec::SystemPromptLocation::kInMessages,
+      .max_tokens_field = "max_tokens",
+      .stop_field = "stop",
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
   };

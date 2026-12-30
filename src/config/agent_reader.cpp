@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <regex>
 #include <set>
 #include <string>
@@ -18,9 +19,10 @@ namespace pu::config {
 namespace {
 
 const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
-                                       "security",      "paging",      "mcp_servers",
-                                       "delegates",     "tools",       "system_prompt",
-                                       "serve",         "delegation"};
+                                       "transcription", "web_search",  "security",
+                                       "paging",        "mcp_servers", "delegates",
+                                       "tools",         "system_prompt", "serve",
+                                       "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -64,10 +66,18 @@ SecurityPolicy ReadSecurityPolicy(const json::value& value, const std::string& p
   if (!value.is_object()) Invalid(path, "expected an object");
   RequireKnownKeys(value.as_object(), kSecurityKeys, path);
   SecurityPolicy policy;
-  policy.sandbox_root =
-      json::ValueOrDefault<std::string>(value, "sandbox_root", policy.sandbox_root);
-  policy.max_command_length =
-      json::ValueOrDefault<std::size_t>(value, "max_command_length", policy.max_command_length);
+  if (json::HasKey(value, "sandbox_root")) {
+    const auto& raw = value.at("sandbox_root");
+    if (!raw.is_string()) Invalid(path + ".sandbox_root", "expected a string");
+    policy.sandbox_root = boost::json::value_to<std::string>(raw);
+  }
+  if (json::HasKey(value, "max_command_length")) {
+    const auto& raw = value.at("max_command_length");
+    if (!raw.is_int64() || raw.as_int64() < 0) {
+      Invalid(path + ".max_command_length", "expected a non-negative whole number");
+    }
+    policy.max_command_length = static_cast<std::size_t>(raw.as_int64());
+  }
   policy.forbidden_patterns = StringList(value, "forbidden_patterns", path);
   policy.approval_patterns = StringList(value, "approval_patterns", path);
   return policy;
@@ -77,35 +87,76 @@ Budget ReadPaging(const json::value& value, const std::string& path) {
   if (!value.is_object()) Invalid(path, "expected an object");
   RequireKnownKeys(value.as_object(), kPagingKeys, path);
   Budget budget;
-  budget.page_lines = json::ValueOrDefault<std::size_t>(value, "page_lines", budget.page_lines);
-  budget.max_lines = json::ValueOrDefault<std::size_t>(value, "max_lines", budget.max_lines);
-  budget.page_bytes = json::ValueOrDefault<std::size_t>(value, "page_bytes", budget.page_bytes);
-  budget.capture_bytes =
-      json::ValueOrDefault<std::size_t>(value, "capture_bytes", budget.capture_bytes);
-  budget.retain_bytes =
-      json::ValueOrDefault<std::size_t>(value, "retain_bytes", budget.retain_bytes);
-  budget.retain_buffers =
-      json::ValueOrDefault<std::size_t>(value, "retain_buffers", budget.retain_buffers);
-  budget.retain_payload_bytes = json::ValueOrDefault<std::size_t>(
-      value, "retain_payload_bytes", budget.retain_payload_bytes);
-  budget.max_payload_bytes =
-      json::ValueOrDefault<std::size_t>(value, "max_payload_bytes", budget.max_payload_bytes);
-  budget.max_image_bytes =
-      json::ValueOrDefault<std::size_t>(value, "max_image_bytes", budget.max_image_bytes);
-  budget.max_audio_bytes =
-      json::ValueOrDefault<std::size_t>(value, "max_audio_bytes", budget.max_audio_bytes);
-
-  budget.page_lines = std::max<std::size_t>(1, budget.page_lines);
-  budget.max_lines = std::max(budget.page_lines, budget.max_lines);
-  budget.page_bytes = std::max<std::size_t>(1024, budget.page_bytes);
-  budget.capture_bytes = std::max<std::size_t>(1024, budget.capture_bytes);
-  budget.retain_bytes = std::max<std::size_t>(1024, budget.retain_bytes);
-  budget.retain_buffers = std::max<std::size_t>(1, budget.retain_buffers);
-  budget.retain_payload_bytes = std::max<std::size_t>(1024, budget.retain_payload_bytes);
-  budget.max_payload_bytes = std::max<std::size_t>(1024, budget.max_payload_bytes);
-  budget.max_image_bytes = std::max<std::size_t>(1024, budget.max_image_bytes);
-  budget.max_audio_bytes = std::max<std::size_t>(1024, budget.max_audio_bytes);
+  auto read_size = [&](boost::json::string_view key, std::optional<std::size_t>& out,
+                       std::size_t floor) {
+    if (!json::HasKey(value, key)) return;
+    const auto& raw = value.at(key);
+    if (!raw.is_int64() || raw.as_int64() < 0) {
+      Invalid(std::string(path) + "." + std::string(key), "expected a non-negative whole number");
+    }
+    out = static_cast<std::size_t>(raw.as_int64());
+    if (*out < floor) out = floor;
+  };
+  read_size("page_lines", budget.page_lines, 1);
+  read_size("max_lines", budget.max_lines, budget.page_lines.value_or(1));
+  read_size("page_bytes", budget.page_bytes, 1024);
+  read_size("capture_bytes", budget.capture_bytes, 1024);
+  read_size("retain_bytes", budget.retain_bytes, 1024);
+  read_size("retain_buffers", budget.retain_buffers, 1);
+  read_size("retain_payload_bytes", budget.retain_payload_bytes, 1024);
+  read_size("max_payload_bytes", budget.max_payload_bytes, 1024);
+  read_size("max_image_bytes", budget.max_image_bytes, 1024);
+  read_size("max_audio_bytes", budget.max_audio_bytes, 1024);
   return budget;
+}
+
+TranscriptionConfig ReadTranscription(const json::value& value, const std::string& path) {
+  if (!value.is_object()) Invalid(path, "expected an object");
+  RequireKnownKeys(value.as_object(), {"address", "path", "model", "api_key"}, path);
+  TranscriptionConfig config;
+  if (json::HasKey(value, "address")) {
+    const auto& raw = value.at("address");
+    if (!raw.is_string()) Invalid(path + ".address", "expected a string");
+    config.address = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  if (json::HasKey(value, "path")) {
+    const auto& raw = value.at("path");
+    if (!raw.is_string()) Invalid(path + ".path", "expected a string");
+    config.path = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  if (json::HasKey(value, "model")) {
+    const auto& raw = value.at("model");
+    if (!raw.is_string()) Invalid(path + ".model", "expected a string");
+    config.model = boost::json::value_to<std::string>(raw);
+  }
+  if (json::HasKey(value, "api_key")) {
+    const auto& raw = value.at("api_key");
+    if (!raw.is_string()) Invalid(path + ".api_key", "expected a string");
+    config.api_key = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  return config;
+}
+
+WebSearchConfig ReadWebSearch(const json::value& value, const std::string& path) {
+  if (!value.is_object()) Invalid(path, "expected an object");
+  RequireKnownKeys(value.as_object(), {"address", "path", "api_key"}, path);
+  WebSearchConfig config;
+  if (json::HasKey(value, "address")) {
+    const auto& raw = value.at("address");
+    if (!raw.is_string()) Invalid(path + ".address", "expected a string");
+    config.address = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  if (json::HasKey(value, "path")) {
+    const auto& raw = value.at("path");
+    if (!raw.is_string()) Invalid(path + ".path", "expected a string");
+    config.path = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  if (json::HasKey(value, "api_key")) {
+    const auto& raw = value.at("api_key");
+    if (!raw.is_string()) Invalid(path + ".api_key", "expected a string");
+    config.api_key = ExpandEnvironment(boost::json::value_to<std::string>(raw));
+  }
+  return config;
 }
 
 products::ModelBinding ReadModelBinding(const json::value& value, const std::string& path) {
@@ -115,11 +166,6 @@ products::ModelBinding ReadModelBinding(const json::value& value, const std::str
   binding.address = ExpandEnvironment(binding.address);
   binding.model = ExpandEnvironment(binding.model);
   binding.api_key = products::ApiKeyFromEnvironment(binding.product);
-  if (binding.transcription_address)
-    binding.transcription_address = ExpandEnvironment(*binding.transcription_address);
-  binding.transcription_path = ExpandEnvironment(binding.transcription_path);
-  if (binding.transcription_api_key)
-    binding.transcription_api_key = ExpandEnvironment(*binding.transcription_api_key);
   if (binding.speech_address) binding.speech_address = ExpandEnvironment(*binding.speech_address);
   if (binding.speech_voice) binding.speech_voice = ExpandEnvironment(*binding.speech_voice);
   return binding;
@@ -192,9 +238,6 @@ AgentEntry ReadAgentEntry(const json::value& value) {
   if (!json::HasKey(value, "model_binding") || !value.at("model_binding").is_object())
     Invalid(root + ".model_binding", "required object");
   entry.model_binding = ReadModelBinding(value.at("model_binding"), root + ".model_binding");
-  if (entry.model_binding.address.empty())
-    entry.model_binding.address = products::DefaultAddressFor(entry.model_binding.product,
-                                                          entry.model_binding.protocol);
   if (entry.model_binding.model.empty())
     Invalid(root + ".model_binding.model", "required string");
 
@@ -204,6 +247,10 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     entry.model_binding.system_prompt =
         ExpandEnvironment(boost::json::value_to<std::string>(value.at("system_prompt")));
   }
+  if (json::HasKey(value, "transcription"))
+    entry.transcription = ReadTranscription(value.at("transcription"), root + ".transcription");
+  if (json::HasKey(value, "web_search"))
+    entry.web_search = ReadWebSearch(value.at("web_search"), root + ".web_search");
   if (json::HasKey(value, "security"))
     entry.security = ReadSecurityPolicy(value.at("security"), root + ".security");
   if (json::HasKey(value, "paging"))
@@ -246,6 +293,58 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     }
   }
   return entry;
+}
+
+TranscriptionPatch ReadTranscriptionPatch(const std::string& config_path,
+                                          const std::string& agent_name) {
+  std::ifstream file(config_path);
+  if (!file.is_open()) {
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
+  }
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const std::optional<json::value> parsed = json::TryParse(text);
+  if (!parsed || !parsed->is_object()) {
+    throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  }
+  const std::string own = json::ValueOrDefault<std::string>(*parsed, "name", "");
+  if (own != agent_name) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " does not describe agent '" + agent_name + "'"};
+  }
+  TranscriptionPatch patch;
+  if (const auto* transcription = parsed->as_object().if_contains("transcription");
+      transcription != nullptr && transcription->is_object()) {
+    patch.address = json::ValueOrDefault<std::string>(*transcription, "address", "");
+    patch.path = json::ValueOrDefault<std::string>(*transcription, "path", "");
+    patch.model = json::ValueOrDefault<std::string>(*transcription, "model", "");
+  }
+  return patch;
+}
+
+WebSearchPatch ReadWebSearchPatch(const std::string& config_path,
+                                  const std::string& agent_name) {
+  std::ifstream file(config_path);
+  if (!file.is_open()) {
+    throw std::system_error{config::errc::invalid_config, "cannot open " + config_path};
+  }
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const std::optional<json::value> parsed = json::TryParse(text);
+  if (!parsed || !parsed->is_object()) {
+    throw std::system_error{config::errc::invalid_config, config_path + " is not a JSON object"};
+  }
+  const std::string own = json::ValueOrDefault<std::string>(*parsed, "name", "");
+  if (own != agent_name) {
+    throw std::system_error{config::errc::invalid_config,
+                            config_path + " does not describe agent '" + agent_name + "'"};
+  }
+  WebSearchPatch patch;
+  if (const auto* web_search = parsed->as_object().if_contains("web_search");
+      web_search != nullptr && web_search->is_object()) {
+    patch.address = json::ValueOrDefault<std::string>(*web_search, "address", "");
+    patch.path = json::ValueOrDefault<std::string>(*web_search, "path", "");
+    patch.api_key = json::ValueOrDefault<std::string>(*web_search, "api_key", "");
+  }
+  return patch;
 }
 
 }  // namespace pu::config

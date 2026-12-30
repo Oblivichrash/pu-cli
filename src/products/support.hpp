@@ -40,6 +40,7 @@ std::unique_ptr<products::ModelLister> MakeOpenAICompatibleLister(products::Reas
 std::unique_ptr<products::ModelLister> MakeOllamaNativeLister(products::ReasoningDialect d);
 std::unique_ptr<products::ModelLister> MakeMessagesLister(products::ReasoningDialect d);
 std::unique_ptr<products::ModelLister> MakeNimLister(products::ReasoningDialect d);
+std::unique_ptr<products::ModelLister> MakeNimMessagesLister(products::ReasoningDialect d);
 
 class StandardRouteAdapter : public products::RouteAdapter {
  public:

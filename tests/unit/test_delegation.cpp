@@ -51,7 +51,7 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   const pu::tests::ScopedTempDir root("pu_delegation_wrong_child");
   fs::create_directories(root.Path() / "reviewer" / ".pu");
   std::ofstream file(root.Path() / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"other","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused"}})";
+  file << R"({"name":"other","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
   pu::Runtime parent;
@@ -70,7 +70,7 @@ TEST_CASE("a workspace that has not said yes is refused rather than answered", "
   const pu::tests::ScopedTempDir root("pu_delegation_closed_child");
   fs::create_directories(root.Path() / "reviewer" / ".pu");
   std::ofstream file(root.Path() / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"reviewer","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused"}})";
+  file << R"({"name":"reviewer","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
   pu::Runtime parent;
@@ -89,7 +89,7 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
   const pu::tests::ScopedTempDir root("pu_delegation_open_child");
   fs::create_directories(root.Path() / "reviewer" / ".pu");
   std::ofstream file(root.Path() / "reviewer" / ".pu" / "agents.json");
-  file << R"({"name":"reviewer","delegation":"open","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme"}})";
+  file << R"({"name":"reviewer","delegation":"open","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
   pu::Runtime parent;
@@ -124,7 +124,7 @@ TEST_CASE("a delegate outside this workspace is asked at its own path", "[delega
   fs::create_directories(workspace.Path());
   fs::create_directories(elsewhere.Path() / ".pu");
   std::ofstream file(elsewhere.Path() / ".pu" / "agents.json");
-  file << R"({"name":"helper","delegation":"open","model_binding":{"product":"ollama","protocol":"ollama-native","model":"unused","address":"no-scheme"}})";
+  file << R"({"name":"helper","delegation":"open","model_binding":{"product":"ollama","protocol":"ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
   pu::Runtime parent;

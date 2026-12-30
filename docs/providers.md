@@ -11,7 +11,7 @@ What each endpoint puts on the wire and how its answer is read. [layout.md](layo
 | `deepseek` | `chat-completions`, `responses` | `https://api.deepseek.com/v1` | OpenAI-compatible catalogue and reasoning vocabulary |
 | `deepseek` | `messages` | `https://api.deepseek.com/anthropic/v1` | Anthropic framing at `/anthropic/v1/messages` with a reasoning budget; catalogue stays at `/v1/models` |
 | `nim` | `chat-completions`, `responses`, `messages` | `https://integrate.api.nvidia.com/v1` | hosted NVIDIA routes; `messages` uses Anthropic framing without a reasoning control |
-| `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit`; see [workbuddy-upstream.md](design/workbuddy-upstream.md) |
+| `workbuddy` | `chat-completions` | `https://www.workbuddy.cn/v2` | WorkBuddy headers, `/v3/config` catalogue and reported `credit` |
 | `llamacpp` | `chat-completions` | `http://127.0.0.1:9931/v1` | local keyless server and `/audio/transcriptions` |
 | `anthropic` | `messages` | `https://api.anthropic.com/v1` | `x-api-key`, `anthropic-version` and a reasoning token budget |
 
@@ -35,17 +35,11 @@ Every product names a key environment variable; the route decides whether one is
 
 `responses` is a separate protocol: a turn is a list of items, the system prompt is `instructions`, tools are flat, and the reply is a stream of typed events. It carries an image as `input_image`; see [docs/runtime.md](runtime.md#responses-api-remote-state). Reasoning is read from both `response.reasoning_summary_text.delta` and `response.reasoning_text.delta`.
 
-The canonical reasoning contract and native vocabularies are in [reasoning-effort.md](design/reasoning-effort.md) and [reasoning-effort-fieldnotes.md](design/reasoning-effort-fieldnotes.md).
+The canonical reasoning contract is in [reasoning-effort.md](design/reasoning-effort.md).
 
 ### Hosted NVIDIA routes
 
-All three `nim` routes keep `/v1/models` with Bearer auth as their catalogue. The catalogue reader projects `supports_structured_output`, `supports_thinking`, `supported_endpoints` and `context_window`, and drops `embedding`, `ranking` and `ranking-vlm` types plus entries whose `supported_endpoints` include `/v1/decisions` or `/v1/systemone`. `context_window` is model-specific.
-
-- `chat-completions`: `POST /v1/chat/completions` (default); reasoning streams in `choices[].delta.reasoning_content`.
-- `responses`: `POST /v1/responses`; reasoning streams in `response.reasoning_text.delta` (with `response.reasoning_text.done`), followed by `data: [DONE]` after `response.completed`.
-- `messages`: `POST /v1/messages`, Anthropic framing (`x-api-key`, `anthropic-version`) with no reasoning control. The endpoint validates Anthropic-shaped requests, but catalogue model ids tried with `NVIDIA_API_KEY` return `404 model not found`; the route is a protocol surface without a verified model binding.
-
-The `chat-completions` and `responses` routes map canonical reasoning levels to `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. The hosted serving plane exposes no registry, entity or profile service; those describe separate artifacts and must not be merged into `/api/catalogue` without a verified identity mapping. Fields without a consumer stay in `ModelEntry::raw`.
+All three `nim` routes keep `/v1/models` with Bearer auth as their catalogue. `chat-completions` and `responses` map canonical reasoning levels to `none, minimal, low, medium, high, xhigh, max`; `ultra` is refused by this product. `messages` uses Anthropic framing without a reasoning control.
 
 ### DeepSeek routes
 
@@ -103,11 +97,11 @@ A file is therefore sent only by the Anthropic messages protocol. A protocol tha
 
 Usage has two owners: the protocol reads its own fields (Anthropic `input_tokens` and `cache_read_input_tokens`; Responses `input_tokens_details.cached_tokens`; OpenAI-compatible via `RouteSpec::usage_shape`), and the route names aliases for different shapes. The default OpenAI-compatible shape reads `prompt_tokens`, `completion_tokens`, `total_tokens`, `prompt_tokens_details.cached_tokens`, `prompt_cache_hit_tokens` and top-level `cached_tokens`. An unreported count stays `0`; `total_tokens` is never summed and cache-miss tokens are not inferred.
 
-Billing is a product fact: `Product::billing` names a reported field and its unit shared by every route of that product (WorkBuddy reports `credit` in `credits`). No unit conversion or price formula exists.
+Billing is a product fact: `Product::billing` names a reported field and its unit shared by every route of that product. No unit conversion or price formula exists.
 
 ## Product request rewrites
 
-A route adapter may rewrite the request after the protocol has encoded it. WorkBuddy merges adjacent assistant tool calls, moves non-tool messages behind their results, drops orphaned calls and results, and applies the upstream `gpt-` token floor in `src/products/workbuddy/payload.cpp`.
+A route adapter may rewrite the request after the protocol has encoded it — merging adjacent assistant tool calls, reordering messages behind their results, or dropping orphaned calls and results.
 
 ## Retries and deadlines
 

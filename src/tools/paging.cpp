@@ -267,8 +267,8 @@ std::shared_ptr<const Buffer> Pager::Store(core::Captured captured, core::Verdic
 
   buffers_.push_back(buffer);
   retained_bytes_ += bytes;
-  while (buffers_.size() > std::max<std::size_t>(1, budget_.retain_buffers) ||
-         (retained_bytes_ > budget_.retain_bytes && buffers_.size() > 1)) {
+  while (buffers_.size() > std::max<std::size_t>(1, budget_.retain_buffers.value_or(8)) ||
+         (retained_bytes_ > budget_.retain_bytes.value_or(4u << 20) && buffers_.size() > 1)) {
     retained_bytes_ -= buffers_.front()->bytes();
     buffers_.erase(buffers_.begin());
   }
@@ -317,11 +317,11 @@ std::shared_ptr<const Buffer> Pager::FindPayload(std::string_view id) const {
 namespace {
 
 std::size_t BoundFor(const config::Budget& budget, std::string_view media_type) {
-  if (media_type.starts_with("image/")) return budget.max_image_bytes;
+  if (media_type.starts_with("image/")) return budget.max_image_bytes.value_or(5u << 20);
   if (media_type.starts_with("audio/") || media_type.starts_with("video/")) {
-    return budget.max_audio_bytes;
+    return budget.max_audio_bytes.value_or(32u << 20);
   }
-  return budget.max_payload_bytes;
+  return budget.max_payload_bytes.value_or(5u << 20);
 }
 
 }  // namespace
@@ -353,7 +353,7 @@ std::shared_ptr<const Buffer> Pager::Attach(const std::string& bytes, std::strin
   payloads_.push_back(frozen);
   retained_payload_bytes_ += attached_bytes;
 
-  while (payloads_.size() > 1 && retained_payload_bytes_ > budget_.retain_payload_bytes) {
+  while (payloads_.size() > 1 && retained_payload_bytes_ > budget_.retain_payload_bytes.value_or(20u << 20)) {
     retained_payload_bytes_ -= payloads_.front()->bytes();
     payloads_.erase(payloads_.begin());
   }

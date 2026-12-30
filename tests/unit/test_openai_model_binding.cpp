@@ -6,7 +6,6 @@
 #include "tests/mocks/provider_harness.hpp"
 
 #include "pu/llm/error.hpp"
-#include "pu/core/status_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -651,8 +650,8 @@ TEST_CASE("ChatCompletionsProvider refuses a capacity-full business code without
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++responses;
-    throw pu::http::StatusError{pu::llm::make_error_code(pu::llm::errc::provider_refused), 200,
-                                "capacity full", "", R"({"code":6021,"message":"full"})", ""};
+    throw std::system_error{pu::llm::make_error_code(pu::llm::errc::provider_refused),
+                            "capacity full"};
   };
 
   ChatMessage message;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/products/profile.hpp"
 
+#include <algorithm>
+
 namespace pu::products {
 
 ModelProfile ProfileOf(const ModelEntry& entry) {
@@ -50,6 +52,21 @@ CapabilityRefusal RefuseUnsupportedCapabilities(
   }
 
   return refusal;
+}
+
+bool EndpointAdvertised(const ModelProfile& profile, std::string_view endpoint_path) {
+  if (profile.supported_endpoints.empty()) return true;
+  const std::string path(endpoint_path);
+  return std::any_of(profile.supported_endpoints.begin(), profile.supported_endpoints.end(),
+                     [&path](const std::string& ep) {
+                       if (ep == path) return true;
+                       if (ep == "/v1" + path) return true;
+                       if (ep.size() > path.size() &&
+                           ep.compare(ep.size() - path.size(), path.size(), path) == 0) {
+                         return true;
+                       }
+                       return false;
+                     });
 }
 
 }  // namespace pu::products

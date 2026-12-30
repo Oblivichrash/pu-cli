@@ -91,22 +91,82 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
     throw std::system_error{config::errc::invalid_config, "'endpoint.api_key' is not read: the key is the product's own variable, " +
                                std::string(ApiKeyEnvFor(cfg.product))};
   }
-  cfg.temperature = json::ValueOrDefault<float>(j, "temperature", 0.7f);
-  cfg.max_tokens = json::OptionalOrDefault<int>(j, "max_tokens");
-  cfg.top_p = json::OptionalOrDefault<float>(j, "top_p");
-  cfg.frequency_penalty = json::OptionalOrDefault<float>(j, "frequency_penalty");
-  cfg.presence_penalty = json::OptionalOrDefault<float>(j, "presence_penalty");
-  cfg.seed = json::OptionalOrDefault<int>(j, "seed");
-  cfg.top_k = json::OptionalOrDefault<int>(j, "top_k");
+  if (json::HasKey(j, "temperature")) {
+    const auto& raw = j.at("temperature");
+    if (!raw.is_double() && !raw.is_int64() && !raw.is_uint64()) {
+      throw std::system_error{config::errc::invalid_config, "'temperature' must be a number"};
+    }
+    cfg.temperature = static_cast<float>(raw.is_double() ? raw.as_double() : (raw.is_int64() ? static_cast<double>(raw.as_int64()) : static_cast<double>(raw.as_uint64())));
+  }
+  if (json::HasKey(j, "max_tokens")) {
+    const auto& raw = j.at("max_tokens");
+    if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{config::errc::invalid_config, "'max_tokens' must be a positive whole number"};
+    }
+    cfg.max_tokens = static_cast<int>(raw.as_int64());
+  }
+  if (json::HasKey(j, "top_p")) {
+    const auto& raw = j.at("top_p");
+    if (!raw.is_double() && !raw.is_int64() && !raw.is_uint64()) {
+      throw std::system_error{config::errc::invalid_config, "'top_p' must be a number"};
+    }
+    cfg.top_p = static_cast<float>(raw.is_double() ? raw.as_double() : (raw.is_int64() ? static_cast<double>(raw.as_int64()) : static_cast<double>(raw.as_uint64())));
+  }
+  if (json::HasKey(j, "frequency_penalty")) {
+    const auto& raw = j.at("frequency_penalty");
+    if (!raw.is_double() && !raw.is_int64() && !raw.is_uint64()) {
+      throw std::system_error{config::errc::invalid_config, "'frequency_penalty' must be a number"};
+    }
+    cfg.frequency_penalty = static_cast<float>(raw.is_double() ? raw.as_double() : (raw.is_int64() ? static_cast<double>(raw.as_int64()) : static_cast<double>(raw.as_uint64())));
+  }
+  if (json::HasKey(j, "presence_penalty")) {
+    const auto& raw = j.at("presence_penalty");
+    if (!raw.is_double() && !raw.is_int64() && !raw.is_uint64()) {
+      throw std::system_error{config::errc::invalid_config, "'presence_penalty' must be a number"};
+    }
+    cfg.presence_penalty = static_cast<float>(raw.is_double() ? raw.as_double() : (raw.is_int64() ? static_cast<double>(raw.as_int64()) : static_cast<double>(raw.as_uint64())));
+  }
+  if (json::HasKey(j, "seed")) {
+    const auto& raw = j.at("seed");
+    if (!raw.is_int64()) {
+      throw std::system_error{config::errc::invalid_config, "'seed' must be a whole number"};
+    }
+    cfg.seed = static_cast<int>(raw.as_int64());
+  }
+  if (json::HasKey(j, "top_k")) {
+    const auto& raw = j.at("top_k");
+    if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{config::errc::invalid_config, "'top_k' must be a positive whole number"};
+    }
+    cfg.top_k = static_cast<int>(raw.as_int64());
+  }
   cfg.stop = json::StringArrayOrEmpty(j, "stop");
   if (json::HasKey(j, "response_schema")) cfg.response_schema = j.at("response_schema");
-  cfg.context_window = json::OptionalOrDefault<int>(j, "context_window");
-  cfg.transcription_address = json::OptionalOrDefault<std::string>(j, "transcription_address");
-  cfg.transcription_path = json::ValueOrDefault<std::string>(j, "transcription_path", "");
-  cfg.transcription_model = json::OptionalOrDefault<std::string>(j, "transcription_model");
-  cfg.transcription_api_key = json::OptionalOrDefault<std::string>(j, "transcription_api_key");
-  cfg.speech_address = json::OptionalOrDefault<std::string>(j, "speech_address");
-  cfg.speech_voice = json::OptionalOrDefault<std::string>(j, "speech_voice");
+  if (!json::HasKey(j, "context_window")) {
+    throw std::system_error{config::errc::invalid_config,
+                            "Missing context_window in model_binding; set one for the model"};
+  }
+  {
+    const auto& raw = j.at("context_window");
+    if (!raw.is_int64() || raw.as_int64() <= 0) {
+      throw std::system_error{config::errc::invalid_config, "'context_window' must be a positive whole number"};
+    }
+    cfg.context_window = static_cast<int>(raw.as_int64());
+  }
+  if (json::HasKey(j, "speech_address")) {
+    const auto& raw = j.at("speech_address");
+    if (!raw.is_string()) {
+      throw std::system_error{config::errc::invalid_config, "'speech_address' must be a string"};
+    }
+    cfg.speech_address = boost::json::value_to<std::string>(raw);
+  }
+  if (json::HasKey(j, "speech_voice")) {
+    const auto& raw = j.at("speech_voice");
+    if (!raw.is_string()) {
+      throw std::system_error{config::errc::invalid_config, "'speech_voice' must be a string"};
+    }
+    cfg.speech_voice = boost::json::value_to<std::string>(raw);
+  }
   ReadReasoning(cfg, j);
 
   for (const auto& [key, value] : j.as_object()) {
@@ -120,8 +180,7 @@ void ReadModelBindingFields(ModelBinding& cfg, const boost::json::value& j) {
         key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "top_k" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
-        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0 ||
-        key.rfind("speech_", 0) == 0) {
+        key == "reasoning_budget" || key.rfind("speech_", 0) == 0) {
       continue;
     }
     throw std::system_error{config::errc::invalid_config,
@@ -151,7 +210,7 @@ ModelBinding ModelBindingForProduct(std::string_view product) {
   ModelBinding cfg;
   cfg.product = *id;
   cfg.protocol = DefaultRoute(*id).protocol;
-  cfg.address = DefaultAddressFor(*id, cfg.protocol);
+  cfg.address = DefaultAddressFor(*id);
   cfg.api_key = ApiKeyFromEnvironment(*id);
   return cfg;
 }

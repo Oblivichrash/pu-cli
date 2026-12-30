@@ -94,8 +94,8 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   const std::string named = json::ValueOrDefault<std::string>(args, "path", "");
   if (named.empty()) return MakeRefusal("A path is required", true);
 
-  const std::filesystem::path root = ctx.security != nullptr && !ctx.security->sandbox_root.empty()
-                                         ? std::filesystem::path(ctx.security->sandbox_root)
+  const std::filesystem::path root = ctx.security != nullptr && !ctx.security->sandbox_root.value_or("").empty()
+                                         ? std::filesystem::path(ctx.security->sandbox_root.value_or(""))
                                          : std::filesystem::current_path();
   std::error_code ec;
   const std::filesystem::path target = std::filesystem::weakly_canonical(root / named, ec);
@@ -161,10 +161,11 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   const auto stored = pager_.Store(std::move(captured), std::move(verdict));
 
   const config::Budget budget = pager_.budget();
+  const std::size_t default_page_lines = budget.page_lines.value_or(80);
   std::size_t lines =
-      json::OptionalOrDefault<std::size_t>(args, "limit").value_or(budget.page_lines);
-  if (lines == 0) lines = budget.page_lines;
-  lines = std::min(lines, budget.max_lines);
+      json::OptionalOrDefault<std::size_t>(args, "limit").value_or(default_page_lines);
+  if (lines == 0) lines = default_page_lines;
+  lines = std::min(lines, budget.max_lines.value_or(400));
 
   const std::string at = json::ValueOrDefault<std::string>(args, "at", "head");
   const auto anchor = Anchor::Parse(at);
@@ -172,7 +173,7 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
     return MakeRefusal("at must be 'head', 'tail', or a line number, not '" + at + "'");
   }
 
-  const Page page = Read(*stored, *anchor, lines, budget.page_bytes);
+  const Page page = Read(*stored, *anchor, lines, budget.page_bytes.value_or(16384));
   boost::json::object extra = Envelope(*stored, page);
   return MakeToolResultJson(true, page.text, "", 0, false, Refusal::kNone, &extra);
 }

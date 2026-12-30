@@ -2,12 +2,8 @@
 
 "use strict";
 
-const ENDPOINT_FIELDS = { type: "product-select", address: "model-binding-address" };
-
-function setText(id, text) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = text || "—";
-}
+const ADDRESS_INPUT_ID = "model-binding-address";
+const TOOLS_HEADING_ID = "tools-heading";
 
 function setSelectValue(id, value) {
   const el = document.getElementById(id);
@@ -16,91 +12,144 @@ function setSelectValue(id, value) {
 }
 
 function setAddressValue(address) {
-  const el = document.getElementById(ENDPOINT_FIELDS.address);
+  const el = document.getElementById(ADDRESS_INPUT_ID);
   if (!el) return;
   if (document.activeElement !== el) el.value = address || "";
 }
 
 function setModelBindingLabel(product, model, address) {
   if (product) PU.productShown = product;
-  setSelectValue(ENDPOINT_FIELDS.type, PU.productShown);
-  if (address !== undefined) {
-    setAddressValue(address);
-    PU.modelBindingAddressShown = address || "";
-  }
+  setSelectValue("product-select", PU.productShown);
+  if (address !== undefined) setAddressValue(address);
   if (model) PU.modelBindingModelShown = model;
-  renderStatusBar();
+  renderAgentStatus();
+}
+
+function renderAgentStatus() {
+  renderComposerIdentity();
   renderContextBar();
 }
 
-function renderStatusBar() {
-  setText("status-product", PU.productShown || "");
-  setText("status-model", PU.modelBindingModelShown || "");
-
-  renderContextBar();
-  renderStatusTitles();
+// The identity strip is a list of `.agent-entry` elements, one per agent model,
+// so a page that configures several agents at once renders several entries and
+// nothing here has to change. Today the server serves one agent, so the strip
+// holds exactly one entry, and every lookup goes through the list rather than a
+// fixed element id.
+function agentEntries() {
+  const holder = document.getElementById("composer-identity");
+  return holder ? Array.from(holder.querySelectorAll(".agent-entry")) : [];
 }
 
-function renderStatusTitles() {
-  const productEl = document.getElementById("status-product");
-  const modelEl = document.getElementById("status-model");
-  const product = PU.productShown || "";
-  const protocol = PU.modelBindingProtocolShown || PU.protocolShown || productDefaultProtocol(product);
-  const address = PU.modelBindingAddressShown || routeAddress(product, protocol);
+// An entry's key, not its position in the strip: removing one entry must not
+// silently make the next entry inherit its binding.
+function agentIndexOf(entry) {
+  const raw = Number(entry.dataset.agentIndex);
+  return Number.isInteger(raw) && raw >= 0 ? raw : 0;
+}
 
-  if (productEl) {
-    const lines = [`Product: ${product || "—"}`, `Protocol: ${protocol || "—"}`];
-    if (address) lines.push(`Address: ${address}`);
-    productEl.title = lines.join("\n");
+// What an entry shows. The first entry is the binding in force and always reads
+// it from PU, so a stale record can never shadow the live model; a further entry
+// reads its own product and model from `PU.agentBindings`.
+function agentBindingFor(index) {
+  if (index > 0) {
+    const extra = PU.agentBindings && PU.agentBindings[index];
+    if (!extra) return null;
+    return {
+      product: extra.product || "",
+      model: extra.model || "",
+      prompt: Number(extra.prompt),
+      window: Number(extra.context_window),
+    };
   }
+  return {
+    product: PU.productShown || "",
+    model: PU.modelBindingModelShown || "",
+    prompt: PU.lastTurnPrompt,
+    window: PU.sessionContextWindow,
+  };
+}
 
-  if (modelEl) {
-    const lines = [`Model: ${PU.modelBindingModelShown || "—"}`];
-    const catalogue = modelCatalogueFor(product, protocol);
-    const entry = modelEntryFor(product, protocol);
-    if (!catalogue) {
-      lines.push("Catalogue: not loaded yet");
-    } else if (entry) {
-      lines.push("Catalogue: listed");
-    } else {
-      lines.push("Catalogue: not listed; this model is kept from the current endpoint");
-    }
-    if (entry) {
-      if (entry.label && entry.label !== entry.id) lines.push(`Name: ${entry.label}`);
-      if (entry.summary) lines.push(`Summary: ${entry.summary}`);
-      const caps = entry.capabilities || {};
-      const offered = modelCapabilityNames(caps);
-      if (offered) lines.push(`Supports: ${offered}`);
-      if (caps.only_reasoning) lines.push("Reasoning only; plain text mode is not offered");
-      const configured = contextWindowFor(product, PU.modelBindingModelShown);
-      const reported = Number(caps.max_input_tokens);
-      if (configured) {
-        lines.push(`Context: configured ${configured.toLocaleString()} tokens`);
-        if (reported > 0 && reported !== configured) {
-          lines.push(`Catalogue reports ${reported.toLocaleString()} tokens`);
-        }
-      } else if (reported > 0) {
-        lines.push(`Context: not configured; catalogue reports ${reported.toLocaleString()} tokens`);
-      } else {
-        lines.push("Context: no window configured or reported");
+function renderComposerIdentity() {
+  const entries = agentEntries();
+  const first = agentBindingFor(0);
+  if (first) {
+    const assistantLabel = [first.model, first.product].filter(Boolean).join(" · ") || "Assistant";
+    if (PU.composer.messagesEl) {
+      for (const avatar of PU.composer.messagesEl.querySelectorAll(".msg.assistant > .msg-avatar")) {
+        avatar.title = assistantLabel;
+        avatar.setAttribute("aria-label", assistantLabel);
       }
-      if (caps.credits) lines.push(`Catalogue credits: ${caps.credits}`);
     }
-    modelEl.title = lines.join("\n");
   }
+  entries.forEach((entry) => {
+    const binding = agentBindingFor(agentIndexOf(entry));
+    if (!binding) return;
+    const btn = entry.querySelector(".agent-open");
+    const badge = entry.querySelector(".agent-badge");
+    const hoverProduct = entry.querySelector(".agent-hover-product");
+    const hoverModel = entry.querySelector(".agent-hover-model");
+    const label = [binding.product, binding.model].filter(Boolean).join(" · ")
+      || "Configure this model";
+    if (btn) btn.setAttribute("aria-label", label);
+    if (hoverProduct) hoverProduct.textContent = binding.product || "—";
+    if (hoverModel) hoverModel.textContent = binding.model || "—";
+    if (badge) {
+      const hue = [...label].reduce((acc, ch) => (acc * 31 + ch.codePointAt(0)) % 360, 7);
+      badge.style.background = binding.product || binding.model
+        ? `hsl(${hue} 42% 52%)` : "var(--border)";
+    }
+  });
 }
 
-function modelCapabilityNames(caps) {
-  const offered = [];
-  if (caps.tools) offered.push("tools");
-  if (caps.images) offered.push("images");
-  if (caps.structured_output) offered.push("structured output");
-  if (caps.thinking) offered.push("thinking");
-  if (caps.reasoning) {
-    const levels = Array.isArray(caps.efforts) ? caps.efforts : [];
-    offered.push(levels.length > 0 ? `reasoning (${levels.join(", ")})` : "reasoning");
-  }
-  return offered.join(", ");
+// Adds an identity entry for one more agent model. The markup is built here
+// rather than duplicated in the page, so a caller that configures several agents
+// asks for one entry per agent and every entry keeps the same tooltip and badge
+// behaviour as the first.
+function addAgentEntry(binding) {
+  const holder = document.getElementById("composer-identity");
+  if (!holder) return null;
+  // The next free index, not the current count: an entry removed earlier must
+  // not let a new one reuse its id and its `aria-describedby` target. Index 0
+  // belongs to the binding in force, so an added entry always starts at 1.
+  const taken = Array.from(holder.querySelectorAll(".agent-entry"), (el) => Number(el.dataset.agentIndex));
+  const index = taken.length > 0 ? Math.max(...taken) + 1 : 1;
+  const entry = document.createElement("div");
+  entry.className = "agent-entry";
+  entry.dataset.agentIndex = String(index);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "composer-btn agent-btn agent-open";
+  btn.setAttribute("aria-label", "Model settings");
+  btn.setAttribute("aria-describedby", `agent-hover-${index}`);
+  btn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
+    + '<span class="agent-badge" aria-hidden="true"></span>';
+
+  const hover = document.createElement("div");
+  hover.className = "tip agent-hover";
+  hover.id = `agent-hover-${index}`;
+  hover.setAttribute("role", "tooltip");
+  // The rows are the same term/value list a setting tip uses.
+  hover.innerHTML = '<dl class="tip-rows">'
+    + '<div class="agent-hover-row"><dt>Product</dt>'
+    + '<dd class="agent-hover-product">\u2014</dd></div>'
+    + '<div class="agent-hover-row"><dt>Model</dt>'
+    + '<dd class="agent-hover-model">\u2014</dd></div>'
+    + '<div class="agent-hover-row agent-hover-context" hidden><dt>Context</dt>'
+    + '<dd class="agent-hover-context-value">\u2014</dd></div></dl>';
+
+  entry.append(btn, hover);
+  holder.appendChild(entry);
+
+  if (!Array.isArray(PU.agentBindings)) PU.agentBindings = [];
+  PU.agentBindings[index] = {
+    product: (binding && binding.product) || "",
+    model: (binding && binding.model) || "",
+    prompt: binding ? Number(binding.prompt) : NaN,
+    context_window: binding ? Number(binding.context_window) : NaN,
+  };
+  return entry;
 }
 
 function routeEffortsNow(product, protocol) {
@@ -118,17 +167,18 @@ function reasoningLevelsNow() {
     : (menu ? menu.value : PU.modelBindingModelShown);
   const entry = catalogue && model ? catalogue.models.find((item) => item.id === model) : null;
   const caps = entry && entry.capabilities ? entry.capabilities : null;
+  const canDisable = !caps || caps.can_disable_reasoning !== false;
+  const onlyReasoning = Boolean(caps && caps.only_reasoning);
+  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
   const fromCatalogue = caps && Array.isArray(caps.efforts) ? caps.efforts : [];
   const fromRoute = routeEffortsNow(product, route);
   const offered = (fromCatalogue.length > 0 ? fromCatalogue : fromRoute)
     .filter((level) => level !== "auto");
-  const canDisable = !caps || caps.can_disable_reasoning !== false;
   const available = canDisable ? offered : offered.filter((level) => level !== "off");
-  const levels = caps && caps.only_reasoning
+  const levels = onlyReasoning
     ? available.filter((level) => level !== "off") : ["auto"].concat(available);
   if (levels.length > 0) return levels;
-  const named = String(PU.modelBindingParamsShown.reasoning_effort || "auto");
-  if (caps && caps.only_reasoning && named && named !== "auto" && named !== "off") return [named];
+  if (onlyReasoning && named !== "auto" && named !== "off") return [named];
   return ["auto"];
 }
 
@@ -143,15 +193,6 @@ function modelEntryFor(product, protocol) {
   const catalogue = modelCatalogueFor(product, protocol);
   if (!catalogue) return null;
   return catalogue.models.find((m) => m.id === PU.modelBindingModelShown) || null;
-}
-
-function tokenLine(prompt, cached) {
-  if (!Number.isFinite(prompt)) return "";
-  let line = `${prompt.toLocaleString()} tokens`;
-  if (Number.isFinite(cached) && prompt > 0 && cached > 0) {
-    line += `  ·  ${Math.round((cached / prompt) * 100)}% cached`;
-  }
-  return line;
 }
 
 function attachUsageToOpenReply(payload) {
@@ -171,183 +212,130 @@ function attachUsageToOpenReply(payload) {
 
 function showUsage(payload) {
   if (!payload) return;
-  if (payload.total) renderUsageTotal(payload.total);
   attachUsageToOpenReply(payload);
   const prompt = Number(payload.prompt_tokens);
-  const completion = Number(payload.completion_tokens);
-  const cached = Number(payload.cached_tokens);
-  const total = Number(payload.total_tokens);
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
-    PU.lastTurnCached = null;
-    PU.lastTurnProduct = "";
-    PU.lastTurnModel = "";
-    PU.lastTurnLine = "";
-    renderStatusBar();
-    renderContextBar();
+    renderAgentStatus();
     return;
   }
-  PU.lastTurnLine =
-      tokenLine(prompt, cached) +
-      (Number.isFinite(completion) ? `  ·  +${completion.toLocaleString()}` : "") +
-      (Number.isFinite(total) ? `  ·  ${total.toLocaleString()} total` : "");
   PU.lastTurnPrompt = prompt;
-  PU.lastTurnCached = Number.isFinite(cached) ? cached : null;
-  PU.lastTurnProduct = String(payload.product || "");
-  PU.lastTurnModel = String(payload.model || "");
-  renderStatusBar();
-  renderContextBar();
+  renderAgentStatus();
 }
 
-function spentTokens(total) {
-  if (!total) return null;
-  const value = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
-  const all = value(total.total_tokens);
-  if (Number.isFinite(all) && all > 0) return all;
-  const prompt = value(total.prompt_tokens);
-  const completion = value(total.completion_tokens);
-  if (Number.isFinite(prompt) && Number.isFinite(completion)) return prompt + completion;
-  if (Number.isFinite(prompt) && prompt > 0) return prompt;
-  return Number.isFinite(all) ? all : null;
-}
-
-function sumUsage(value) {
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
-}
-
-function elapsedLine(ms) {
-  if (ms < 1000) return `${ms} ms`;
-  const seconds = ms / 1000;
-  if (seconds < 60) return `${seconds.toFixed(1)}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${Math.round(seconds % 60)}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
+// The ratio is per agent model: each entry reads its own prompt and window, so a
+// second entry does not inherit the first one's pressure.
+function contextMeasure(binding) {
+  const prompt = binding ? binding.prompt : PU.lastTurnPrompt;
+  const window = binding ? binding.window : PU.sessionContextWindow;
+  const ratio = Number.isFinite(prompt) && window ? Math.min(prompt / window, 1) : null;
+  const percent = Number.isFinite(prompt) && window ? Math.round((prompt / window) * 100) : null;
+  const level = ratio === null ? "" : (ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : ""));
+  const text = !Number.isFinite(prompt) ? ""
+      : window ? `${prompt.toLocaleString()} / ${window.toLocaleString()} (${percent}%)`
+      : `${prompt.toLocaleString()} tok`;
+  return { prompt, window, ratio, percent, level, text };
 }
 
 function renderContextBar() {
-  const fill = document.getElementById("usage-fill");
-  const barEl = document.getElementById("status-usage");
-  if (!fill || !barEl) return;
-
-  // The figure is what the session has spent, not what the last reply happened to
-  // carry. An empty last reply used to leave the status bar reading "0 tok" beside
-  // a tooltip holding the real total.
-  const spent = spentTokens(PU.usageTotal);
-  if (!Number.isFinite(spent)) {
-    setText("usage-text", "—");
-    fill.style.width = "0";
-    fill.className = "";
-    barEl.className = "status-item usage";
-    barEl.title = "What this session has spent";
-    return;
-  }
-  setText("usage-text", `${spent.toLocaleString()} tok`);
-
-  // The bar still gauges one reply against the model's window: a session total is
-  // not bounded by a single window and would only ever read as full.
-  const prompt = PU.lastTurnPrompt;
-  const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
-                                  PU.lastTurnModel || PU.modelBindingModelShown);
-  if (!Number.isFinite(prompt) || !window) {
-    fill.style.width = "0";
-    fill.className = "";
-    barEl.className = "status-item usage";
-  } else {
-    const ratio = Math.min(prompt / window, 1);
-    fill.style.width = (ratio * 100).toFixed(1) + "%";
-    const level = ratio > 0.85 ? "high" : (ratio > 0.6 ? "warn" : "");
-    fill.className = level;
-    barEl.className = "status-item usage" + (level ? " " + level : "");
-  }
-  renderUsageTitle();
+  agentEntries().forEach((entry) => {
+    const binding = agentBindingFor(agentIndexOf(entry));
+    if (!binding) return;
+    const measure = contextMeasure(binding);
+    const agentBtn = entry.querySelector(".agent-open");
+    if (agentBtn) {
+      agentBtn.classList.toggle("warn", measure.level === "warn");
+      agentBtn.classList.toggle("high", measure.level === "high");
+      agentBtn.title = measure.text
+          ? `Context ${measure.text} — last reply`
+          : "How much context the last reply ran against";
+    }
+    const hoverContext = entry.querySelector(".agent-hover-context");
+    const hoverContextValue = entry.querySelector(".agent-hover-context-value");
+    if (hoverContext && hoverContextValue) {
+      hoverContext.hidden = !measure.text;
+      hoverContextValue.textContent = measure.text || "—";
+    }
+  });
 }
 
-function renderUsageTitle() {
-  const barEl = document.getElementById("status-usage");
-  if (!barEl) return;
-  const lines = [];
-
-  const prompt = PU.lastTurnPrompt;
-  if (Number.isFinite(prompt)) {
-    const window = contextWindowFor(PU.lastTurnProduct || PU.productShown,
-                                    PU.lastTurnModel || PU.modelBindingModelShown);
-    lines.push("This reply");
-    lines.push(PU.lastTurnLine || `${prompt.toLocaleString()} tokens`);
-    lines.push(window
-        ? `${Math.round(Math.min(prompt / window, 1) * 100)}% of ${window.toLocaleString()} tokens`
-        : "this model reports no window to measure it against");
-    const cached = PU.lastTurnCached;
-    if (Number.isFinite(cached) && prompt > 0) {
-      const share = Math.min(cached / prompt, 1);
-      lines.push(
-          `${cached.toLocaleString()} came from the cache, so about ` +
-          `${Math.round((1 - share) * 100)}% of this prompt was billed at the full rate`);
-    }
-  }
-
-  const total = PU.usageTotal;
-  if (total) {
-    const turns = sumUsage(total.turns);
-    if (lines.length > 0) lines.push("");
-    lines.push(`This session  ·  ${turns} turn${turns === 1 ? "" : "s"}`);
-    lines.push(
-        `${sumUsage(total.prompt_tokens).toLocaleString()} prompt  ·  ` +
-        `${sumUsage(total.completion_tokens).toLocaleString()} completion  ·  ` +
-        `${sumUsage(total.total_tokens).toLocaleString()} total`);
-    if (sumUsage(total.rounds) > 0) {
-      lines.push(`${sumUsage(total.rounds)} provider calls`);
-    }
-    if (sumUsage(total.duration_ms) > 0) {
-      lines.push(`${elapsedLine(sumUsage(total.duration_ms))} elapsed`);
-    }
-    if (sumUsage(total.cached_tokens) > 0) {
-      lines.push(`${sumUsage(total.cached_tokens).toLocaleString()} tokens came from the cache`);
-    }
-    if (total.cost && Number.isFinite(Number(total.cost.amount))) {
-      lines.push(`${Number(total.cost.amount)} ${total.cost.unit || ""}`.trim());
-    } else if (sumUsage(total.priced_turns) > 0) {
-      lines.push(`price not summed (${sumUsage(total.priced_turns)} of ${turns} turns priced)`);
-    } else {
-      lines.push("no product here reported a price");
-    }
-  }
-
-  if (lines.length === 0) lines.push("What this session has spent");
-  barEl.title = lines.join("\n");
-}
-
-function renderUsageTotal(total) {
-  PU.usageTotal = total && Number.isFinite(Number(total.turns)) ? total : null;
-  renderContextBar();
-}
+// Tools that have settings on this page, by tool name. Every other tool is
+// listed too, because a tool the agent can call deserves a row even when there
+// is nothing to configure; the row says so rather than being left out.
+const TOOL_SECTIONS = {
+  transcribe: { section: "voice-input", label: "Voice input" },
+  web_search: { section: "web-search", label: "Web search" },
+};
 
 function renderToolList(tools) {
   const list = document.getElementById("panel-tools");
   if (!list) return;
   list.replaceChildren();
 
-  const count = Array.isArray(tools) ? tools.length : 0;
-  setText("status-tools", count === 0 ? "no tools" : `${count} tool${count === 1 ? "" : "s"}`);
-  const toolsEl = document.getElementById("status-tools");
-  if (toolsEl && count > 0) toolsEl.title = tools.join(", ");
+  const entries = Array.isArray(tools)
+    ? tools.map((tool) => (typeof tool === "string" ? { name: tool, description: "" } : tool))
+    : [];
+  const count = entries.length;
+  const heading = document.getElementById(TOOLS_HEADING_ID);
+  if (heading) heading.textContent = "Available tools";
+  const note = document.getElementById("tools-note");
+  if (note) note.textContent = count === 0
+      ? "This conversation has no tools available."
+      : "Hover a tool to read what it does. Items marked \"mcp\" come from an MCP server.";
 
-  if (count === 0) {
+  entries.forEach((tool, index) => {
+    const name = String(tool.name || "");
     const li = document.createElement("li");
-    li.textContent = "—";
-    li.style.color = "var(--ink-light)";
-    list.appendChild(li);
-    return;
-  }
-  for (const name of tools) {
-    const li = document.createElement("li");
-    li.textContent = name;
+    const tipId = `tool-tip-${index}`;
+
+    const main = document.createElement("div");
+    main.className = "tool-main";
+
+    const text = document.createElement("span");
+    text.className = "tool-name";
+    text.textContent = name;
+    text.tabIndex = 0;
+    text.setAttribute("aria-describedby", tipId);
     if (name.startsWith("mcp.")) {
       const src = document.createElement("span");
       src.className = "tool-src";
       src.textContent = "mcp";
-      li.appendChild(src);
+      text.appendChild(src);
     }
+
+    const setting = TOOL_SECTIONS[name];
+    const state = document.createElement("span");
+    state.className = "tool-state";
+    if (setting) {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "btn btn-sm";
+      link.textContent = setting.label;
+      link.addEventListener("click", () => {
+        const target = document.getElementById(setting.section);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      state.appendChild(link);
+    } else {
+      state.textContent = "No settings";
+      state.classList.add("tool-state-none");
+    }
+
+    main.append(text, state);
+
+    const tip = document.createElement("div");
+    tip.className = "tip tool-tip";
+    tip.id = tipId;
+    tip.setAttribute("role", "tooltip");
+    // A <p> keeps the description clear of the .tip p margin rule.
+    const described = String(tool.description || "").trim();
+    const gloss = document.createElement("p");
+    gloss.className = "tip-help";
+    gloss.textContent = described || "This tool registered no description.";
+    tip.appendChild(gloss);
+    tip.hidden = false;
+
+    li.append(main, tip);
     list.appendChild(li);
-  }
+  });
 }

@@ -2,47 +2,9 @@
 
 "use strict";
 
-function settingsFill() {
-  const { productSelect, addressInput, protocolSelect } = PU.composer;
-  if (productSelect) productSelect.value = PU.productShown || "";
-  renderProtocolChoices(PU.productShown || "",
-                        PU.protocolShown || productDefaultProtocol(PU.productShown || ""));
-  if (protocolSelect && PU.protocolShown) protocolSelect.value = PU.protocolShown;
-  if (addressInput) addressInput.value = PU.modelBindingAddressShown || "";
-  setModelBindingError("");
-  const shownProduct = productSelect ? productSelect.value : PU.productShown;
-  const shownProtocol = PU.protocolShown || productDefaultProtocol(shownProduct);
-  const cached = modelCatalogueFor(shownProduct, shownProtocol);
-  PU.reasoningChoiceTouched = false;
-  fillModelChoices(cached ? cached.models : [], PU.modelBindingModelShown || "", "", false);
-  const numbers = {
-    "md-temperature": PU.modelBindingParamsShown.temperature,
-    "md-max-tokens": PU.modelBindingParamsShown.max_tokens,
-    "md-top-p": PU.modelBindingParamsShown.top_p,
-    "md-frequency-penalty": PU.modelBindingParamsShown.frequency_penalty,
-    "md-presence-penalty": PU.modelBindingParamsShown.presence_penalty,
-    "md-seed": PU.modelBindingParamsShown.seed,
-    "md-context-window": PU.modelBindingParamsShown.context_window,
-  };
-  for (const [id, value] of Object.entries(numbers)) {
-    const input = document.getElementById(id);
-    if (input) input.value = showNumber(value);
-  }
-  renderReasoningChoices();
-  modelError("");
-  loadModelsFor(shownProduct, shownProtocol);
-}
-
 function fieldValue(id) {
   const el = document.getElementById(id);
   return el ? el.value : "";
-}
-
-function showNumber(value) {
-  if (value === null || value === undefined) return "";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "";
-  return String(Math.round(n * 1e6) / 1e6);
 }
 
 function renderReasoningChoices() {
@@ -52,8 +14,14 @@ function renderReasoningChoices() {
   const protocol = PU.protocolShown || productDefaultProtocol(product);
   const route = productRoutes(product).find((item) => item.protocol === protocol);
   const control = route ? route.reasoning_control : "none";
-  if (select) select.parentElement.hidden = control !== "effort";
-  if (budget) budget.parentElement.hidden = control !== "budget";
+  // Hide the whole row, not just the control: an empty row with a border and a
+  // gloss reads as a setting that failed to load.
+  const selectField = document.getElementById("md-reasoning-effort-field");
+  const budgetField = document.getElementById("md-reasoning-budget-field");
+  if (selectField) selectField.hidden = control !== "effort";
+  else if (select) select.parentElement.hidden = control !== "effort";
+  if (budgetField) budgetField.hidden = control !== "budget";
+  else if (budget) budget.parentElement.hidden = control !== "budget";
   if (!select) return;
   const levels = reasoningLevelsNow();
   const held = select.value;
@@ -61,7 +29,9 @@ function renderReasoningChoices() {
   const wanted = PU.reasoningChoiceTouched && levels.includes(held) ? held : named;
   const target = levels.includes(wanted) ? wanted : levels[0];
   select.replaceChildren();
-  for (const level of levels) select.append(new Option(level, level));
+  for (const level of levels) {
+    select.append(new Option(level === "auto" ? "Auto — let the product decide" : level, level));
+  }
   select.value = target;
   if (budget) budget.value = PU.modelBindingParamsShown.reasoning_budget === null
     || PU.modelBindingParamsShown.reasoning_budget === undefined
@@ -72,8 +42,9 @@ function wireReasoningChoices() {
   const menu = document.getElementById("md-name");
   const typed = document.getElementById("md-typed");
   const select = document.getElementById("md-reasoning-effort");
-  if (menu) menu.addEventListener("change", () => renderReasoningChoices());
-  if (typed) typed.addEventListener("input", () => renderReasoningChoices());
+  const refresh = () => { renderReasoningChoices(); renderModelFacts(); };
+  if (menu) menu.addEventListener("change", refresh);
+  if (typed) typed.addEventListener("input", refresh);
   if (select) {
     select.addEventListener("change", () => { PU.reasoningChoiceTouched = true; });
   }
@@ -99,13 +70,14 @@ function fillModelChoices(models, current, error, loading) {
   if (empty) {
     if (typed) typed.value = shown;
     if (error) {
-      modelError("The catalogue could not be read (" + error + "). Name a model this product serves.");
+      modelError("Could not load models (" + error + "). Type a model ID this product serves.");
     } else if (!loading && shown) {
-      modelError("This account's catalogue is empty; the name in force is offered until you name another.");
+      modelError("This account returned no model list. The model in force is kept until you type another.");
     } else if (!loading) {
       modelError("");
     }
     if (!loading) renderReasoningChoices();
+    renderModelFacts();
     return;
   }
   for (const model of known) {
@@ -115,6 +87,7 @@ function fillModelChoices(models, current, error, loading) {
   if (shown) menu.value = shown;
   modelError("");
   renderReasoningChoices();
+  renderModelFacts();
 }
 
 function modelError(message) {

@@ -24,6 +24,7 @@ namespace {
 products::ModelBinding LlamaCppEndpoint() {
   products::ModelBinding cfg;
   cfg.product = products::ProductId::kLlamaCpp;
+  cfg.protocol = products::Protocol::kChatCompletions;
   cfg.address = "http://127.0.0.1:9931/v1";
   cfg.model = "voxtral";
   return cfg;
@@ -56,14 +57,14 @@ TEST_CASE("Transcribe refuses without sending when the product has no route", "[
   products::ModelBinding cfg = LlamaCppEndpoint();
   cfg.product = products::ProductId::kAnthropic;
 
-  CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF....", "audio/wav"),
+  CHECK_THROWS_AS(llm::Transcribe(cfg, {}, *mock, "RIFF....", "audio/wav"),
                   std::system_error);
   CHECK(seen->last_url.empty());
 }
 
 TEST_CASE("Transcribe says nothing for nothing", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
-  const std::string transcript = llm::Transcribe(LlamaCppEndpoint(), *mock, "", "audio/wav");
+  const std::string transcript = llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "", "audio/wav");
 
   CHECK(transcript.empty());
   CHECK(seen->last_url.empty());
@@ -74,7 +75,7 @@ TEST_CASE("Transcribe posts the audio as a multipart upload", "[transcribe]") {
   AnswerWith(seen, R"({"type":"transcript.text.done","text":"hello there","usage":{"input_tokens":3,"output_tokens":2}})");
 
   const std::string transcript =
-      llm::Transcribe(LlamaCppEndpoint(), *mock, std::string("RIFF....WAVEfmt "), "audio/wav");
+      llm::Transcribe(LlamaCppEndpoint(), {}, *mock, std::string("RIFF....WAVEfmt "), "audio/wav");
 
   CHECK(transcript == "hello there");
   CHECK(seen->last_url == "http://127.0.0.1:9931/v1/audio/transcriptions");
@@ -98,7 +99,7 @@ TEST_CASE("Transcribe sends the language when one is given", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"bonjour"})");
 
-  CHECK(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav", "fr") == "bonjour");
+  CHECK(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "RIFF", "audio/wav", "fr") == "bonjour");
   CHECK(seen->last_body.find("name=\"language\"") != std::string::npos);
   CHECK(seen->last_body.find("\r\nfr\r\n") != std::string::npos);
 }
@@ -107,14 +108,14 @@ TEST_CASE("Transcribe reads a plain text answer too", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"transcript":"namaste"})");
 
-  CHECK(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav") == "namaste");
+  CHECK(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "RIFF", "audio/wav") == "namaste");
 }
 
 TEST_CASE("Transcribe trims the words it got", "[transcribe]") {
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"  padded  \n"})");
 
-  CHECK(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav") == "padded");
+  CHECK(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "RIFF", "audio/wav") == "padded");
 }
 
 TEST_CASE("Transcribe reports a server that has no audio model as a refusal", "[transcribe]") {
@@ -123,7 +124,7 @@ TEST_CASE("Transcribe reports a server that has no audio model as a refusal", "[
   AnswerWith(seen,
              R"({"error":{"code":501,"message":"The current model does not support audio input."}})");
 
-  CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav"),
+  CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "RIFF", "audio/wav"),
                   std::system_error);
 }
 
@@ -132,7 +133,7 @@ TEST_CASE("Transcribe reports a bad upload as a refusal", "[transcribe]") {
   seen->simulated_status = 400;
   AnswerWith(seen, R"({"error":{"message":"invalid audio format"}})");
 
-  CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), *mock, "RIFF", "audio/wav"),
+  CHECK_THROWS_AS(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "RIFF", "audio/wav"),
                   std::system_error);
 }
 
@@ -140,7 +141,7 @@ TEST_CASE("An unknown media type still gets an extension the server can guess", 
   const auto [mock, seen] = tests::MakeMockHttpClient();
   AnswerWith(seen, R"({"text":"ok"})");
 
-  CHECK(llm::Transcribe(LlamaCppEndpoint(), *mock, "ID3", "audio/mpeg") == "ok");
+  CHECK(llm::Transcribe(LlamaCppEndpoint(), {}, *mock, "ID3", "audio/mpeg") == "ok");
   CHECK(seen->last_body.find("filename=\"audio.mp3\"") != std::string::npos);
 }
 
@@ -152,11 +153,12 @@ TEST_CASE("An endpoint that names a dictation address is dialled there", "[trans
   cfg.product = products::ProductId::kWorkBuddy;  // A cloud row with no route of its own.
   cfg.address = "https://copilot.tencent.com/v2";
   cfg.model = "deepseek-v4.1-flash";
-  cfg.transcription_address = "http://localhost:8099";
-  cfg.transcription_path = "/v1/audio/transcriptions";
-  cfg.transcription_model = "whisper-1";
+  config::TranscriptionConfig voice;
+  voice.address = "http://localhost:8099";
+  voice.path = "/v1/audio/transcriptions";
+  voice.model = "whisper-1";
 
-  CHECK(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav") == "bonjour");
+  CHECK(llm::Transcribe(cfg, voice, *mock, "RIFF", "audio/wav") == "bonjour");
   CHECK(seen->last_url == "http://localhost:8099/v1/audio/transcriptions");
   CHECK(seen->last_body.find("whisper-1") != std::string::npos);
   CHECK(seen->last_body.find("deepseek-v4.1-flash") == std::string::npos);
@@ -166,9 +168,10 @@ TEST_CASE("A named dictation address without a path is not the chat row's path",
   const auto [mock, seen] = tests::MakeMockHttpClient();
   products::ModelBinding cfg = LlamaCppEndpoint();
   cfg.product = products::ProductId::kWorkBuddy;
-  cfg.transcription_address = "http://localhost:8099";
+  config::TranscriptionConfig voice;
+  voice.address = "http://localhost:8099";
 
-  CHECK_THROWS_AS(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav"), std::system_error);
+  CHECK_THROWS_AS(llm::Transcribe(cfg, voice, *mock, "RIFF", "audio/wav"), std::system_error);
   CHECK(seen->last_url.empty());
 }
 
@@ -178,11 +181,12 @@ TEST_CASE("A named dictation key signs the upload", "[transcribe]") {
 
   products::ModelBinding cfg = LlamaCppEndpoint();
   cfg.api_key = "chat-key";
-  cfg.transcription_address = "http://localhost:8099";
-  cfg.transcription_path = "/v1/audio/transcriptions";
-  cfg.transcription_api_key = "audio-key";
+  config::TranscriptionConfig voice;
+  voice.address = "http://localhost:8099";
+  voice.path = "/v1/audio/transcriptions";
+  voice.api_key = "audio-key";
 
-  CHECK(llm::Transcribe(cfg, *mock, "RIFF", "audio/wav") == "ok");
+  CHECK(llm::Transcribe(cfg, voice, *mock, "RIFF", "audio/wav") == "ok");
   bool audio_key = false;
   bool chat_key = false;
   for (const std::string& header : seen->last_headers) {

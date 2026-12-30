@@ -69,29 +69,30 @@ std::string ReadTranscript(const std::string& body) {
 
 }  // namespace
 
-std::string Transcribe(const products::ModelBinding& cfg, pu::http::HttpClient& http,
+std::string Transcribe(const products::ModelBinding& cfg,
+                       const config::TranscriptionConfig& transcription,
+                       pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language) {
-  const bool dedicated = cfg.transcription_address.has_value();
-  const std::string address = cfg.TranscriptionHost();
-
-  std::string_view route = cfg.transcription_path;
-  if (route.empty() && !dedicated) route = products::ProductTranscriptionPath(cfg.product);
+  const std::string address = transcription.address.empty() ? cfg.address : transcription.address;
+  std::string_view route = transcription.path;
+  if (route.empty() && transcription.address.empty()) {
+    route = products::ProductTranscriptionPath(cfg.product);
+  }
   if (route.empty()) {
-    throw std::system_error{errc::not_supported, "the product " + std::string(products::ProductName(cfg.product)) +
-                                          " has no transcription route"};
+    throw std::system_error{errc::not_supported, "no transcription route is configured"};
   }
   if (audio.empty()) return {};
 
-  const std::string model = cfg.transcription_model.value_or(cfg.model);
+  const std::string model = transcription.model.empty() ? cfg.model : transcription.model;
   const std::string filename = "audio" + ExtensionFor(media_type);
   const std::string body = Multipart(audio, filename, media_type, model, language);
 
   std::vector<std::string> headers{
       "Content-Type: multipart/form-data; boundary=pu-transcribe-boundary",
   };
-  const std::string key = cfg.transcription_api_key.value_or(cfg.api_key.value_or(""));
-  const std::vector<std::string> auth_headers = AuthHeaders(AuthFor(cfg.Route()), key);
+  const std::string key = transcription.api_key;
+  const std::vector<std::string> auth_headers = AuthHeaders(BearerAuth(), key);
   headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
 
   std::string answer;

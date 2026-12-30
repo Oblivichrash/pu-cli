@@ -22,11 +22,11 @@ class MessagesProvider : public StreamingProvider {
     products::Protocol protocol = products::Protocol::kMessages;
     std::string address;
     std::string model;
-    float temperature = 0.7f;
+    std::optional<float> temperature;
     std::string api_key;
     llm::AuthSpec auth;
     llm::RequestStyle request_style;
-    int max_tokens = 8192;
+    std::optional<int> max_tokens;
     std::optional<float> top_p;
     std::vector<std::string> stop;
     products::NativeReasoning reasoning;

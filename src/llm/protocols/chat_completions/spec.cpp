@@ -70,8 +70,19 @@ const ProtocolSpec& ChatCompletionsSpec() {
                        .structured_output = true,
                        .reasoning = true,
                        .usage = true,
-                       .server_state = false},
+                       .server_state = false,
+                       .tool_arguments = llm::ToolArgumentsEncoding::kJsonString,
+                       .tool_schema_format =
+                           ProtocolCapabilities::ToolSchemaFormat::kFunction},
       .reply = kReply,
+      .reasoning_wire = {
+          .effort_field = "reasoning_effort",
+          .effort_encoding = ProtocolSpec::ReasoningWire::EffortEncoding::kNativeWord,
+          .supports_budget = false,
+      },
+      .system_prompt_location = ProtocolSpec::SystemPromptLocation::kInMessages,
+      .max_tokens_field = "max_tokens",
+      .stop_field = "stop",
       .probe_body = &ProbeBody,
       .make_provider = &MakeProvider,
   };

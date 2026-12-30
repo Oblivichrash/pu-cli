@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/config/error.hpp"
 #include "pu/core/cancellation.hpp"
+#include "core/error.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
 
@@ -17,12 +18,15 @@
 #include "pu/core/json.hpp"
 #include "core/workspace_path.hpp"
 
+#include "config/agent_reader.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/edit.hpp"
 #include "tools/read_file.hpp"
+#include "tools/voice_tool.hpp"
+#include "tools/web_search.hpp"
 #include "core/logging.hpp"
 #include "core/text.hpp"
 
@@ -344,6 +348,38 @@ products::ModelBinding Runtime::CurrentModelBinding() const {
   return session::InForce::Resolve(endpoint, Overrides()).model_binding;
 }
 
+const config::TranscriptionConfig& Runtime::CurrentTranscription() const {
+  return ActiveAgent().transcription;
+}
+
+config::TranscriptionPatch Runtime::CurrentTranscriptionPatch() const {
+  return config::ReadTranscriptionPatch(impl_->config_path, impl_->agent_manager->ActiveAgentName());
+}
+
+const config::WebSearchConfig& Runtime::CurrentWebSearch() const {
+  return ActiveAgent().web_search;
+}
+
+config::WebSearchPatch Runtime::CurrentWebSearchPatch() const {
+  return config::ReadWebSearchPatch(impl_->config_path, impl_->agent_manager->ActiveAgentName());
+}
+
+void Runtime::SetWebSearch(const config::WebSearchPatch& patch) {
+  config::UpdateAgentWebSearch(impl_->config_path, patch);
+  const std::string active = impl_->agent_manager->ActiveAgentName();
+  std::vector<config::AgentEntry> entries;
+  for (const auto& name : impl_->agent_manager->AgentNames()) {
+    const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
+    if (name == active) {
+      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      entries.push_back(std::move(switched));
+    } else {
+      entries.push_back(*entry);
+    }
+  }
+  impl_->agent_manager->LoadAgentConfigs(entries);
+}
+
 std::optional<products::ReasoningEffort> Runtime::CurrentReasoningEffort() const {
   return CurrentModelBinding().reasoning.effort;
 }
@@ -376,11 +412,8 @@ const products::ModelProfile& Runtime::CurrentProfile() const {
   return *impl_->profile;
 }
 
-int Runtime::ContextWindow() const {
-  const products::ModelBinding current = CurrentModelBinding();
-  if (current.context_window) return *current.context_window;
-  const products::ModelProfile& profile = CurrentProfile();
-  return profile.max_input_tokens.value_or(0);
+std::optional<int> Runtime::ContextWindow() const {
+  return CurrentModelBinding().context_window;
 }
 
 std::optional<products::ReasoningEffort> Runtime::ReasoningEffortOverride() const {
@@ -535,12 +568,10 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       const auto stored = impl_->pager.Attach(std::move(attachment.bytes), attachment.media_type,
                                         attachment.name);
       if (stored == nullptr) {
-        result.has_error = true;
-        result.error_message =
-            "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
-            std::to_string(impl_->pager.budget().max_payload_bytes) +
+        Executor::RefuseTurn(result, "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
+            std::to_string(impl_->pager.budget().max_payload_bytes.value_or(5u << 20)) +
             "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
-            "something smaller";
+            "something smaller");
         co_return result;
       }
       ContentBlock block;
@@ -558,23 +589,11 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     // only be used on routes it declares. Absent (unknown) is not a refusal.
     const std::string endpoint_path =
         std::string(llm::ProtocolSpecFor(endpoint.protocol).endpoint_path);
-    if (!profile.supported_endpoints.empty() &&
-        std::none_of(profile.supported_endpoints.begin(), profile.supported_endpoints.end(),
-                     [&endpoint_path](const std::string& ep) {
-                       if (ep == endpoint_path) return true;
-                       if (ep == "/v1" + endpoint_path) return true;
-                       if (ep.size() > endpoint_path.size() &&
-                           ep.compare(ep.size() - endpoint_path.size(), endpoint_path.size(),
-                                      endpoint_path) == 0) {
-                         return true;
-                       }
-                       return false;
-                     })) {
-      result.has_error = true;
-      result.error_message = "model '" + endpoint.model + "' does not advertise the " +
-                             std::string(products::ProtocolName(endpoint.protocol)) +
-                             " endpoint (" + endpoint_path +
-                             ") in the catalogue's supported_endpoints";
+    if (!products::EndpointAdvertised(profile, endpoint_path)) {
+      Executor::RefuseTurn(result, "model '" + endpoint.model + "' does not advertise the " +
+                                     std::string(products::ProtocolName(endpoint.protocol)) +
+                                     " endpoint (" + endpoint_path +
+                                     ") in the catalogue's supported_endpoints");
       co_return result;
     }
 
@@ -585,8 +604,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
                                                 endpoint.response_schema,
                                                 endpoint.reasoning.effort, carried);
     if (capability_refusal.refused) {
-      result.has_error = true;
-      result.error_message = "model '" + endpoint.model + "' " + capability_refusal.message;
+      Executor::RefuseTurn(result, "model '" + endpoint.model + "' " + capability_refusal.message);
       co_return result;
     }
 
@@ -614,17 +632,13 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     SaveCurrentSession();
     co_return result;
   } catch (const boost::system::system_error& e) {
-    result.has_error = true;
-    result.error_code = e.code();
-    result.error_message = e.what();
+    Executor::FailTurn(result, e.code(), e.what());
     co_return result;
   } catch (const std::exception& e) {
-    result.has_error = true;
-    result.error_message = e.what();
+    Executor::FailTurn(result, core::errc::invalid_request, e.what());
     co_return result;
   } catch (...) {
-    result.has_error = true;
-    result.error_message = "unknown exception";
+    Executor::FailTurn(result, core::errc::invalid_request, "unknown exception");
     co_return result;
   }
 }
@@ -764,7 +778,7 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
 
   if (config::EnablesTool(agent, "bash")) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
-        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root).string(), impl_->pager));
+        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root.value_or("")).string(), impl_->pager));
   }
   if (config::EnablesTool(agent, "read_file"))
     impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
@@ -773,6 +787,24 @@ void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
                                                               &impl_->pager, impl_->turn_cancel));
+  }
+  if (config::EnablesTool(agent, "web_search")) {
+    if (agent.web_search.address.empty()) {
+      spdlog::warn("web_search is enabled for agent '{}' but web_search.address is unset; "
+                   "the tool will not be registered", agent.name);
+    } else {
+      impl_->toolbox.RegisterTool(std::make_unique<tools::WebSearchTool>(
+          agent.web_search.address, agent.web_search.path, agent.web_search.api_key,
+          impl_->http_client));
+    }
+  }
+  if (config::EnablesTool(agent, "speak")) {
+    impl_->toolbox.RegisterTool(std::make_unique<tools::SpeakTool>(
+        agent.model_binding, impl_->http_client));
+  }
+  if (config::EnablesTool(agent, "transcribe")) {
+    impl_->toolbox.RegisterTool(std::make_unique<tools::TranscribeTool>(
+        agent.model_binding, agent.transcription, impl_->http_client));
   }
 }
 
@@ -811,7 +843,7 @@ void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   RegisterMcpTools(agent);
 
   auto security = agent.security;
-  security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root).string();
+  security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root.value_or("")).string();
 
   impl_->executor->Configure(security, config::ComposeSystemPrompt(agent));
   impl_->agent_manager->SetActiveAgent(agent.name);
@@ -836,6 +868,23 @@ void Runtime::SwitchAgent(const config::AgentEntry& new_agent) {
 }
 
 void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
+  config::UpdateAgentModelBinding(
+      impl_->config_path, config::ModelBindingUpdate{
+                              .product = products::ProductName(endpoint.product),
+                              .protocol = std::string(products::ProtocolName(endpoint.protocol)),
+                              .model = endpoint.model,
+                              .address = endpoint.address,
+                              .temperature = endpoint.temperature,
+                              .max_tokens = endpoint.max_tokens,
+                              .top_p = endpoint.top_p,
+                              .frequency_penalty = endpoint.frequency_penalty,
+                              .presence_penalty = endpoint.presence_penalty,
+                              .seed = endpoint.seed,
+                              .context_window = endpoint.context_window,
+                              .reasoning_effort = endpoint.reasoning.effort,
+                              .reasoning_budget = endpoint.reasoning.budget_tokens,
+                          });
+
   if (impl_->current_session) impl_->current_session->ContinuationState() = {};
   config::AgentEntry switched = ActiveAgent();
   switched.model_binding = endpoint;
@@ -848,31 +897,22 @@ void Runtime::SwitchModelBinding(const products::ModelBinding& endpoint) {
     entries.push_back(entry->name == switched.name ? switched : *entry);
   }
   impl_->agent_manager->LoadAgentConfigs(entries);
+}
 
-
-  try {
-    config::UpdateAgentModelBinding(
-        impl_->config_path, config::ModelBindingUpdate{
-                         .product = products::ProductName(endpoint.product),
-                         .protocol = std::string(products::ProtocolName(endpoint.protocol)),
-                         .model = endpoint.model,
-                                                 .address = endpoint.address,
-                                                 .temperature = endpoint.temperature,
-                                                 .max_tokens = endpoint.max_tokens,
-                                                 .top_p = endpoint.top_p,
-                                                 .frequency_penalty = endpoint.frequency_penalty,
-                                                 .presence_penalty = endpoint.presence_penalty,
-                                                 .seed = endpoint.seed,
-                                                 .context_window = endpoint.context_window,
-                                                 .transcription_address =
-                                                     endpoint.transcription_address.value_or(""),
-                                                 .transcription_path = endpoint.transcription_path,
-                                                 .reasoning_effort = endpoint.reasoning.effort,
-                                                 .reasoning_budget = endpoint.reasoning.budget_tokens,
-                                             });
-  } catch (const std::exception& e) {
-    spdlog::error("Endpoint switched for this run only: {}", e.what());
+void Runtime::SetTranscription(const config::TranscriptionPatch& patch) {
+  config::UpdateAgentTranscription(impl_->config_path, patch);
+  const std::string active = impl_->agent_manager->ActiveAgentName();
+  std::vector<config::AgentEntry> entries;
+  for (const auto& name : impl_->agent_manager->AgentNames()) {
+    const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
+    if (name == active) {
+      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      entries.push_back(std::move(switched));
+    } else {
+      entries.push_back(*entry);
+    }
   }
+  impl_->agent_manager->LoadAgentConfigs(entries);
 }
 
 }  // namespace pu

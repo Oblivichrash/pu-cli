@@ -9,8 +9,16 @@ namespace {
 const std::array<products::RouteSpec, 2> kRoutes = {{
     ListedRoute(products::Protocol::kChatCompletions, "https://api.openai.com/v1",
                 &MakeOpenAiRoute, products::ReasoningControl::kEffort),
-    ListedRoute(products::Protocol::kResponses, "https://api.openai.com/v1",
-                &MakeOpenAiRoute, products::ReasoningControl::kEffort),
+    {
+        .protocol = products::Protocol::kResponses,
+        .default_address = "https://api.openai.com/v1",
+        .make_adapter = &MakeOpenAiRoute,
+        .transcription_path = {},
+        .key_requirement = products::KeyRequirement::kRequired,
+        .reasoning_control = products::ReasoningControl::kEffort,
+        .server_state = false,
+        .auth = std::nullopt,
+    },
 }};
 
 }  // namespace

@@ -196,3 +196,28 @@ TEST_CASE("[capabilities] refusal flags image input when model lacks it", "[capa
   REQUIRE(refusal.refused);
   REQUIRE(refusal.message.find("image input") != std::string::npos);
 }
+
+TEST_CASE("[capabilities] EndpointAdvertised matches exact endpoint path", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supported_endpoints = {"/v1/chat/completions", "/v1/responses"};
+  REQUIRE(products::EndpointAdvertised(profile, "/v1/chat/completions"));
+  REQUIRE(products::EndpointAdvertised(profile, "/v1/responses"));
+  REQUIRE_FALSE(products::EndpointAdvertised(profile, "/v1/models"));
+}
+
+TEST_CASE("[capabilities] EndpointAdvertised matches /v1-prefixed catalogue path", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supported_endpoints = {"/v1/chat/completions"};
+  REQUIRE(products::EndpointAdvertised(profile, "/chat/completions"));
+}
+
+TEST_CASE("[capabilities] EndpointAdvertised matches suffix form", "[capabilities]") {
+  products::ModelProfile profile;
+  profile.supported_endpoints = {"/v1/chat/completions"};
+  REQUIRE(products::EndpointAdvertised(profile, "chat/completions"));
+}
+
+TEST_CASE("[capabilities] EndpointAdvertised accepts when profile is absent", "[capabilities]") {
+  products::ModelProfile profile;
+  REQUIRE(products::EndpointAdvertised(profile, "/v1/chat/completions"));
+}

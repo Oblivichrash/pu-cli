@@ -110,11 +110,13 @@ class ToolBlock extends HTMLElement {
           labelledPre("tool-args", "answered by", who, ""), this.childrenEl);
     }
     if (block.status !== "running" && block.status !== "pending") {
-      this.body.insertBefore(labelledPre(
+      const result = labelledPre(
           "tool-result",
           block.error ? "Error" : "Output",
-          block.error || block.output || "(no output)",
-          block.error ? "tool-error" : ""), this.childrenEl);
+          block.error || block.output || "(no output)", "");
+      // A failed result takes the shared error note: a red rule in the margin.
+      if (block.error) result.classList.add("note-error");
+      this.body.insertBefore(result, this.childrenEl);
     }
     syncBlockChildren(block, this.childrenEl);
   }

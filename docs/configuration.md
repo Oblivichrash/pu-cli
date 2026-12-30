@@ -41,9 +41,9 @@ One agent at the top level; `name` and `model_binding` are required (a turn, a s
 |-------|---------|-------------|
 | `product` | — | Required. One of the rows in [providers.md](providers.md#product-routes); a missing or unknown name is refused rather than defaulted, so a model binding never reaches an address its author did not choose |
 | `protocol` | — | Required. Which route this model binding takes. The wizard fills it from the product's default; a missing or empty name is refused. Only a protocol listed by the selected product may be named. An undeclared product/protocol pair is refused when the file is read. The contract is stated under [Model binding and protocol contract](#model-binding-and-protocol-contract) |
-| `address` | per route | Base URL; omitted, it falls back to the route's own `default_address`, which the load error and [providers.md](providers.md) both answer. Two routes of one product may sit on different bases, so the default follows the route rather than the product. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded, and an empty field restores the default rather than pinning an empty address |
+| `address` | — | Base URL; omitted or empty is refused at load, so a binding never dials an address its author did not choose. The setup wizard asks for it and writes what is typed. Editable from the Web page's configure dialog, which writes this key back as typed: `${VAR}` is kept as spelled rather than expanded |
 | `model` | — | Required |
-| `temperature` | `0.7` | |
+| `temperature` | unset | Optional sampling temperature between 0 and 2; an unset field sends no `temperature` |
 | `top_p` | unset | Optional nucleus-sampling value; an unset field sends no `top_p` |
 | `frequency_penalty` | unset | Optional frequency penalty between -2 and 2; on routes that carry it (currently `chat-completions`), an unset field sends no `frequency_penalty` |
 | `presence_penalty` | unset | Optional presence penalty between -2 and 2; on routes that carry it (currently `chat-completions`), an unset field sends no `presence_penalty` |
@@ -53,22 +53,9 @@ One agent at the top level; `name` and `model_binding` are required (a turn, a s
 | `max_tokens` | unset | A cap on the reply. Unset sends no cap, leaving the provider's own limit to apply. A cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value |
 | `reasoning_effort` | `auto` | A canonical reasoning effort: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `ultra`. `auto` sends no control and lets the product and model decide. The product route maps the canonical value to its native vocabulary; `max` and `ultra` are distinct and are never converted into one another. Set it per session with `/reasoning`, the configuration sheet, or `POST /api/settings` with `{"name":"reasoning_effort","value":"low"}`. Only an effort route accepts this key; another route refuses it rather than ignoring it. The contract is in [reasoning-effort.md](design/reasoning-effort.md) |
 | `reasoning_budget` | — | The Anthropic `messages` route's reasoning control: a positive number of tokens sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Naming it on another route, or naming `reasoning_effort` on this one, is refused when the model binding is read |
-| `context_window` | unset | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. It is the only figure the Web page's usage reading measures the last reply against, so a model without it shows the count alone with no hairline under it. `pu models --detail caps` prints what the product's own catalogue says, which is where a number to write here comes from |
+| `context_window` | `1048576` (1M) written by setup wizard | How much context the model holds, in tokens. Advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. The setup wizard does not ask for it and writes the 1M default into `agents.json`; at runtime the value is read from `agents.json`. It is the figure the Web page's usage reading measures the last reply against. `pu models --detail caps` prints what the product's own catalogue says, which is where a larger number comes from |
 
 The key comes from one fixed environment variable per product (`NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy`), never from the file: an `api_key` entry is refused with the variable to set, and a missing key is refused before the request leaves.
-
-### WorkBuddy
-
-WorkBuddy is a direct upstream; its route, catalogue and entrance contract live in [workbuddy-upstream.md](design/workbuddy-upstream.md).
-
-```json
-"model_binding": {
-  "product": "workbuddy",
-  "protocol": "chat-completions",
-  "address": "https://www.workbuddy.cn/v2",
-  "model": "deepseek-v4-flash"
-}
-```
 
 ### Asking a directory that is not an agent of yours
 
@@ -81,23 +68,20 @@ WorkBuddy is a direct upstream; its route, catalogue and entrance contract live 
 Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud product's row here states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns:
 
 ```json
-"model_binding": {
-  "product": "workbuddy",
-  "address": "https://www.workbuddy.cn/v2",
-  "model": "deepseek-v4.1-flash",
-  "transcription_address": "http://localhost:8099",
-  "transcription_path": "/v1/audio/transcriptions",
-  "transcription_model": "whisper-1",
-  "transcription_api_key": "${AUDIO_API_KEY}"
+"transcription": {
+  "address": "http://localhost:8099",
+  "path": "/v1/audio/transcriptions",
+  "model": "whisper-1",
+  "api_key": "${AUDIO_API_KEY}"
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `transcription_address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers |
-| `transcription_path` | The route on that server. Absent is the product row's route when no address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address defaults to `/v1/audio/transcriptions` when the page writes the address, and is the file's to state otherwise |
-| `transcription_model` | The model decoding the recording, when it is not the one that reads the turns. Absent means `model` |
-| `transcription_api_key` | The key the audio server is asked with. Absent means the product's own key |
+| `address` | The server that turns a recording into words. Absent means the chat `address`; naming one dials *that* server, and the page offers its microphone wherever the route answers. Shared across model bindings and written by the Settings page's Voice input section |
+| `path` | The route on that server. Absent is the product row's route when no dedicated address is named (so a bare `llamacpp` model binding needs nothing here); a dedicated address states its own path |
+| `model` | The model decoding the recording, when it is not the chat model. Absent means `model` |
+| `api_key` | The key the audio server is asked with as a Bearer token. Absent means no key is sent; `${ENV_VAR}` is supported as a placeholder in `agents.json` |
 
 Speech output mirrors this on `POST {address}/audio/speech` (wav):
 
@@ -106,7 +90,7 @@ Speech output mirrors this on `POST {address}/audio/speech` (wav):
 | `speech_address` | The server that turns the reply's text into speech. Absent means the chat `address` |
 | `speech_voice` | The voice the server is asked to speak with. Absent means the server's own default |
 
-Recordings are posted, transcribed and dropped; no audio joins the conversation. `transcription_address`, `transcription_path` and `transcription_api_key` expand `${ENV_VAR}`; `transcription_model` is a model id and is left as written.
+Recordings are posted, transcribed and dropped; no audio joins the conversation. `address` and `api_key` expand `${ENV_VAR}`; `model` is a model id and is left as written.
 
 ### `security`
 
@@ -161,7 +145,7 @@ Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` 
 
 ## Model binding and protocol contract
 
-`product`, `protocol` and `model` are required; there is no absent or empty-string protocol default. An empty `address` falls back to the route's `default_address`. See [layout.md](layout.md#product-route-and-protocol) and [web/api.md](web/api.md#model-binding).
+`product`, `protocol`, `model` and `address` are required; there is no absent or empty-string default for any of them. See [layout.md](layout.md#product-route-and-protocol) and [web/api.md](web/api.md#model-binding).
 
 ## Environment Variables
 

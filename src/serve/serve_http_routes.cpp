@@ -310,8 +310,8 @@ void TranscribeAudio(Runtime& runtime, const http::request<http::string_body>& r
 
   std::string transcript;
   try {
-    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.Http(), std::string(req.body()),
-                                 type, language);
+    transcript = llm::Transcribe(runtime.CurrentModelBinding(), runtime.CurrentTranscription(),
+                                 runtime.Http(), std::string(req.body()), type, language);
   } catch (const std::system_error& e) {
     SendError(res, ErrorStatus(e), e.what());
     return;
@@ -360,7 +360,7 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["product"] = products::ProductName(endpoint.product);
   body["model_binding_model"] = endpoint.model;
   body["model_binding_address"] = endpoint.address;
-  body["context_window"] = runtime.ContextWindow();
+  if (const auto window = runtime.ContextWindow()) body["context_window"] = *window;
   body["reasoning_effort"] = endpoint.reasoning.effort
                                   ? boost::json::value(std::string(products::ReasoningEffortName(
                                         *endpoint.reasoning.effort)))
@@ -384,7 +384,10 @@ boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   body["usage_total"] = session::UsageLedger::ToJson(session->Usage().Total());
   boost::json::array tools;
   for (const auto& view : runtime.ToolViews()) {
-    tools.emplace_back(view.name);
+    tools.emplace_back(boost::json::object{
+        {"name", view.name},
+        {"description", view.description},
+    });
   }
   body["tools"] = std::move(tools);
   return body;
@@ -455,7 +458,7 @@ boost::json::value ModelBindingAsJson(Call& call) {
       {"address", current.address},
       {"protocol", std::string(products::ProtocolName(current.protocol))},
   };
-  body["temperature"] = current.temperature;
+  if (current.temperature) body["temperature"] = *current.temperature;
   body["max_tokens"] = current.max_tokens ? boost::json::value(*current.max_tokens) : boost::json::value();
   body["top_p"] = current.top_p ? boost::json::value(*current.top_p) : boost::json::value();
   body["frequency_penalty"] = current.frequency_penalty
@@ -479,6 +482,129 @@ boost::json::value ModelBindingAsJson(Call& call) {
 
 boost::json::value HandleApiModelBinding(Call& call, const boost::json::value&) {
   return ModelBindingAsJson(call);
+}
+
+boost::json::value TranscriptionAsJson(Call& call) {
+  const config::TranscriptionConfig& voice = call.runtime.CurrentTranscription();
+  const config::TranscriptionPatch raw = call.runtime.CurrentTranscriptionPatch();
+  const std::string address =
+      voice.address.empty() ? call.runtime.CurrentModelBinding().address : voice.address;
+  const std::string path = voice.path.empty() && voice.address.empty()
+                               ? std::string(products::ProductTranscriptionPath(
+                                     call.runtime.CurrentModelBinding().product))
+                               : voice.path;
+  return boost::json::object{
+      {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},
+      {"path", raw.path.empty() ? boost::json::value() : boost::json::value(raw.path)},
+      {"model", raw.model.empty() ? boost::json::value() : boost::json::value(raw.model)},
+      {"available", !address.empty() && !path.empty()},
+  };
+}
+
+boost::json::value WebSearchAsJson(Call& call) {
+  const config::WebSearchPatch raw = call.runtime.CurrentWebSearchPatch();
+  return boost::json::object{
+      {"address", raw.address.empty() ? boost::json::value() : boost::json::value(raw.address)},
+      {"path", raw.path.empty() ? boost::json::value() : boost::json::value(raw.path)},
+      {"api_key", raw.api_key.empty() ? boost::json::value() : boost::json::value(raw.api_key)},
+  };
+}
+
+boost::json::value HandleApiWebSearch(Call& call, const boost::json::value&) {
+  return WebSearchAsJson(call);
+}
+
+boost::json::value HandleApiSetWebSearch(Call& call, const boost::json::value& body) {
+  const auto read_string = [&body](const char* key) -> std::string {
+    if (!json::HasKey(body, key)) return {};
+    const boost::json::value& raw = body.at(key);
+    if (!raw.is_string() && !raw.is_null()) {
+      throw std::system_error{errc::invalid_body, std::string("'") + key + "' must be a string"};
+    }
+    std::string text = raw.is_null() ? std::string{} : boost::json::value_to<std::string>(raw);
+    const std::string trimmed = text.find_first_not_of(" \t\r\n") == std::string::npos
+                                    ? std::string{}
+                                    : text;
+    return trimmed;
+  };
+  config::WebSearchPatch patch{
+      .address = json::HasKey(body, "address") ? read_string("address")
+                                              : call.runtime.CurrentWebSearchPatch().address,
+      .path = json::HasKey(body, "path") ? read_string("path")
+                                        : call.runtime.CurrentWebSearchPatch().path,
+      .api_key = json::HasKey(body, "api_key") ? read_string("api_key")
+                                              : call.runtime.CurrentWebSearchPatch().api_key,
+  };
+  for (const auto& [key, value] : body.as_object()) {
+    (void)value;
+    if (key == "address" || key == "path" || key == "api_key") continue;
+    throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
+  }
+  if (!patch.address.empty()) {
+    if (patch.address.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'address' must not contain spaces"};
+    }
+    if (patch.address.find("${") == std::string::npos &&
+        patch.address.rfind("http://", 0) != 0 && patch.address.rfind("https://", 0) != 0) {
+      throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
+    }
+  }
+  if (!patch.path.empty() && patch.path.front() != '/') {
+    throw std::system_error{errc::invalid_body, "'path' must start with '/'"};
+  }
+  call.runtime.SetWebSearch(patch);
+  return WebSearchAsJson(call);
+}
+
+boost::json::value HandleApiTranscription(Call& call, const boost::json::value&) {
+  return TranscriptionAsJson(call);
+}
+
+boost::json::value HandleApiSetTranscription(Call& call, const boost::json::value& body) {
+  const auto read_string = [&body](const char* key) -> std::string {
+    if (!json::HasKey(body, key)) return {};
+    const boost::json::value& raw = body.at(key);
+    if (!raw.is_string() && !raw.is_null()) {
+      throw std::system_error{errc::invalid_body, std::string("'") + key + "' must be a string"};
+    }
+    std::string text = raw.is_null() ? std::string{} : boost::json::value_to<std::string>(raw);
+    const std::string trimmed = text.find_first_not_of(" \t\r\n") == std::string::npos
+                                    ? std::string{}
+                                    : text;
+    return trimmed;
+  };
+  config::TranscriptionPatch patch{
+      .address = json::HasKey(body, "address") ? read_string("address")
+                                              : call.runtime.CurrentTranscriptionPatch().address,
+      .path = json::HasKey(body, "path") ? read_string("path")
+                                        : call.runtime.CurrentTranscriptionPatch().path,
+      .model = json::HasKey(body, "model") ? read_string("model")
+                                          : call.runtime.CurrentTranscriptionPatch().model,
+  };
+  for (const auto& [key, value] : body.as_object()) {
+    (void)value;
+    if (key == "address" || key == "path" || key == "model") continue;
+    throw std::system_error{errc::invalid_body, "'" + std::string(key) + "' is not read by this build"};
+  }
+  if (!patch.address.empty()) {
+    if (patch.address.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'address' must not contain spaces"};
+    }
+    if (patch.address.find("${") == std::string::npos &&
+        patch.address.rfind("http://", 0) != 0 && patch.address.rfind("https://", 0) != 0) {
+      throw std::system_error{errc::invalid_body, "'address' must start with http:// or https://"};
+    }
+  }
+  if (!patch.path.empty()) {
+    if (patch.path.find_first_of(" \t\r\n") != std::string::npos) {
+      throw std::system_error{errc::invalid_body, "'path' must not contain spaces"};
+    }
+    if (patch.path.find("${") == std::string::npos && patch.path.front() != '/') {
+      throw std::system_error{errc::invalid_body, "'path' must start with / and contain no spaces"};
+    }
+  }
+  call.runtime.SetTranscription(patch);
+  return TranscriptionAsJson(call);
 }
 
 boost::json::value HandleApiCapabilities(Call& call, const boost::json::value&) {
@@ -693,11 +819,11 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   next.protocol = protocol;
   next.model = model;
   const auto read_number = [&body](std::string_view key, auto clear, std::string_view message,
-                                   auto acceptable, auto set) {
+                                   auto acceptable, auto set, bool clearable = true) {
     const std::string name(key);
     if (!json::HasKey(body, name)) return;
     if (body.at(name).is_null()) {
-      clear();
+      if (clearable) clear();
       return;
     }
     if (const std::optional<std::int64_t> want = json::OptionalOrDefault<std::int64_t>(body, name)) {
@@ -723,7 +849,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
     throw std::system_error{errc::invalid_body, (std::string("'") + name + "' must be a number")};
   };
   read_float(
-      "temperature", [&next] { next.temperature = 0.7f; }, "must be between 0 and 2",
+      "temperature", [&next] { next.temperature.reset(); }, "must be between 0 and 2",
       [](double v) { return v >= 0.0 && v <= 2.0; },
       [&next](float v) { next.temperature = v; });
   read_number(
@@ -749,17 +875,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
   read_number(
       "context_window", [&next] { next.context_window.reset(); }, "must be positive",
       [](std::int64_t v) { return v > 0; },
-      [&next](int v) { next.context_window = v; });
-  const std::string dictation = AddressFromBody(body, "transcription_address");
-  if (json::HasKey(body, "transcription_address")) {
-    next.transcription_address =
-        dictation.empty() ? std::optional<std::string>{} : std::optional<std::string>(dictation);
-    if (dictation.empty()) {
-      next.transcription_path.clear();
-    } else if (next.transcription_path.empty()) {
-      next.transcription_path = "/v1/audio/transcriptions";
-    }
-  }
+      [&next](int v) { next.context_window = v; }, false);
   if (json::HasKey(body, "reasoning_effort")) {
     if (next.Route().reasoning_control != products::ReasoningControl::kEffort) {
       throw std::system_error{errc::invalid_body, "This route does not carry a reasoning effort"};
@@ -804,7 +920,7 @@ boost::json::value HandleApiSetModelBinding(Call& call, const boost::json::value
         key == "frequency_penalty" || key == "presence_penalty" ||
         key == "seed" || key == "stop" || key == "response_schema" ||
         key == "context_window" || key == "reasoning_effort" ||
-        key == "reasoning_budget" || key.rfind("transcription_", 0) == 0) {
+        key == "reasoning_budget") {
       continue;
     }
     throw std::system_error{errc::invalid_body,
@@ -866,6 +982,10 @@ constexpr Route kRoutes[] = {
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "model_binding", Audience::kAnyone, 200, true},
     {"/api/model-binding", http::verb::get, &HandleApiModelBinding, "", Audience::kAnyone, 200, false},
     {"/api/model-binding", http::verb::post, &HandleApiSetModelBinding, "", Audience::kAnyone, 200, true},
+    {"/api/transcription", http::verb::get, &HandleApiTranscription, "transcription", Audience::kAnyone, 200, false},
+    {"/api/transcription", http::verb::post, &HandleApiSetTranscription, "transcription", Audience::kAnyone, 200, true},
+    {"/api/web-search", http::verb::get, &HandleApiWebSearch, "web_search", Audience::kAnyone, 200, false},
+    {"/api/web-search", http::verb::post, &HandleApiSetWebSearch, "web_search", Audience::kAnyone, 200, true},
     {"/api/products", http::verb::get, &HandleApiProducts, "", Audience::kAnyone, 200, false},
     {"/api/capabilities", http::verb::get, &HandleApiCapabilities, "", Audience::kAnyone, 200, false},
     {"/api/catalogue", http::verb::get, &HandleApiCatalogue, "", Audience::kAnyone, 200, false},
