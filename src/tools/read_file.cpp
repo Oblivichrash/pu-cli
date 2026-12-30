@@ -160,7 +160,7 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   verdict.ok = true;
   const auto stored = pager_.Store(std::move(captured), std::move(verdict));
 
-  const config::Budget budget = pager_.budget();
+  const PagerBudget budget = pager_.budget();
   const std::size_t default_page_lines = budget.page_lines.value_or(80);
   std::size_t lines =
       json::OptionalOrDefault<std::size_t>(args, "limit").value_or(default_page_lines);

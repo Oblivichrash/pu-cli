@@ -11,7 +11,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/config/budget.hpp"
+#include "pu/core/tool_types.hpp"
 #include "core/process.hpp"
 
 namespace pu::tools {
@@ -118,10 +118,12 @@ std::string SourceIdFor(std::string_view key);
 
 class Pager {
  public:
-  explicit Pager(config::Budget budget = {});
+  explicit Pager(PagerBudget budget = {}, PayloadBudget payloads = {});
 
-  config::Budget budget() const;
-  void SetBudget(config::Budget budget);
+  PagerBudget budget() const;
+  PayloadBudget payload_budget() const;
+  void SetBudget(PagerBudget budget);
+  void SetPayloadBudget(PayloadBudget payloads);
 
   void ContinueRankingFrom(std::size_t last_rank);
 
@@ -146,7 +148,8 @@ class Pager {
   std::size_t retained_bytes_ = 0;
   std::vector<std::shared_ptr<const Buffer>> payloads_;  // oldest first
   std::size_t retained_payload_bytes_ = 0;
-  config::Budget budget_;
+  PagerBudget budget_;
+  PayloadBudget payload_budget_;
   std::string generation_;
   std::size_t next_ordinal_ = 1;
   std::size_t next_rank_ = 1;

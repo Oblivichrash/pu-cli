@@ -237,16 +237,29 @@ boost::json::object Envelope(const Buffer& buffer, const Page& page) {
 }
 
 
-Pager::Pager(config::Budget budget) : budget_(budget), generation_(NewGeneration()) {}
+Pager::Pager(PagerBudget budget, PayloadBudget payloads)
+    : budget_(budget),
+      payload_budget_(payloads),
+      generation_(NewGeneration()) {}
 
-config::Budget Pager::budget() const {
+PagerBudget Pager::budget() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return budget_;
 }
 
-void Pager::SetBudget(config::Budget budget) {
+PayloadBudget Pager::payload_budget() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return payload_budget_;
+}
+
+void Pager::SetBudget(PagerBudget budget) {
   std::lock_guard<std::mutex> lock(mutex_);
   budget_ = budget;
+}
+
+void Pager::SetPayloadBudget(PayloadBudget payloads) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  payload_budget_ = payloads;
 }
 
 void Pager::ContinueRankingFrom(std::size_t last_rank) {
@@ -316,7 +329,7 @@ std::shared_ptr<const Buffer> Pager::FindPayload(std::string_view id) const {
 
 namespace {
 
-std::size_t BoundFor(const config::Budget& budget, std::string_view media_type) {
+std::size_t BoundFor(const PayloadBudget& budget, std::string_view media_type) {
   if (media_type.starts_with("image/")) return budget.max_image_bytes.value_or(5u << 20);
   if (media_type.starts_with("audio/") || media_type.starts_with("video/")) {
     return budget.max_audio_bytes.value_or(32u << 20);
@@ -328,13 +341,13 @@ std::size_t BoundFor(const config::Budget& budget, std::string_view media_type) 
 
 std::size_t Pager::PayloadBound(std::string_view media_type) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return BoundFor(budget_, media_type);
+  return BoundFor(payload_budget_, media_type);
 }
 
 std::shared_ptr<const Buffer> Pager::Attach(const std::string& bytes, std::string media_type,
                                             std::string name) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (bytes.size() > BoundFor(budget_, media_type)) return nullptr;
+  if (bytes.size() > BoundFor(payload_budget_, media_type)) return nullptr;
 
   const std::string id = "a" + generation_ + "-p" + std::to_string(next_ordinal_++);
   core::Verdict verdict;
@@ -353,7 +366,8 @@ std::shared_ptr<const Buffer> Pager::Attach(const std::string& bytes, std::strin
   payloads_.push_back(frozen);
   retained_payload_bytes_ += attached_bytes;
 
-  while (payloads_.size() > 1 && retained_payload_bytes_ > budget_.retain_payload_bytes.value_or(20u << 20)) {
+  while (payloads_.size() > 1 && retained_payload_bytes_ >
+         payload_budget_.retain_payload_bytes.value_or(20u << 20)) {
     retained_payload_bytes_ -= payloads_.front()->bytes();
     payloads_.erase(payloads_.begin());
   }

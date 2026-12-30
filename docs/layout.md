@@ -20,7 +20,7 @@ src/
 ├── llm/        # providers, wire protocols and wire-frame capture
 │   └── protocols/    # one directory per wire protocol
 ├── products/   # product vocabulary, catalogue readers and route adapters
-├── config/     # agents.json, setup, resolved bindings and the pager budget
+├── config/     # agents.json, setup and resolved bindings
 ├── session/    # conversation graph, usage and receipt provenance
 ├── tools/      # tools the model invokes, and the pager their results are read through
 │   └── <tool>/     # one static library per extracted tool, joined in tools/CMakeLists.txt
@@ -41,7 +41,7 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 | `pu_llm` | `pu_core` | providers and protocols |
 | `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
 | `pu_product_registry` | all products, `pu_llm` | the product vocabulary, the explicit product list and route readers |
-| `pu_config` | `pu_product_registry` | agent table, setup, resolved bindings and the pager budget |
+| `pu_config` | `pu_product_registry` | agent table, setup and resolved bindings |
 | `pu_session` | `pu_config` | conversation, usage and receipt provenance |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
 | `pu_tool_web_search` | `pu_core` | the `web_search` tool: query construction and result rendering |

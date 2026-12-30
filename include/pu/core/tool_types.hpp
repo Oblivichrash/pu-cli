@@ -3,6 +3,7 @@
 
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -14,6 +15,28 @@
 #include "pu/config/security_policy.hpp"
 
 namespace pu {
+
+// How much command output one page shows and how many runs the pager keeps.
+// agents.json carries it in the "paging" block; the pager and the tools that
+// write to it enforce it.
+struct PagerBudget {
+  std::optional<std::size_t> page_lines;
+  std::optional<std::size_t> max_lines;
+  std::optional<std::size_t> page_bytes;
+  std::optional<std::size_t> capture_bytes;
+  std::optional<std::size_t> retain_bytes;
+  std::optional<std::size_t> retain_buffers;
+};
+
+// How much a message may carry as attachments and how much of it stays
+// readable. agents.json carries it in the "payloads" block; the runtime and
+// the pager enforce it.
+struct PayloadBudget {
+  std::optional<std::size_t> retain_payload_bytes;
+  std::optional<std::size_t> max_image_bytes;
+  std::optional<std::size_t> max_audio_bytes;
+  std::optional<std::size_t> max_payload_bytes;
+};
 
 struct Cost {
   double amount = 0.0;

@@ -70,7 +70,7 @@ boost::json::value BashTool::ParametersSchema() const {
 }
 
 std::size_t BashTool::PageLines(const boost::json::value& args) const {
-  const config::Budget budget = pager_.budget();
+  const PagerBudget budget = pager_.budget();
   const std::size_t default_page_lines = budget.page_lines.value_or(80);
   std::size_t lines =
       json::OptionalOrDefault<std::size_t>(args, "limit").value_or(default_page_lines);
@@ -111,7 +111,7 @@ std::string BashTool::RunAndPage(const std::string& command, const Anchor& ancho
                                  std::size_t lines, const pu::ToolContext& ctx,
                                  const std::string& approval_note) {
   const pu::CancellationToken stop = ctx.control != nullptr ? ctx.control->stop_token : pu::CancellationToken::None();
-  const config::Budget budget = pager_.budget();
+  const PagerBudget budget = pager_.budget();
 
   auto ran = core::Run(command, stop, sandbox_root_, budget.capture_bytes.value_or(262144),
                        anchor.from_end() ? core::Keep::kEnd : core::Keep::kHead);

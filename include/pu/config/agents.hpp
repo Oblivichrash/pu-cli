@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
-#include "pu/config/budget.hpp"
 #include "pu/config/security_policy.hpp"
+#include "pu/core/tool_types.hpp"
 
 namespace pu::config {
 
@@ -56,7 +56,8 @@ struct AgentEntry {
   TranscriptionConfig transcription;
   WebSearchConfig web_search;
   SecurityPolicy security;
-  Budget paging;
+  PagerBudget paging;
+  PayloadBudget payloads;
   std::vector<McpServerConfig> mcp_servers;
   std::vector<std::string> delegates;
   std::string delegation = "closed";

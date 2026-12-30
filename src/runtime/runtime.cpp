@@ -570,8 +570,8 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
                                         attachment.name);
       if (stored == nullptr) {
         Executor::RefuseTurn(result, "'" + attachment.name + "' is larger than this workspace's max_payload_bytes (" +
-            std::to_string(impl_->pager.budget().max_payload_bytes.value_or(5u << 20)) +
-            "), so it was not sent. Raise `paging.max_payload_bytes` in agents.json, or attach "
+            std::to_string(impl_->pager.payload_budget().max_payload_bytes.value_or(5u << 20)) +
+            "), so it was not sent. Raise `payloads.max_payload_bytes` in agents.json, or attach "
             "something smaller");
         co_return result;
       }
@@ -776,6 +776,8 @@ bool Runtime::StopRequested() const {
 
 void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   impl_->pager.SetBudget(agent.paging);
+  impl_->pager.SetPayloadBudget(agent.payloads);
+  impl_->pager.SetPayloadBudget(agent.payloads);
 
   if (config::EnablesTool(agent, "bash")) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(

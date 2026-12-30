@@ -164,8 +164,7 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
   }
 
   if (choice.page_lines || choice.max_lines || choice.page_bytes || choice.capture_bytes ||
-      choice.retain_bytes || choice.retain_buffers || choice.retain_payload_bytes ||
-      choice.max_image_bytes || choice.max_audio_bytes || choice.max_payload_bytes) {
+      choice.retain_bytes || choice.retain_buffers) {
     json::object paging;
     SetIfPresent(paging, "page_lines", choice.page_lines);
     SetIfPresent(paging, "max_lines", choice.max_lines);
@@ -173,11 +172,17 @@ std::string RenderSetupConfig(const SetupChoice& choice) {
     SetIfPresent(paging, "capture_bytes", choice.capture_bytes);
     SetIfPresent(paging, "retain_bytes", choice.retain_bytes);
     SetIfPresent(paging, "retain_buffers", choice.retain_buffers);
-    SetIfPresent(paging, "retain_payload_bytes", choice.retain_payload_bytes);
-    SetIfPresent(paging, "max_image_bytes", choice.max_image_bytes);
-    SetIfPresent(paging, "max_audio_bytes", choice.max_audio_bytes);
-    SetIfPresent(paging, "max_payload_bytes", choice.max_payload_bytes);
     root["paging"] = std::move(paging);
+  }
+
+  if (choice.retain_payload_bytes || choice.max_image_bytes ||
+      choice.max_audio_bytes || choice.max_payload_bytes) {
+    json::object payloads;
+    SetIfPresent(payloads, "retain_payload_bytes", choice.retain_payload_bytes);
+    SetIfPresent(payloads, "max_image_bytes", choice.max_image_bytes);
+    SetIfPresent(payloads, "max_audio_bytes", choice.max_audio_bytes);
+    SetIfPresent(payloads, "max_payload_bytes", choice.max_payload_bytes);
+    root["payloads"] = std::move(payloads);
   }
 
   if (!choice.delegates.empty()) {

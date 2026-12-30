@@ -20,9 +20,9 @@ namespace {
 
 const std::set<std::string> kAgentKeys{"name",          "description", "model_binding",
                                        "transcription", "web_search",  "security",
-                                       "paging",        "mcp_servers", "delegates",
-                                       "tools",         "system_prompt", "serve",
-                                       "delegation"};
+                                       "paging",        "payloads",    "mcp_servers",
+                                       "delegates",     "tools",       "system_prompt",
+                                       "serve",         "delegation"};
 const std::set<std::string> kSecurityKeys{"sandbox_root", "max_command_length",
                                           "forbidden_patterns", "approval_patterns"};
 const std::set<std::string> kPagingKeys{"page_lines",
@@ -30,11 +30,9 @@ const std::set<std::string> kPagingKeys{"page_lines",
                                         "page_bytes",
                                         "capture_bytes",
                                         "retain_bytes",
-                                        "retain_buffers",
-                                        "retain_payload_bytes",
-                                        "max_payload_bytes",
-                                        "max_image_bytes",
-                                        "max_audio_bytes"};
+                                        "retain_buffers"};
+const std::set<std::string> kPayloadKeys{"retain_payload_bytes", "max_payload_bytes",
+                                         "max_image_bytes",      "max_audio_bytes"};
 const std::set<std::string> kMcpServerKeys{"name", "command", "args", "url", "headers",
                                            "timeout_ms"};
 
@@ -83,30 +81,39 @@ SecurityPolicy ReadSecurityPolicy(const json::value& value, const std::string& p
   return policy;
 }
 
-Budget ReadPaging(const json::value& value, const std::string& path) {
+void ReadSize(const json::value& value, boost::json::string_view key,
+              const std::string& path, std::optional<std::size_t>& out,
+              std::size_t floor) {
+  if (!json::HasKey(value, key)) return;
+  const auto& raw = value.at(key);
+  if (!raw.is_int64() || raw.as_int64() < 0) {
+    Invalid(path + "." + std::string(key), "expected a non-negative whole number");
+  }
+  out = static_cast<std::size_t>(raw.as_int64());
+  if (*out < floor) out = floor;
+}
+
+PagerBudget ReadPaging(const json::value& value, const std::string& path) {
   if (!value.is_object()) Invalid(path, "expected an object");
   RequireKnownKeys(value.as_object(), kPagingKeys, path);
-  Budget budget;
-  auto read_size = [&](boost::json::string_view key, std::optional<std::size_t>& out,
-                       std::size_t floor) {
-    if (!json::HasKey(value, key)) return;
-    const auto& raw = value.at(key);
-    if (!raw.is_int64() || raw.as_int64() < 0) {
-      Invalid(std::string(path) + "." + std::string(key), "expected a non-negative whole number");
-    }
-    out = static_cast<std::size_t>(raw.as_int64());
-    if (*out < floor) out = floor;
-  };
-  read_size("page_lines", budget.page_lines, 1);
-  read_size("max_lines", budget.max_lines, budget.page_lines.value_or(1));
-  read_size("page_bytes", budget.page_bytes, 1024);
-  read_size("capture_bytes", budget.capture_bytes, 1024);
-  read_size("retain_bytes", budget.retain_bytes, 1024);
-  read_size("retain_buffers", budget.retain_buffers, 1);
-  read_size("retain_payload_bytes", budget.retain_payload_bytes, 1024);
-  read_size("max_payload_bytes", budget.max_payload_bytes, 1024);
-  read_size("max_image_bytes", budget.max_image_bytes, 1024);
-  read_size("max_audio_bytes", budget.max_audio_bytes, 1024);
+  PagerBudget budget;
+  ReadSize(value, "page_lines", path, budget.page_lines, 1);
+  ReadSize(value, "max_lines", path, budget.max_lines, budget.page_lines.value_or(1));
+  ReadSize(value, "page_bytes", path, budget.page_bytes, 1024);
+  ReadSize(value, "capture_bytes", path, budget.capture_bytes, 1024);
+  ReadSize(value, "retain_bytes", path, budget.retain_bytes, 1024);
+  ReadSize(value, "retain_buffers", path, budget.retain_buffers, 1);
+  return budget;
+}
+
+PayloadBudget ReadPayloads(const json::value& value, const std::string& path) {
+  if (!value.is_object()) Invalid(path, "expected an object");
+  RequireKnownKeys(value.as_object(), kPayloadKeys, path);
+  PayloadBudget budget;
+  ReadSize(value, "retain_payload_bytes", path, budget.retain_payload_bytes, 1024);
+  ReadSize(value, "max_payload_bytes", path, budget.max_payload_bytes, 1024);
+  ReadSize(value, "max_image_bytes", path, budget.max_image_bytes, 1024);
+  ReadSize(value, "max_audio_bytes", path, budget.max_audio_bytes, 1024);
   return budget;
 }
 
@@ -253,8 +260,12 @@ AgentEntry ReadAgentEntry(const json::value& value) {
     entry.web_search = ReadWebSearch(value.at("web_search"), root + ".web_search");
   if (json::HasKey(value, "security"))
     entry.security = ReadSecurityPolicy(value.at("security"), root + ".security");
-  if (json::HasKey(value, "paging"))
+  if (json::HasKey(value, "paging")) {
     entry.paging = ReadPaging(value.at("paging"), root + ".paging");
+  }
+  if (json::HasKey(value, "payloads")) {
+    entry.payloads = ReadPayloads(value.at("payloads"), root + ".payloads");
+  }
   if (json::HasKey(value, "mcp_servers"))
     entry.mcp_servers = ReadMcpServers(value.at("mcp_servers"), root + ".mcp_servers");
 

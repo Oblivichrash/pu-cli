@@ -113,6 +113,13 @@ What a session keeps of a command's output, and how much of it one page shows. O
 | `capture_bytes` | `262144` | Bytes of one command's output kept for paging; beyond it the command still runs and the rest is counted rather than kept. Raised to 1024 when set below it |
 | `retain_bytes` | `4194304` | Bytes kept across all retained runs; the oldest are dropped first |
 | `retain_buffers` | `8` | Runs kept readable. A cursor whose run has been dropped is refused, not pointed at a neighbour |
+
+### `payloads`
+
+What a message may carry as attachments and how much of them stays readable. The pager holds these bytes apart from command output, so the two budgets cannot evict each other.
+
+| Field | Default | Description |
+|-------|---------|-------------|
 | `retain_payload_bytes` | `20971520` | Bytes kept across the payloads a message carries — pictures and files, not command output. One bound per payload would let a screenshot evict the log a model is still reading, so this is counted apart from `retain_bytes` |
 | `max_image_bytes` | `5242880` | The largest single picture stored. A picture over it is refused when it is attached, rather than sent and failing a round later. Raised to 1024 when set below it |
 | `max_audio_bytes` | `33554432` | The largest single recording stored or transcribed — about seventeen minutes of 16 kHz mono PCM. A recording over it is refused with `413` before it is sent anywhere. Raised to 1024 when set below it |

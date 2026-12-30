@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/config/budget.hpp"
 #include "pu/session/origin.hpp"
 #include "tools/paging.hpp"
 
@@ -198,7 +197,7 @@ TEST_CASE("An id written by another pager names nothing here", "[paging]") {
 }
 
 TEST_CASE("The pager drops the oldest buffer when the budget is spent", "[paging]") {
-  Budget budget;
+  PagerBudget budget;
   budget.retain_bytes = 16;
   Pager pager(budget);
 
@@ -356,19 +355,19 @@ TEST_CASE("An attached payload takes no rank and is not the newest run", "[pagin
 }
 
 TEST_CASE("A payload over the bound is refused rather than stored", "[paging]") {
-  Budget budget;
-  budget.max_image_bytes = 8;
-  Pager pager(budget);
+  PayloadBudget payloads;
+  payloads.max_image_bytes = 8;
+  Pager pager({}, payloads);
 
   REQUIRE(AttachBytes(pager, "12345678") != nullptr);
   REQUIRE(AttachBytes(pager, "123456789") == nullptr);
 }
 
 TEST_CASE("Old payloads are evicted against the payload bound, not the command one", "[paging]") {
-  Budget budget;
-  budget.retain_payload_bytes = 20;  // room for two of the three below
-  budget.max_image_bytes = 16;
-  Pager pager(budget);
+  PayloadBudget payloads;
+  payloads.retain_payload_bytes = 20;  // room for two of the three below
+  payloads.max_image_bytes = 16;
+  Pager pager({}, payloads);
 
   const auto first = AttachBytes(pager, "aaaaaaaa");
   const auto second = AttachBytes(pager, "bbbbbbbb");
@@ -382,11 +381,11 @@ TEST_CASE("Old payloads are evicted against the payload bound, not the command o
 }
 
 TEST_CASE("Each medium is held to its own bound", "[paging]") {
-  Budget budget;
-  budget.max_image_bytes = 8;
-  budget.max_audio_bytes = 64;
-  budget.max_payload_bytes = 16;
-  Pager pager(budget);
+  PayloadBudget payloads;
+  payloads.max_image_bytes = 8;
+  payloads.max_audio_bytes = 64;
+  payloads.max_payload_bytes = 16;
+  Pager pager({}, payloads);
 
   REQUIRE(pager.PayloadBound("image/png") == 8);
   REQUIRE(pager.PayloadBound("audio/wav") == 64);
@@ -399,11 +398,11 @@ TEST_CASE("Each medium is held to its own bound", "[paging]") {
 }
 
 TEST_CASE("A medium with no bound of its own falls back to the general one", "[paging]") {
-  Budget budget;
-  budget.max_image_bytes = 100;
-  budget.max_audio_bytes = 100;
-  budget.max_payload_bytes = 4;
-  Pager pager(budget);
+  PayloadBudget payloads;
+  payloads.max_image_bytes = 100;
+  payloads.max_audio_bytes = 100;
+  payloads.max_payload_bytes = 4;
+  Pager pager({}, payloads);
 
   REQUIRE(pager.PayloadBound("application/octet-stream") == 4);
   REQUIRE(AttachBytes(pager, "12345", "application/octet-stream") == nullptr);

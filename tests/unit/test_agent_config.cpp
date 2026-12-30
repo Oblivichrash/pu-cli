@@ -850,7 +850,7 @@ TEST_CASE("A paging block sets the budget a session runs with", "[agent_config]"
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const config::Budget& budget = cfg.paging;
+  const PagerBudget& budget = cfg.paging;
 
   REQUIRE(budget.page_lines == 40);
   REQUIRE(budget.max_lines == 90);
@@ -869,7 +869,7 @@ TEST_CASE("A paging block that cannot be obeyed is raised to one that can", "[ag
       })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const config::Budget& budget = cfg.paging;
+  const PagerBudget& budget = cfg.paging;
 
   REQUIRE(budget.page_lines == 1);
   REQUIRE(budget.max_lines == 1);  // raised to page_lines, which was itself raised to 1
@@ -883,13 +883,34 @@ TEST_CASE("An agent with no paging block keeps the default budget", "[agent_conf
   tmp.write(R"({ "name": "chat", "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen", "context_window": 8192 } })");
 
   const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
-  const config::Budget defaults;
+  const PagerBudget defaults;
+  const PayloadBudget payload_defaults;
 
   REQUIRE(cfg.paging.page_lines == defaults.page_lines);
   REQUIRE(cfg.paging.max_lines == defaults.max_lines);
   REQUIRE(cfg.paging.capture_bytes == defaults.capture_bytes);
   REQUIRE(cfg.paging.retain_bytes == defaults.retain_bytes);
   REQUIRE(cfg.paging.retain_buffers == defaults.retain_buffers);
+  REQUIRE(cfg.payloads.retain_payload_bytes == payload_defaults.retain_payload_bytes);
+  REQUIRE(cfg.payloads.max_image_bytes == payload_defaults.max_image_bytes);
+  REQUIRE(cfg.payloads.max_audio_bytes == payload_defaults.max_audio_bytes);
+  REQUIRE(cfg.payloads.max_payload_bytes == payload_defaults.max_payload_bytes);
+}
+
+TEST_CASE("A payloads block reader and floors", "[agent_config]") {
+  TempConfigFile tmp;
+  tmp.write(R"({
+        "name": "chat",
+        "model_binding": { "product": "ollama", "protocol": "ollama-native", "model": "qwen", "context_window": 8192 },
+        "payloads": { "retain_payload_bytes": 2048, "max_image_bytes": 1,
+                      "max_audio_bytes": 4096, "max_payload_bytes": 0 }
+      })");
+
+  const config::AgentEntry cfg = config::LoadAgentConfig(tmp.path.string());
+  REQUIRE(cfg.payloads.retain_payload_bytes == 2048);
+  REQUIRE(cfg.payloads.max_image_bytes == 1024);
+  REQUIRE(cfg.payloads.max_audio_bytes == 4096);
+  REQUIRE(cfg.payloads.max_payload_bytes == 1024);
 }
 
 TEST_CASE("An unknown agent field is refused", "[agent_config]") {

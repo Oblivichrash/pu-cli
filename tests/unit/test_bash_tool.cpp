@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/config/budget.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"
 #include "tools/edit.hpp"
@@ -31,22 +30,22 @@ std::filesystem::path LinesFile(const std::filesystem::path& dir, std::size_t co
   return path;
 }
 
-config::Budget SmallPages() {
-  config::Budget budget;
+PagerBudget SmallPages() {
+  PagerBudget budget;
   budget.page_lines = 3;
   budget.max_lines = 5;
   budget.capture_bytes = 65536;
   return budget;
 }
 
-config::Budget TinyCapture() {
-  config::Budget budget = SmallPages();
+PagerBudget TinyCapture() {
+  PagerBudget budget = SmallPages();
   budget.capture_bytes = 256;
   return budget;
 }
 
-config::Budget NarrowPages() {
-  config::Budget budget = SmallPages();
+PagerBudget NarrowPages() {
+  PagerBudget budget = SmallPages();
   budget.page_bytes = 16;
   return budget;
 }
@@ -210,7 +209,7 @@ TEST_CASE("a page shows one line even when that line exceeds the byte bound", "[
   ScopedTempDir dir("pu_page_wide");
   const auto file = LinesFile(dir.Path(), 10);
 
-  config::Budget tight = NarrowPages();
+  PagerBudget tight = NarrowPages();
   tight.page_bytes = 1;
   tools::Pager pager(tight);
   BashTool tool(dir.Path().string(), pager);
