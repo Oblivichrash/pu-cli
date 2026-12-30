@@ -547,8 +547,12 @@ main {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* The containing block is only as wide as the avatar button, so an
+     auto-width tip would shrink to its min-content width and squeeze every
+     value into a narrow column. Size it to its content instead. */
+  width: max-content;
   min-width: 200px;
-  max-width: min(320px, calc(100vw - 40px));
+  max-width: min(460px, calc(100vw - 40px));
 }
 .agent-btn:hover ~ .agent-hover,
 .agent-btn:focus-visible ~ .agent-hover { opacity: 1; visibility: visible; }
@@ -557,9 +561,9 @@ main {
 .agent-hover-row { display: contents; }
 .agent-hover-row[hidden] { display: none; }
 .agent-hover dd {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 #composer-row {
   width: 100%;
