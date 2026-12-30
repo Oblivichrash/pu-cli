@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "tools/web_search.hpp"
+#include "tools/web_search/web_search.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"

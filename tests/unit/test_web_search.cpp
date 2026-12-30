@@ -7,7 +7,7 @@
 
 #include "mocks/mock_http_client.hpp"
 #include "tools/tool.hpp"
-#include "tools/web_search.hpp"
+#include "tools/web_search/web_search.hpp"
 
 namespace {
 

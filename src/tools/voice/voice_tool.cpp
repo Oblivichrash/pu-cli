@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "tools/voice_tool.hpp"
+#include "tools/voice/voice_tool.hpp"
 
 #include "llm/speech.hpp"
 #include "llm/transcribe.hpp"

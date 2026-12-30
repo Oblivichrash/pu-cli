@@ -25,8 +25,8 @@
 #include "tools/ask_dir_tool.hpp"
 #include "tools/edit.hpp"
 #include "tools/read_file.hpp"
-#include "tools/voice_tool.hpp"
-#include "tools/web_search.hpp"
+#include "tools/voice/voice_tool.hpp"
+#include "tools/web_search/web_search.hpp"
 #include "core/logging.hpp"
 #include "core/text.hpp"
 

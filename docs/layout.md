@@ -23,6 +23,7 @@ src/
 ├── config/     # agents.json, setup, resolved bindings and the pager budget
 ├── session/    # conversation graph, usage and receipt provenance
 ├── tools/      # tools the model invokes, and the pager their results are read through
+│   └── <tool>/     # one static library per extracted tool, joined in tools/CMakeLists.txt
 ├── mcp/        # MCP transports and client
 ├── runtime/    # runtime, executor and command router
 ├── serve/      # HTTP/WebSocket server
@@ -30,7 +31,7 @@ src/
 └── main.cpp
 ```
 
-Each module has its own `CMakeLists.txt` listing sources by hand; the root CMakeLists wires modules. `products/` has one static library per product (link-time isolation) joined explicitly in `src/products/registry.cpp`, with no static self-registration so product order is readable. `src/products/support.hpp` holds shared descriptor construction; product directories do not repeat `product` in filenames. Public headers live in `include/pu/`; implementation-only headers stay beside their sources. Each protocol owns a directory under `src/llm/protocols/` listed in `src/llm/CMakeLists.txt`, but is not its own target. [web/ui.md](web/ui.md) owns `web/`'s script split and load order (`web/index.html`).
+Each module has its own `CMakeLists.txt` listing sources by hand; the root CMakeLists wires modules. `products/` has one static library per product (link-time isolation) joined explicitly in `src/products/registry.cpp`, with no static self-registration so product order is readable. `tools/<name>/` follows the same pattern: one static library per extracted tool, listed explicitly in `src/tools/CMakeLists.txt`, with `src/tools/tool.hpp` as the shared interface. `src/products/support.hpp` holds shared descriptor construction; product directories do not repeat `product` in filenames. Public headers live in `include/pu/`; implementation-only headers stay beside their sources. Each protocol owns a directory under `src/llm/protocols/` listed in `src/llm/CMakeLists.txt`, but is not its own target. [web/ui.md](web/ui.md) owns `web/`'s script split and load order (`web/index.html`).
 
 ## Module edges
 
@@ -43,7 +44,9 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 | `pu_config` | `pu_product_registry` | agent table, setup, resolved bindings and the pager budget |
 | `pu_session` | `pu_config` | conversation, usage and receipt provenance |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
-| `pu_tools` | `pu_session` | built-in tools, policy and the pager their results are read through |
+| `pu_tool_web_search` | `pu_core` | the `web_search` tool: query construction and result rendering |
+| `pu_tool_voice` | `pu_core`, `pu_llm`, `pu_config` | the `speak` and `transcribe` tools |
+| `pu_tools` | `pu_session`, `pu_tool_web_search`, `pu_tool_voice` | built-in tools, policy and the pager their results are read through |
 | `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
 | `pu_serve` | `pu_runtime` | Web API and page serving |
 | `pu_cli` | `pu_serve` | human-facing commands and output |
