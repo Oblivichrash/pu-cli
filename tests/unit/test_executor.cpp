@@ -341,7 +341,7 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   Conversation ws;
   ExecutionResult result = executor.Execute("run it", ws,
                                             {.provider = &mock,
-                                             .toolbox = &toolbox,
+                                             .tool_catalog = &toolbox,
                                              .output_callback = output});
 
   REQUIRE(result.has_error == false);
@@ -399,7 +399,7 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   mock.ReportUsagePerRound(/*prompt_tokens=*/100, /*credit=*/0.05);
 
   Conversation ws;
-  ExecutionResult result = executor.Execute("run it", ws, {.provider = &mock, .toolbox = &toolbox});
+  ExecutionResult result = executor.Execute("run it", ws, {.provider = &mock, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
@@ -468,7 +468,7 @@ TEST_CASE("The executor sends the configured prompt ahead of the stored turns",
 
   CapturingLLM provider;
   ExecutionResult result =
-      executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+      executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
 
@@ -492,7 +492,7 @@ TEST_CASE("The executor sends no prompt of its own", "[executor][request]") {
   Conversation ws;
 
   CapturingLLM provider;
-  executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+  executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   const std::vector<ChatMessage>& sent = provider.captured();
   REQUIRE(sent.size() == 1);
@@ -512,7 +512,7 @@ TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
 
   Conversation ws;
   FailingLLM provider;
-  const ExecutionResult result = executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error);
   REQUIRE(result.error_message.find("maximum context length") != std::string::npos);
@@ -542,7 +542,7 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
-      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
+      "ask", ws, {.provider = &provider, .tool_catalog = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content.empty());
@@ -568,7 +568,7 @@ TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
   std::ostringstream thinking;
   std::streambuf* carried = std::cerr.rdbuf(thinking.rdbuf());
   const ExecutionResult result =
-      executor.Execute("hello", ws, {.provider = &provider, .toolbox = &toolbox});
+      executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
   std::cerr.rdbuf(carried);
 
   REQUIRE(result.content == "pong");
@@ -594,7 +594,7 @@ TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][
 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
-      "ask", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
+      "ask", ws, {.provider = &provider, .tool_catalog = &toolbox, .output_callback = nullptr, .cancel_token = withdrawn});
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "half an answer");
@@ -628,7 +628,7 @@ TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor
   } reset;
   (void)reset;
 
-  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.outcome == TurnOutcome::kCompleted);
@@ -645,7 +645,7 @@ TEST_CASE("A reply stopped at the token limit is reported as incomplete", "[exec
 
   StoppingLLM provider("half a sentence", "length");
   Conversation ws;
-  const ExecutionResult result = executor.Execute("write a lot", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("write a lot", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "half a sentence");
@@ -662,7 +662,7 @@ TEST_CASE("A reply the model ended itself carries no remark", "[executor][tool_l
 
   StoppingLLM provider("a whole answer", "stop");
   Conversation ws;
-  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "a whole answer");
@@ -684,7 +684,7 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
   MockLLM provider(std::vector<ToolCall>{call}, "done", /*fire_calls_once=*/true);
 
   Conversation ws;
-  const ExecutionResult result = executor.Execute("go", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("go", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.has_error == false);
 
@@ -711,7 +711,7 @@ TEST_CASE("The model that answered is carried out of the turn", "[executor][tool
 
   StoppingLLM provider("hi", "stop", "gpt-4o-mini-2024-07-18");
   Conversation ws;
-  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("ask", ws, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.model == "gpt-4o-mini-2024-07-18");
 }
@@ -729,7 +729,7 @@ TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loo
   const ExecutionResult result = executor.Execute(
       "think", ws,
       {.provider = &provider,
-       .toolbox = &toolbox,
+       .tool_catalog = &toolbox,
        .output_callback = [&](const OutputEvent& event) {
          if (event.kind == OutputEvent::Kind::kReasoning) streamed += event.text;
        }});
@@ -757,7 +757,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
   Conversation ws;
   const CancellationToken live = CancellationToken::None();
   const ExecutionResult result =
-      executor.Execute("go", ws, {.provider = &provider, .toolbox = &toolbox, .output_callback = nullptr, .cancel_token = live});
+      executor.Execute("go", ws, {.provider = &provider, .tool_catalog = &toolbox, .output_callback = nullptr, .cancel_token = live});
 
   REQUIRE(result.has_error == false);
   REQUIRE(result.content == "done");
@@ -822,7 +822,7 @@ TEST_CASE("A turn every one of whose calls the sandbox refused says so", "[execu
   toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kPolicy));
 
   const ExecutionResult result =
-      executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
+      executor.Execute("try it", conversation, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.blocked_tool_calls == 1);
   REQUIRE(result.unaskable_tool_calls == 0);
@@ -840,7 +840,7 @@ TEST_CASE("A turn refused only for want of an approval channel is a different an
   toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kNobodyToAsk));
 
   const ExecutionResult result =
-      executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
+      executor.Execute("try it", conversation, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.blocked_tool_calls == 1);
   REQUIRE(result.unaskable_tool_calls == 1);
@@ -858,7 +858,7 @@ TEST_CASE("A refusal the turn recovered from is not the turn's outcome",
   toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kPolicy));
 
   const ExecutionResult result =
-      executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
+      executor.Execute("try it", conversation, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(result.blocked_tool_calls == 1);
   REQUIRE_FALSE(result.only_blocked_calls);
@@ -877,7 +877,7 @@ TEST_CASE("An async turn records the same round timing as a sync turn", "[execut
 
   Conversation ws;
   const ExecutionResult result =
-      RunAsyncExecute(executor, "run it", ws, {.provider = &mock, .toolbox = &toolbox});
+      RunAsyncExecute(executor, "run it", ws, {.provider = &mock, .tool_catalog = &toolbox});
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "done");
@@ -895,7 +895,7 @@ TEST_CASE("A sync adapter drives the async turn loop", "[executor][async]") {
 
   Conversation ws;
   const ExecutionResult result = RunAsyncExecute(
-      executor, "run it", ws, {.provider = &mock, .toolbox = &toolbox});
+      executor, "run it", ws, {.provider = &mock, .tool_catalog = &toolbox});
 
   REQUIRE_FALSE(result.has_error);
   REQUIRE(result.content == "sync answer");
@@ -914,14 +914,14 @@ TEST_CASE("An unexpected callback exception reaches the caller instead of becomi
   ThrowingCallbackLLM sync_provider;
   REQUIRE_THROWS_AS(
       executor.Execute("ask", sync_ws,
-                       {.provider = &sync_provider, .toolbox = &toolbox, .output_callback = throwing}),
+                       {.provider = &sync_provider, .tool_catalog = &toolbox, .output_callback = throwing}),
       std::runtime_error);
 
   Conversation async_ws;
   ThrowingCallbackLLM async_provider;
   REQUIRE_THROWS_AS(
       RunAsyncExecute(executor, "ask", async_ws,
-                      {.provider = &async_provider, .toolbox = &toolbox, .output_callback = throwing}),
+                      {.provider = &async_provider, .tool_catalog = &toolbox, .output_callback = throwing}),
       std::runtime_error);
 }
 

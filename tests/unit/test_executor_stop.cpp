@@ -80,7 +80,7 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
   executor.SetStopCheck(StopsAfter(2, &asked));
 
   Conversation ws;
-  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .tool_catalog = &toolbox});
 
   REQUIRE(counted->executions == 1);
   REQUIRE_FALSE(result.has_error);
@@ -121,7 +121,7 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
 
   ThreeCallLLM model;
   Conversation ws;
-  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .tool_catalog = &toolbox});
 
   REQUIRE(counted->executions == 1);
   REQUIRE(result.tool_call_count == 1);
@@ -157,7 +157,7 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
   Conversation ws;
   const ExecutionResult result = executor.Execute(
       "go", ws,
-      {.provider = &model, .toolbox = &toolbox, .output_callback = [&](const OutputEvent& event) {
+      {.provider = &model, .tool_catalog = &toolbox, .output_callback = [&](const OutputEvent& event) {
          if (event.kind == OutputEvent::Kind::kText) streamed.append(event.text);
        }});
 
@@ -210,7 +210,7 @@ TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
 
   OneCallLLM model;
   Conversation ws;
-  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .toolbox = &toolbox});
+  const ExecutionResult result = executor.Execute("go", ws, {.provider = &model, .tool_catalog = &toolbox});
 
   REQUIRE(counted->executions == 1);
   REQUIRE(result.content == "done");

@@ -8,7 +8,7 @@
 #include "core/logging.hpp"
 #include "core/platform.hpp"
 #include "pu/llm/projection.hpp"
-#include "tools/toolbox.hpp"
+#include "pu/runtime/tool_catalog.hpp"
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/use_future.hpp>
@@ -199,7 +199,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
   inputs.system_prompt = system_prompt_;
 
   std::vector<ChatMessage> history = session::BuildRequestPath(conversation.Graph(), inputs);
-  std::vector<ToolDefinition> tools = turn.toolbox->ToolDefinitions();
+  std::vector<ToolDefinition> tools = turn.tool_catalog->ToolDefinitions();
 
   ChatRequest request;
   request.history = history;
@@ -371,7 +371,7 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
     SetLogToolName(call.name);
     const auto tool_start = std::chrono::steady_clock::now();
     try {
-      tool_result = turn.toolbox->ExecuteTool(call.name, call.arguments, tool_ctx);
+      tool_result = turn.tool_catalog->ExecuteTool(call.name, call.arguments, tool_ctx);
     } catch (const std::exception& e) {
       tool_result = MakeToolResultJson(
           false, "", std::string("Tool execution error: ") + e.what(), -1);
@@ -420,11 +420,11 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
 boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
     const std::string& input, Conversation& conversation, Turn turn,
     std::vector<ContentBlock> attachments, boost::asio::io_context& ioc) {
-  if (!turn.provider || !turn.toolbox) {
+  if (!turn.provider || !turn.tool_catalog) {
     ExecutionResult invalid{};
     invalid.has_error = true;
     invalid.error_code = core::errc::invalid_request;
-    invalid.error_message = "Executor::ExecuteAsync requires a provider and toolbox";
+    invalid.error_message = "Executor::ExecuteAsync requires a provider and tool catalog";
     co_return invalid;
   }
 

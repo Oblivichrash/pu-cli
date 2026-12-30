@@ -17,6 +17,7 @@
 
 #include <boost/json.hpp>
 
+#include "pu/app/toolbox_context.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/command_context.hpp"
 #include "pu/runtime/executor.hpp"
@@ -42,7 +43,7 @@ class Pager;
 
 namespace pu {
 
-class Runtime : public ICommandContext {
+class Runtime : public ICommandContext, public pu::app::ToolboxContext {
  public:
   ~Runtime();
 
@@ -77,7 +78,7 @@ class Runtime : public ICommandContext {
   void SetExecutor(std::unique_ptr<Executor> executor);
   void SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client);
   void SetToolbox(std::unique_ptr<Toolbox> toolbox);
-  void SetBuiltinToolRegistrar(std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> registrar);
+  void SetBuiltinToolRegistrar(std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)> registrar);
 
   void SetWorkspaceRoot(std::filesystem::path root);
   void SetEphemeral(bool ephemeral = true);

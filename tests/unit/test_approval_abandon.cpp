@@ -71,7 +71,7 @@ TEST_CASE("An abandon that lands before the turn asks still releases it",
 
   const auto started = std::chrono::steady_clock::now();
   const ExecutionResult result =
-      rig.executor.Execute("go", rig.ws, {.provider = &rig.model, .toolbox = &rig.toolbox});
+      rig.executor.Execute("go", rig.ws, {.provider = &rig.model, .tool_catalog = &rig.toolbox});
   const auto waited = std::chrono::steady_clock::now() - started;
 
   REQUIRE(result.blocked_tool_calls == 1);
@@ -86,7 +86,7 @@ TEST_CASE("An answered approval still runs the command", "[executor][approval]")
       [&](const std::string&) { rig.executor.ResolveApproval(true, ""); });
 
   const ExecutionResult result =
-      rig.executor.Execute("go", rig.ws, {.provider = &rig.model, .toolbox = &rig.toolbox});
+      rig.executor.Execute("go", rig.ws, {.provider = &rig.model, .tool_catalog = &rig.toolbox});
 
   REQUIRE(result.blocked_tool_calls == 0);
   REQUIRE_FALSE(result.content.empty());

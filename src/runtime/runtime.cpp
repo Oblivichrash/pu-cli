@@ -100,7 +100,8 @@ void Runtime::SetToolbox(std::unique_ptr<Toolbox> toolbox) {
   impl_->toolbox = std::move(toolbox);
 }
 
-void Runtime::SetBuiltinToolRegistrar(std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> registrar) {
+void Runtime::SetBuiltinToolRegistrar(
+    std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)> registrar) {
   impl_->builtin_tool_registrar_ = std::move(registrar);
 }
 

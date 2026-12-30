@@ -23,11 +23,10 @@
 #include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"
+#include "pu/runtime/tool_catalog.hpp"
 #include "pu/session/session.hpp"
 
 namespace pu {
-
-class Toolbox;
 
 enum class TurnOutcome {
   kCompleted,
@@ -152,17 +151,17 @@ class Executor {
 
   struct Turn {
     LLMProvider* provider = nullptr;
-    Toolbox* toolbox = nullptr;
+    runtime::ToolCatalog* tool_catalog = nullptr;
     OutputCallback output_callback = nullptr;
     CancellationToken cancel_token = CancellationToken::None();
     CancellationToken command_stop_token = CancellationToken::None();
     Continuation* continuation = nullptr;
     std::string endpoint_fingerprint = "";
 
-    static Turn For(LLMProvider& provider, Toolbox& toolbox) {
+    static Turn For(LLMProvider& provider, runtime::ToolCatalog& tool_catalog) {
       Turn turn;
       turn.provider = &provider;
-      turn.toolbox = &toolbox;
+      turn.tool_catalog = &tool_catalog;
       return turn;
     }
   };

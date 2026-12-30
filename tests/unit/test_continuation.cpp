@@ -48,7 +48,7 @@ TEST_CASE("A continuation handle rides on the request the fingerprint names",
   Continuation slot;
 
   executor.Execute("first", conversation,
-                   {.provider = &provider, .toolbox = &toolbox,
+                   {.provider = &provider, .tool_catalog = &toolbox,
                     .continuation = &slot, .endpoint_fingerprint = "nim|responses|m|h"});
   REQUIRE(provider.seen.size() == 1);
   REQUIRE(provider.seen[0] == std::nullopt);
@@ -56,13 +56,13 @@ TEST_CASE("A continuation handle rides on the request the fingerprint names",
   REQUIRE(slot.fingerprint == "nim|responses|m|h");
 
   executor.Execute("second", conversation,
-                   {.provider = &provider, .toolbox = &toolbox,
+                   {.provider = &provider, .tool_catalog = &toolbox,
                     .continuation = &slot, .endpoint_fingerprint = "nim|responses|m|h"});
   REQUIRE(provider.seen[1] == std::optional<std::string>("resp_1"));
   REQUIRE(slot.response_id == "resp_2");
 
   executor.Execute("third", conversation,
-                   {.provider = &provider, .toolbox = &toolbox,
+                   {.provider = &provider, .tool_catalog = &toolbox,
                     .continuation = &slot,
                     .endpoint_fingerprint = "deepseek|chat-completions|m|h"});
   REQUIRE(provider.seen[2] == std::nullopt);
@@ -98,7 +98,7 @@ TEST_CASE("Rounds of one turn chain handles through the slot", "[executor][conti
 
   const ExecutionResult result =
       executor.Execute("go", conversation,
-                       {.provider = &provider, .toolbox = &toolbox,
+                       {.provider = &provider, .tool_catalog = &toolbox,
                         .continuation = &slot, .endpoint_fingerprint = "nim|responses|m|h"});
 
   REQUIRE(result.content == "done");
@@ -127,7 +127,7 @@ TEST_CASE("A round that never answered leaves no handle behind", "[executor][con
 
   const ExecutionResult result =
       executor.Execute("go", conversation,
-                       {.provider = &provider, .toolbox = &toolbox,
+                       {.provider = &provider, .tool_catalog = &toolbox,
                         .continuation = &slot, .endpoint_fingerprint = "nim|responses|m|h"});
 
   REQUIRE(result.has_error);
@@ -141,7 +141,7 @@ TEST_CASE("A null slot never sets a handle", "[executor][continuation]") {
   Toolbox toolbox;
   Conversation conversation;
 
-  executor.Execute("go", conversation, {.provider = &provider, .toolbox = &toolbox});
+  executor.Execute("go", conversation, {.provider = &provider, .tool_catalog = &toolbox});
 
   REQUIRE(provider.seen[0] == std::nullopt);
 }
@@ -201,7 +201,7 @@ TEST_CASE("an async refused continuation is asked again whole", "[executor][cont
   const ExecutionResult resumed = executor.Execute(
       "Hello", conversation,
       {.provider = &harness.Underlying(),
-       .toolbox = &toolbox,
+       .tool_catalog = &toolbox,
        .continuation = &slot,
        .endpoint_fingerprint = "openai|responses|gpt-5|https://api.openai.com/v1"});
   REQUIRE(resumed.remote_state_resumed);

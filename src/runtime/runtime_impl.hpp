@@ -55,7 +55,8 @@ struct Runtime::Impl {
   std::string config_path;
   Runtime::Options options;
 
-  std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> builtin_tool_registrar_;
+  std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)>
+      builtin_tool_registrar_;
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients;
 
   mutable std::mutex profile_mutex;
