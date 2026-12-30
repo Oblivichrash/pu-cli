@@ -15,7 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "mocks/mock_http_client.hpp"
+#include "tests/mocks/mock_http_client.hpp"
 
 using namespace pu;
 

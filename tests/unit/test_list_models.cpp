@@ -89,7 +89,7 @@ TEST_CASE("[list_models] ollama reads /api/tags and the models' names", "[list_m
   const auto models = llm::ListModels(
       ModelBindingOfType(products::ProductId::kOllama, "http://localhost:11434"), *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"gpt-oss:20b", "q:2b"});
-  REQUIRE(mock->last_get_url == "http://localhost:11434/api/tags");
+  REQUIRE(mock->last_url == "http://localhost:11434/api/tags");
 }
 
 TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_models]") {
@@ -101,7 +101,7 @@ TEST_CASE("[list_models] openai reads /models and the data array's ids", "[list_
   const auto models = llm::ListModels(
       ModelBindingOfType(products::ProductId::kOpenAI, "https://x.example/v1"), *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"org/one", "org/two"});
-  REQUIRE(mock->last_get_url == "https://x.example/v1/models");
+  REQUIRE(mock->last_url == "https://x.example/v1/models");
 }
 
 TEST_CASE("[list_models] ollama chat-completions reads the cloud catalogue with a bearer key",
@@ -116,7 +116,7 @@ TEST_CASE("[list_models] ollama chat-completions reads the cloud catalogue with 
                             "https://ollama.com/v1", "cloud-secret"),
       *mock);
   REQUIRE(IdsOf(models) == std::vector<std::string>{"cloud/one", "cloud/two"});
-  REQUIRE(mock->last_get_url == "https://ollama.com/v1/models");
+  REQUIRE(mock->last_url == "https://ollama.com/v1/models");
   REQUIRE(mock->last_headers.size() == 1);
   REQUIRE(mock->last_headers[0] == "Authorization: Bearer cloud-secret");
 }
@@ -218,7 +218,7 @@ TEST_CASE("[list_models] workbuddy offers the account's catalogue, then what onl
   const auto models =
       llm::ListModels(ModelBindingOfType(products::ProductId::kWorkBuddy, address), *mock);
 
-  REQUIRE(mock->last_get_url == "https://www.workbuddy.cn/v3/config");
+  REQUIRE(mock->last_url == "https://www.workbuddy.cn/v3/config");
   REQUIRE(IdsOf(models) ==
           std::vector<std::string>{"glm-5.2", "hunyuan-image-alpha", "hy3"});
   REQUIRE(HasHeader(mock->last_headers, "User-Agent"));

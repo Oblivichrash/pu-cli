@@ -433,10 +433,6 @@ class TestHttpClient {
     return Request(http::verb::post, path, body, media_type, filename);
   }
 
-  HttpResponse Patch(const std::string& path, const boost::json::value& body) {
-    return Request(http::verb::patch, path, boost::json::serialize(body));
-  }
-
  private:
   HttpResponse Request(http::verb method, const std::string& path, const std::string& body,
                        const std::string& media_type = "application/json",

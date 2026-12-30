@@ -12,8 +12,6 @@
 
 namespace {
 
-constexpr const char* kToolName = "clock";
-
 boost::json::value Answer(const boost::json::value& request) {
   const boost::json::object& object = request.as_object();
   const int id = static_cast<int>(object.at("id").as_int64());
@@ -36,7 +34,7 @@ boost::json::value Answer(const boost::json::value& request) {
         {"id", id},
         {"result",
          boost::json::object{{"tools", boost::json::array{boost::json::object{
-                                            {"name", kToolName},
+                                            {"name", pu::tests::kStdioServerTool},
                                             {"description", "Reads the current time"},
                                             {"inputSchema", boost::json::object{{"type", "object"}}},
                                         }}}}},

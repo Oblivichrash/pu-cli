@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "mocks/mock_http_client.hpp"
+#include "tests/mocks/mock_http_client.hpp"
 #include "tools/tool.hpp"
 #include "tools/web_search/web_search.hpp"
 

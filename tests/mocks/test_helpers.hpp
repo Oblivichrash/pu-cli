@@ -174,10 +174,6 @@ class ScopedTempDir {
   std::filesystem::path path_;
 };
 
-}  // namespace pu::tests
-
-namespace pu::tests {
-
 inline products::ModelBinding ModelBindingOnProtocol(products::ProductId type, products::Protocol protocol,
                                     const std::string& address, const std::string& key = "") {
   products::ModelBinding cfg;

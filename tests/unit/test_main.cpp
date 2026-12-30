@@ -24,8 +24,5 @@ class CatalogueCacheResetter final : public Catch::EventListenerBase {
 CATCH_REGISTER_LISTENER(CatalogueCacheResetter)
 
 int main(int argc, char* argv[]) {
-  pu::products::ResetCatalogueCache();
-  const int result = Catch::Session().run(argc, argv);
-  pu::products::ResetCatalogueCache();
-  return result;
+  return Catch::Session().run(argc, argv);
 }

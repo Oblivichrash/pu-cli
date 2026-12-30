@@ -21,7 +21,6 @@ class MockHttpClient : public pu::http::HttpClient {
                          const std::vector<std::string>& headers) override {
     last_url = url;
     last_headers = headers;
-    last_get_url = url;
     if (simulate_get) return simulate_get(url, headers);
     throw std::system_error{pu::core::errc::invalid_request, "no Get response configured"};
   }
@@ -33,9 +32,8 @@ class MockHttpClient : public pu::http::HttpClient {
     (void)cancel_token;
     last_url = url;
     last_headers = headers;
-    last_get_url = url;
     if (simulate_get) co_return simulate_get(url, headers);
-    co_return pu::http::Response{200, {}};
+    throw std::system_error{pu::core::errc::invalid_request, "no Get response configured"};
   }
 
   boost::asio::awaitable<unsigned> StreamRequestAsync(
@@ -44,7 +42,8 @@ class MockHttpClient : public pu::http::HttpClient {
       boost::asio::io_context& ioc, pu::CancellationToken cancel_token = CancellationToken::None(),
       std::function<void(const std::string&, const std::string&)> = nullptr) override {
     (void)ioc;
-    Record(method, url, body, headers, cancel_token);
+    (void)cancel_token;
+    Record(method, url, body, headers);
     Respond(url, body, headers, write_cb);
     co_return simulated_status;
   }
@@ -53,8 +52,6 @@ class MockHttpClient : public pu::http::HttpClient {
   std::string last_url;
   std::string last_body;
   std::vector<std::string> last_headers;
-  pu::CancellationToken last_cancel_token;
-  std::string last_get_url;
   unsigned simulated_status = 200;
   std::function<pu::http::Response(const std::string&, const std::vector<std::string>&)>
       simulate_get;
@@ -64,23 +61,18 @@ class MockHttpClient : public pu::http::HttpClient {
 
  private:
   void Record(pu::http::HttpMethod method, const std::string& url, const std::string& body,
-              const std::vector<std::string>& headers, pu::CancellationToken cancel_token) {
+              const std::vector<std::string>& headers) {
     last_method = method;
     last_url = url;
     last_body = body;
     last_headers = headers;
-    last_cancel_token = cancel_token;
   }
 
   void Respond(const std::string& url, const std::string& body,
                const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb) {
-    try {
-      if (simulate_response) {
-        simulate_response(url, body, headers, write_cb);
-        return;
-      }
-    } catch (...) {
-      throw;
+    if (simulate_response) {
+      simulate_response(url, body, headers, write_cb);
+      return;
     }
     static std::string empty_data_event = "data: {}\n\n";
     write_cb(empty_data_event.data(), empty_data_event.size());
