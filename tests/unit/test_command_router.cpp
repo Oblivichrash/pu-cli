@@ -3,11 +3,20 @@
 
 #include <boost/json.hpp>
 
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/io_context.hpp>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <string>
 
+#include "pu/config/agent_manager.hpp"
+#include "pu/config/agents.hpp"
+#include "pu/core/http_client.hpp"
+#include "pu/products/product.hpp"
+#include "pu/products/reasoning.hpp"
+#include "pu/runtime/command_context.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "pu/session/session.hpp"
@@ -238,4 +247,187 @@ TEST_CASE("An endpoint switch keeps the agent and its name", "[router]") {
   output = reply.text;
   REQUIRE(output.find("chat") != std::string::npos);
   REQUIRE(output.find("ollama") != std::string::npos);
+}
+
+// Mock ICommandContext: CommandRouter should depend only on this narrow interface, not Runtime.
+
+class MockHttpClient : public pu::http::HttpClient {
+ public:
+  pu::http::Response Get(const std::string&,
+                         const std::vector<std::string>&) override {
+    return {200, "{}"};
+  }
+
+  boost::asio::awaitable<pu::http::Response> GetAsync(
+      const std::string&, const std::vector<std::string>&,
+      boost::asio::io_context&,
+      pu::CancellationToken = {}) override {
+    co_return pu::http::Response{200, "{}"};
+  }
+
+  boost::asio::awaitable<unsigned> StreamRequestAsync(
+      pu::http::HttpMethod, const std::string&, const std::string&,
+      const std::vector<std::string>&,
+      std::function<size_t(char*, size_t)>,
+      boost::asio::io_context&,
+      pu::CancellationToken,
+      std::function<void(const std::string&, const std::string&)>) override {
+    co_return 200u;
+  }
+};
+
+class MockCommandContext : public pu::ICommandContext {
+ public:
+  pu::AgentManager& Agents() override { return agent_manager_; }
+
+  products::ModelBinding CurrentModelBinding() const override {
+    return current_binding_;
+  }
+
+  const config::AgentEntry* AgentConfig(const std::string& name) const override {
+    return agent_manager_.AgentConfig(name);
+  }
+
+  void SwitchAgent(const config::AgentEntry& agent) override {
+    switched_agent = agent.name;
+    agent_manager_.SetActiveAgent(agent.name);
+  }
+
+  void SwitchModelBinding(const products::ModelBinding& endpoint) override {
+    switched_binding = endpoint;
+    current_binding_ = endpoint;
+  }
+
+  pu::http::HttpClient& Http() override { return http_client_; }
+
+  std::optional<products::ReasoningEffort> CurrentReasoningEffort() const override {
+    return current_effort_;
+  }
+
+  std::optional<int> CurrentReasoningBudget() const override {
+    return current_budget_;
+  }
+
+  std::optional<products::ReasoningEffort> ReasoningEffortOverride() const override {
+    return effort_override_;
+  }
+
+  std::optional<int> ReasoningBudgetOverride() const override {
+    return budget_override_;
+  }
+
+  void SetReasoningEffort(std::optional<products::ReasoningEffort> effort) override {
+    effort_set = effort;
+    current_effort_ = effort;
+  }
+
+  void SetReasoningBudget(std::optional<int> budget_tokens) override {
+    budget_set = budget_tokens;
+    current_budget_ = budget_tokens;
+  }
+
+  // call records that can be asserted
+  std::string switched_agent;
+  products::ModelBinding switched_binding;
+  std::optional<products::ReasoningEffort> effort_set;
+  std::optional<int> budget_set;
+
+  void LoadAgentConfigs(const std::vector<config::AgentEntry>& configs) {
+    agent_manager_.LoadAgentConfigs(configs);
+  }
+
+ private:
+  pu::AgentManager agent_manager_;
+  MockHttpClient http_client_;
+  products::ModelBinding current_binding_{
+      .product = products::ProductId::kOllama,
+      .protocol = products::Protocol::kOllamaNative,
+      .address = "http://127.0.0.1:11434",
+      .model = "mock-model",
+  };
+  std::optional<products::ReasoningEffort> current_effort_;
+  std::optional<int> current_budget_;
+  std::optional<products::ReasoningEffort> effort_override_;
+  std::optional<int> budget_override_;
+};
+
+namespace {
+
+CommandReply RouteViaMock(const std::string& input,
+                          MockCommandContext& ctx,
+                          pu::Session& session) {
+  pu::CommandRouter router(ctx);
+  return router.Route(input, session);
+}
+
+}  // namespace
+
+TEST_CASE("CommandRouter works with a MockCommandContext, not a real Runtime",
+          "[router][unit]") {
+  MockCommandContext ctx;
+  pu::Session session;
+
+  // /model-binding with no args: report current binding
+  auto reply = RouteViaMock("/model-binding", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(reply.text.find("ollama") != std::string::npos);
+  REQUIRE(reply.text.find("mock-model") != std::string::npos);
+
+  // /model-binding <type> <model>: call SwitchModelBinding
+  reply = RouteViaMock("/model-binding openai gpt-4", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(ctx.switched_binding.model == "gpt-4");
+  REQUIRE(ctx.switched_binding.product == products::ProductId::kOpenAI);
+
+  // /agents: call Agents()
+  reply = RouteViaMock("/agents", ctx, session);
+  REQUIRE(reply.ok);
+
+  // /reasoning <effort>: call SetReasoningEffort
+  reply = RouteViaMock("/reasoning high", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(ctx.effort_set.has_value());
+  REQUIRE(*ctx.effort_set == products::ReasoningEffort::kHigh);
+
+  // /reasoning budget <n>: call SetReasoningBudget
+  reply = RouteViaMock("/reasoning budget 256", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(ctx.budget_set.has_value());
+  REQUIRE(*ctx.budget_set == 256);
+
+  // unknown command: fail
+  reply = RouteViaMock("/no-such-command", ctx, session);
+  REQUIRE(reply.routed);
+  REQUIRE_FALSE(reply.ok);
+  REQUIRE(reply.text.find("Unknown command") != std::string::npos);
+}
+
+TEST_CASE("CommandRouter /model-binding switch records the target binding",
+          "[router][unit]") {
+  MockCommandContext ctx;
+  pu::Session session;
+
+  auto reply = RouteViaMock("/model-binding deepseek deepseek-chat", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(ctx.switched_binding.product == products::ProductId::kDeepSeek);
+  REQUIRE(ctx.switched_binding.model == "deepseek-chat");
+  REQUIRE(ctx.switched_agent.empty());  // no agent switched
+}
+
+TEST_CASE("CommandRouter /model-binding <agent> switches the agent",
+          "[router][unit]") {
+  // pre-register an agent
+  MockCommandContext ctx;
+  pu::config::AgentEntry e;
+  e.name = "child";
+  e.model_binding.product = products::ProductId::kOllama;
+  e.model_binding.protocol = products::Protocol::kOllamaNative;
+  e.model_binding.address = "http://127.0.0.1:11434";
+  e.model_binding.model = "child-model";
+  ctx.LoadAgentConfigs({e});
+
+  pu::Session session;
+  auto reply = RouteViaMock("/model-binding child", ctx, session);
+  REQUIRE(reply.ok);
+  REQUIRE(ctx.switched_agent == "child");
 }
