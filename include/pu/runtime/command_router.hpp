@@ -8,11 +8,10 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
+#include "pu/runtime/command_context.hpp"
 #include "pu/session/session.hpp"
 
 namespace pu {
-
-class Runtime;
 
 struct CommandReply {
   std::string text;
@@ -22,7 +21,7 @@ struct CommandReply {
 
 class CommandRouter {
  public:
-  explicit CommandRouter(Runtime& runtime);
+  explicit CommandRouter(ICommandContext& context);
 
   CommandReply Route(const std::string& input, Session& session);
 
@@ -52,7 +51,7 @@ class CommandRouter {
   CommandReply HandleRewind(Args args, Session& session);
   CommandReply HandleReasoning(Args args);
 
-  Runtime& runtime_;
+  ICommandContext& context_;
   std::unordered_map<std::string, Command> commands_;
 };
 
