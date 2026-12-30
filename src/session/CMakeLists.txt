@@ -5,6 +5,7 @@ add_library(pu_session STATIC
     request.cpp
     session.cpp
     settings.cpp
+    session_store.cpp
     usage.cpp
 )
 target_include_directories(pu_session PRIVATE ${PROJECT_SOURCE_DIR}/src)
