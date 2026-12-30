@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 
+#include "app/runtime_assembler.hpp"
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/http_client.hpp"
@@ -31,7 +32,7 @@ struct RouterFixture {
   std::unique_ptr<pu::tests::ScopedEnvVar> home;
   std::unique_ptr<pu::tests::ScopedWorkingDir> cwd;
 
-  Runtime runtime;
+  std::unique_ptr<Runtime> runtime;
   std::unique_ptr<CommandRouter> router;
 
   RouterFixture() {
@@ -41,17 +42,18 @@ struct RouterFixture {
     home = std::make_unique<pu::tests::ScopedEnvVar>("PU_HOME", root.Path().string());
     cwd = std::make_unique<pu::tests::ScopedWorkingDir>(root.Path());
 
-    runtime.Initialize();
-    router = std::make_unique<CommandRouter>(runtime);
+    runtime = std::make_unique<Runtime>(app::BuildRuntime(Runtime::Options{}));
+    runtime->Initialize();
+    router = std::make_unique<CommandRouter>(*runtime);
   }
 
   ~RouterFixture() {
     if (router) router.reset();
-    runtime.Shutdown();
+    if (runtime) runtime->Shutdown();
   }
 
   CommandReply Route(const std::string& input) {
-    return router->Route(input, *runtime.DefaultSession());
+    return router->Route(input, *runtime->DefaultSession());
   }
 
  private:

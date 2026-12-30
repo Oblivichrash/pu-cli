@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/tool_result.hpp"
+#include "mcp/client.hpp"
+#include "tools/mcp_tool.hpp"
 #include "tools/toolbox.hpp"
 
 
@@ -19,6 +21,40 @@ bool IsAllowedToolNameChar(char c) {
 }
 
 }  // namespace
+
+void Toolbox::SetMcpClients(std::vector<std::shared_ptr<mcp::McpClient>> clients) {
+  mcp_clients_ = std::move(clients);
+}
+
+void Toolbox::SetCancellationToken(CancellationToken token) {
+  for (auto& [name, tool] : tools_) tool->SetCancellationToken(token);
+}
+
+void Toolbox::RegisterMcpTools(const config::AgentEntry& agent) {
+  for (std::size_t i = 0; i < mcp_clients_.size(); ++i) {
+    auto client = mcp_clients_[i];
+    const std::string& server_name = client->ServerName();
+
+    std::vector<ToolDefinition> tools;
+    try {
+      tools = client->ListTools();
+    } catch (const std::exception& e) {
+      spdlog::warn("Skipping MCP server '{}' - {}", server_name, e.what());
+      continue;
+    }
+
+    for (const auto& t : tools) {
+      if (!config::EnablesTool(agent, "mcp." + server_name + "." + t.name)) continue;
+      auto mcp_tool = std::make_unique<runtime::McpTool>(client, t, server_name);
+      if (!RegisterTool(std::move(mcp_tool))) {
+        spdlog::warn("Skipping MCP tool '{}' from '{}' - the server reported no name", t.name,
+                     server_name);
+        continue;
+      }
+      spdlog::debug("Registered MCP tool: mcp.{}.{}", server_name, t.name);
+    }
+  }
+}
 
 std::string Toolbox::SanitizeToolName(const std::string& name) {
   std::string result;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "app/runtime_assembler.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
@@ -20,7 +21,7 @@ bool Says(const std::string& text, const std::string& words) {
 
 TEST_CASE("a delegated directory needs agents.json", "[delegation]") {
   const pu::tests::ScopedTempDir root("pu_delegation_no_table");
-  pu::Runtime runtime;
+  pu::Runtime runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
   runtime.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -35,7 +36,7 @@ TEST_CASE("a named delegate resolves to the child directory that carries it", "[
   const pu::tests::ScopedTempDir root("pu_delegation_named_child");
   fs::create_directories(root.Path() / "reviewer" / ".pu");
 
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -54,7 +55,7 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   file << R"({"name":"other","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -73,7 +74,7 @@ TEST_CASE("a workspace that has not said yes is refused rather than answered", "
   file << R"({"name":"reviewer","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -92,7 +93,7 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
   file << R"({"name":"reviewer","delegation":"open","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -107,7 +108,7 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
 
 TEST_CASE("a named delegate refuses a path", "[delegation]") {
   const pu::tests::ScopedTempDir root("pu_delegation_named_path");
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
@@ -127,7 +128,7 @@ TEST_CASE("a delegate outside this workspace is asked at its own path", "[delega
   file << R"({"name":"helper","delegation":"open","model_binding":{"product":"ollama","protocol":"ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent;
+  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
   parent.SetWorkspaceRoot(workspace.Path());
 
   pu::Delegation request;

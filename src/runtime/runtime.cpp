@@ -23,11 +23,6 @@
 #include "pu/config/agents.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
-#include "tools/ask_dir_tool.hpp"
-#include "tools/edit.hpp"
-#include "tools/read_file.hpp"
-#include "tools/voice/voice_tool.hpp"
-#include "tools/web_search/web_search.hpp"
 #include "core/logging.hpp"
 #include "core/text.hpp"
 
@@ -37,16 +32,12 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "mcp/client.hpp"
-#include "tools/bash.hpp"
 #include "tools/paging.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
 #include "runtime_impl.hpp"
-#include "tools/mcp_tool.hpp"
 
 namespace pu {
-
-Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
 
 Runtime::Runtime(Runtime&& other) : impl_(std::move(other.impl_)) {}
 Runtime& Runtime::operator=(Runtime&& other) {
@@ -105,10 +96,23 @@ void Runtime::SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client) {
   impl_->http_client = std::move(http_client);
 }
 
+void Runtime::SetToolbox(std::unique_ptr<Toolbox> toolbox) {
+  impl_->toolbox = std::move(toolbox);
+}
+
+void Runtime::SetBuiltinToolRegistrar(std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> registrar) {
+  impl_->builtin_tool_registrar_ = std::move(registrar);
+}
+
 void Runtime::SetEphemeral(bool ephemeral) { impl_->ephemeral = ephemeral; }
 
 std::filesystem::path Runtime::WorkspaceRoot() const { return impl_->workspace_root; }
 const std::string& Runtime::ConfigPath() const { return impl_->config_path; }
+
+tools::Pager& Runtime::Pager() { return impl_->pager; }
+CancellationToken Runtime::TurnCancel() { return impl_->turn_cancel; }
+bool Runtime::IsDelegated() const { return impl_->delegated; }
+Toolbox& Runtime::GetToolbox() { return *impl_->toolbox; }
 
 void Runtime::Initialize(const std::string& config_path) {
   if (impl_->is_initialized) return;
@@ -160,30 +164,18 @@ void Runtime::Initialize(const std::string& config_path) {
 
   const std::string& active_agent = agents_cfg.name;
 
-  if (!impl_->agent_manager) {
-    impl_->agent_manager = std::make_unique<AgentManager>();
-    impl_->agent_manager->SetActiveAgent(active_agent);
-    impl_->agent_manager->LoadAgentConfigs({agents_cfg});
-  } else {
-    impl_->agent_manager->SetActiveAgent(active_agent);
-    impl_->agent_manager->LoadAgentConfigs({agents_cfg});
+  // All collaborators must be assembled before Initialize(): the DI constructor
+  // is the only entry point, and Initialize() no longer creates defaults.
+  if (!impl_->agent_manager || !impl_->command_router || !impl_->executor ||
+      !impl_->http_client || !impl_->toolbox) {
+    throw std::system_error{
+        config::errc::invalid_config,
+        "Runtime was not fully assembled: agent_manager, command_router, executor, "
+        "http_client and toolbox must all be set before Initialize()"};
   }
 
-  if (!impl_->command_router) {
-    impl_->command_router = std::make_unique<CommandRouter>(*this);
-  }
-
-  if (!impl_->executor) {
-    impl_->executor = std::make_unique<Executor>();
-    impl_->executor->SetDelegate([this](const Delegation& request) {
-      return Delegate(request);
-    });
-    impl_->executor->SetStopCheck([this] { return StopRequested(); });
-  }
-
-  if (!impl_->http_client) {
-    impl_->http_client = std::make_shared<pu::http::BeastHttpClient>();
-  }
+  impl_->agent_manager->SetActiveAgent(active_agent);
+  impl_->agent_manager->LoadAgentConfigs({agents_cfg});
 
   RebuildToolbox(agents_cfg);
 
@@ -225,11 +217,11 @@ void Runtime::Shutdown() {
   pu::SetWorkspaceRoot({});
 }
 
-std::vector<std::string> Runtime::ToolNames() const { return impl_->toolbox.ToolNames(); }
+std::vector<std::string> Runtime::ToolNames() const { return impl_->toolbox->ToolNames(); }
 
 std::vector<Runtime::ToolView> Runtime::ToolViews() const {
   std::vector<ToolView> views;
-  for (const Tool* tool : impl_->toolbox.Tools()) {
+  for (const Tool* tool : impl_->toolbox->Tools()) {
     views.push_back({tool->Name(), tool->Description(), tool->ParametersSchema()});
   }
   return views;
@@ -237,7 +229,7 @@ std::vector<Runtime::ToolView> Runtime::ToolViews() const {
 
 std::string Runtime::ExecuteTool(const std::string& name, const boost::json::value& args,
                                  ToolContext& ctx) {
-  return impl_->toolbox.ExecuteTool(name, args, ctx);
+  return impl_->toolbox->ExecuteTool(name, args, ctx);
 }
 
 std::optional<Runtime::PayloadView> Runtime::FindPayload(std::string_view id) const {
@@ -268,6 +260,7 @@ AgentManager& Runtime::Agents() { return *impl_->agent_manager; }
 const AgentManager& Runtime::Agents() const { return *impl_->agent_manager; }
 pu::http::HttpClient& Runtime::Http() { return *impl_->http_client; }
 std::shared_ptr<pu::http::HttpClient> Runtime::SharedHttp() { return impl_->http_client; }
+CommandRouter& Runtime::GetCommandRouter() { return *impl_->command_router; }
 
 void Runtime::SaveCurrentSession() {
   if (!impl_->current_session || impl_->ephemeral) return;
@@ -511,10 +504,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
   try {
     BeginRequest();
 
-    for (Tool* tool : impl_->toolbox.Tools()) {
-      auto* asking = dynamic_cast<tools::AskDirTool*>(tool);
-      if (asking != nullptr) asking->SetCancellationToken(cancel_token);
-    }
+    impl_->toolbox->SetCancellationToken(cancel_token);
 
     auto session = DefaultSession();
 
@@ -567,7 +557,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
     // Capability admission: refuse up front when the configured turn needs a
     // capability the model does not advertise. Absent (unknown) is not a refusal.
     const products::CapabilityRefusal capability_refusal =
-        products::RefuseUnsupportedCapabilities(profile, impl_->toolbox.ToolDefinitions(),
+        products::RefuseUnsupportedCapabilities(profile, impl_->toolbox->ToolDefinitions(),
                                                 endpoint.response_schema,
                                                 endpoint.reasoning.effort, carried);
     if (capability_refusal.refused) {
@@ -586,7 +576,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       return buffer ? buffer->payload() : std::string{};
     });
     impl_->executor->SetModelProfile(profile);
-    Executor::Turn turn = Executor::Turn::For(*provider, impl_->toolbox);
+    Executor::Turn turn = Executor::Turn::For(*provider, *impl_->toolbox);
     turn.output_callback = output_callback;
     turn.cancel_token = cancel_token;
     turn.command_stop_token = command_stop_token;
@@ -668,6 +658,18 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         .delegated = true,
     };
     Runtime child(std::move(child_options));
+
+    auto child_agent_manager = std::make_unique<AgentManager>();
+    auto child_executor = std::make_unique<Executor>();
+    auto child_http_client = std::make_shared<pu::http::BeastHttpClient>();
+    auto child_toolbox = std::make_unique<pu::Toolbox>();
+
+    child.SetAgentManager(std::move(child_agent_manager));
+    child.SetCommandRouter(std::make_unique<pu::CommandRouter>(child));
+    child.SetExecutor(std::move(child_executor));
+    child.SetHttpClient(std::move(child_http_client));
+    child.SetToolbox(std::move(child_toolbox));
+
     child.Initialize();
 
     result.agent = child.impl_->agent_manager->ActiveAgentName();
@@ -740,75 +742,16 @@ bool Runtime::StopRequested() const {
   return platform::ShutdownRequested();
 }
 
-void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
-  impl_->pager.SetBudget(agent.paging);
-  impl_->pager.SetPayloadBudget(agent.payloads);
-
-  if (config::EnablesTool(agent, "bash")) {
-    impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(
-        ResolveWorkspacePath(impl_->workspace_root, agent.security.sandbox_root.value_or("")).string(), impl_->pager));
-  }
-  if (config::EnablesTool(agent, "read_file"))
-    impl_->toolbox.RegisterTool(std::make_unique<tools::ReadFileTool>(impl_->pager));
-  if (config::EnablesTool(agent, "edit"))
-    impl_->toolbox.RegisterTool(std::make_unique<tools::EditTool>());
-  if (config::EnablesTool(agent, "ask_dir") && !impl_->delegated) {
-    impl_->toolbox.RegisterTool(std::make_unique<tools::AskDirTool>(impl_->workspace_root, agent.delegates,
-                                                              &impl_->pager, impl_->turn_cancel));
-  }
-  if (config::EnablesTool(agent, "web_search")) {
-    if (agent.web_search.address.empty()) {
-      spdlog::warn("web_search is enabled for agent '{}' but web_search.address is unset; "
-                   "the tool will not be registered", agent.name);
-    } else {
-      impl_->toolbox.RegisterTool(std::make_unique<tools::WebSearchTool>(
-          agent.web_search.address, agent.web_search.path, agent.web_search.api_key,
-          impl_->http_client));
-    }
-  }
-  if (config::EnablesTool(agent, "speak")) {
-    impl_->toolbox.RegisterTool(std::make_unique<tools::SpeakTool>(
-        agent.model_binding, impl_->http_client));
-  }
-  if (config::EnablesTool(agent, "transcribe")) {
-    impl_->toolbox.RegisterTool(std::make_unique<tools::TranscribeTool>(
-        agent.model_binding, agent.transcription, impl_->http_client));
-  }
-}
-
-void Runtime::RegisterMcpTools(const config::AgentEntry& agent) {
-  for (std::size_t i = 0; i < impl_->mcp_clients.size(); ++i) {
-    auto client = impl_->mcp_clients[i];
-    const std::string& server_name = client->ServerName();
-
-    std::vector<ToolDefinition> tools;
-    try {
-      tools = client->ListTools();
-    } catch (const std::exception& e) {
-      spdlog::warn("Skipping MCP server '{}' - {}", server_name, e.what());
-      continue;
-    }
-
-    for (const auto& t : tools) {
-      if (!config::EnablesTool(agent, "mcp." + server_name + "." + t.name)) continue;
-      auto mcp_tool = std::make_unique<runtime::McpTool>(client, t, server_name);
-      if (!impl_->toolbox.RegisterTool(std::move(mcp_tool))) {
-        spdlog::warn("Skipping MCP tool '{}' from '{}' - the server reported no name", t.name,
-                     server_name);
-        continue;
-      }
-      spdlog::debug("Registered MCP tool: mcp.{}.{}", server_name, t.name);
-    }
-  }
-}
-
 void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
   mcp::DisconnectMcpServers(impl_->mcp_clients);
   impl_->mcp_clients = mcp::ConnectMcpServers(agent.mcp_servers);
 
-  impl_->toolbox.Clear();
-  RegisterBuiltinTools(agent);
-  RegisterMcpTools(agent);
+  // Built-in tool registration is delegated to the assembler's registrar;
+  // RebuildToolbox only wires MCP clients and registers MCP tools here.
+  impl_->toolbox->SetMcpClients(impl_->mcp_clients);
+  impl_->toolbox->RegisterMcpTools(agent);
+  if (impl_->builtin_tool_registrar_)
+    impl_->builtin_tool_registrar_(*impl_->toolbox, *this, agent);
 
   auto security = agent.security;
   security.sandbox_root = ResolveWorkspacePath(impl_->workspace_root, security.sandbox_root.value_or("")).string();

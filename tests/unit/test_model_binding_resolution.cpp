@@ -11,6 +11,7 @@
 #include <iterator>
 #include <string>
 
+#include "app/runtime_assembler.hpp"
 #include "cli/cli.hpp"
 #include "pu/config/agents.hpp"
 #include "core/logging.hpp"
@@ -215,7 +216,7 @@ TEST_CASE("Editing agents.json is enough to change the model binding", "[model-b
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime;
+    Runtime runtime = app::BuildRuntime(Runtime::Options{});
     runtime.Initialize();
     REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.3f));
   }
@@ -224,7 +225,7 @@ TEST_CASE("Editing agents.json is enough to change the model binding", "[model-b
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime;
+    Runtime runtime = app::BuildRuntime(Runtime::Options{});
     runtime.Initialize();
     REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.9f));
   }
@@ -233,7 +234,7 @@ TEST_CASE("Editing agents.json is enough to change the model binding", "[model-b
 TEST_CASE("Switching the model binding keeps the agent and the tooling", "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
-  Runtime runtime;
+  Runtime runtime = app::BuildRuntime(Runtime::Options{});
   runtime.Initialize();
 
   REQUIRE(runtime.CurrentModelBinding().model == "test-model");
@@ -255,7 +256,7 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
   ScopedEnvVar workbuddy("TENCENT_API_KEY", "the-workbuddy-key");
 
-  Runtime runtime;
+  Runtime runtime = app::BuildRuntime(Runtime::Options{});
   runtime.Initialize();
   REQUIRE(runtime.CurrentModelBinding().api_key == "the-openai-key");
 
@@ -281,7 +282,7 @@ TEST_CASE("A session this build cannot read is backed up", "[model-binding]") {
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime;
+    Runtime runtime = app::BuildRuntime(Runtime::Options{});
     runtime.Initialize();
     runtime.Shutdown();
   }
@@ -387,7 +388,7 @@ TEST_CASE("A read-only command reads the session's endpoint until a product is n
           "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
-  Runtime runtime;
+  Runtime runtime = app::BuildRuntime(Runtime::Options{});
   runtime.Initialize();
 
   const products::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", runtime);

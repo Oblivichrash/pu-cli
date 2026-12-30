@@ -23,15 +23,8 @@
 #include "pu/products/route_adapter.hpp"
 #include "pu/session/session.hpp"
 #include "mcp/client.hpp"
-#include "tools/ask_dir_tool.hpp"
-#include "tools/bash.hpp"
-#include "tools/edit.hpp"
 #include "tools/paging.hpp"
-#include "tools/read_file.hpp"
 #include "tools/toolbox.hpp"
-#include "tools/voice/voice_tool.hpp"
-#include "tools/web_search/web_search.hpp"
-#include "tools/mcp_tool.hpp"
 #include "core/beast_http_client.hpp"
 #include "core/logging.hpp"
 #include "core/platform.hpp"
@@ -45,7 +38,7 @@ struct Runtime::Impl {
   std::unique_ptr<AgentManager> agent_manager;
   std::unique_ptr<CommandRouter> command_router;
   std::shared_ptr<pu::http::HttpClient> http_client;
-  Toolbox toolbox;
+  std::unique_ptr<Toolbox> toolbox;
   std::unique_ptr<Executor> executor;
   tools::Pager pager;
   std::filesystem::path workspace_root;
@@ -62,6 +55,7 @@ struct Runtime::Impl {
   std::string config_path;
   Runtime::Options options;
 
+  std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> builtin_tool_registrar_;
   std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients;
 
   mutable std::mutex profile_mutex;

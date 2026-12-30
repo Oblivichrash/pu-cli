@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 
+#include "app/runtime_assembler.hpp"
 #include "cli/cli.hpp"
 #include "cli/cli_output.hpp"
 #include "cli/cli_status.hpp"
@@ -36,7 +37,7 @@ TEST_CASE("A provider that could not be reached exits 2", "[cli][exit]") {
   pu::tests::WriteAgentsFile(harness.Home(), kClosedPort, "ollama");
 
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::Runtime one_shot;
+  pu::Runtime one_shot = pu::app::BuildRuntime(pu::Runtime::Options{});
   REQUIRE(pu::cli::RunAsk("hello", one_shot) == 2);
 }
 
@@ -48,7 +49,7 @@ TEST_CASE("A request this build refuses before it sends exits 1", "[cli][exit]")
                              "not an address at all");
 
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::Runtime one_shot;
+  pu::Runtime one_shot = pu::app::BuildRuntime(pu::Runtime::Options{});
   REQUIRE(pu::cli::RunAsk("hello", one_shot) == 1);
 }
 
@@ -83,7 +84,7 @@ TEST_CASE("A blocking turn keeps the async error classification", "[cli][exit]")
                              "not an address at all");
 
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
-  pu::Runtime runtime;
+  pu::Runtime runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
   runtime.Initialize();
 
   const pu::ExecutionResult direct = runtime.ProcessInput("hello", pu::CancellationToken::None(), nullptr,
@@ -114,7 +115,7 @@ TEST_CASE("A person stopping the process exits 4", "[cli][exit]") {
   pu::tests::ServeHarness harness;
   pu::tests::ScopedWorkingDir in_workspace(harness.Home());
   pu::platform::ShutdownToken().Request();
-  pu::Runtime one_shot;
+  pu::Runtime one_shot = pu::app::BuildRuntime(pu::Runtime::Options{});
   const int status = pu::cli::RunAsk("hello", one_shot);
   pu::platform::ShutdownToken().Reset();
 

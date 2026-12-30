@@ -8,7 +8,7 @@ How one `Runtime` instance is built, stopped, and shared between the CLI and `pu
 
 | Method | Responsibility |
 |---|---|
-| `Initialize(config_path)` | Loads `agents.json` (`./.pu/` or `~/.pu/`), creates `AgentManager`, `Executor`, `CommandRouter`, builds the default toolbox, restores `<workspace>/.pu/session.json` if present |
+| `Initialize(config_path)` | Loads `agents.json` (`./.pu/` or `~/.pu/`), restores `<workspace>/.pu/session.json` if present. All collaborators (`AgentManager`, `Executor`, `CommandRouter`, `HttpClient`, `Toolbox`) must be assembled before `Initialize()`; `Initialize()` creates none of them. |
 | `ProcessInput(input, ...)` | Blocking adapter over `ProcessInputAsync`; runs the same command/message path and saves the session on the caller's `io_context` |
 | `Shutdown()` | Saves `<workspace>/.pu/session.json` |
 | `SwitchAgent(agent)` | Updates the active agent and rebuilds the toolbox |

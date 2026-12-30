@@ -31,6 +31,7 @@
 #include <unistd.h>
 #endif
 
+#include "app/runtime_assembler.hpp"
 #include "serve/serve_runner.hpp"
 #include "core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
@@ -541,7 +542,7 @@ class ServeHarness {
 
     {
       ScopedWorkingDir in_home(home_);
-      runtime_ = std::make_unique<pu::Runtime>();
+      runtime_ = std::make_unique<pu::Runtime>(pu::app::BuildRuntime(pu::Runtime::Options{}));
       runtime_->Initialize();
     }
 
@@ -590,7 +591,7 @@ class ServeHarness {
 
     {
       ScopedWorkingDir in_home(home_);
-      runtime_ = std::make_unique<pu::Runtime>();
+      runtime_ = std::make_unique<pu::Runtime>(pu::app::BuildRuntime(pu::Runtime::Options{}));
       runtime_->Initialize();
     }
 
@@ -639,7 +640,7 @@ class ServeHarness {
   std::thread& ServerThread() { return server_thread_; }
   void ReinitializeRuntime() {
     stopped_ = false;
-    runtime_ = std::make_unique<pu::Runtime>();
+    runtime_ = std::make_unique<pu::Runtime>(pu::app::BuildRuntime(pu::Runtime::Options{}));
     ScopedWorkingDir in_home(home_);
     runtime_->Initialize();
   }

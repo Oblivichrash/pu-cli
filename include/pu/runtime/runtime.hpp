@@ -30,14 +30,20 @@ class AgentManager;
 class CommandRouter;
 class Executor;
 class Session;
+class Toolbox;
 
 }  // namespace pu
+
+namespace pu::tools {
+
+class Pager;
+
+}  // namespace pu::tools
 
 namespace pu {
 
 class Runtime : public ICommandContext {
  public:
-  Runtime();
   ~Runtime();
 
   Runtime(const Runtime&) = delete;
@@ -57,21 +63,21 @@ class Runtime : public ICommandContext {
 
   explicit Runtime(Options options);
 
-  // Dependency injection: the assembler (src/app/) builds collaborators and hands
-  // them in. Any collaborator left null is created by Initialize() itself, so
-  // existing call sites keep working unchanged.
+  // Collaborators are assembled by src/app/ and handed in; anything left null
+  // is created by Initialize(), so existing call sites keep working.
   Runtime(std::unique_ptr<AgentManager> agent_manager,
           std::unique_ptr<CommandRouter> command_router,
           std::unique_ptr<Executor> executor,
           std::shared_ptr<pu::http::HttpClient> http_client,
           Options options);
 
-  // Set collaborators assembled outside Runtime (see src/app/runtime_assembler.cpp).
-  // Each may be called at most once, before Initialize().
+  // Set collaborators assembled outside Runtime; each at most once, before Initialize().
   void SetAgentManager(std::unique_ptr<AgentManager> agent_manager);
   void SetCommandRouter(std::unique_ptr<CommandRouter> command_router);
   void SetExecutor(std::unique_ptr<Executor> executor);
   void SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client);
+  void SetToolbox(std::unique_ptr<Toolbox> toolbox);
+  void SetBuiltinToolRegistrar(std::function<void(Toolbox&, Runtime&, const config::AgentEntry&)> registrar);
 
   void SetWorkspaceRoot(std::filesystem::path root);
   void SetEphemeral(bool ephemeral = true);
@@ -125,6 +131,11 @@ class Runtime : public ICommandContext {
   std::filesystem::path WorkspaceRoot() const;
   const std::string& ConfigPath() const;
 
+  tools::Pager& Pager();
+  CancellationToken TurnCancel();
+  bool IsDelegated() const;
+  Toolbox& GetToolbox();
+
   const SecurityPolicy* GetSecurityPolicy() const;
 
   std::vector<std::string> ToolNames() const;
@@ -146,6 +157,7 @@ class Runtime : public ICommandContext {
   pu::http::HttpClient& Http();
   std::shared_ptr<pu::http::HttpClient> SharedHttp();
   std::shared_ptr<Session> DefaultSession();
+  CommandRouter& GetCommandRouter();
 
   const config::AgentEntry& ActiveAgent() const;
   const config::AgentEntry* AgentConfig(const std::string& name) const;
@@ -184,8 +196,6 @@ class Runtime : public ICommandContext {
   void Activate(const config::AgentEntry& agent);
   void RebuildToolbox(const config::AgentEntry& agent);
   void SaveCurrentSession();
-  void RegisterBuiltinTools(const config::AgentEntry& agent);
-  void RegisterMcpTools(const config::AgentEntry& agent);
 
   struct Impl;
   std::unique_ptr<Impl> impl_;
