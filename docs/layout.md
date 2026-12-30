@@ -28,6 +28,7 @@ src/
 ├── runtime/    # runtime, executor and command router
 ├── serve/      # HTTP/WebSocket server
 ├── cli/        # commands, flags and terminal output
+├── app/        # composition root: assembles Runtime from its collaborators
 └── main.cpp
 ```
 
@@ -48,8 +49,9 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 | `pu_tool_voice` | `pu_core`, `pu_llm`, `pu_config` | the `speak` and `transcribe` tools |
 | `pu_tools` | `pu_session`, `pu_tool_web_search`, `pu_tool_voice` | built-in tools, policy and the pager their results are read through |
 | `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
+| `pu_app` | `pu_runtime` | composition root: assembles `AgentManager`, `CommandRouter`, `Executor`, `HttpClient` into one `Runtime` |
 | `pu_serve` | `pu_runtime` | Web API and page serving |
-| `pu_cli` | `pu_serve` | human-facing commands and output |
+| `pu_cli` | `pu_serve`, `pu_app` | human-facing commands and output |
 
 `pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 

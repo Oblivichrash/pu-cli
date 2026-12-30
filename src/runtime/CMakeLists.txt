@@ -4,4 +4,4 @@ add_library(pu_runtime STATIC
     runtime.cpp
 )
 target_include_directories(pu_runtime PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(pu_runtime PUBLIC pu_tools pu_mcp)
+target_link_libraries(pu_runtime PUBLIC pu_tools pu_mcp pu_session)
