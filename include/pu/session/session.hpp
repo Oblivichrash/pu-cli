@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include <boost/json.hpp>
 
 #include "pu/products/model_binding.hpp"
 #include "pu/products/profile.hpp"

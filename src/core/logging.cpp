@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/uuid.hpp"
 #include "core/logging.hpp"
-
+#include "pu/core/json.hpp"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/async.h>
@@ -109,6 +109,36 @@ std::string FormatTimestamp(const std::chrono::system_clock::time_point& tp) {
 }
 
 }  // namespace
+
+namespace json {
+
+namespace {
+
+// What a value actually is, for the warning a type mismatch raises. A product that changes a
+// field's shape is a fact worth seeing; a field that is simply absent is not.
+const char* KindName(const value& j) {
+  if (j.is_null()) return "null";
+  if (j.is_bool()) return "a bool";
+  if (j.is_number()) return "a number";
+  if (j.is_string()) return "a string";
+  if (j.is_array()) return "an array";
+  if (j.is_object()) return "an object";
+  return "a value";
+}
+
+}  // namespace
+
+void WarnFieldType(boost::json::string_view key, const value& j) {
+  spdlog::warn("field '{}' carries {} and is read as another type; it is not used",
+               std::string(key), KindName(j));
+}
+
+void WarnArrayItem(boost::json::string_view key, const value& item) {
+  spdlog::warn("array '{}' carries an item that is {} ; it is skipped", std::string(key),
+               KindName(item));
+}
+
+}  // namespace json
 
 void BeginRequest() { g_request_id = uuid::Generate(); }
 void ClearLogRequestId() { g_request_id.clear(); }

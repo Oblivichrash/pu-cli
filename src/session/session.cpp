@@ -18,7 +18,6 @@
 #include "pu/session/origin.hpp"
 #include "pu/session/request.hpp"
 
-#include <boost/json.hpp>
 
 #include <chrono>
 #include <ctime>

@@ -12,7 +12,6 @@
 #include "pu/core/json.hpp"
 #include "llm/tool_argument_parser.hpp"
 
-#include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>

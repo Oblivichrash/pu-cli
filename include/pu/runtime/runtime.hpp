@@ -2,7 +2,8 @@
 #pragma once
 
 #include "pu/core/cancellation.hpp"
-#include <boost/asio.hpp>
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/io_context.hpp>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>

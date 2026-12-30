@@ -13,7 +13,6 @@
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/use_future.hpp>
-#include <boost/json.hpp>
 #include "pu/core/json.hpp"
 #include <spdlog/spdlog.h>
 

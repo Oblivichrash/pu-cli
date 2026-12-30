@@ -7,7 +7,6 @@
 #include "output_frames.hpp"
 
 #include <boost/beast.hpp>
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <chrono>

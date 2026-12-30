@@ -6,7 +6,8 @@
 #include <system_error>
 
 #include "pu/core/cancellation.hpp"
-#include <boost/asio.hpp>
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/io_context.hpp>
 #include <condition_variable>
 #include <filesystem>
 #include <functional>

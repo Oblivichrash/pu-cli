@@ -4,7 +4,6 @@
 #include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
 #include "pu/core/json.hpp"
-#include <boost/json.hpp>
 
 #include <map>
 #include <string>

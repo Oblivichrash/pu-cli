@@ -7,7 +7,6 @@
 #include "core/text.hpp"
 #include "tools/paging.hpp"
 
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <chrono>

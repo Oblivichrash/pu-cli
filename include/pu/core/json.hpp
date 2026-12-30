@@ -10,8 +10,6 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
-#include <spdlog/spdlog.h>
-
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -27,17 +25,8 @@ using string = boost::json::string;
 using boost::json::parse;
 using boost::json::serialize;
 
-// What a value actually is, for the warning a type mismatch raises. A product that changes a
-// field's shape is a fact worth seeing; a field that is simply absent is not.
-inline const char* KindName(const value& j) {
-  if (j.is_null()) return "null";
-  if (j.is_bool()) return "a bool";
-  if (j.is_number()) return "a number";
-  if (j.is_string()) return "a string";
-  if (j.is_array()) return "an array";
-  if (j.is_object()) return "an object";
-  return "a value";
-}
+void WarnFieldType(boost::json::string_view key, const value& j);
+void WarnArrayItem(boost::json::string_view key, const value& item);
 
 inline value ObjectValue(object obj) {
   return value(std::move(obj));
@@ -54,8 +43,7 @@ T ValueOrDefault(const value& j, boost::json::string_view key, const T& def) {
   try {
     return boost::json::value_to<T>(it->value());
   } catch (const std::exception&) {
-    spdlog::warn("field '{}' carries {} and is read as another type; it is not used",
-                 std::string(key), KindName(it->value()));
+    WarnFieldType(key, it->value());
     return def;
   }
 }
@@ -91,8 +79,7 @@ std::optional<T> OptionalOrDefault(const value& j, boost::json::string_view key)
   try {
     return boost::json::value_to<T>(j.at(key));
   } catch (const std::exception&) {
-    spdlog::warn("field '{}' carries {} and is read as another type; it is not used",
-                 std::string(key), KindName(j.at(key)));
+    WarnFieldType(key, j.at(key));
     return std::nullopt;
   }
 }
@@ -107,8 +94,7 @@ inline std::vector<std::string> StringArrayOrEmpty(const value& j, boost::json::
     if (item.is_string()) {
       out.push_back(boost::json::value_to<std::string>(item));
     } else {
-      spdlog::warn("array '{}' carries an item that is {} ; it is skipped", std::string(key),
-                   KindName(item));
+      WarnArrayItem(key, item);
     }
   }
   return out;

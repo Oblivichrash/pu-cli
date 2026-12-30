@@ -5,7 +5,6 @@
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
 
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <chrono>

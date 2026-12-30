@@ -3,7 +3,6 @@
 
 #include <string>
 
-#include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include "pu/core/json.hpp"

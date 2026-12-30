@@ -5,7 +5,8 @@
 #include "pu/core/cancellation.hpp"
 #include "core/error.hpp"
 #include "pu/core/http_client.hpp"
-#include <boost/asio.hpp>
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/io_context.hpp>
 #include <system_error>
 #include <functional>
 #include <memory>

@@ -10,7 +10,6 @@
 
 #include "pu/products/product.hpp"
 
-#include <boost/json.hpp>
 
 #include <cstdint>
 #include <filesystem>

@@ -10,7 +10,6 @@
 #include "tests/mocks/serve_harness.hpp"
 
 #include <boost/beast.hpp>
-#include <boost/json.hpp>
 
 #include <chrono>
 #include <future>

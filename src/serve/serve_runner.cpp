@@ -6,7 +6,6 @@
 #include "serve/error.hpp"
 #include "output_frames.hpp"
 
-#include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <atomic>

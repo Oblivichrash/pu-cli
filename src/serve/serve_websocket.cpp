@@ -6,7 +6,6 @@
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <boost/beast/websocket.hpp>
-#include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <chrono>

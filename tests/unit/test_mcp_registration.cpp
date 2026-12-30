@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <boost/beast.hpp>
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <string>

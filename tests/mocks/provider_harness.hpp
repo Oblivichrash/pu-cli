@@ -5,7 +5,10 @@
 #include "tests/mocks/mock_http_client.hpp"
 #include "pu/llm/llm_types.hpp"
 
-#include <boost/asio.hpp>
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
+#include <boost/asio/io_context.hpp>
 #include <boost/json.hpp>
 #include <catch2/catch_test_macros.hpp>
 

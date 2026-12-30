@@ -8,7 +8,6 @@
 #include <variant>
 #include <vector>
 
-#include <boost/json.hpp>
 
 #include "pu/core/json.hpp"
 

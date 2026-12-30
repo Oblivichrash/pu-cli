@@ -3,7 +3,6 @@
 #include "core/logging.hpp"
 
 #include "tests/mocks/test_helpers.hpp"
-#include <boost/json.hpp>
 #include "pu/core/json.hpp"
 
 #include <spdlog/spdlog.h>

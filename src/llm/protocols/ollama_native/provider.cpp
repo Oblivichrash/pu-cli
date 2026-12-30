@@ -10,7 +10,6 @@
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
 
-#include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 
 namespace pu {

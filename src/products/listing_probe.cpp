@@ -6,7 +6,6 @@
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
 
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <sstream>

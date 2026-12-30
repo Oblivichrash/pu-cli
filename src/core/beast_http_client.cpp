@@ -16,7 +16,6 @@
 #include <boost/beast.hpp>
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/version.hpp>
-#include <boost/json.hpp>
 
 #include <openssl/bio.h>
 #include <openssl/err.h>

@@ -3,7 +3,6 @@
 
 #include "cli/cli.hpp"
 
-#include <boost/json.hpp>
 
 #include <spdlog/spdlog.h>
 

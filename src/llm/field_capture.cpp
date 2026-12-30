@@ -7,7 +7,6 @@
 #include "pu/llm/projection.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
-#include <boost/json.hpp>
 
 #include <algorithm>
 #include <fstream>
