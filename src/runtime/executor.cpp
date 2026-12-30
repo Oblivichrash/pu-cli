@@ -8,12 +8,12 @@
 #include "core/logging.hpp"
 #include "core/platform.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/session/request.hpp"
 #include "tools/toolbox.hpp"
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/use_future.hpp>
 #include "pu/core/json.hpp"
+#include "pu/core/tool_result.hpp"
 #include <spdlog/spdlog.h>
 
 #include <chrono>
@@ -373,8 +373,8 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
     try {
       tool_result = turn.toolbox->ExecuteTool(call.name, call.arguments, tool_ctx);
     } catch (const std::exception& e) {
-      tool_result = tools::MakeToolResultJson(false, "",
-                                              std::string("Tool execution error: ") + e.what(), -1);
+      tool_result = MakeToolResultJson(
+          false, "", std::string("Tool execution error: ") + e.what(), -1);
     }
     const std::int64_t tool_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
@@ -384,10 +384,10 @@ boost::asio::awaitable<void> Executor::RunToolCallsAsync(
     SetLogDurationMs(tool_ms);
     spdlog::info("Tool '{}' completed in {} ms", call.name, tool_ms);
 
-    const auto parsed = tools::ParseToolResult(tool_result);
+    const auto parsed = ParseToolResult(tool_result);
     if (parsed.valid && parsed.blocked) {
       ++result.blocked_tool_calls;
-      if (parsed.refusal == tools::Refusal::kNobodyToAsk) ++result.unaskable_tool_calls;
+      if (parsed.refusal == ToolRefusal::kNobodyToAsk) ++result.unaskable_tool_calls;
     }
 
     const std::string tool_output = parsed.valid ? parsed.output : tool_result;

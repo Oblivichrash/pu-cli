@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
+#include "pu/core/tool_result.hpp"
 #include "tools/bash.hpp"
 
 #include "pu/core/json.hpp"
@@ -91,16 +92,16 @@ std::string BashTool::PageResult(const Buffer& buffer, const Anchor& anchor,
   const core::Verdict& verdict = buffer.verdict();
   boost::json::object extra = Envelope(buffer, page);
   return MakeToolResultJson(verdict.ok, page.text, verdict.error, verdict.exit_code, false,
-                            Refusal::kNone, &extra);
+                            ToolRefusal::kNone, &extra);
 }
 
 std::string BashTool::ReadAt(const Cursor& cursor, std::size_t lines) {
   auto buffer = pager_.Find(cursor.buffer);
   if (!buffer) {
-    return MakeRefusal("that output is no longer stored. Run the command again to read it.");
+    return MakeToolRefusal("that output is no longer stored. Run the command again to read it.");
   }
   if (cursor.line >= buffer->lines()) {
-    return MakeRefusal("line " + std::to_string(cursor.line + 1) + " is past the end of the " +
+    return MakeToolRefusal("line " + std::to_string(cursor.line + 1) + " is past the end of the " +
                        "stored output, which has " + std::to_string(buffer->lines()) +
                        " lines.");
   }
@@ -129,7 +130,7 @@ std::string BashTool::SearchStoredRun(std::string_view needle, std::size_t conte
                                       std::size_t max_lines) const {
   const std::shared_ptr<const Buffer> buffer = pager_.Newest();
   if (!buffer) {
-    return MakeRefusal("there is no stored output to search. Run a command first.");
+    return MakeToolRefusal("there is no stored output to search. Run a command first.");
   }
 
   const Matches matches = Search(*buffer, needle, context, max_lines);
@@ -147,10 +148,10 @@ std::string BashTool::SearchStoredRun(std::string_view needle, std::size_t conte
         "No line of the stored output contains '" + std::string(needle) + "'. The output that "
         "was dropped is not searchable; if the text you want may be in it, run the command "
         "again with a narrower one, such as a pipeline through grep.",
-        verdict.error, verdict.exit_code, false, Refusal::kNone, &extra);
+        verdict.error, verdict.exit_code, false, ToolRefusal::kNone, &extra);
   }
   return MakeToolResultJson(verdict.ok, matches.text, verdict.error, verdict.exit_code, false,
-                            Refusal::kNone, &extra);
+                            ToolRefusal::kNone, &extra);
 }
 
 std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& ctx) {
@@ -166,7 +167,7 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
   const std::string at = json::ValueOrDefault<std::string>(args, "at", "tail");
   const auto anchor = Anchor::Parse(at);
   if (!anchor) {
-    return MakeRefusal("at must be 'head', 'tail', or a line number of the last command's "
+    return MakeToolRefusal("at must be 'head', 'tail', or a line number of the last command's "
                   "output, not '" +
                   at + "'");
   }
@@ -178,20 +179,20 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
     command = boost::json::value_to<std::string>(args.at("command"));
   }
   if (command.empty()) {
-    return MakeRefusal("'command' is required to run something. Set `at` to a line number or "
+    return MakeToolRefusal("'command' is required to run something. Set `at` to a line number or "
                        "`query` to search only if you meant to read the last output.");
   }
 
   if (ctx.security != nullptr && ctx.security->max_command_length.has_value() &&
       *ctx.security->max_command_length > 0 &&
       command.size() > *ctx.security->max_command_length) {
-    return MakeRefusal("command exceeds maximum allowed length (" +
+    return MakeToolRefusal("command exceeds maximum allowed length (" +
                   std::to_string(*ctx.security->max_command_length) + ")");
   }
 
   if (ctx.security != nullptr && !ctx.security->forbidden_patterns.empty() &&
       MatchesAnyPattern(command, ctx.security->forbidden_patterns)) {
-    return MakeRefusal("Command rejected: contains a forbidden pattern. This sandbox forbids " +
+    return MakeToolRefusal("Command rejected: contains a forbidden pattern. This sandbox forbids " +
                            QuoteJoin(ctx.security->forbidden_patterns) +
                            ". Rework the command to stay within them.",
                        true);
@@ -199,22 +200,22 @@ std::string BashTool::Execute(const boost::json::value& args, pu::ToolContext& c
 
   const Assessment assessment = Assess(command, ctx.security);
   if (assessment.risk == Risk::kDangerous) {
-    return MakeRefusal("Command rejected: " + assessment.reason, true);
+    return MakeToolRefusal("Command rejected: " + assessment.reason, true);
   }
   std::string note;
   if (assessment.risk == Risk::kApproval) {
     if (ctx.approval == nullptr || !ctx.approval->ask) {
-      return MakeRefusal("Command needs user approval and no approval channel is open. Rework it to "
+      return MakeToolRefusal("Command needs user approval and no approval channel is open. Rework it to "
                     "avoid: " +
                         QuoteJoin(ctx.security != nullptr ? ctx.security->approval_patterns
                                                           : std::vector<std::string>{}) +
                         ".",
-                    true, Refusal::kNobodyToAsk);
+                    true, ToolRefusal::kNobodyToAsk);
     }
     if (!ctx.approval->ask(command, note)) {
       std::string message = "Command rejected by the user";
       if (!note.empty()) message += ". The user adds: " + note;
-      return MakeRefusal(message, true);
+      return MakeToolRefusal(message, true);
     }
   }
 

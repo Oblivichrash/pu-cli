@@ -3,7 +3,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/llm/llm_types.hpp"
+#include "pu/core/cost.hpp"
 
 #include <cstdint>
 #include <map>

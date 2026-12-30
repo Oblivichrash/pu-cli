@@ -15,7 +15,6 @@
 #include "pu/llm/auth.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
-#include "pu/llm/request_style.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/route_adapter.hpp"

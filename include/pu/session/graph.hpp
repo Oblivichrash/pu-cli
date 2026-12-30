@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "pu/session/message.hpp"
+#include "pu/llm/llm_types.hpp"
 
 #include <boost/json.hpp>
 
@@ -159,5 +160,14 @@ class MessageGraph {
   std::map<MessageId, MessageNode> nodes_;
   MessageId leaf_;
 };
+
+struct RequestInputs {
+  std::string system_prompt;  // the agent's configured prompt, identity included
+};
+
+ChatMessage RenderMessage(const session::MessageNode& node, int position);
+
+std::vector<ChatMessage> BuildRequestPath(const session::MessageGraph& graph,
+                                          const RequestInputs& inputs);
 
 }  // namespace pu::session

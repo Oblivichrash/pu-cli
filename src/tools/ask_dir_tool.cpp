@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/cancellation.hpp"
+#include "pu/core/tool_result.hpp"
 #include "tools/ask_dir_tool.hpp"
 
 #include "pu/core/json.hpp"
@@ -147,15 +148,15 @@ std::string AskDirTool::Answer(const std::string& target, const std::string& pro
   if (!result.agent.empty()) {
     extra["agent"] = boost::json::object{{"name", result.agent}, {"model", result.model}};
   }
-  return MakeToolResultJson(true, result.answer, "", 0, false, Refusal::kNone, &extra);
+  return MakeToolResultJson(true, result.answer, "", 0, false, ToolRefusal::kNone, &extra);
 }
 
 std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext& ctx) {
   const std::string ask = json::ValueOrDefault<std::string>(args, "ask", "");
   const std::string prompt = json::ValueOrDefault<std::string>(args, "prompt", "");
 
-  if (prompt.empty()) return MakeRefusal("A question is required", true);
-  if (ask.empty()) return MakeRefusal("Name who answers: an agent or a directory", true);
+  if (prompt.empty()) return MakeToolRefusal("A question is required", true);
+  if (ask.empty()) return MakeToolRefusal("Name who answers: an agent or a directory", true);
 
   Delegation request;
   request.prompt = prompt;
@@ -165,9 +166,9 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
   if (named != allowed_.end()) {
     request.agent = ask;
     request.dir = root_ / ask;
-    if (!ctx.delegate) return MakeRefusal(NoDelegate(targetLabel(request), request.agent), true);
+    if (!ctx.delegate) return MakeToolRefusal(NoDelegate(targetLabel(request), request.agent), true);
     const DelegationResult result = ctx.delegate(request);
-    if (!result.error.empty()) return MakeRefusal(result.error, true);
+    if (!result.error.empty()) return MakeToolRefusal(result.error, true);
     return Answer(request.dir.string(), prompt, result, ctx);
   }
 
@@ -179,16 +180,16 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
     // the target's own .pu/agents.json is the boundary, not the parent's tree.
     target = std::filesystem::weakly_canonical(relative, ec);
     if (ec) {
-      return MakeRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
+      return MakeToolRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
     }
   } else {
     target = std::filesystem::weakly_canonical(root_ / relative, ec);
     if (ec) {
-      return MakeRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
+      return MakeToolRefusal("cannot resolve the directory '" + ask + "': " + ec.message());
     }
     const std::filesystem::path base = std::filesystem::weakly_canonical(root_, ec);
     if (!ec && !Inside(base, target)) {
-      return MakeRefusal("'" + ask +
+      return MakeToolRefusal("'" + ask +
                              "' is outside this directory's own tree, so it is not a directory "
                              "this agent may ask. What is reachable is a path under here, an "
                              "absolute path with its own .pu/agents.json, or an agent this "
@@ -196,14 +197,14 @@ std::string AskDirTool::Execute(const boost::json::value& args, pu::ToolContext&
                          true);
     }
     if (target == base) {
-      return MakeRefusal("'" + ask + "' is this directory; ask the question here instead", true);
+      return MakeToolRefusal("'" + ask + "' is this directory; ask the question here instead", true);
     }
   }
   request.dir = target;
 
-  if (!ctx.delegate) return MakeRefusal(NoDelegate(targetLabel(request), request.agent), true);
+  if (!ctx.delegate) return MakeToolRefusal(NoDelegate(targetLabel(request), request.agent), true);
   const DelegationResult result = ctx.delegate(request);
-  if (!result.error.empty()) return MakeRefusal(result.error, true);
+  if (!result.error.empty()) return MakeToolRefusal(result.error, true);
   return Answer(target.string(), prompt, result, ctx);
 }
 

@@ -777,7 +777,6 @@ bool Runtime::StopRequested() const {
 void Runtime::RegisterBuiltinTools(const config::AgentEntry& agent) {
   impl_->pager.SetBudget(agent.paging);
   impl_->pager.SetPayloadBudget(agent.payloads);
-  impl_->pager.SetPayloadBudget(agent.payloads);
 
   if (config::EnablesTool(agent, "bash")) {
     impl_->toolbox.RegisterTool(std::make_unique<tools::BashTool>(

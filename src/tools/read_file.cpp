@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/tool_result.hpp"
 #include "tools/read_file.hpp"
 
 #include "pu/core/json.hpp"
@@ -92,25 +93,25 @@ boost::json::value ReadFileTool::ParametersSchema() const {
 
 std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContext& ctx) {
   const std::string named = json::ValueOrDefault<std::string>(args, "path", "");
-  if (named.empty()) return MakeRefusal("A path is required", true);
+  if (named.empty()) return MakeToolRefusal("A path is required", true);
 
   const std::filesystem::path root = ctx.security != nullptr && !ctx.security->sandbox_root.value_or("").empty()
                                          ? std::filesystem::path(ctx.security->sandbox_root.value_or(""))
                                          : std::filesystem::current_path();
   std::error_code ec;
   const std::filesystem::path target = std::filesystem::weakly_canonical(root / named, ec);
-  if (ec) return MakeRefusal("cannot resolve '" + named + "': " + ec.message());
+  if (ec) return MakeToolRefusal("cannot resolve '" + named + "': " + ec.message());
   if (!Within(std::filesystem::weakly_canonical(root, ec), target) || ec) {
-    return MakeRefusal("'" + named +
+    return MakeToolRefusal("'" + named +
                            "' is outside this workspace's sandbox root, so it is not a file this "
                            "agent may open",
                        true);
   }
 
   std::ifstream file(target, std::ios::binary);
-  if (!file.is_open()) return MakeRefusal("cannot open '" + named + "'");
+  if (!file.is_open()) return MakeToolRefusal("cannot open '" + named + "'");
   std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-  if (bytes.empty()) return MakeRefusal("'" + named + "' is empty, so there is nothing to read");
+  if (bytes.empty()) return MakeToolRefusal("'" + named + "' is empty, so there is nothing to read");
 
   const std::string media_type = MediaTypeOf(target);
   const std::string name = target.filename().string();
@@ -118,7 +119,7 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   if (LooksPictorial(media_type)) {
     const auto stored = pager_.Attach(std::move(bytes), media_type, name);
     if (stored == nullptr) {
-      return MakeRefusal("'" + name + "' is larger than this workspace's bound for " +
+      return MakeToolRefusal("'" + name + "' is larger than this workspace's bound for " +
                          media_type + " (" +
                          std::to_string(pager_.PayloadBound(media_type)) +
                          " bytes), so it was not opened");
@@ -134,11 +135,11 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
     };
     return MakeToolResultJson(true, "opened '" + name + "'. It is attached to the next request, "
                                     "so you can see it there",
-                              "", 0, false, Refusal::kNone, &extra);
+                              "", 0, false, ToolRefusal::kNone, &extra);
   }
 
   if (media_type.empty() || media_type != "text/plain") {
-    return MakeRefusal("'" + name +
+    return MakeToolRefusal("'" + name +
                        "' is neither a picture this build can show nor a text file it can page. "
                        "Read it with execute_bash instead if you know what it is");
   }
@@ -170,12 +171,12 @@ std::string ReadFileTool::Execute(const boost::json::value& args, pu::ToolContex
   const std::string at = json::ValueOrDefault<std::string>(args, "at", "head");
   const auto anchor = Anchor::Parse(at);
   if (!anchor) {
-    return MakeRefusal("at must be 'head', 'tail', or a line number, not '" + at + "'");
+    return MakeToolRefusal("at must be 'head', 'tail', or a line number, not '" + at + "'");
   }
 
   const Page page = Read(*stored, *anchor, lines, budget.page_bytes.value_or(16384));
   boost::json::object extra = Envelope(*stored, page);
-  return MakeToolResultJson(true, page.text, "", 0, false, Refusal::kNone, &extra);
+  return MakeToolResultJson(true, page.text, "", 0, false, ToolRefusal::kNone, &extra);
 }
 
 }  // namespace pu::tools

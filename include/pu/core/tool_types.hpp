@@ -12,6 +12,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/cancellation.hpp"
+#include "pu/core/cost.hpp"
 #include "pu/core/security_policy.hpp"
 
 namespace pu {
@@ -36,11 +37,6 @@ struct PayloadBudget {
   std::optional<std::size_t> max_image_bytes;
   std::optional<std::size_t> max_audio_bytes;
   std::optional<std::size_t> max_payload_bytes;
-};
-
-struct Cost {
-  double amount = 0.0;
-  std::string unit;
 };
 
 struct Delegation {

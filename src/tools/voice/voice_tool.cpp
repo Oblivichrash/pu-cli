@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/tool_result.hpp"
 #include "tools/voice/voice_tool.hpp"
 
 #include "llm/speech.hpp"
@@ -42,14 +43,14 @@ boost::json::value SpeakTool::ParametersSchema() const {
 
 std::string SpeakTool::Execute(const boost::json::value& args, pu::ToolContext& /*ctx*/) {
   if (!args.is_object()) {
-    return MakeRefusal("speak expects a JSON object");
+    return MakeToolRefusal("speak expects a JSON object");
   }
 
   const boost::json::object& obj = args.as_object();
   const std::string text =
       json::ValueOrDefault<std::string>(obj, "text", "");
   if (text.empty()) {
-    return MakeRefusal("the 'text' parameter cannot be empty");
+    return MakeToolRefusal("the 'text' parameter cannot be empty");
   }
 
   const std::string wav =
@@ -103,20 +104,20 @@ boost::json::value TranscribeTool::ParametersSchema() const {
 
 std::string TranscribeTool::Execute(const boost::json::value& args, pu::ToolContext& /*ctx*/) {
   if (!args.is_object()) {
-    return MakeRefusal("transcribe expects a JSON object");
+    return MakeToolRefusal("transcribe expects a JSON object");
   }
 
   const boost::json::object& obj = args.as_object();
   const std::string audio_b64 =
       json::ValueOrDefault<std::string>(obj, "audio", "");
   if (audio_b64.empty()) {
-    return MakeRefusal("the 'audio' parameter cannot be empty");
+    return MakeToolRefusal("the 'audio' parameter cannot be empty");
   }
 
   const std::string media_type =
       json::ValueOrDefault<std::string>(obj, "media_type", "");
   if (media_type.empty()) {
-    return MakeRefusal("the 'media_type' parameter cannot be empty");
+    return MakeToolRefusal("the 'media_type' parameter cannot be empty");
   }
 
   const std::string language =

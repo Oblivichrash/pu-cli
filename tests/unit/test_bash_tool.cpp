@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/tool_result.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"
 #include "tools/edit.hpp"
@@ -506,29 +507,29 @@ TEST_CASE("edit refuses to run with no policy", "[edit]") {
 }
 
 TEST_CASE("A refusal says which kind it is", "[tools][refusal]") {
-  const pu::tools::ToolResult policy = pu::tools::ParseToolResult(
+  const pu::ToolResult policy = pu::ParseToolResult(
       R"({"success":false,"blocked":true,"output":"","error":"contains forbidden pattern","exit_code":-1})");
   REQUIRE(policy.valid);
   REQUIRE(policy.blocked);
-  REQUIRE(policy.refusal == pu::tools::Refusal::kPolicy);
+  REQUIRE(policy.refusal == pu::ToolRefusal::kPolicy);
 
-  const pu::tools::ToolResult unaskable = pu::tools::ParseToolResult(pu::tools::MakeToolResultJson(
+  const pu::ToolResult unaskable = pu::ParseToolResult(pu::MakeToolResultJson(
       false, "", "needs approval and no channel is open", -1, true,
-      pu::tools::Refusal::kNobodyToAsk));
+      pu::ToolRefusal::kNobodyToAsk));
   REQUIRE(unaskable.valid);
   REQUIRE(unaskable.blocked);
-  REQUIRE(unaskable.refusal == pu::tools::Refusal::kNobodyToAsk);
+  REQUIRE(unaskable.refusal == pu::ToolRefusal::kNobodyToAsk);
 
-  REQUIRE(pu::tools::ParseToolResult(
+  REQUIRE(pu::ParseToolResult(
               R"({"success":true,"blocked":false,"output":"a.txt","error":"","exit_code":0})")
-              .refusal == pu::tools::Refusal::kNone);
-  REQUIRE(pu::tools::ParseToolResult(
+              .refusal == pu::ToolRefusal::kNone);
+  REQUIRE(pu::ParseToolResult(
               R"({"success":false,"blocked":false,"output":"","error":"exit 1","exit_code":1})")
-              .refusal == pu::tools::Refusal::kNone);
+              .refusal == pu::ToolRefusal::kNone);
 }
 
 TEST_CASE("A page keeps its envelope through parsing", "[tools][paging]") {
-  const pu::tools::ToolResult paged = pu::tools::ParseToolResult(
+  const pu::ToolResult paged = pu::ParseToolResult(
       R"({"success":true,"blocked":false,"output":"one\ntwo","error":"","exit_code":0,)"
       R"("lines":{"first":1,"last":2,"of":3500},)"
       R"("stored":{"printed":3500,"kept":80,"dropped":3420,"printed_bytes":200000,)"
@@ -543,7 +544,7 @@ TEST_CASE("A page keeps its envelope through parsing", "[tools][paging]") {
   REQUIRE(page.at("stored").at("dropped").as_int64() == 3420);
   REQUIRE(page.at("buffer").at("source").as_string() == "ls");
 
-  const pu::tools::ToolResult whole = pu::tools::ParseToolResult(
+  const pu::ToolResult whole = pu::ParseToolResult(
       R"({"success":true,"blocked":false,"output":"a.txt","error":"","exit_code":0})");
   REQUIRE(whole.valid);
   REQUIRE(whole.page.is_null());

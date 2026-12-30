@@ -6,6 +6,7 @@
 #include "core/platform.hpp"
 #include "core/error.hpp"
 #include "pu/session/message.hpp"
+#include "pu/core/tool_result.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
 
@@ -448,7 +449,7 @@ TEST_CASE("A tool the registry no longer holds cannot be executed", "[executor][
 
   ToolContext ctx;
   const std::string raw = toolbox.ExecuteTool("older_tool", boost::json::object{}, ctx);
-  const tools::ToolResult parsed = tools::ParseToolResult(raw);
+  const ToolResult parsed = ParseToolResult(raw);
 
   REQUIRE(parsed.valid);
   REQUIRE(parsed.success == false);
@@ -786,7 +787,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
 
 class RefusingTool : public Tool {
  public:
-  explicit RefusingTool(tools::Refusal refusal) : refusal_(refusal) {}
+  explicit RefusingTool(ToolRefusal refusal) : refusal_(refusal) {}
 
   std::string Name() const override { return "execute_bash"; }
   std::string Description() const override { return "refuses what the policy names"; }
@@ -794,11 +795,11 @@ class RefusingTool : public Tool {
     return boost::json::object{{"type", "object"}};
   }
   std::string Execute(const boost::json::value& /*args*/, ToolContext& /*ctx*/) override {
-    return tools::MakeToolResultJson(false, "", "refused before it ran", -1, true, refusal_);
+    return MakeToolResultJson(false, "", "refused before it ran", -1, true, refusal_);
   }
 
  private:
-  tools::Refusal refusal_;
+  ToolRefusal refusal_;
 };
 
 namespace {
@@ -818,7 +819,7 @@ TEST_CASE("A turn every one of whose calls the sandbox refused says so", "[execu
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), /*content=*/"", /*fire_calls_once=*/true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kPolicy));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kPolicy));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
@@ -836,7 +837,7 @@ TEST_CASE("A turn refused only for want of an approval channel is a different an
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), "", true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kNobodyToAsk));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kNobodyToAsk));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});
@@ -854,7 +855,7 @@ TEST_CASE("A refusal the turn recovered from is not the turn's outcome",
   Conversation conversation;
   MockLLM provider(OneCallTo("execute_bash"), "answered anyway", /*fire_calls_once=*/true);
   Toolbox toolbox;
-  toolbox.RegisterTool(std::make_unique<RefusingTool>(tools::Refusal::kPolicy));
+  toolbox.RegisterTool(std::make_unique<RefusingTool>(ToolRefusal::kPolicy));
 
   const ExecutionResult result =
       executor.Execute("try it", conversation, {.provider = &provider, .toolbox = &toolbox});

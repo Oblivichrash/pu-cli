@@ -16,10 +16,60 @@
 #include "pu/core/json.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/core/uuid.hpp"
-#include "pu/llm/content.hpp"
+
+namespace pu::llm {
+
+struct RequestStyle {
+  std::vector<std::string> static_headers;
+  std::vector<std::string> (*turn_headers)(std::string_view conversation_id) = nullptr;
+  std::string conversation_id;
+
+  std::vector<std::string> Headers() const {
+    std::vector<std::string> headers = static_headers;
+    if (turn_headers != nullptr) {
+      const std::vector<std::string> turn = turn_headers(conversation_id);
+      headers.insert(headers.end(), turn.begin(), turn.end());
+    }
+    return headers;
+  }
+};
+
+}  // namespace pu::llm
 
 namespace pu {
 
+enum class BlockKind {
+  kText,
+  kImage,
+  kFile,
+};
+
+inline constexpr const char* kTextBlockName = "text";
+inline constexpr const char* kImageBlockName = "image";
+inline constexpr const char* kFileBlockName = "file";
+
+const char* BlockKindName(BlockKind kind);
+BlockKind BlockKindFromName(std::string_view name);
+
+struct ContentBlock {
+  BlockKind kind = BlockKind::kText;
+  std::string text;        // kText: the words
+  std::string data;
+  std::string media_type;  // kImage/kFile: "image/png", "text/plain"
+  std::string name;        // kFile: the file's own name, for a reader that shows one
+  std::string source;      // the pager buffer holding the bytes; empty for inline text
+
+  bool IsText() const { return kind == BlockKind::kText; }
+  bool HasPayload() const { return !data.empty(); }
+};
+
+inline std::vector<ContentBlock> TextContent(std::string text) {
+  return {ContentBlock{BlockKind::kText, std::move(text), {}, {}, {}, {}}};
+}
+
+std::string JoinedText(const std::vector<ContentBlock>& blocks);
+
+bool HasAttachment(const std::vector<ContentBlock>& blocks);
 
 enum class OutputToolStatus {
   kPending,

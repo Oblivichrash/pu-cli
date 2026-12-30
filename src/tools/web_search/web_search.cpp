@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/tool_result.hpp"
 #include "tools/web_search/web_search.hpp"
 
 #include "pu/core/http_client.hpp"
@@ -186,22 +187,22 @@ boost::json::value WebSearchTool::ParametersSchema() const {
 
 std::string WebSearchTool::Execute(const boost::json::value& args, pu::ToolContext& /*ctx*/) {
   if (!args.is_object()) {
-    return MakeRefusal("web_search expects a JSON object");
+    return MakeToolRefusal("web_search expects a JSON object");
   }
 
   const boost::json::object& obj = args.as_object();
   const std::string query = Trimmed(json::ValueOrDefault<std::string>(obj, "query", ""));
   if (query.empty()) {
-    return MakeRefusal("the 'query' parameter cannot be empty");
+    return MakeToolRefusal("the 'query' parameter cannot be empty");
   }
   if (query.size() < 2) {
-    return MakeRefusal("the 'query' parameter must be at least 2 characters long");
+    return MakeToolRefusal("the 'query' parameter must be at least 2 characters long");
   }
 
   const std::string freshness =
       json::ValueOrDefault<std::string>(obj, "freshness", "");
   if (!ValidFreshness(freshness)) {
-    return MakeRefusal("freshness must be d or d1-d30, m or m1-m12, or y or y1-y5");
+    return MakeToolRefusal("freshness must be d or d1-d30, m or m1-m12, or y or y1-y5");
   }
 
   std::string full_query = query;
@@ -244,13 +245,13 @@ std::string WebSearchTool::Execute(const boost::json::value& args, pu::ToolConte
                         CancellationToken::None());
 
   if (status < 200 || status >= 300) {
-    return MakeRefusal("web search failed: the server answered " +
+    return MakeToolRefusal("web search failed: the server answered " +
                        std::to_string(status) + (raw.empty() ? "" : ": " + raw));
   }
 
   const std::optional<boost::json::value> parsed = json::TryParse(raw);
   if (!parsed || !parsed->is_object()) {
-    return MakeRefusal("web search returned an unreadable response");
+    return MakeToolRefusal("web search returned an unreadable response");
   }
 
   const boost::json::object* top = parsed->if_object();

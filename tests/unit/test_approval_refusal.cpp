@@ -9,6 +9,7 @@
 #include <string>
 
 #include "pu/runtime/executor.hpp"
+#include "pu/core/tool_result.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"
 
@@ -16,6 +17,9 @@ namespace {
 
 using pu::SecurityPolicy;
 using pu::ToolContext;
+using pu::ParseToolResult;
+using pu::ToolRefusal;
+using pu::ToolResult;
 namespace config = pu::config;
 namespace tools = pu::tools;
 
@@ -47,10 +51,10 @@ TEST_CASE("A command the policy parks for approval is refused when nobody can an
 
   const std::string raw = tool.Execute(boost::json::object{{"command", "my_script --go"}}, ctx);
 
-  const tools::ToolResult parsed = tools::ParseToolResult(raw);
+  const ToolResult parsed = ParseToolResult(raw);
   REQUIRE(parsed.valid);
   REQUIRE(parsed.blocked);
-  REQUIRE(parsed.refusal == tools::Refusal::kNobodyToAsk);
+  REQUIRE(parsed.refusal == ToolRefusal::kNobodyToAsk);
   REQUIRE(parsed.error.find("no approval channel") != std::string::npos);
 }
 
@@ -60,9 +64,9 @@ TEST_CASE("The same policy leaves a command it does not name alone", "[tools][re
   tools::BashTool tool(*policy.sandbox_root, Store());
 
   const std::string raw = tool.Execute(boost::json::object{{"command", "true"}}, ctx);
-  const tools::ToolResult parsed = tools::ParseToolResult(raw);
+  const ToolResult parsed = ParseToolResult(raw);
 
   REQUIRE(parsed.valid);
   REQUIRE_FALSE(parsed.blocked);
-  REQUIRE(parsed.refusal == tools::Refusal::kNone);
+  REQUIRE(parsed.refusal == ToolRefusal::kNone);
 }

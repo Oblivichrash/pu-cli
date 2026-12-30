@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 
+#include "pu/core/tool_result.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/tool.hpp"
 #include "tests/mocks/test_helpers.hpp"
@@ -30,9 +31,9 @@ boost::json::value Ask(const std::string& who, const std::string& prompt) {
 TEST_CASE("an ask_dir result carries who answered", "[ask_dir]") {
   const boost::json::object extra{
       {"agent", boost::json::object{{"name", "reviewer"}, {"model", "qwen2.5:0.5b"}}}};
-  const std::string raw = pu::tools::MakeToolResultJson(true, "the answer", "", 0, false,
-                                                        pu::tools::Refusal::kNone, &extra);
-  const auto parsed = pu::tools::ParseToolResult(raw);
+  const std::string raw = pu::MakeToolResultJson(true, "the answer", "", 0, false,
+                                                        pu::ToolRefusal::kNone, &extra);
+  const auto parsed = pu::ParseToolResult(raw);
   REQUIRE(parsed.valid);
   REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("name")) == "reviewer");
   REQUIRE(boost::json::value_to<std::string>(parsed.agent.at("model")) == "qwen2.5:0.5b");

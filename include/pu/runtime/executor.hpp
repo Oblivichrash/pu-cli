@@ -23,7 +23,6 @@
 #include "pu/products/profile.hpp"
 
 #include "pu/llm/llm_provider.hpp"
-#include "pu/session/request.hpp"
 #include "pu/session/session.hpp"
 
 namespace pu {

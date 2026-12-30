@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "pu/core/tool_result.hpp"
 #include "tools/edit.hpp"
 
 #include "pu/core/json.hpp"
@@ -108,29 +109,29 @@ std::string EditTool::Execute(const boost::json::value& args, pu::ToolContext& c
   const std::string new_text = json::ValueOrDefault<std::string>(args, "new", "");
   const bool replace_all = json::ValueOrDefault<bool>(args, "replace_all", false);
 
-  if (path.empty()) return MakeRefusal("'path' is required");
-  if (ctx.security == nullptr) return MakeRefusal("security policy not set");
+  if (path.empty()) return MakeToolRefusal("'path' is required");
+  if (ctx.security == nullptr) return MakeToolRefusal("security policy not set");
 
   std::error_code ec;
   const auto root = std::filesystem::weakly_canonical(
       std::filesystem::path(ctx.security->sandbox_root.value_or("")), ec);
-  if (ec) return MakeRefusal("cannot resolve sandbox root: " + ctx.security->sandbox_root.value_or(""));
+  if (ec) return MakeToolRefusal("cannot resolve sandbox root: " + ctx.security->sandbox_root.value_or(""));
 
   const auto target = std::filesystem::weakly_canonical(root / path, ec);
-  if (ec) return MakeRefusal("invalid path: " + ec.message());
+  if (ec) return MakeToolRefusal("invalid path: " + ec.message());
   if (!Within(root, target)) {
-    return MakeRefusal("path outside sandbox root (traversal not allowed): paths are relative "
+    return MakeToolRefusal("path outside sandbox root (traversal not allowed): paths are relative "
                        "to '" + root.string() + "'",
                        true);
   }
 
   if (old_text.empty()) {
     const bool existed = std::filesystem::exists(target, ec);
-    if (ec) return MakeRefusal("cannot check existence of '" + path + "'");
+    if (ec) return MakeToolRefusal("cannot check existence of '" + path + "'");
     std::filesystem::create_directories(target.parent_path(), ec);
-    if (ec) return MakeRefusal("cannot create parent directories for '" + path + "'");
+    if (ec) return MakeToolRefusal("cannot create parent directories for '" + path + "'");
     std::ofstream out(target);
-    if (!out.is_open()) return MakeRefusal("cannot write to '" + path + "'");
+    if (!out.is_open()) return MakeToolRefusal("cannot write to '" + path + "'");
     out << new_text;
 
     boost::json::object extra{
@@ -141,23 +142,23 @@ std::string EditTool::Execute(const boost::json::value& args, pu::ToolContext& c
         true,
         (existed ? "Overwrote" : "Created") + std::string(" '") + path + "' (" +
             std::to_string(new_text.size()) + " bytes)",
-        "", 0, false, Refusal::kNone, &extra);
+        "", 0, false, ToolRefusal::kNone, &extra);
   }
 
   const bool existed = std::filesystem::exists(target, ec);
-  if (ec) return MakeRefusal("cannot check existence of '" + path + "'");
+  if (ec) return MakeToolRefusal("cannot check existence of '" + path + "'");
   if (!existed) {
-    return MakeRefusal("cannot edit '" + path + "': file does not exist; use `old` empty to "
+    return MakeToolRefusal("cannot edit '" + path + "': file does not exist; use `old` empty to "
                        "create it first");
   }
 
   std::ifstream file(target);
-  if (!file.is_open()) return MakeRefusal("cannot open '" + path + "'");
+  if (!file.is_open()) return MakeToolRefusal("cannot open '" + path + "'");
   std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
   const auto positions = FindAllOccurrences(content, old_text);
   if (positions.empty()) {
-    return MakeRefusal("'old' text not found in '" + path + "'; no change made");
+    return MakeToolRefusal("'old' text not found in '" + path + "'; no change made");
   }
 
   std::vector<MatchLocation> locations;
@@ -181,7 +182,7 @@ std::string EditTool::Execute(const boost::json::value& args, pu::ToolContext& c
   content = std::move(result);
 
   std::ofstream out(target);
-  if (!out.is_open()) return MakeRefusal("cannot write to '" + path + "'");
+  if (!out.is_open()) return MakeToolRefusal("cannot write to '" + path + "'");
   out << content;
 
   boost::json::array matches;
@@ -202,7 +203,7 @@ std::string EditTool::Execute(const boost::json::value& args, pu::ToolContext& c
   return MakeToolResultJson(
       true,
       "Replaced " + std::to_string(replaced) + " occurrence(s) of `old` in '" + path + "'",
-      "", 0, false, Refusal::kNone, &extra);
+      "", 0, false, ToolRefusal::kNone, &extra);
 }
 
 }  // namespace pu::tools

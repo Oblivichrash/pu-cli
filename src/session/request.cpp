@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/session/request.hpp"
+#include "pu/session/graph.hpp"
 
 #include <algorithm>
 #include <unordered_map>

@@ -8,6 +8,7 @@ add_library(pu_core STATIC
     process.cpp
     retry.cpp
     sse_parser.cpp
+    tool_result.cpp
 )
 target_include_directories(pu_core PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(pu_core PUBLIC

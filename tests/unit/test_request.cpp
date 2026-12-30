@@ -3,9 +3,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/process.hpp"
+#include "pu/session/graph.hpp"
 #include "pu/session/origin.hpp"
 #include "tools/paging.hpp"
-#include "pu/session/request.hpp"
 
 #include <boost/json.hpp>
 
