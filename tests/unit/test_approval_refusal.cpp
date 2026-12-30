@@ -14,6 +14,7 @@
 
 namespace {
 
+using pu::SecurityPolicy;
 using pu::ToolContext;
 namespace config = pu::config;
 namespace tools = pu::tools;
@@ -23,14 +24,14 @@ pu::tools::Pager& Store() {
   return pager;
 }
 
-ToolContext ContextNeedingApproval(const config::SecurityPolicy& policy) {
+ToolContext ContextNeedingApproval(const SecurityPolicy& policy) {
   ToolContext ctx;
   ctx.security = &policy;
   return ctx;
 }
 
-config::SecurityPolicy PolicyNaming(const std::string& pattern) {
-  config::SecurityPolicy policy;
+SecurityPolicy PolicyNaming(const std::string& pattern) {
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   policy.approval_patterns = {pattern};
   return policy;
@@ -40,7 +41,7 @@ config::SecurityPolicy PolicyNaming(const std::string& pattern) {
 
 TEST_CASE("A command the policy parks for approval is refused when nobody can answer",
           "[tools][refusal]") {
-  const config::SecurityPolicy policy = PolicyNaming("my_script");
+  const SecurityPolicy policy = PolicyNaming("my_script");
   ToolContext ctx = ContextNeedingApproval(policy);
   tools::BashTool tool(*policy.sandbox_root, Store());
 
@@ -54,7 +55,7 @@ TEST_CASE("A command the policy parks for approval is refused when nobody can an
 }
 
 TEST_CASE("The same policy leaves a command it does not name alone", "[tools][refusal]") {
-  const config::SecurityPolicy policy = PolicyNaming("my_script");
+  const SecurityPolicy policy = PolicyNaming("my_script");
   ToolContext ctx = ContextNeedingApproval(policy);
   tools::BashTool tool(*policy.sandbox_root, Store());
 

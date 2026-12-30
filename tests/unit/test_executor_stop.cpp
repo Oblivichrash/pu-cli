@@ -71,7 +71,7 @@ TEST_CASE("A stop read between rounds ends the turn before the next reply", "[ex
   toolbox.RegisterTool(std::move(counting));
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -114,7 +114,7 @@ TEST_CASE("A stop read before a tool call keeps the rest of that round's calls f
   toolbox.RegisterTool(std::move(counting));
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
   executor.SetStopCheck(StopsAfter(2));
@@ -147,7 +147,7 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
 
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
   auto cancel = CancellationSource{};
@@ -204,7 +204,7 @@ TEST_CASE("A turn with no stop check runs to its own end", "[executor][stop]") {
   };
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 

@@ -100,7 +100,7 @@ class Runtime {
   std::filesystem::path WorkspaceRoot() const;
   const std::string& ConfigPath() const;
 
-  const config::SecurityPolicy* SecurityPolicy() const;
+  const SecurityPolicy* GetSecurityPolicy() const;
 
   std::vector<std::string> ToolNames() const;
   std::vector<ToolView> ToolViews() const;

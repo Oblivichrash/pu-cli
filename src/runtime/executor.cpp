@@ -70,7 +70,7 @@ Executor::Executor() {
   };
 }
 
-void Executor::SetSecurityPolicy(const config::SecurityPolicy& policy) {
+void Executor::SetSecurityPolicy(const SecurityPolicy& policy) {
   security_policy_ = policy;
 }
 
@@ -159,7 +159,7 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   if (security_policy_.has_value()) {
     tool_ctx.security = &security_policy_.value();
   } else {
-    static const config::SecurityPolicy empty_policy;
+    static const SecurityPolicy empty_policy;
     tool_ctx.security = &empty_policy;
     spdlog::warn("No security policy set for Executor. Using empty policy.");
   }

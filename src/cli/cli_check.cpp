@@ -48,7 +48,7 @@ std::string ApiKeyState(const products::ModelBinding& endpoint, std::vector<std:
          " characters)";
 }
 
-std::string SandboxState(const config::SecurityPolicy& policy, const fs::path& workspace,
+std::string SandboxState(const SecurityPolicy& policy, const fs::path& workspace,
                          std::vector<std::string>& warnings) {
   const fs::path resolved = ResolveWorkspacePath(workspace, policy.sandbox_root.value_or(""));
   std::error_code ec;

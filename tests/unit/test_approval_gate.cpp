@@ -5,7 +5,7 @@
 
 #include <string>
 
-#include "pu/config/security_policy.hpp"
+#include "pu/core/security_policy.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"
 
@@ -18,7 +18,7 @@ tools::Pager& Store() {
   return pager;
 }
 
-ToolContext GateContext(config::SecurityPolicy& policy, bool allow, std::string note,
+ToolContext GateContext(SecurityPolicy& policy, bool allow, std::string note,
                         bool* asked) {
   ToolContext ctx;
   ctx.security = &policy;
@@ -37,7 +37,7 @@ ToolContext GateContext(config::SecurityPolicy& policy, bool allow, std::string 
 TEST_CASE("a command matching an approval pattern asks and runs when allowed",
           "[bash][approval]") {
   tools::BashTool tool(".", Store());
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.approval_patterns = {"curl"};
   bool asked = false;
   auto ctx = GateContext(policy, true, "", &asked);
@@ -53,7 +53,7 @@ TEST_CASE("a command matching an approval pattern asks and runs when allowed",
 TEST_CASE("a denied command is refused with the user's note beside it",
           "[bash][approval]") {
   tools::BashTool tool(".", Store());
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.approval_patterns = {"curl"};
   bool asked = false;
   auto ctx = GateContext(policy, false, "use the proxy instead", &asked);
@@ -71,7 +71,7 @@ TEST_CASE("a denied command is refused with the user's note beside it",
 TEST_CASE("a command the gate has no channel for is refused, not silently run",
           "[bash][approval]") {
   tools::BashTool tool(".", Store());
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.approval_patterns = {"curl"};
 
   ToolContext ctx;
@@ -87,7 +87,7 @@ TEST_CASE("a command the gate has no channel for is refused, not silently run",
 
 TEST_CASE("a command matching no approval pattern never asks", "[bash][approval]") {
   tools::BashTool tool(".", Store());
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.approval_patterns = {"curl"};
   bool asked = false;
   auto ctx = GateContext(policy, false, "", &asked);

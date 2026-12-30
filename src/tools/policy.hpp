@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-#include "pu/config/security_policy.hpp"
+#include "pu/core/security_policy.hpp"
 
 namespace pu::tools {
 
@@ -16,7 +16,7 @@ struct Assessment {
   std::string reason;  // why, when the reason is what the model needs to hear
 };
 
-Assessment Assess(std::string_view command, const config::SecurityPolicy* policy);
+Assessment Assess(std::string_view command, const SecurityPolicy* policy);
 
 bool MatchesAnyPattern(std::string_view command, const std::vector<std::string>& patterns);
 

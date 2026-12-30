@@ -53,7 +53,7 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 
 `pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 
-A record belongs to the layer that parses it: `McpServerConfig` and `SecurityPolicy` live in `config/` because `mcp/` and `tools/` read them.
+A record belongs to the layer that parses it: `McpServerConfig` lives in `config/` because `mcp/` reads it, while `SecurityPolicy` lives in `core/` because the shared tool context carries it.
 
 ## Product, route and protocol
 

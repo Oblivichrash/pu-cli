@@ -67,7 +67,7 @@ bool MatchesAnyPattern(std::string_view command, const std::vector<std::string>&
   return false;
 }
 
-Assessment Assess(std::string_view command, const config::SecurityPolicy* policy) {
+Assessment Assess(std::string_view command, const SecurityPolicy* policy) {
   const std::string text(command);
 
   std::string pattern;

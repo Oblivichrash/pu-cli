@@ -12,7 +12,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/cancellation.hpp"
-#include "pu/config/security_policy.hpp"
+#include "pu/core/security_policy.hpp"
 
 namespace pu {
 
@@ -67,7 +67,7 @@ struct DelegationResult {
 struct ToolContext {
   using Delegate = std::function<DelegationResult(const Delegation&)>;
 
-  const config::SecurityPolicy* security = nullptr;
+  const SecurityPolicy* security = nullptr;
   Delegate delegate;
 
   struct Control {

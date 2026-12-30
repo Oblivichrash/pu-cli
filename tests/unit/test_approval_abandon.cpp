@@ -54,7 +54,7 @@ struct Rig {
   Rig() {
     toolbox.RegisterTool(std::make_unique<tools::BashTool>(".", Store()));
 
-    config::SecurityPolicy policy;
+    SecurityPolicy policy;
     policy.sandbox_root = ".";
     policy.approval_patterns = {"curl"};
     executor.SetSecurityPolicy(policy);

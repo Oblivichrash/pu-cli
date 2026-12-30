@@ -109,7 +109,7 @@ TEST_CASE("execute_bash needs a command unless it is reading a page", "[bash]") 
 TEST_CASE("execute_bash blocks a forbidden pattern", "[bash]") {
   tools::Pager pager;
   BashTool tool(".", pager);
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.forbidden_patterns = {"rm -rf", "sudo"};
   ToolContext ctx;
   ctx.security = &policy;
@@ -138,7 +138,7 @@ TEST_CASE("execute_bash blocks a dangerous command with no policy to consult", "
 TEST_CASE("execute_bash enforces the maximum command length", "[bash]") {
   tools::Pager pager;
   BashTool tool(".", pager);
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.max_command_length = 10;
   ToolContext ctx;
   ctx.security = &policy;
@@ -433,7 +433,7 @@ TEST_CASE("edit writes inside the sandbox", "[edit]") {
   std::filesystem::create_directories(tmpdir);
 
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = tmpdir.string();
   ToolContext ctx;
   ctx.security = &policy;
@@ -453,7 +453,7 @@ TEST_CASE("edit writes inside the sandbox", "[edit]") {
 
 TEST_CASE("edit needs a path", "[edit]") {
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = "/tmp";
   ToolContext ctx;
   ctx.security = &policy;
@@ -467,7 +467,7 @@ TEST_CASE("edit needs a path", "[edit]") {
 
 TEST_CASE("edit refuses path traversal", "[edit]") {
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   std::error_code ec;
   const std::filesystem::path sandbox = std::filesystem::weakly_canonical(
       std::filesystem::temp_directory_path() / "pu-safe", ec);
@@ -559,7 +559,7 @@ TEST_CASE("edit replaces first occurrence and reports location", "[edit]") {
   out.close();
 
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = tmpdir.string();
   ToolContext ctx;
   ctx.security = &policy;
@@ -600,7 +600,7 @@ TEST_CASE("edit replaces all occurrences and reports all locations", "[edit]") {
   out.close();
 
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = tmpdir.string();
   ToolContext ctx;
   ctx.security = &policy;
@@ -638,7 +638,7 @@ TEST_CASE("edit refuses to edit a missing file when old is set", "[edit]") {
   std::filesystem::create_directories(tmpdir);
 
   EditTool tool;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = tmpdir.string();
   ToolContext ctx;
   ctx.security = &policy;

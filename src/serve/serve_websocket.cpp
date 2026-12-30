@@ -554,7 +554,7 @@ void WebSocketConnection::RelayRunFunctionCall(const std::string& name,
       boost::system::error_code jec;
       const boost::json::value args = boost::json::parse(args_json, jec);
       pu::ToolContext ctx;
-      ctx.security = self->runtime_.SecurityPolicy();
+      ctx.security = self->runtime_.GetSecurityPolicy();
       output = self->runtime_.ExecuteTool(name, jec ? boost::json::value{} : args, ctx);
     } else {
       output = note.empty() ? "the tool call was not approved" : note;

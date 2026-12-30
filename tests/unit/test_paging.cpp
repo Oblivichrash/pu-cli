@@ -10,7 +10,6 @@
 #include <vector>
 
 using namespace pu;
-using namespace pu::config;
 using namespace pu::session;
 using namespace pu::tools;
 

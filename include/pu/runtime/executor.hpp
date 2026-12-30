@@ -113,12 +113,12 @@ class Executor {
   Executor(const Executor&) = delete;
   Executor& operator=(const Executor&) = delete;
 
-  void SetSecurityPolicy(const config::SecurityPolicy& policy);
-  const config::SecurityPolicy* SecurityPolicy() const {
+  void SetSecurityPolicy(const SecurityPolicy& policy);
+  const SecurityPolicy* GetSecurityPolicy() const {
     return security_policy_.has_value() ? &*security_policy_ : nullptr;
   }
 
-  void Configure(const config::SecurityPolicy& policy, std::string system_prompt) {
+  void Configure(const SecurityPolicy& policy, std::string system_prompt) {
     security_policy_ = policy;
     system_prompt_ = std::move(system_prompt);
   }
@@ -215,7 +215,7 @@ class Executor {
   bool approval_allowed_ = false;
   std::string approval_answer_note_;
 
-  std::optional<config::SecurityPolicy> security_policy_;
+  std::optional<SecurityPolicy> security_policy_;
   products::ModelProfile model_profile_;
   std::string system_prompt_;
   ToolContext::Spending spent_by_tools_;

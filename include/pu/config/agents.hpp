@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
-#include "pu/config/security_policy.hpp"
+#include "pu/core/security_policy.hpp"
 #include "pu/core/tool_types.hpp"
 
 namespace pu::config {

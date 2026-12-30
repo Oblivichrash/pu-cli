@@ -299,7 +299,7 @@ TEST_CASE("Executor fires tool_start/tool_end callbacks around tool execution",
   toolbox.RegisterTool(std::move(tracking));
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -386,7 +386,7 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   toolbox.RegisterTool(std::move(tracking));
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -459,7 +459,7 @@ TEST_CASE("The executor sends the configured prompt ahead of the stored turns",
           "[executor][request]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.Configure(policy, "be brief");
 
@@ -484,7 +484,7 @@ TEST_CASE("The executor sends the configured prompt ahead of the stored turns",
 TEST_CASE("The executor sends no prompt of its own", "[executor][request]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -505,7 +505,7 @@ TEST_CASE("A failed request is reported and not stored", "[executor][errors]") {
 
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -529,7 +529,7 @@ TEST_CASE("A stop the caller asked for is not reported as a failure", "[executor
 
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -557,7 +557,7 @@ TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
 
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -581,7 +581,7 @@ TEST_CASE("A turn nobody watches live prints its thinking beside the answer",
 TEST_CASE("A cancelled round keeps the reasoning already streamed", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -614,7 +614,7 @@ TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor
 
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -638,7 +638,7 @@ TEST_CASE("A shutdown abandons the turn without calling it a cancel", "[executor
 TEST_CASE("A reply stopped at the token limit is reported as incomplete", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -655,7 +655,7 @@ TEST_CASE("A reply stopped at the token limit is reported as incomplete", "[exec
 TEST_CASE("A reply the model ended itself carries no remark", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -671,7 +671,7 @@ TEST_CASE("A reply the model ended itself carries no remark", "[executor][tool_l
 TEST_CASE("A tool call without a name still gets an answer in the store", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -704,7 +704,7 @@ TEST_CASE("A tool call without a name still gets an answer in the store", "[exec
 TEST_CASE("The model that answered is carried out of the turn", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -718,7 +718,7 @@ TEST_CASE("The model that answered is carried out of the turn", "[executor][tool
 TEST_CASE("Reasoning reaches the caller as it is produced", "[executor][tool_loop]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -745,7 +745,7 @@ TEST_CASE("A tool round keeps one user message and one reply",
           "[executor][tool_loop][replay]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -870,7 +870,7 @@ TEST_CASE("An async turn records the same round timing as a sync turn", "[execut
   MockLLM mock(std::vector<ToolCall>{}, "done");
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -888,7 +888,7 @@ TEST_CASE("A sync adapter drives the async turn loop", "[executor][async]") {
   MockLLM mock(std::vector<ToolCall>{}, "sync answer");
 
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
 
@@ -904,7 +904,7 @@ TEST_CASE("An unexpected callback exception reaches the caller instead of becomi
           "[executor][async]") {
   Toolbox toolbox;
   Executor executor;
-  config::SecurityPolicy policy;
+  SecurityPolicy policy;
   policy.sandbox_root = ".";
   executor.SetSecurityPolicy(policy);
   OutputCallback throwing = [](const OutputEvent&) { throw std::runtime_error("callback failed"); };

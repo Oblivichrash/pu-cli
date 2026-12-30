@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace pu::config {
+namespace pu {
 
 struct SecurityPolicy {
   std::optional<std::string> sandbox_root;
@@ -14,4 +15,4 @@ struct SecurityPolicy {
   std::vector<std::string> approval_patterns;
 };
 
-}  // namespace pu::config
+}  // namespace pu
