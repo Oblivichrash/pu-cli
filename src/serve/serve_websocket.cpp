@@ -10,12 +10,14 @@
 #include <spdlog/spdlog.h>
 
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 
-#include "core/audio.hpp"
+#include "core/text.hpp"
 #include "pu/core/json.hpp"
 
 #include "core/url.hpp"
@@ -41,6 +43,56 @@ std::string ClientIdFromTarget(std::string_view target) {
     rest = rest.substr(end + 1);
   }
   return {};
+}
+
+// Wraps raw 16-bit mono PCM into a WAV container at `rate` Hz for the relay's dictation route.
+std::string WavFor(const std::string& pcm, int rate) {
+  const std::size_t data_size = pcm.size();
+  const std::uint32_t byte_rate = static_cast<std::uint32_t>(rate) * 2u;
+  const std::uint16_t block_align = 2u;
+  const std::uint16_t bits_per_sample = 16u;
+  std::string wav;
+  wav.reserve(44 + data_size);
+  wav += "RIFF";
+  {
+    const std::uint32_t v = static_cast<std::uint32_t>(36 + data_size);
+    wav.append(reinterpret_cast<const char*>(&v), 4);
+  }
+  wav += "WAVE";
+  wav += "fmt ";
+  {
+    const std::uint32_t v = 16;
+    wav.append(reinterpret_cast<const char*>(&v), 4);
+  }
+  {
+    const std::uint16_t v = 1;  // PCM
+    wav.append(reinterpret_cast<const char*>(&v), 2);
+  }
+  {
+    const std::uint16_t v = 1;  // mono
+    wav.append(reinterpret_cast<const char*>(&v), 2);
+  }
+  {
+    const std::uint32_t v = static_cast<std::uint32_t>(rate);
+    wav.append(reinterpret_cast<const char*>(&v), 4);
+  }
+  {
+    const std::uint32_t v = byte_rate;
+    wav.append(reinterpret_cast<const char*>(&v), 4);
+  }
+  {
+    wav.append(reinterpret_cast<const char*>(&block_align), 2);
+  }
+  {
+    wav.append(reinterpret_cast<const char*>(&bits_per_sample), 2);
+  }
+  wav += "data";
+  {
+    const std::uint32_t v = static_cast<std::uint32_t>(data_size);
+    wav.append(reinterpret_cast<const char*>(&v), 4);
+  }
+  wav.append(pcm);
+  return wav;
 }
 
 }  // namespace
@@ -306,7 +358,7 @@ void WebSocketConnection::RelayReadPage() {
                            } else if (type == "input_audio_buffer.append") {
                              const auto audio_it = obj.find("audio");
                              if (audio_it != obj.end() && audio_it->value().is_string()) {
-                               self->relay_input_pcm_ += pu::core::Base64Decode(audio_it->value().as_string());
+                               self->relay_input_pcm_ += pu::text::DecodeBase64(audio_it->value().as_string());
                              }
                            } else if (type == "input_audio_buffer.commit") {
                              self->RelayCommitUserAudio();
@@ -446,7 +498,7 @@ void WebSocketConnection::RelayRecordAssistantReply() {
 // runs before the commit reaches the model and the turns stay in the right order.
 void WebSocketConnection::RelayCommitUserAudio() {
   if (relay_input_pcm_.empty()) return;
-  const std::string wav = pu::core::WavFor(relay_input_pcm_, 16000);
+  const std::string wav = WavFor(relay_input_pcm_, 16000);
   relay_input_pcm_.clear();
   std::string transcript;
   try {

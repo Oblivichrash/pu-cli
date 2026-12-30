@@ -152,6 +152,33 @@ TEST_CASE("EncodeBase64 produces padded output of the stated length", "[text]") 
   }
 }
 
+TEST_CASE("DecodeBase64 matches the standard vectors", "[text]") {
+  REQUIRE(text::DecodeBase64("") == "");
+  REQUIRE(text::DecodeBase64("Zg==") == "f");
+  REQUIRE(text::DecodeBase64("Zm8=") == "fo");
+  REQUIRE(text::DecodeBase64("Zm9v") == "foo");
+  REQUIRE(text::DecodeBase64("Zm9vYg==") == "foob");
+  REQUIRE(text::DecodeBase64("Zm9vYmE=") == "fooba");
+  REQUIRE(text::DecodeBase64("Zm9vYmFy") == "foobar");
+}
+
+TEST_CASE("DecodeBase64 ignores whitespace and padding", "[text]") {
+  REQUIRE(text::DecodeBase64("//79\n\r") == std::string_view("\xFF\xFE\xFD", 3));
+  REQUIRE(text::DecodeBase64("gAAA=") == std::string_view("\x80\x00\x00", 3));
+  REQUIRE(text::DecodeBase64("Zm9v YmFy") == "foobar");
+}
+
+TEST_CASE("EncodeBase64 and DecodeBase64 round-trip arbitrary bytes", "[text]") {
+  for (std::size_t size = 0; size <= 32; ++size) {
+    std::string bytes;
+    bytes.reserve(size);
+    for (std::size_t i = 0; i < size; ++i) {
+      bytes.push_back(static_cast<char>((i * 37 + 11) & 0xFF));
+    }
+    REQUIRE(text::DecodeBase64(text::EncodeBase64(bytes)) == bytes);
+  }
+}
+
 TEST_CASE("Tool results parse back when the output is not UTF-8", "[tools][text]") {
   const std::string gbk_stdout = "\xB2\xBB\xCA\xC7\xC4\xDA\xB2\xBF\xBB\xF2";
 

@@ -167,6 +167,27 @@ inline std::string EncodeBase64(std::string_view bytes) {
   return out;
 }
 
+// Decodes a Base64 string (standard alphabet, ignores whitespace and '=' padding).
+inline std::string DecodeBase64(std::string_view text) {
+  constexpr std::string_view kAlphabet =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  int acc = 0;
+  int bits = 0;
+  for (const char c : text) {
+    if (c == '=' || c == '\n' || c == '\r') continue;
+    const std::size_t pos = kAlphabet.find(c);
+    if (pos == std::string_view::npos) continue;
+    acc = (acc << 6) | static_cast<int>(pos);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push_back(static_cast<char>((acc >> bits) & 0xFF));
+    }
+  }
+  return out;
+}
+
 inline std::string_view Trim(std::string_view text) {
   constexpr std::string_view kWhitespace = " \t\r\n";
   const std::size_t first = text.find_first_not_of(kWhitespace);

@@ -4,7 +4,6 @@
 #include "llm/speech.hpp"
 #include "llm/transcribe.hpp"
 
-#include "core/audio.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
@@ -13,37 +12,8 @@
 
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace pu::tools {
-
-namespace {
-
-std::string Base64Encode(const std::string& data) {
-  static const std::string digits =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  out.reserve(data.size() * 4 / 3 + 4);
-  std::size_t i = 0;
-  while (i < data.size()) {
-    std::uint32_t acc = 0;
-    int bytes = 0;
-    for (int j = 0; j < 3 && i + j < data.size(); ++j) {
-      acc = (acc << 8) | static_cast<unsigned char>(data[i + j]);
-      ++bytes;
-    }
-    acc <<= (3 - bytes) * 8;
-    for (int j = 3; j > 0; --j) {
-      out.push_back(digits[(acc >> (j * 6)) & 0x3F]);
-    }
-    i += 3;
-  }
-  const int pad = (3 - (data.size() % 3)) % 3;
-  for (int j = 0; j < pad; ++j) out.push_back('=');
-  return out;
-}
-
-}  // namespace
 
 SpeakTool::SpeakTool(const products::ModelBinding& binding,
                      std::shared_ptr<pu::http::HttpClient> http)
@@ -89,7 +59,7 @@ std::string SpeakTool::Execute(const boost::json::value& args, pu::ToolContext& 
     return MakeToolResultJson(true, "", "", 0);
   }
 
-  return MakeToolResultJson(true, Base64Encode(wav), "", 0);
+  return MakeToolResultJson(true, text::EncodeBase64(wav), "", 0);
 }
 
 TranscribeTool::TranscribeTool(const products::ModelBinding& binding,
@@ -153,7 +123,7 @@ std::string TranscribeTool::Execute(const boost::json::value& args, pu::ToolCont
   const std::string language =
       json::ValueOrDefault<std::string>(obj, "language", "");
 
-  const std::string audio = pu::core::Base64Decode(audio_b64);
+  const std::string audio = text::DecodeBase64(audio_b64);
   const std::string transcript =
       llm::Transcribe(binding_, transcription_, *http_, audio, media_type, language);
 
