@@ -50,15 +50,11 @@ int WithInitializedRuntime(Runtime& runtime, const std::function<int()>& body,
 int RunAsk(const std::string& prompt, Runtime& runtime, bool show_usage = false,
            const std::vector<std::string>& attachments = {});
 int RunChat(Runtime& runtime, const std::vector<std::string>& attachments = {});
-int RunProbe(const std::string& product, const std::string& model, const std::string& prompt,
-             const std::string& out_dir, bool save, bool listing, Runtime& runtime);
 using ModelShape = pu::cli::ModelShape;
 
 products::ModelBinding ReadOnlyModelBinding(const std::string& product, const std::string& model,
-                               Runtime& runtime);
+                                            Runtime& runtime);
 
-int RunModels(const std::string& product, const std::string& model, ModelShape shape,
-              const std::string& entry_id, bool verify, Runtime& runtime);
 int RunCheck(const std::string& config_path, const std::filesystem::path& workspace);
 
 int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& runtime,

@@ -1,5 +1,4 @@
 add_library(pu_runtime STATIC
-    answer.cpp
     command_router.cpp
     executor.cpp
     runtime.cpp

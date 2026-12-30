@@ -20,7 +20,7 @@
 #include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
-#include "core/workspace_path.hpp"
+#include "core/platform.hpp"
 #include "tools/paging.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/bash.hpp"

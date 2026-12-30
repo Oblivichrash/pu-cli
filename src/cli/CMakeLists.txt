@@ -4,9 +4,7 @@ add_library(pu_cli STATIC
     cli_check.cpp
     cli.cpp
     cli_dispatch.cpp
-    cli_models.cpp
     cli_output.cpp
-    cli_probe.cpp
     cli_setup.cpp
     models_command.cpp
     probe_command.cpp

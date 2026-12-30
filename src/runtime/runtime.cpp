@@ -16,7 +16,7 @@
 #include <boost/json.hpp>
 #include <spdlog/spdlog.h>
 #include "pu/core/json.hpp"
-#include "core/workspace_path.hpp"
+#include "core/platform.hpp"
 
 #include "config/agent_reader.hpp"
 #include "pu/config/agents.hpp"

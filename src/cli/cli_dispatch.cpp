@@ -3,12 +3,15 @@
 #include "serve/serve_runner.hpp"
 
 #include "cli/cli_setup.hpp"
+#include "cli/models_command.hpp"
+#include "cli/probe_command.hpp"
 #include "pu/config/agents.hpp"
 #include "config/agent_setup.hpp"
-#include "core/logging.hpp"
 #include "core/beast_http_client.hpp"
+#include "core/logging.hpp"
 #include "core/platform.hpp"
 #include "pu/build_config.hpp"
+#include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 #include "pu/runtime/runtime.hpp"
 
@@ -46,6 +49,39 @@ std::optional<std::string> EnvOr(const char* name) {
   const char* value = std::getenv(name);
   if (value == nullptr || *value == '\0') return std::nullopt;
   return std::string(value);
+}
+
+// Session-free commands that still borrow Runtime's config and HTTP client.
+int DispatchProbe(const std::string& product, const std::string& model,
+                  const std::string& prompt, const std::string& out_dir, bool save,
+                  bool listing, Runtime& runtime) {
+  return WithInitializedRuntime(runtime, [&] {
+    cli::ProbeOptions options;
+    options.product = product;
+    options.model = model;
+    options.prompt = prompt;
+    options.out_dir = out_dir;
+    options.save = save;
+    options.listing = listing;
+    return cli::RunProbe(options, ReadOnlyModelBinding(product, model, runtime),
+                         runtime.Http());
+  });
+}
+
+int DispatchModels(const std::string& product, const std::string& model,
+                   ModelShape shape, const std::string& entry_id, bool verify,
+                   Runtime& runtime) {
+  return WithInitializedRuntime(runtime, [&] {
+    cli::ModelsOptions options;
+    options.product = product;
+    options.model = model;
+    options.shape = shape;
+    options.entry_id = entry_id;
+    options.verify = verify;
+    return cli::RunModels(options, ReadOnlyModelBinding(product, model, runtime),
+                          runtime.Http(), runtime.SharedHttp(), runtime.ConfigPath(),
+                          runtime.ActiveAgent().name);
+  });
 }
 
 }  // namespace
@@ -227,12 +263,12 @@ int RunCommandLine(int argc, char* argv[]) {
           return usage_error("--describe and --entry cannot be used together");
         }
         shape = pu::cli::ModelShape::kDescribe;
-        return pu::cli::RunModels(OptionOr(vm, "product", ""), describe, shape, "",
-                                  vm.count("verify") > 0, runtime);
+        return DispatchModels(OptionOr(vm, "product", ""), describe, shape, "",
+                              vm.count("verify") > 0, runtime);
       }
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
-      return pu::cli::RunModels(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""), shape,
-                               entry, vm.count("verify") > 0, runtime);
+      return DispatchModels(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""), shape,
+                            entry, vm.count("verify") > 0, runtime);
     }
 
     if (cmd == "agents") {
@@ -277,10 +313,10 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "probe") {
-      return pu::cli::RunProbe(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""),
-                               OptionOr(vm, "prompt", "Say the single word: pong"),
-                               OptionOr(vm, "out", "./provider-probes"), vm.count("no-save") == 0,
-                               vm.count("listing") > 0, runtime);
+      return DispatchProbe(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""),
+                           OptionOr(vm, "prompt", "Say the single word: pong"),
+                           OptionOr(vm, "out", "./provider-probes"),
+                           vm.count("no-save") == 0, vm.count("listing") > 0, runtime);
     }
 
     if (cmd == "serve") {

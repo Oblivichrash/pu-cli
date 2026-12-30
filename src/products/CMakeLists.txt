@@ -13,7 +13,6 @@ add_subdirectory(anthropic)
 
 add_library(pu_product_registry STATIC
     catalogue.cpp
-    catalogue_cache.cpp
     listing_probe.cpp
     registry.cpp
     model_binding.cpp

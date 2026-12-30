@@ -2,12 +2,18 @@
 #pragma once
 
 #include "pu/core/cancellation.hpp"
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 
+namespace pu {
 
+std::filesystem::path ResolveWorkspacePath(const std::filesystem::path& root,
+                                           const std::string& configured_path);
+
+}  // namespace pu
 
 namespace pu::platform {
 

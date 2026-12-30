@@ -92,6 +92,6 @@ class CatalogueCache {
 };
 
 // Test seam: empties the process-wide catalogue cache.
-void ResetCatalogueCache();
+inline void ResetCatalogueCache() { CatalogueCache::Instance().Clear(); }
 
 }  // namespace pu::products

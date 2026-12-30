@@ -206,3 +206,14 @@ std::string FromPipedOutput(std::string_view text) {
 }
 
 }  // namespace pu::platform
+
+namespace pu {
+
+std::filesystem::path ResolveWorkspacePath(const std::filesystem::path& root,
+                                           const std::string& configured_path) {
+  const auto path = configured_path.empty() ? std::filesystem::path(".")
+                                            : std::filesystem::path(configured_path);
+  return path.is_absolute() ? path : root / path;
+}
+
+}  // namespace pu
