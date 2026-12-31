@@ -5,10 +5,10 @@
 #include "pu/llm/protocol_spec.hpp"
 
 #include "pu/llm/projection.hpp"
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #include <spdlog/spdlog.h>
 

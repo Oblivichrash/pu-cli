@@ -12,7 +12,7 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/products/route_adapter.hpp"
-#include "core/logging.hpp"
+#include "pu/core/logging.hpp"
 #include <spdlog/spdlog.h>
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"

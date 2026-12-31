@@ -3,7 +3,7 @@
 #include "tools/read_file.hpp"
 
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #include <algorithm>
 #include <filesystem>

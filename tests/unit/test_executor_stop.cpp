@@ -6,7 +6,7 @@
 #include "pu/session/session.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

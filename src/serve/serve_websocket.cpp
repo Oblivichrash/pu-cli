@@ -16,10 +16,10 @@
 #include <string_view>
 #include <utility>
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "pu/core/json.hpp"
 
-#include "core/url.hpp"
+#include "pu/core/url.hpp"
 #include "llm/transcribe.hpp"
 
 namespace pu::serve::detail {

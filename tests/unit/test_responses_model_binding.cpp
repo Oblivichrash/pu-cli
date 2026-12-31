@@ -9,7 +9,7 @@
 
 #include "pu/core/provider_error.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "core/http_error.hpp"
+#include "pu/core/http_error.hpp"
 #include "products/support.hpp"
 #include <system_error>
 

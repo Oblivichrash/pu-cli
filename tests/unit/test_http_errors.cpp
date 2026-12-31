@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/provider_error.hpp"
-#include "core/http_error.hpp"
+#include "pu/core/http_error.hpp"
 #include "pu/session/error.hpp"
 #include "serve/error.hpp"
 
@@ -9,7 +9,7 @@
 
 #include <boost/beast/core/error.hpp>
 
-#include "core/beast_http_client.hpp"
+#include "pu/core/beast_http_client.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
 #include <cstddef>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <utility>
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #ifdef _WIN32
 #include <windows.h>

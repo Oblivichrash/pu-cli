@@ -14,8 +14,8 @@
 #include <thread>
 #include <vector>
 
-#include "core/beast_http_client.hpp"
-#include "core/error.hpp"
+#include "pu/core/beast_http_client.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
 

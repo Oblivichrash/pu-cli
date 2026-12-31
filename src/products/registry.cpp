@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/support.hpp"
 
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/products/route_adapter.hpp"
 
 #include <span>

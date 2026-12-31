@@ -11,7 +11,7 @@
 #include <spdlog/spdlog.h>
 
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "pu/session/error.hpp"
 #include "pu/session/graph.hpp"
 

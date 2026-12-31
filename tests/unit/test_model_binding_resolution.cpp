@@ -14,7 +14,7 @@
 #include "app/runtime_assembler.hpp"
 #include "cli/cli.hpp"
 #include "pu/config/agents.hpp"
-#include "core/logging.hpp"
+#include "pu/core/logging.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include "pu/config/agent_manager.hpp"
 #include "pu/runtime/runtime.hpp"

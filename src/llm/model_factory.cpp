@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "pu/llm/model_factory.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "products/catalogue_cache.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/products/model_listing.hpp"

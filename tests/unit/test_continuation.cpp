@@ -8,7 +8,7 @@
 #include "pu/session/session.hpp"
 
 #include "pu/core/provider_error.hpp"
-#include "core/http_error.hpp"
+#include "pu/core/http_error.hpp"
 #include "products/support.hpp"
 #include "llm/protocols/responses/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"

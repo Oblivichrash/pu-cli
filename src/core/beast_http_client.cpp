@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "core/beast_http_client.hpp"
+#include "pu/core/beast_http_client.hpp"
 #include "pu/core/json.hpp"
-#include "core/platform.hpp"
-#include "core/text.hpp"
-#include "core/url.hpp"
-#include "core/http_error.hpp"
-#include "core/error.hpp"
+#include "pu/core/platform.hpp"
+#include "pu/core/text.hpp"
+#include "pu/core/url.hpp"
+#include "pu/core/http_error.hpp"
+#include "pu/core/error.hpp"
 #include <system_error>
 
 

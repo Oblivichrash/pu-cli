@@ -18,8 +18,8 @@
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
-#include "core/platform.hpp"
+#include "pu/core/text.hpp"
+#include "pu/core/platform.hpp"
 #include "app/toolbox_assembler.hpp"
 
 #include "cli/cli_status.hpp"

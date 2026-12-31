@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/core/retry.hpp"
 
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 
 #include <boost/beast/core/error.hpp>
 

@@ -7,7 +7,7 @@
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 
 #include <string>

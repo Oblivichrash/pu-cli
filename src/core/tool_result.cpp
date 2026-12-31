@@ -6,7 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "pu/core/json.hpp"
 
 namespace pu {

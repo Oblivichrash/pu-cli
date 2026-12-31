@@ -6,7 +6,7 @@
 #include "pu/llm/protocol_spec.hpp"
 #include <system_error>
 #include "pu/core/json.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #include <optional>
 #include <string>

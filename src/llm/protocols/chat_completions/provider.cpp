@@ -4,10 +4,10 @@
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #include "pu/llm/projection.hpp"
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 
 #include "pu/core/json.hpp"
 #include "llm/tool_argument_parser.hpp"

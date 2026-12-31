@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "config/agent_reader.hpp"
 
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/products/product.hpp"
 
 #include <spdlog/spdlog.h>

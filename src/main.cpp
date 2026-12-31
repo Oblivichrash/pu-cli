@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "cli/cli.hpp"
 
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 
 int main(int argc, char* argv[]) {
   pu::platform::SetupSignalHandler();

@@ -2,7 +2,7 @@
 #include "pu/runtime/command_router.hpp"
 #include "pu/session/session.hpp"
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "pu/config/agent_manager.hpp"
 #include "config/agent_summary.hpp"
 #include "pu/llm/model_factory.hpp"

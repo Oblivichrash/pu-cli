@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "app/toolbox_assembler.hpp"
 
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 #include "pu/config/agents.hpp"
 
 #include <spdlog/spdlog.h>

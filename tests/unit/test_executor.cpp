@@ -3,8 +3,8 @@
 #include "pu/runtime/executor.hpp"
 #include "tests/mocks/sync_llm.hpp"
 
-#include "core/platform.hpp"
-#include "core/error.hpp"
+#include "pu/core/platform.hpp"
+#include "pu/core/error.hpp"
 #include "pu/session/message.hpp"
 #include "pu/session/session.hpp"
 #include "pu/core/tool_result.hpp"

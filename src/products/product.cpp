@@ -2,7 +2,7 @@
 #include "pu/products/product.hpp"
 
 #include "pu/products/model_binding.hpp"
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 #include <array>
 #include <cstdlib>

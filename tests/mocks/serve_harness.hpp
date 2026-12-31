@@ -33,7 +33,7 @@
 
 #include "app/runtime_assembler.hpp"
 #include "serve/serve_runner.hpp"
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/test_helpers.hpp"
 

@@ -6,7 +6,7 @@
 #include <iostream>
 #include <optional>
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 #include "llm/field_capture.hpp"
 #include "products/listing_probe.hpp"
 

@@ -6,8 +6,8 @@
 
 
 #include "pu/core/json.hpp"
-#include "core/platform.hpp"
-#include "core/text.hpp"
+#include "pu/core/platform.hpp"
+#include "pu/core/text.hpp"
 #include "pu/llm/projection.hpp"
 #include "llm/tool_argument_parser.hpp"
 

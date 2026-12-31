@@ -7,10 +7,10 @@
 #include "tests/mocks/test_helpers.hpp"
 
 #include "pu/core/json.hpp"
-#include "core/logging.hpp"
+#include "pu/core/logging.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>

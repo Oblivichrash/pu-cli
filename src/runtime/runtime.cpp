@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 #include "pu/core/cancellation.hpp"
 #include <system_error>
 #include "pu/runtime/runtime.hpp"
@@ -15,7 +15,7 @@
 #include <boost/asio/use_future.hpp>
 #include <spdlog/spdlog.h>
 #include "pu/core/json.hpp"
-#include "core/platform.hpp"
+#include "pu/core/platform.hpp"
 
 #include "pu/config/agent_loader.hpp"
 #include "pu/config/agent_manager.hpp"
@@ -30,8 +30,8 @@
 #include "pu/runtime/mcp_tool_registry.hpp"
 #include "pu/session/session.hpp"
 #include "pu/session/session_store.hpp"
-#include "core/logging.hpp"
-#include "core/text.hpp"
+#include "pu/core/logging.hpp"
+#include "pu/core/text.hpp"
 
 #include "tools/paging.hpp"
 #include "tools/tool.hpp"

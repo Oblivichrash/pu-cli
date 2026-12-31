@@ -3,7 +3,7 @@
 
 #include "config/agent_reader.hpp"
 #include "pu/config/agents.hpp"
-#include "core/error.hpp"
+#include "pu/core/error.hpp"
 
 #include <system_error>
 

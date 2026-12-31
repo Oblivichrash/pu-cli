@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "core/sse_parser.hpp"
+#include "pu/core/sse_parser.hpp"
 
 #include <cstdlib>
 #include <string_view>
 #include <utility>
 
-#include "core/text.hpp"
+#include "pu/core/text.hpp"
 
 namespace pu::core {
 
