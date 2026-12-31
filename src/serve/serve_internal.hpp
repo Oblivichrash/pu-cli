@@ -72,6 +72,9 @@ std::filesystem::path ExecutableDir();
 
 const std::string& GetWebDir();
 
+// The value of one name in a query string, or "" when it is absent.
+std::string QueryValue(const std::string& query, std::string_view name);
+
 class SessionRunner;
 
 class WebSocketConnection : public std::enable_shared_from_this<WebSocketConnection> {

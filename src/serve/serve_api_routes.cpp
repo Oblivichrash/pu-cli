@@ -18,27 +18,6 @@
 
 namespace pu::serve::detail {
 
-namespace {
-
-std::string QueryValue(const std::string& query, std::string_view name) {
-  std::size_t at = 0;
-  while (at < query.size()) {
-    const std::size_t end = query.find('&', at);
-    const std::string_view pair(query.data() + at,
-                                (end == std::string::npos ? query.size() : end) - at);
-    const std::size_t eq = pair.find('=');
-    if (eq != std::string_view::npos && pair.substr(0, eq) == name) {
-      return std::string(pair.substr(eq + 1));
-    }
-    if (end == std::string::npos) break;
-    at = end + 1;
-  }
-  return {};
-}
-
-}  // namespace
-
-
 boost::json::value HandleApiSession(Call& call, const boost::json::value&) {
   Runtime& runtime = call.runtime;
   auto session = runtime.DefaultSession();
