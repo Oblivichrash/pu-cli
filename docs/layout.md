@@ -38,20 +38,33 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 
 | Module | Links | Owns |
 |---|---|---|
-| `pu_core` | nothing | base services and the lowest error categories |
-| `pu_llm` | `pu_core` | providers and protocols |
-| `pu_product_*` | `pu_llm` | one product's descriptor and product facts |
-| `pu_product_registry` | all products, `pu_llm` | the product vocabulary, the explicit product list and route readers |
+| `pu_core` | nothing | base services, the lowest error categories, the shared auth/route-request/content/tool-catalog vocabulary |
+| `pu_product_*` | `pu_core` | one product's descriptor and product facts |
+| `pu_product_registry` | all products | the product vocabulary, the explicit product list and route readers |
+| `pu_llm` | `pu_core`, `pu_product_registry` | providers and protocols; the product registry is where `Protocol`, `ModelBinding` and `RouteAdapter` live |
 | `pu_config` | `pu_product_registry` | agent table, setup and resolved bindings |
-| `pu_session` | `pu_config` | conversation, usage and receipt provenance |
+| `pu_session` | `pu_config`, `pu_llm`, `pu_product_registry` | conversation, usage and receipt provenance |
 | `pu_mcp` | `pu_core`, `pu_config` | MCP client and transports |
 | `pu_tool_web_search` | `pu_core` | the `web_search` tool: query construction and result rendering |
 | `pu_tool_voice` | `pu_core`, `pu_llm`, `pu_config` | the `speak` and `transcribe` tools |
-| `pu_tools` | `pu_session`, `pu_tool_web_search`, `pu_tool_voice` | built-in tools, policy and the pager their results are read through |
+| `pu_tools` | `pu_session`, `pu_config`, `pu_tool_web_search`, `pu_tool_voice` | built-in tools, policy and the pager their results are read through |
 | `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
 | `pu_app` | `pu_runtime`, `pu_tools`, `pu_core` | composition root: `BuildRuntime` owns one `Runtime` and assembles its collaborators, `RegisterBuiltinTools` registers concrete built-in tools |
-| `pu_serve` | `pu_runtime` | Web API and page serving |
+| `pu_serve` | `pu_runtime`, `pu_llm`, `pu_product_registry` | Web API and page serving |
 | `pu_cli` | `pu_serve`, `pu_app` | human-facing commands and output |
+
+`products` never reaches up into `llm`: the vocabulary both sides need (`AuthSpec`,
+`RequestStyle`, `provider_errc`, `ContentBlock`, `TokenUsage`, `ToolCatalog`) lives in `core/`.
+`tools` never reaches up into `runtime`: `core::ToolCatalog` is the contract between the
+executor and the toolbox. `scripts/check_module_edges.py` fails the build's checks when an
+include edge is undeclared or the graph gains a cycle.
+
+A translation unit that outgrows one job is cut along a behaviour seam, not a line count:
+`src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while
+`src/serve/serve_api_routes.cpp` holds the `/api/*` handlers; `src/runtime/runtime.cpp` keeps
+lifetime and the turn loop while `src/runtime/runtime_bindings.cpp` resolves the endpoint,
+transcription and search settings the current agent and the user's overrides add up to. Both
+halves still define members of the same class, so only the private `impl_` type is shared.
 
 `pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 
