@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "pu/config/agent_loader.hpp"
 #include "pu/config/agent_manager.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/core/http_client.hpp"
@@ -49,6 +50,7 @@ struct Runtime::Impl {
   std::chrono::steady_clock::time_point turn_deadline{};  // zero: no deadline
   std::shared_ptr<Session> current_session;
   std::unique_ptr<SessionStore> session_store;
+  std::unique_ptr<config::AgentLoader> agent_loader;
   mutable std::mutex overrides_mutex;
 
   std::string default_agent_override;

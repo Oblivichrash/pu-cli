@@ -5,6 +5,7 @@
 
 #include "app/toolbox_assembler.hpp"
 #include "core/beast_http_client.hpp"
+#include "pu/config/agent_loader.hpp"
 #include "pu/config/agent_manager.hpp"
 #include "pu/runtime/command_router.hpp"
 #include "pu/runtime/executor.hpp"
@@ -32,6 +33,7 @@ Runtime BuildRuntime(Runtime::Options options) {
   runtime.SetHttpClient(std::move(http_client));
   runtime.SetToolbox(std::move(toolbox));
   runtime.SetBuiltinToolRegistrar(RegisterBuiltinTools);
+  runtime.SetAgentLoader(config::MakeFileAgentLoader());
 
   return runtime;
 }

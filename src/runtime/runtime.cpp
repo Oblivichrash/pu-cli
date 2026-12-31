@@ -19,7 +19,6 @@
 #include "pu/core/json.hpp"
 #include "core/platform.hpp"
 
-#include "config/agent_reader.hpp"
 #include "pu/config/agents.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
@@ -54,6 +53,7 @@ Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
   impl_->turn_cancel = impl_->options.cancel_token;
   impl_->turn_deadline = impl_->options.deadline;
   impl_->config_path = impl_->options.config_path;
+  impl_->agent_loader = config::MakeFileAgentLoader();
   impl_->mcp_tool_registry = std::make_unique<runtime::McpToolRegistry>();
 }
 
@@ -61,6 +61,7 @@ Runtime::Runtime(std::unique_ptr<AgentManager> agent_manager,
                  std::unique_ptr<CommandRouter> command_router,
                  std::unique_ptr<Executor> executor,
                  std::shared_ptr<pu::http::HttpClient> http_client,
+                 std::unique_ptr<config::AgentLoader> agent_loader,
                  Options options)
     : impl_(std::make_unique<Impl>()) {
   impl_->options = std::move(options);
@@ -76,6 +77,7 @@ Runtime::Runtime(std::unique_ptr<AgentManager> agent_manager,
   impl_->command_router = std::move(command_router);
   impl_->executor = std::move(executor);
   impl_->http_client = std::move(http_client);
+  impl_->agent_loader = std::move(agent_loader);
   impl_->mcp_tool_registry = std::make_unique<runtime::McpToolRegistry>();
 }
 
@@ -100,6 +102,10 @@ void Runtime::SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client) {
 
 void Runtime::SetToolbox(std::unique_ptr<Toolbox> toolbox) {
   impl_->toolbox = std::move(toolbox);
+}
+
+void Runtime::SetAgentLoader(std::unique_ptr<config::AgentLoader> agent_loader) {
+  impl_->agent_loader = std::move(agent_loader);
 }
 
 void Runtime::SetBuiltinToolRegistrar(
@@ -149,7 +155,8 @@ void Runtime::Initialize(const std::string& config_path) {
 
   impl_->config_path = cfg_path;
 
-  auto agents_cfg = config::LoadAgentConfig(cfg_path);
+  if (!impl_->agent_loader) impl_->agent_loader = config::MakeFileAgentLoader();
+  auto agents_cfg = impl_->agent_loader->ReadAgent(cfg_path, impl_->default_agent_override);
 
   // A delegated Runtime is the child's own boundary answering: its file decides whether it
   // can be called at all, and silence is no.
@@ -334,7 +341,7 @@ void Runtime::SetWebSearch(const config::WebSearchPatch& patch) {
   for (const auto& name : impl_->agent_manager->AgentNames()) {
     const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
     if (name == active) {
-      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      config::AgentEntry switched = impl_->agent_loader->ReadAgent(impl_->config_path, "");
       entries.push_back(std::move(switched));
     } else {
       entries.push_back(*entry);
@@ -636,7 +643,8 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
 
   if (!request.agent.empty()) {
     try {
-      const config::AgentEntry child_config = config::LoadAgentConfig(table.string());
+      const config::AgentEntry child_config =
+          impl_->agent_loader->ReadAgent(table.string(), request.agent);
       if (child_config.name != request.agent) {
         result.error = "configuration at " + table.string() + " describes '" + child_config.name +
                        "', not requested agent '" + request.agent + "'";
@@ -818,7 +826,7 @@ void Runtime::SetTranscription(const config::TranscriptionPatch& patch) {
   for (const auto& name : impl_->agent_manager->AgentNames()) {
     const config::AgentEntry* entry = impl_->agent_manager->AgentConfig(name);
     if (name == active) {
-      config::AgentEntry switched = config::LoadAgentConfig(impl_->config_path);
+      config::AgentEntry switched = impl_->agent_loader->ReadAgent(impl_->config_path, "");
       entries.push_back(std::move(switched));
     } else {
       entries.push_back(*entry);

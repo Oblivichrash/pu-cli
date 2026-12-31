@@ -33,6 +33,12 @@ class Executor;
 class Session;
 class Toolbox;
 
+namespace config {
+
+class AgentLoader;
+
+}  // namespace config
+
 }  // namespace pu
 
 namespace pu::tools {
@@ -70,6 +76,7 @@ class Runtime : public ICommandContext, public pu::app::ToolboxContext {
           std::unique_ptr<CommandRouter> command_router,
           std::unique_ptr<Executor> executor,
           std::shared_ptr<pu::http::HttpClient> http_client,
+          std::unique_ptr<config::AgentLoader> agent_loader,
           Options options);
 
   // Set collaborators assembled outside Runtime; each at most once, before Initialize().
@@ -78,6 +85,7 @@ class Runtime : public ICommandContext, public pu::app::ToolboxContext {
   void SetExecutor(std::unique_ptr<Executor> executor);
   void SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client);
   void SetToolbox(std::unique_ptr<Toolbox> toolbox);
+  void SetAgentLoader(std::unique_ptr<config::AgentLoader> agent_loader);
   void SetBuiltinToolRegistrar(std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)> registrar);
 
   void SetWorkspaceRoot(std::filesystem::path root);
