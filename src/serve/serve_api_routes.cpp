@@ -18,8 +18,6 @@
 
 namespace pu::serve::detail {
 
-boost::json::array SettingsArray(Runtime& runtime);
-
 namespace {
 
 std::string QueryValue(const std::string& query, std::string_view name) {
@@ -630,42 +628,5 @@ boost::json::value HandleApiRewind(Call& call, const boost::json::value& body) {
   if (!call.runtime.RewindBefore(static_cast<size_t>(turn))) throw std::system_error{errc::no_such_turn, "No such turn"};
   return boost::json::object{};
 }
-
-boost::json::array SettingsArray(Runtime& runtime) {
-  boost::json::array settings;
-  for (const session::SettingView& view : runtime.Settings()) {
-    settings.push_back(boost::json::object{
-        {"name", view.name},
-        {"type", view.type},
-        {"value", view.value},
-        {"source", view.source},
-        {"agent_value", view.agent_value},
-    });
-  }
-  return settings;
-}
-
-boost::json::value SettingsBody(Runtime& runtime) {
-  return boost::json::object{{"settings", SettingsArray(runtime)}};
-}
-
-boost::json::value HandleApiSettings(Call& call, const boost::json::value&) {
-  return SettingsBody(call.runtime);
-}
-
-boost::json::value HandleApiSetSetting(Call& call, const boost::json::value& body) {
-  RequireString(body, "name");
-  const std::string name = boost::json::value_to<std::string>(body.at("name"));
-  const boost::json::value raw =
-      json::HasKey(body, "value") ? body.at("value") : boost::json::value();
-  call.runtime.SetSetting(name, raw);
-  return SettingsBody(call.runtime);
-}
-
-boost::json::value HandleApiResetSettings(Call& call, const boost::json::value&) {
-  call.runtime.ClearSettings();
-  return SettingsBody(call.runtime);
-}
-
 
 }  // namespace pu::serve::detail

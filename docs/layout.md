@@ -52,7 +52,10 @@ A protocol owns a directory under `src/llm/protocols/` but is not its own target
 
 A translation unit that outgrows one job is cut along a behaviour seam, not a line count:
 `src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while
-`src/serve/serve_api_routes.cpp` holds the `/api/*` handlers; `src/runtime/runtime.cpp` keeps
+`src/serve/serve_api_routes.cpp` holds the `/api/*` handlers and
+`src/serve/serve_settings_routes.cpp` holds the settings group, the one resource that answers
+from a view of its own and edits what every other group reads back;
+`src/runtime/runtime.cpp` keeps
 lifetime and the turn loop, `runtime_bindings.cpp` resolves the endpoint, transcription and
 search settings, and `runtime_delegate.cpp` holds the one entry point that constructs a second
 `Runtime` for another directory. All halves still define members of the same class, so only the
