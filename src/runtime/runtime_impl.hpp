@@ -18,11 +18,11 @@
 #include "pu/llm/model_factory.hpp"
 #include "pu/runtime/executor.hpp"
 #include "pu/llm/protocol_spec.hpp"
+#include "pu/runtime/mcp_tool_registry.hpp"
 #include "pu/session/session_store.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
 #include "pu/session/session.hpp"
-#include "mcp/client.hpp"
 #include "tools/paging.hpp"
 #include "tools/toolbox.hpp"
 #include "core/beast_http_client.hpp"
@@ -57,7 +57,7 @@ struct Runtime::Impl {
 
   std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)>
       builtin_tool_registrar_;
-  std::vector<std::shared_ptr<mcp::McpClient>> mcp_clients;
+  std::unique_ptr<runtime::McpToolRegistry> mcp_tool_registry;
 
   mutable std::mutex profile_mutex;
   mutable std::optional<products::ModelProfile> profile;

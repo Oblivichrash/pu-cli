@@ -1,6 +1,7 @@
 add_library(pu_runtime STATIC
     command_router.cpp
     executor.cpp
+    mcp_tool_registry.cpp
     runtime.cpp
 )
 target_include_directories(pu_runtime PRIVATE ${PROJECT_SOURCE_DIR}/src)

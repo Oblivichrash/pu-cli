@@ -54,6 +54,7 @@ Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
   impl_->turn_cancel = impl_->options.cancel_token;
   impl_->turn_deadline = impl_->options.deadline;
   impl_->config_path = impl_->options.config_path;
+  impl_->mcp_tool_registry = std::make_unique<runtime::McpToolRegistry>();
 }
 
 Runtime::Runtime(std::unique_ptr<AgentManager> agent_manager,
@@ -75,6 +76,7 @@ Runtime::Runtime(std::unique_ptr<AgentManager> agent_manager,
   impl_->command_router = std::move(command_router);
   impl_->executor = std::move(executor);
   impl_->http_client = std::move(http_client);
+  impl_->mcp_tool_registry = std::make_unique<runtime::McpToolRegistry>();
 }
 
 Runtime::~Runtime() = default;
@@ -213,7 +215,7 @@ void Runtime::Initialize(const std::string& config_path) {
 
 void Runtime::Shutdown() {
   SaveCurrentSession();
-  mcp::DisconnectMcpServers(impl_->mcp_clients);
+  impl_->mcp_tool_registry->Reconnect({});
   FlushLogging();
   pu::SetWorkspaceRoot({});
 }
@@ -744,13 +746,11 @@ bool Runtime::StopRequested() const {
 }
 
 void Runtime::RebuildToolbox(const config::AgentEntry& agent) {
-  mcp::DisconnectMcpServers(impl_->mcp_clients);
-  impl_->mcp_clients = mcp::ConnectMcpServers(agent.mcp_servers);
+  impl_->mcp_tool_registry->Reconnect(agent.mcp_servers);
+  impl_->mcp_tool_registry->RegisterTools(*impl_->toolbox, agent);
 
   // Built-in tool registration is delegated to the assembler's registrar;
   // RebuildToolbox only wires MCP clients and registers MCP tools here.
-  impl_->toolbox->SetMcpClients(impl_->mcp_clients);
-  impl_->toolbox->RegisterMcpTools(agent);
   if (impl_->builtin_tool_registrar_)
     impl_->builtin_tool_registrar_(*impl_->toolbox, *this, agent);
 
