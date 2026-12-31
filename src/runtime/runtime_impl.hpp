@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/runtime/command_router.hpp"
+#include "pu/config/agent_loader.hpp"
+#include "pu/config/agents.hpp"
+#include "pu/products/profile.hpp"
 #include "pu/runtime/runtime.hpp"
+#include "tools/paging.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -12,25 +15,49 @@
 #include <string>
 #include <vector>
 
-#include "pu/config/agent_loader.hpp"
-#include "pu/config/agent_manager.hpp"
-#include "pu/config/agents.hpp"
-#include "pu/core/http_client.hpp"
-#include "pu/llm/model_factory.hpp"
-#include "pu/runtime/executor.hpp"
-#include "pu/llm/protocol_spec.hpp"
-#include "pu/runtime/mcp_tool_registry.hpp"
-#include "pu/session/session_store.hpp"
-#include "pu/products/product.hpp"
-#include "pu/products/route_adapter.hpp"
-#include "pu/session/session.hpp"
-#include "tools/paging.hpp"
-#include "tools/toolbox.hpp"
-#include "core/beast_http_client.hpp"
-#include "core/logging.hpp"
-#include "core/platform.hpp"
-#include "core/text.hpp"
-#include "config/agent_reader.hpp"
+// Forward declarations: collaborators are owned through unique_ptr/shared_ptr,
+// so only declarations are needed here. Their complete types are pulled in by
+// runtime.cpp where Impl is constructed and destroyed.
+namespace pu {
+
+class AgentManager;
+class CommandRouter;
+class Executor;
+class Session;
+class SessionStore;
+class Toolbox;
+
+namespace http {
+
+class HttpClient;
+
+}  // namespace http
+
+namespace mcp {
+
+class McpClient;
+
+}  // namespace mcp
+
+namespace products {
+
+class RouteAdapter;
+
+}  // namespace products
+
+namespace runtime {
+
+class McpToolRegistry;
+
+}  // namespace runtime
+
+namespace tools {
+
+class Pager;
+
+}  // namespace tools
+
+}  // namespace pu
 
 namespace pu {
 
