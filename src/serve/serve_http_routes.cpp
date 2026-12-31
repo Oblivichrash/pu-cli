@@ -175,10 +175,14 @@ std::filesystem::path ExecutableDir() {
 #endif
 }
 
+// Resolved once, then reused: the page directory does not change while the
+// process runs, and every request asks for it again.
+std::string g_web_dir;
+std::mutex g_web_dir_mutex;
+
 const std::string& GetWebDir() {
-  static std::string dir;
-  static std::mutex dir_mutex;
-  std::lock_guard<std::mutex> lock(dir_mutex);
+  std::lock_guard<std::mutex> lock(g_web_dir_mutex);
+  std::string& dir = g_web_dir;
   {
     const char* env = std::getenv("PU_WEB_DIR");
     if (env && *env) {

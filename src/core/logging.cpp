@@ -173,9 +173,16 @@ const std::shared_ptr<spdlog::details::thread_pool>& LogThreadPool() {
   return pool;
 }
 
+namespace {
+
+// Loggers registered through KeepAlive live for the whole process; the vector
+// exists so a caller that never stores the handle still does not lose it.
+std::vector<std::shared_ptr<spdlog::logger>> g_kept_loggers;
+
+}  // namespace
+
 void KeepAlive(std::shared_ptr<spdlog::logger> logger) {
-  static std::vector<std::shared_ptr<spdlog::logger>> kept;
-  if (logger) kept.push_back(std::move(logger));
+  if (logger) g_kept_loggers.push_back(std::move(logger));
 }
 
 void InitLogging(const std::string& log_level) {
