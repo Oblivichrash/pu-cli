@@ -72,7 +72,8 @@ tool context carries it.
 A **product** is an API offering, a **protocol** is a wire format, and a **route** is one
 product speaking one protocol. `include/pu/products/product.hpp` owns `ProductId`, `Product`
 (identity, key environment, routes, billing), `RouteSpec` (protocol, default address, adapter
-factory, key requirement, reasoning control, usage shape) and `Products()`/`FindProduct()`.
+factory, key requirement, reasoning control, reasoning echo, usage shape) and
+`Products()`/`FindProduct()`.
 
 `ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream
 framing, tool shape, attachment encoding, auth scheme). `RouteSpec` may override a route's auth
@@ -96,6 +97,8 @@ The same split governs changes:
   in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on
   it.
+- Whether an upstream reads replayed reasoning back is a route fact, because the products that
+  refuse a tool call turn over the field disagree about it; the protocol owns the field name.
 - A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its
   wire field stays owned by the protocol that sends it.
 

@@ -18,7 +18,6 @@ namespace {
 llm::ProviderCapabilities OpenAiLike() {
   return {
       .role_naming = llm::RoleNaming::kAsStored,
-      .echoes_reasoning = true,
       .reasoning_field = "reasoning_content",
       .allows_content_with_tool_calls = false,
       .tool_arguments = llm::ToolArgumentsEncoding::kJsonString,
@@ -31,7 +30,6 @@ llm::ProviderCapabilities OpenAiLike() {
 llm::ProviderCapabilities OllamaLike() {
   return {
       .role_naming = llm::RoleNaming::kKnownRolesOnly,
-      .echoes_reasoning = false,
       .reasoning_field = "thinking",
       .allows_content_with_tool_calls = true,
       .tool_arguments = llm::ToolArgumentsEncoding::kJsonObject,
@@ -41,6 +39,12 @@ llm::ProviderCapabilities OllamaLike() {
       .attachments = llm::ProjectionFormat::kOllamaNativeImages,
   };
 }
+
+llm::ReasoningEcho EchosWithPlaceholder() { return {true, ""}; }
+
+llm::ReasoningEcho EchosOnly() { return {true, std::nullopt}; }
+
+llm::ReasoningEcho EchosNothing() { return {}; }
 
 ChatMessage Text(const std::string& role, const std::string& content) {
   ChatMessage msg;
@@ -102,15 +106,50 @@ TEST_CASE("Reasoning is echoed as one string where the provider takes text", "[p
   assistant.output_blocks.push_back(
       OutputBlock{OutputBlock::Kind::kReasoning, "second", "sig", {}, {}});
 
-  const boost::json::value projected = llm::ProjectMessage(assistant, OpenAiLike());
+  const boost::json::value projected =
+      llm::ProjectMessage(assistant, OpenAiLike(), {}, EchosOnly());
   REQUIRE(projected.at("reasoning_content").is_string());
   REQUIRE(boost::json::value_to<std::string>(projected.at("reasoning_content")) == "first\nsecond");
 
-  REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(assistant, OllamaLike()), "thinking"));
-
   ChatMessage user = Text("user", "question");
   user.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "because", {}, {}, {}});
-  REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(user, OpenAiLike()), "reasoning_content"));
+  REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(user, OpenAiLike(), {}, EchosOnly()),
+                             "reasoning_content"));
+}
+
+TEST_CASE("A replay that names no reasoning sends none", "[projection]") {
+  ChatMessage assistant = Text("assistant", "answer");
+  assistant.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kReasoning, "why", {}, {}, {}});
+
+  REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(assistant, OpenAiLike()), "reasoning_content"));
+  REQUIRE_FALSE(json::HasKey(
+      llm::ProjectMessage(assistant, OpenAiLike(), {}, EchosNothing()), "reasoning_content"));
+  REQUIRE_FALSE(json::HasKey(
+      llm::ProjectMessage(assistant, OllamaLike(), {}, EchosNothing()), "thinking"));
+}
+
+TEST_CASE("A tool call turn that thought nothing still spells an empty reasoning", "[projection]") {
+  ChatMessage silent = AssistantWithCall();
+
+  const boost::json::value spelled =
+      llm::ProjectMessage(silent, OpenAiLike(), {}, EchosWithPlaceholder());
+  REQUIRE(json::HasKey(spelled, "reasoning_content"));
+  REQUIRE(boost::json::value_to<std::string>(spelled.at("reasoning_content")).empty());
+
+  REQUIRE_FALSE(json::HasKey(llm::ProjectMessage(silent, OpenAiLike(), {}, EchosOnly()),
+                             "reasoning_content"));
+}
+
+TEST_CASE("A tool call turn that thought spells its own reasoning", "[projection]") {
+  ChatMessage thinking = AssistantWithCall();
+  thinking.output_blocks.insert(
+      thinking.output_blocks.begin(),
+      OutputBlock{OutputBlock::Kind::kReasoning, "picked the directory", {}, {}, {}});
+
+  const boost::json::value projected =
+      llm::ProjectMessage(thinking, OpenAiLike(), {}, EchosWithPlaceholder());
+  REQUIRE(boost::json::value_to<std::string>(projected.at("reasoning_content")) ==
+          "picked the directory");
 }
 
 TEST_CASE("Tool call envelope and arguments differ by capability", "[projection]") {

@@ -427,3 +427,39 @@ TEST_CASE("OllamaNativeProvider hands reasoning to the caller as it arrives", "[
   REQUIRE(llm::ProjectReasoningText(ReasoningOutputBlocks(result.output_blocks)) ==
           "weighing the options");
 }
+
+TEST_CASE("OllamaNativeProvider replays thinking only where a tool-carrying request needs it",
+          "[ollama][reasoning]") {
+  const auto messages_for = [](bool with_tools) {
+    OllamaNativeProvider::Config config = LocalConfig("deepseek-r1:7b");
+    config.reasoning_echo = products::kEchoToolCalls;
+
+    ChatMessage assistant;
+    assistant.id = 2;
+    assistant.timestamp = "now";
+    assistant.role = kAssistantRole;
+    assistant.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kText, "done", {}, {}, {}});
+    assistant.output_blocks.push_back(
+        OutputBlock{OutputBlock::Kind::kReasoning, "weighing", {}, {}, {}});
+
+    ChatMessage user;
+    user.id = 1;
+    user.timestamp = "now";
+    user.role = kUserRole;
+    user.SetText("run it");
+
+    ToolDefinition tool;
+    tool.name = "exec";
+    tool.parameters = boost::json::object{};
+
+    Harness harness(std::move(config));
+    harness->Chat(ChatRequest(std::vector<ChatMessage>{user, assistant},
+                              with_tools ? std::vector<ToolDefinition>{tool}
+                                         : std::vector<ToolDefinition>{}));
+    return harness.Body().at("messages").as_array();
+  };
+
+  REQUIRE_FALSE(json::HasKey(messages_for(false).at(1), "thinking"));
+  REQUIRE(boost::json::value_to<std::string>(messages_for(true).at(1).at("thinking")) == "weighing");
+}

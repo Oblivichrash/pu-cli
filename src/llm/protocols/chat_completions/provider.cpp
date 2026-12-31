@@ -30,7 +30,6 @@ std::string StreamErrorDetail(const boost::json::value& error) {
 
 constexpr llm::ProviderCapabilities kCapabilities{
     .role_naming = llm::RoleNaming::kAsStored,
-    .echoes_reasoning = true,
     .reasoning_field = "reasoning_content",
     .allows_content_with_tool_calls = false,
     .tool_arguments = llm::ToolArgumentsEncoding::kJsonString,
@@ -187,7 +186,11 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
   const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
   auto caps = kCapabilities;
   caps.tool_arguments = wire_caps.tool_arguments;
-  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn());
+  // Only a tool-carrying request is refused over the field; elsewhere the echo
+  // would be body size alone.
+  const llm::ReasoningEcho echo{config_.reasoning_echo.Echoes(!tools.empty()),
+                               config_.reasoning_echo.tool_call_fallback};
+  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn(), echo);
 
   if (!tools.empty()) {
     boost::json::array tools_json;

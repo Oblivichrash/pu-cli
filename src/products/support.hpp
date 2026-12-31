@@ -123,6 +123,19 @@ inline products::RouteSpec ListedRoute(products::Protocol protocol,
   };
 }
 
+inline products::RouteSpec EchoingRoute(products::Protocol protocol,
+                                        std::string_view default_address,
+                                        products::RouteAdapterFactory make_adapter,
+                                        products::ReasoningControl reasoning_control,
+                                        products::ReasoningEchoSpec reasoning_echo,
+                                        products::KeyRequirement key_requirement =
+                                            products::KeyRequirement::kRequired) {
+  products::RouteSpec route =
+      ListedRoute(protocol, default_address, make_adapter, reasoning_control, key_requirement);
+  route.reasoning_echo = reasoning_echo;
+  return route;
+}
+
 inline products::Product MakeProduct(
     products::ProductId id,
     std::string_view name,

@@ -56,8 +56,9 @@ canonical reasoning contract is in [reasoning-effort.md](design/reasoning-effort
 
 **`chat-completions` is a fixed subset, not a superset.** Only these are sent or read; every
 other OpenAI field is ignored and never forwarded. Requests: `model`, `stream` and
-`stream_options.include_usage` (both always `true`), `messages`, `tools`/`function` with
-JSON-string arguments, and — only when configured — `temperature`, `max_tokens`, `top_p`,
+`stream_options.include_usage` (both always `true`), `messages` (an assistant message carries
+`reasoning_content` under the rule in [Echoed reasoning](#echoed-reasoning)), `tools`/`function`
+with JSON-string arguments, and — only when configured — `temperature`, `max_tokens`, `top_p`,
 `frequency_penalty`, `presence_penalty`, `seed`, `stop`, `response_format` (from a response
 schema) and `reasoning_effort` (canonical only). Never sent: `logit_bias`, `n`,
 `service_tier`, `tool_choice` (`auto` is implied when tools are present), `audio`. Read from
@@ -65,6 +66,29 @@ the reply: `choices[].delta` `content`, `reasoning_content`, `refusal` and `tool
 `finish_reason` (`stop`, `length`, `content_filter`, `tool_calls`, `function_call`); and
 `usage` (`prompt_tokens`, `completion_tokens`, `total_tokens`). `id`, `object`, `created` and
 `system_fingerprint` are ignored.
+
+## Echoed reasoning
+
+A `chat-completions` or `ollama-native` request can replay the stored reasoning block of the
+assistant turn that produced it, and the route decides whether it does. The echo is a property
+of the request, not of a message: it rides only on a request that carries `tools`, because that
+is the only request an upstream refuses over the field. DeepSeek V4 documents the rule for its
+thinking mode with tools and refuses the request otherwise, Moonshot Kimi enforces the same one,
+and a request without tools pays for a larger body and nothing else. `deepseek`, `workbuddy`
+and `nim` on `chat-completions` echo on a tool-carrying request; `ollama-native` echoes the same
+way and reads `message.thinking` back in without refusing a turn that has none. `openai`,
+`llamacpp` and `ollama`'s `chat-completions` route never echo: the field is unread there, so it
+would be pure body size.
+
+A turn that carries tool calls but produced no reasoning of its own still spells the field where
+the product demands it: `reasoning_echo.tool_call_fallback` names the smallest value the
+upstream accepts. `deepseek` and `workbuddy` name `""`, since a missing field reads as a refusal
+to the products that check. Such a turn is the common one — the streaming accumulator drops an
+empty reasoning delta, so an assistant message with a tool call and no reasoning block is what
+a model that thought nothing produces. A route whose upstream refuses no turn names no fallback.
+
+`messages` is outside this rule: Anthropic replays every `thinking` block with the signature
+that came beside it, whatever the request carries.
 
 ## Attachments
 

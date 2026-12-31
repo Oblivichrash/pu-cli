@@ -7,9 +7,9 @@ namespace pu::products {
 namespace {
 
 const std::array<products::RouteSpec, 2> kRoutes = {{
-    ListedRoute(products::Protocol::kOllamaNative, "http://localhost:11434",
-                &MakeOllamaNativeRoute, products::ReasoningControl::kEffort,
-                products::KeyRequirement::kOptional),
+    EchoingRoute(products::Protocol::kOllamaNative, "http://localhost:11434",
+                 &MakeOllamaNativeRoute, products::ReasoningControl::kEffort,
+                 products::kEchoToolCalls, products::KeyRequirement::kOptional),
     ListedRoute(products::Protocol::kChatCompletions, "https://ollama.com/v1",
                 &MakeOllamaCloudRoute, products::ReasoningControl::kEffort),
 }};

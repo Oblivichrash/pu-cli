@@ -202,3 +202,77 @@ TEST_CASE("CreateProvider refuses an endpoint that names no address", "[workbudd
   auto mock_http = std::make_shared<MockHttpClient>();
   REQUIRE_THROWS_AS(llm::CreateProvider(cfg, std::move(mock_http)), std::system_error);
 }
+
+namespace {
+
+ChatMessage AssistantWithReasoning(const std::string& text) {
+  ChatMessage message;
+  message.id = 2;
+  message.timestamp = "now";
+  message.role = kAssistantRole;
+  message.output_blocks.push_back(OutputBlock{OutputBlock::Kind::kText, text, {}, {}, {}});
+  message.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kReasoning, "deliberation", {}, {}, {}});
+  return message;
+}
+
+ChatMessage AssistantToolCallWithoutReasoning() {
+  ChatMessage message;
+  message.id = 2;
+  message.timestamp = "now";
+  message.role = kAssistantRole;
+  ToolCall call;
+  call.id = "call_1";
+  call.name = "exec";
+  call.arguments = boost::json::parse(R"({"cmd":"ls"})");
+  message.output_blocks.push_back(
+      OutputBlock{OutputBlock::Kind::kTool, {}, {}, call, OutputToolStatus::kPending});
+  return message;
+}
+
+std::vector<ChatMessage> HistoryWith(const ChatMessage& assistant) {
+  ChatMessage user;
+  user.id = 1;
+  user.timestamp = "now";
+  user.role = kUserRole;
+  user.SetText("run it");
+  return {user, assistant};
+}
+
+}  // namespace
+
+TEST_CASE("A workbuddy route replays reasoning only where a tool-carrying request needs it",
+          "[workbuddy][reasoning]") {
+  products::ModelBinding cfg;
+  cfg.product = products::ProductId::kWorkBuddy;
+  cfg.protocol = products::Protocol::kChatCompletions;
+  cfg.address = products::DefaultAddressFor(products::ProductId::kWorkBuddy);
+  cfg.model = "deepseek-v4-flash";
+  cfg.api_key = "key";
+
+  ToolDefinition tool;
+  tool.name = "exec";
+  tool.parameters = boost::json::object{};
+
+  const auto messages_for = [&](const std::vector<ChatMessage>& history,
+                                const std::vector<ToolDefinition>& tools) {
+    auto [mock_http, mock_ptr] = MakeMockHttpClient();
+    auto provider = llm::CreateProvider(cfg, std::move(mock_http));
+    REQUIRE(provider != nullptr);
+    provider->Chat(ChatRequest(history, tools));
+    return boost::json::parse(mock_ptr->last_body).at("messages").as_array();
+  };
+
+  const std::vector<ChatMessage> plain = HistoryWith(AssistantWithReasoning("done"));
+  const boost::json::array without_tools = messages_for(plain, {});
+  REQUIRE_FALSE(json::HasKey(without_tools.at(1), "reasoning_content"));
+
+  const boost::json::array with_tools = messages_for(plain, {tool});
+  REQUIRE(boost::json::value_to<std::string>(with_tools.at(1).at("reasoning_content")) ==
+          "deliberation");
+
+  const std::vector<ChatMessage> silent = HistoryWith(AssistantToolCallWithoutReasoning());
+  const boost::json::array spelled = messages_for(silent, {tool});
+  REQUIRE(json::HasKey(spelled.at(1), "reasoning_content"));
+  REQUIRE(boost::json::value_to<std::string>(spelled.at(1).at("reasoning_content")).empty());
+}

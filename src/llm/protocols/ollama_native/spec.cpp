@@ -21,6 +21,7 @@ std::unique_ptr<pu::LLMProvider> MakeProvider(const products::ModelBinding& cfg,
   OllamaNativeProvider::Config protocol;
   FillProtocolConfig(protocol, cfg, context);
   protocol.seed = cfg.seed;
+  protocol.reasoning_echo = cfg.Route().reasoning_echo;
   return std::make_unique<OllamaNativeProvider>(std::move(protocol), std::move(http));
 }
 

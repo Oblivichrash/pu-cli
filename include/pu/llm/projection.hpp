@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -33,7 +34,6 @@ using PayloadLookup = std::function<std::string(const ContentBlock&)>;
 
 struct ProviderCapabilities {
   RoleNaming role_naming = RoleNaming::kKnownRolesOnly;
-  bool echoes_reasoning = false;
   const char* reasoning_field = "reasoning_content";
   bool allows_content_with_tool_calls = true;
   ToolArgumentsEncoding tool_arguments = ToolArgumentsEncoding::kJsonObject;
@@ -43,15 +43,23 @@ struct ProviderCapabilities {
   ProjectionFormat attachments = ProjectionFormat::kChatCompletionsBlocks;
 };
 
+// What one request echoes back to the product that produced it.
+struct ReasoningEcho {
+  bool echoes = false;
+  std::optional<std::string_view> fallback{};
+};
+
 std::string ProjectReasoningText(const std::vector<const OutputBlock*>& blocks);
 
 boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,
-                                  const PayloadLookup& lookup = {});
+                                  const PayloadLookup& lookup = {},
+                                  const ReasoningEcho& echo = {});
 
 boost::json::array ProjectMessages(std::span<const ChatMessage> history,
                                    const ProviderCapabilities& capabilities,
-                                   const PayloadLookup& lookup = {});
+                                   const PayloadLookup& lookup = {},
+                                   const ReasoningEcho& echo = {});
 
 void ForEachReplyKeyAtPath(const boost::json::value& j, products::Protocol protocol,
                            const std::function<void(std::string_view path, std::string_view key)>&

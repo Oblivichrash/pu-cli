@@ -19,7 +19,6 @@ namespace {
 
 constexpr llm::ProviderCapabilities kCapabilities{
     .role_naming = llm::RoleNaming::kKnownRolesOnly,
-    .echoes_reasoning = true,
     .reasoning_field = "thinking",
     .allows_content_with_tool_calls = true,
     .tool_arguments = llm::ToolArgumentsEncoding::kJsonObject,
@@ -82,7 +81,9 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
   const auto& wire_caps = ProtocolSpecFor(config_.protocol).capabilities;
   auto caps = kCapabilities;
   caps.tool_arguments = wire_caps.tool_arguments;
-  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn());
+  const llm::ReasoningEcho echo{config_.reasoning_echo.Echoes(!tools.empty()),
+                               config_.reasoning_echo.tool_call_fallback};
+  req.as_object()["messages"] = llm::ProjectMessages(history, caps, PayloadForTurn(), echo);
 
   if (!tools.empty()) {
     boost::json::array tools_json;

@@ -103,6 +103,7 @@ struct RouteSpec {
   std::string_view transcription_path;
   KeyRequirement key_requirement = KeyRequirement::kRequired;
   ReasoningControl reasoning_control = ReasoningControl::kNone;
+  ReasoningEchoSpec reasoning_echo{};
   UsageShape usage_shape{};
   std::optional<bool> server_state;
   std::optional<core::AuthSpec> auth;
