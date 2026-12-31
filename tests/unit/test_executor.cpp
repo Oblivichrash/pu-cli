@@ -11,7 +11,7 @@
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
 
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -118,7 +118,7 @@ class OfferingLLM : public pu::tests::SyncLLM {
 class FailingLLM : public pu::tests::SyncLLM {
  public:
   ChatResult Chat(const ChatRequest& /*request*/) override {
-    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
+    throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   }
 };
 

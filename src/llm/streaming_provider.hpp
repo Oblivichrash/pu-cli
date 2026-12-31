@@ -12,7 +12,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -33,7 +33,7 @@ class StreamingProvider : public LLMProvider {
  protected:
   StreamingProvider(std::string address, std::string endpoint_path, std::string api_key,
                     std::shared_ptr<pu::http::HttpClient> http,
-                    llm::RequestStyle request_style = {}, llm::AuthSpec auth = {});
+                    core::RequestStyle request_style = {}, core::AuthSpec auth = {});
 
   virtual std::string LogTag() const = 0;
   virtual void ParseData(std::string_view event, std::string_view data,
@@ -121,8 +121,8 @@ class StreamingProvider : public LLMProvider {
   std::string address_;
   std::string endpoint_path_;
   std::string api_key_;
-  llm::AuthSpec auth_;
-  llm::RequestStyle request_style_;
+  core::AuthSpec auth_;
+  core::RequestStyle request_style_;
   std::shared_ptr<pu::http::HttpClient> http_;
   core::RetryPolicy retry_;
 

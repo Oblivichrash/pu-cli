@@ -2,7 +2,7 @@
 
 #include <functional>
 #include "pu/core/http_client.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "llm/speech.hpp"
 #include "pu/products/model_binding.hpp"
 
@@ -81,7 +81,7 @@ TEST_CASE("A server without speech answers 501 and the words are the server's", 
     llm::Speak(OmniEndpoint(), *mock, "hello");
     FAIL("expected a throw");
   } catch (const std::system_error& e) {
-    CHECK(e.code() == llm::errc::not_supported);
+    CHECK(e.code() == core::provider_errc::not_supported);
     CHECK(std::string(e.what()).find("no audio model here") != std::string::npos);
   }
 }

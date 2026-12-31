@@ -18,7 +18,6 @@
 #include <boost/json.hpp>
 
 #include "pu/core/cancellation.hpp"
-#include "pu/core/security_policy.hpp"
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/products/profile.hpp"

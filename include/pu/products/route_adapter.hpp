@@ -8,7 +8,6 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/cost.hpp"
 #include "pu/core/content.hpp"
 #include "pu/core/provider_error.hpp"
 #include "pu/core/request_style.hpp"

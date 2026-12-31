@@ -5,7 +5,7 @@
 #include "pu/llm/projection.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -217,7 +217,7 @@ TEST_CASE("ChatCompletionsProvider handles HTTP errors", "[openai][error]") {
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
-    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 401: Unauthorized"};
+    throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 401: Unauthorized"};
   };
 
   ChatMessage message;
@@ -649,7 +649,7 @@ TEST_CASE("ChatCompletionsProvider refuses a capacity-full business code without
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++responses;
-    throw std::system_error{pu::llm::make_error_code(pu::llm::errc::provider_refused),
+    throw std::system_error{pu::core::make_provider_error_code(pu::core::provider_errc::provider_refused),
                             "capacity full"};
   };
 
@@ -771,7 +771,7 @@ TEST_CASE("ChatCompletionsProvider still retries a failure before any stream out
                                     const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
-      throw std::system_error{pu::llm::errc::provider_unavailable, "early failure"};
+      throw std::system_error{pu::core::provider_errc::provider_unavailable, "early failure"};
     }
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"answer"}}]})"
                         "\n\n";
@@ -799,7 +799,7 @@ TEST_CASE("ChatCompletionsProvider does not replay a reply after stream output r
       std::string chunk = R"(data: {"choices":[{"delta":{"content":"half"}}]})"
                           "\n\n";
       cb(chunk.data(), chunk.size());
-      throw std::system_error{pu::llm::errc::provider_unavailable, "late failure"};
+      throw std::system_error{pu::core::provider_errc::provider_unavailable, "late failure"};
     }
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"again"}}]})"
                         "\n\n";
@@ -820,7 +820,7 @@ TEST_CASE("ChatCompletionsProvider does not replay a reply after stream output r
     harness->Chat(request);
     FAIL("expected the failure to be raised");
   } catch (const std::system_error& e) {
-    REQUIRE(e.code() == pu::llm::errc::provider_unavailable);
+    REQUIRE(e.code() == pu::core::provider_errc::provider_unavailable);
     REQUIRE(std::string(e.what()).find("late failure") != std::string::npos);
   }
 

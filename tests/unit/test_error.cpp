@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/error.hpp"
-#include "core/error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "mcp/error.hpp"
 #include "pu/session/error.hpp"
 #include "serve/error.hpp"
@@ -16,7 +15,7 @@ namespace {
 
 using core_c = pu::core::errc;
 using config_c = pu::config::errc;
-using llm_c = pu::llm::errc;
+using provider_c = pu::core::provider_errc;
 using mcp_c = pu::mcp::errc;
 using session_c = pu::session::errc;
 using serve_c = pu::serve::errc;
@@ -27,7 +26,7 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
   // default_error_condition() is left at its standard-library default, the code's own
   // identity, so == holds between a code and its enumerator and holds between nothing else.
   REQUIRE(pu::core::make_error_code(core_c::timed_out) == core_c::timed_out);
-  REQUIRE(pu::llm::make_error_code(llm_c::rate_limited) == llm_c::rate_limited);
+  REQUIRE(pu::core::make_provider_error_code(provider_c::rate_limited) == provider_c::rate_limited);
   REQUIRE(pu::serve::make_error_code(serve_c::no_such_turn) == serve_c::no_such_turn);
   REQUIRE(pu::mcp::make_error_code(mcp_c::not_connected) == mcp_c::not_connected);
   REQUIRE(pu::session::make_error_code(session_c::invalid_value) == session_c::invalid_value);
@@ -39,7 +38,7 @@ TEST_CASE("A code is its own enumerator, and no other", "[errors]") {
   // failure whose value were zero would read as false wherever a code is tested for truth.
   REQUIRE(pu::core::make_error_code(core_c::timed_out).value() != 0);
   REQUIRE(pu::core::make_error_code(core_c::cancelled).value() != 0);
-  REQUIRE(pu::llm::make_error_code(llm_c::provider_refused).value() != 0);
+  REQUIRE(pu::core::make_provider_error_code(provider_c::provider_refused).value() != 0);
   REQUIRE(pu::mcp::make_error_code(mcp_c::not_connected).value() != 0);
   REQUIRE(pu::session::make_error_code(session_c::invalid_value).value() != 0);
   REQUIRE(pu::serve::make_error_code(serve_c::invalid_body).value() != 0);
@@ -72,7 +71,7 @@ TEST_CASE("A wire failure crosses as the library raised it", "[errors]") {
 }
 
 TEST_CASE("Each category carries its own name and words", "[errors]") {
-  REQUIRE(pu::llm::category().name() == std::string("pu.llm"));
+  REQUIRE(pu::core::provider_category().name() == std::string("pu.llm"));
   REQUIRE(pu::serve::category().name() == std::string("pu.serve"));
   REQUIRE(pu::mcp::category().name() == std::string("pu.mcp"));
   REQUIRE(pu::session::category().name() == std::string("pu.session"));

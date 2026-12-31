@@ -12,10 +12,16 @@
 #include <boost/json.hpp>
 
 #include "pu/core/cancellation.hpp"
-#include "pu/core/cost.hpp"
-#include "pu/core/security_policy.hpp"
+#include "pu/core/content.hpp"
 
 namespace pu {
+
+struct SecurityPolicy {
+  std::optional<std::string> sandbox_root;
+  std::optional<std::size_t> max_command_length;
+  std::vector<std::string> forbidden_patterns;
+  std::vector<std::string> approval_patterns;
+};
 
 // How much command output one page shows and how many runs the pager keeps.
 // agents.json carries it in the "paging" block; the pager and the tools that

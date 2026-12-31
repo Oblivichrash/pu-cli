@@ -9,6 +9,9 @@ namespace pu::core {
 namespace {
 
 struct provider_category_impl final : std::error_category {
+  // Still `pu.llm`: the vocabulary moved to `core` because both `llm` and
+  // `products` raise it, but the outcomes it names are the provider's, and
+  // tooling that already reads `pu.llm` keeps working.
   const char* name() const noexcept override { return "pu.llm"; }
 
   std::string message(int v) const override {

@@ -19,7 +19,6 @@
 #include <condition_variable>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 #ifdef _WIN32

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "llm/protocols/chat_completions/provider.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
 using namespace pu;
@@ -40,7 +40,7 @@ TEST_CASE("a stream with no valid data frames is refused", "[openai][stream]") {
   try {
     harness->Chat(ChatRequest(history, {}));
   } catch (const std::system_error& e) {
-    REQUIRE(e.code() == llm::errc::bad_response);
+    REQUIRE(e.code() == core::provider_errc::bad_response);
   }
 }
 

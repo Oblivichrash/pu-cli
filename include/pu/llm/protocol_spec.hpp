@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/uuid.hpp"
+#include "pu/core/content.hpp"
 #include <boost/json.hpp>
 
 #include <functional>
@@ -12,7 +12,7 @@
 #include <vector>
 
 
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/llm/llm_types.hpp"
@@ -56,7 +56,7 @@ struct ProtocolSpec {
   products::Protocol protocol;
   std::string_view name;
   std::string_view endpoint_path;
-  AuthSpec auth;
+  core::AuthSpec auth;
   ProtocolCapabilities capabilities;
   ReplyShape reply;
   // How this protocol encodes reasoning on the wire. Declared per protocol so
@@ -114,11 +114,11 @@ inline bool SupportsServerState(const products::RouteSpec& route) {
       ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].capabilities.server_state);
 }
 
-inline AuthSpec AuthFor(const products::RouteSpec& route) {
+inline core::AuthSpec AuthFor(const products::RouteSpec& route) {
   return route.auth.value_or(ProtocolSpecs()[static_cast<std::size_t>(route.protocol)].auth);
 }
 
-inline AuthSpec AuthFor(const products::ModelBinding& endpoint) {
+inline core::AuthSpec AuthFor(const products::ModelBinding& endpoint) {
   return AuthFor(endpoint.Route());
 }
 

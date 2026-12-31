@@ -16,7 +16,7 @@
 #include "cli/cli_status.hpp"
 #include "core/error.hpp"
 #include "core/platform.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/runtime/runtime.hpp"
 #include "tests/mocks/serve_harness.hpp"
 
@@ -61,7 +61,7 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
   pu::ExecutionResult result;
   result.has_error = true;
 
-  result.error_code = pu::llm::make_error_code(pu::llm::errc::provider_refused);
+  result.error_code = pu::core::make_provider_error_code(pu::core::provider_errc::provider_refused);
   CHECK(pu::cli::detail::StatusForAsk(result) == 2);
   result.error_code = std::error_code(ECONNREFUSED, std::system_category());
   CHECK(pu::cli::detail::StatusForAsk(result) == 2);
@@ -72,7 +72,7 @@ TEST_CASE("A refusal no retry mends exits 1, the rest of a failed turn exits 2",
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
   result.error_code = pu::core::make_error_code(pu::core::errc::invalid_request);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
-  result.error_code = pu::llm::make_error_code(pu::llm::errc::not_supported);
+  result.error_code = pu::core::make_provider_error_code(pu::core::provider_errc::not_supported);
   CHECK(pu::cli::detail::StatusForAsk(result) == 1);
 
   if (was_set) pu::platform::ShutdownToken().Request(); else pu::platform::ShutdownToken().Reset();

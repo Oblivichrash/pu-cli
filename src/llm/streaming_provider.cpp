@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "core/error.hpp"
 #include "llm/upstream_failure.hpp"
 #include "pu/core/retry.hpp"
@@ -80,7 +80,7 @@ std::string WithoutKeys(const std::string& body, const std::vector<std::string>&
 StreamingProvider::StreamingProvider(std::string address, std::string endpoint_path,
                                      std::string api_key,
                                      std::shared_ptr<pu::http::HttpClient> http,
-                                     llm::RequestStyle request_style, llm::AuthSpec auth)
+                                     core::RequestStyle request_style, core::AuthSpec auth)
     : address_(std::move(address)),
       endpoint_path_(std::move(endpoint_path)),
       api_key_(std::move(api_key)),
@@ -94,7 +94,7 @@ std::vector<std::string> StreamingProvider::StyleHeaders() const {
 
 std::vector<std::string> StreamingProvider::Headers() const {
   std::vector<std::string> headers = {"Content-Type: application/json"};
-  const std::vector<std::string> auth_headers = llm::AuthHeaders(auth_, api_key_);
+  const std::vector<std::string> auth_headers = core::AuthHeaders(auth_, api_key_);
   headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
   const std::vector<std::string> extra = StyleHeaders();
   headers.insert(headers.end(), extra.begin(), extra.end());
@@ -324,7 +324,7 @@ boost::asio::awaitable<void> StreamingProvider::AttemptAsync(
 
   FinishStream(request);
   if (!saw_data_event_) {
-    throw std::system_error{llm::errc::bad_response,
+    throw std::system_error{core::provider_errc::bad_response,
                             "upstream stream contained no valid data events"};
   }
 }
@@ -389,7 +389,7 @@ boost::asio::awaitable<void> StreamingProvider::RunWithRetryAsync(
           code == std::errc::connection_reset || code == std::errc::connection_aborted ||
           code == std::errc::host_unreachable || code == std::errc::network_unreachable ||
           code == std::errc::broken_pipe || code == std::errc::not_connected ||
-          code == llm::errc::provider_unavailable || code == llm::errc::rate_limited;
+          code == core::provider_errc::provider_unavailable || code == core::provider_errc::rate_limited;
       if (!retryable) return false;
       const int allowed = core::IsTimeout(code)
                               ? std::min(attempts, std::max(1, retry_.max_timeout_attempts))

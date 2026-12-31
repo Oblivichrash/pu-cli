@@ -4,7 +4,7 @@
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_approx.hpp>
@@ -87,7 +87,7 @@ TEST_CASE("a model that refuses a penalty is answered without it", "[sampling]")
                                          std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
-      throw std::system_error{pu::llm::errc::provider_refused,
+      throw std::system_error{pu::core::provider_errc::provider_refused,
                               "HTTP error 400: `frequency_penalty` is not supported by this model"};
     }
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
@@ -109,7 +109,7 @@ TEST_CASE("a model that refuses a sampling key is answered without it", "[sampli
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
-    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
+    if (calls == 1) throw std::system_error{pu::core::provider_errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
                               "\n";
     cb(chunk.data(), chunk.size());
@@ -130,7 +130,7 @@ TEST_CASE("the key a model refused stays out for the rest of the turn", "[sampli
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
-    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
+    if (calls == 1) throw std::system_error{pu::core::provider_errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
                               "\n";
     cb(chunk.data(), chunk.size());
@@ -148,7 +148,7 @@ TEST_CASE("a refusal that names no sampling key is still a refusal", "[sampling]
 
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
-    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
+    throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 400: maximum context length is 4096 tokens"};
   };
 
   REQUIRE_THROWS_AS(harness.Send(), std::system_error);
@@ -161,7 +161,7 @@ TEST_CASE("a refusal that names two sampling keys is not guessed at", "[sampling
   harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&, std::function<size_t(char*, size_t)>) {
     ++calls;
-    throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: temperature and top_p cannot both be set"};
+    throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 400: temperature and top_p cannot both be set"};
   };
 
   REQUIRE_THROWS_AS(harness.Send(), std::system_error);
@@ -175,7 +175,7 @@ TEST_CASE("an async model that refuses a sampling key is answered without it", "
     harness.Mock().simulate_response = [&](const std::string&, const std::string&,
                                          const std::vector<std::string>&, std::function<size_t(char*, size_t)> cb) {
     ++calls;
-    if (calls == 1) throw std::system_error{pu::llm::errc::provider_refused, kRefusal};
+    if (calls == 1) throw std::system_error{pu::core::provider_errc::provider_refused, kRefusal};
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"hi"}}]})"
                               "\n";
     cb(chunk.data(), chunk.size());

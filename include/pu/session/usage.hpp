@@ -3,7 +3,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/core/cost.hpp"
+#include "pu/core/content.hpp"
 
 #include <cstdint>
 #include <map>

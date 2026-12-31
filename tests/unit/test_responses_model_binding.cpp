@@ -7,7 +7,7 @@
 #include "pu/core/json.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "core/http_error.hpp"
 #include "products/support.hpp"

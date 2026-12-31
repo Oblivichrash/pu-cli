@@ -27,7 +27,7 @@ MessagesProvider::Config RemoteConfig() {
   MessagesProvider::Config config;
   config.model = "claude-sonnet-4-20250514";
   config.api_key = "test-key";
-  config.auth = llm::AnthropicAuth();
+  config.auth = pu::core::AnthropicAuth();
   config.protocol = products::Protocol::kMessages;
   config.address = "https://api.anthropic.com/v1";
   config.max_tokens = 1024;

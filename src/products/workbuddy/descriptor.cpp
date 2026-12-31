@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "products/support.hpp"
 
-#include "pu/core/uuid.hpp"
+#include "pu/core/content.hpp"
 #include "products/catalogue.hpp"
 #include "products/workbuddy/catalog.hpp"
 #include "products/workbuddy/payload.hpp"

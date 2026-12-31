@@ -2,7 +2,7 @@
 #include "pu/core/cancellation.hpp"
 #include "core/error.hpp"
 #include "core/http_error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/runtime/executor.hpp"
 
 #include "core/logging.hpp"
@@ -336,7 +336,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     result.has_error = true;
     result.error_code = e.code();
     const bool too_large =
-        e.code() == http::errc::payload_too_large || e.code() == llm::errc::request_too_large;
+        e.code() == http::errc::payload_too_large || e.code() == core::provider_errc::request_too_large;
     result.error_message = too_large ? TooLargeMessage(e.what(), EffectiveContextWindow())
                                       : "Request failed: " + std::string(e.what());
     if (request.previous_response_id) result.remote_state_refused = true;

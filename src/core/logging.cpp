@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/core/uuid.hpp"
+#include "pu/core/content.hpp"
 #include "core/logging.hpp"
 #include "pu/core/json.hpp"
 

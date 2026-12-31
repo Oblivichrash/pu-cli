@@ -25,7 +25,7 @@ class RouteAdapter;
 
 }  // namespace pu
 
-namespace core {
+namespace pu::core {
 struct AuthSpec;
 }
 

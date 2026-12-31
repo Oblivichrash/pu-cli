@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <functional>
 #include "core/error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
@@ -65,7 +65,7 @@ int VerifyAgainst(const std::vector<std::string>& ids, int fail_at) {
                                               const std::vector<std::string>&,
                                               std::function<size_t(char*, size_t)> write_cb) {
     ++calls;
-    if (fail_at != 0 && calls == fail_at) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: unavailable"};
+    if (fail_at != 0 && calls == fail_at) throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 400: unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };
@@ -344,7 +344,7 @@ TEST_CASE("[list_models] --verify asks every model, so one refusal does not end 
                                      const std::vector<std::string>&,
                                      std::function<size_t(char*, size_t)> write_cb) {
     ++posts;
-    if (posts == 1) throw std::system_error{pu::llm::errc::provider_refused, "HTTP error 400: Model unavailable"};
+    if (posts == 1) throw std::system_error{pu::core::provider_errc::provider_refused, "HTTP error 400: Model unavailable"};
     const std::string frame = "data: {\"choices\":[{\"delta\":{\"content\":\"p\"}}]}\n\n";
     write_cb(const_cast<char*>(frame.data()), frame.size());
   };

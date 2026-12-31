@@ -8,7 +8,7 @@
 #include <string>
 
 #include "tools/read_file.hpp"
-#include "pu/core/security_policy.hpp"
+#include "pu/core/tool_types.hpp"
 #include "tools/paging.hpp"
 #include "tests/mocks/test_helpers.hpp"
 

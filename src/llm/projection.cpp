@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "pu/llm/projection.hpp"
 
@@ -93,7 +93,7 @@ std::string PayloadOf(const ContentBlock& block, const PayloadLookup& lookup) {
     std::string payload = lookup(block);
     if (!payload.empty()) return payload;
   }
-  throw std::system_error{errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+  throw std::system_error{core::provider_errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
                        "' is no longer in the store, so this turn cannot send it. Run the "
                        "command that read it again, or start a new conversation"};
 }
@@ -116,7 +116,7 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
         });
         break;
       case BlockKind::kFile:
-        throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it has no "
+        throw std::system_error{core::provider_errc::not_supported, "a file attachment cannot be sent to this product: it has no "
                              "document block, and the block list is where a file would go. "
                              "Remove the file from the message, or use a product that carries "
                              "one"};
@@ -157,14 +157,14 @@ boost::json::value ProjectMessage(const ChatMessage& message,
           images.push_back(boost::json::value(text::EncodeBase64(PayloadOf(block, lookup))));
           break;
         case BlockKind::kFile:
-          throw std::system_error{errc::not_supported, "a file attachment cannot be sent to this product: it carries "
+          throw std::system_error{core::provider_errc::not_supported, "a file attachment cannot be sent to this product: it carries "
                                "pictures beside a string and nothing else. Remove the file from "
                                "the message, or use a product with a document block"};
       }
     }
     if (!images.empty()) projected.as_object()["images"] = std::move(images);
   } else {
-    throw std::system_error{errc::not_supported, "this product takes no attachments. Remove the attachment, or switch "
+    throw std::system_error{core::provider_errc::not_supported, "this product takes no attachments. Remove the attachment, or switch "
                          "to a product that carries one"};
   }
 

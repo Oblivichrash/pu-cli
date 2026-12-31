@@ -10,8 +10,7 @@
 #include "llm/protocols/responses/provider.hpp"
 #include "tests/mocks/provider_harness.hpp"
 
-#include "pu/core/json.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 
 #include <system_error>
 

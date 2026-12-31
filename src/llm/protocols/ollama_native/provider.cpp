@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "llm/protocols/ollama_native/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
@@ -52,7 +52,7 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
   const auto& reasoning_wire = wire.reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     if (reasoning_wire.effort_field.empty()) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning effort"};
     }
     switch (reasoning_wire.effort_encoding) {
@@ -69,7 +69,7 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
     }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     if (!reasoning_wire.supports_budget) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning budget"};
     }
   }
@@ -109,7 +109,7 @@ std::string OllamaNativeProvider::BuildRequest(const ChatRequest& request) const
 void OllamaNativeProvider::HandleJsonToken(const boost::json::value& j, const ChatRequest& request) {
   if (json::HasKey(j, "error")) {
     const std::string detail = json::ErrorMessage(j);
-    if (!detail.empty()) throw std::system_error{llm::errc::provider_refused, "provider error: " + detail};
+    if (!detail.empty()) throw std::system_error{core::provider_errc::provider_refused, "provider error: " + detail};
   }
 
   if (json::HasKey(j, "message")) {

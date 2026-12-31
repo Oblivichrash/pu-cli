@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "llm/protocols/chat_completions/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
@@ -156,7 +156,7 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
       ProtocolSpecFor(config_.protocol).reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     if (reasoning_wire.effort_field.empty()) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning effort"};
     }
     switch (reasoning_wire.effort_encoding) {
@@ -179,7 +179,7 @@ std::string ChatCompletionsProvider::BuildRequest(const ChatRequest& request) co
     }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     if (!reasoning_wire.supports_budget) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning budget"};
     }
   }
@@ -216,7 +216,7 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
   if (saw_done_) return;
   if (json::HasKey(j, "error")) {
     
-    throw std::system_error{llm::errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
+    throw std::system_error{core::provider_errc::provider_refused, "provider error: " + StreamErrorDetail(j.at("error"))};
   }
 
   bool is_final = false;
@@ -391,7 +391,7 @@ void ChatCompletionsProvider::FlushPendingToolCalls() {
         break;
       case ToolArgumentsKind::kRawString:
         if (acc_.finish_reason == "length") {
-          throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
+          throw std::system_error{core::provider_errc::incomplete_tool_call, "tool call '" + acc.name + "' was cut off by the output token cap"};
         }
         if (!saw_done_) {
           spdlog::warn("Dropping truncated tool call '{}' because the stream ended without [DONE]", acc.name);

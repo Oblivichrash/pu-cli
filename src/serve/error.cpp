@@ -3,8 +3,7 @@
 #include "serve/error.hpp"
 
 #include "core/error.hpp"
-#include "core/error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "mcp/error.hpp"
 #include "pu/session/error.hpp"
 
@@ -63,8 +62,8 @@ unsigned status_for(const std::error_code& code) noexcept {
   }
 
   // LLM errors are upstream failures by default; not_supported is the exception.
-  if (code.category() == llm::category()) {
-    if (code == llm::errc::not_supported) return 501;
+  if (code.category() == core::provider_category()) {
+    if (code == core::provider_errc::not_supported) return 501;
     return 502;
   }
 

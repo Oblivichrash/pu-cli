@@ -49,7 +49,7 @@ const ProtocolSpec& ResponsesSpec() {
       .protocol = products::Protocol::kResponses,
       .name = "responses",
       .endpoint_path = "/responses",
-      .auth = BearerAuth(),
+      .auth = core::BearerAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

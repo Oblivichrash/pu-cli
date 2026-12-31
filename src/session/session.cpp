@@ -14,7 +14,7 @@
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
 #include "pu/products/route_adapter.hpp"
-#include "pu/core/uuid.hpp"
+#include "pu/core/content.hpp"
 #include "pu/session/origin.hpp"
 
 

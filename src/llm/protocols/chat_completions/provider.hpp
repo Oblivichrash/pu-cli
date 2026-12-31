@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/products/product.hpp"
 #include "pu/products/route_adapter.hpp"
@@ -38,7 +38,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::string model;
     std::optional<float> temperature;
     std::string api_key;
-    llm::AuthSpec auth;
+    core::AuthSpec auth;
     std::optional<int> max_tokens;
     std::optional<float> top_p;
     std::optional<float> frequency_penalty;
@@ -48,7 +48,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
     products::NativeReasoning reasoning;
-    llm::RequestStyle request_style;
+    core::RequestStyle request_style;
     llm::ResponseShape shape;
     products::UsageShape usage_shape;
     products::Billing billing;

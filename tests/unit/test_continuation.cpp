@@ -7,7 +7,7 @@
 #include "pu/session/message.hpp"
 #include "pu/session/session.hpp"
 
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "core/http_error.hpp"
 #include "products/support.hpp"
 #include "llm/protocols/responses/provider.hpp"
@@ -115,7 +115,7 @@ TEST_CASE("A round that never answered leaves no handle behind", "[executor][con
    public:
     ChatResult Chat(const ChatRequest& request) override {
       seen.push_back(request.previous_response_id);
-      throw std::system_error{pu::llm::errc::provider_refused, "refused"};
+      throw std::system_error{pu::core::provider_errc::provider_refused, "refused"};
     }
 
     std::vector<std::optional<std::string>> seen;

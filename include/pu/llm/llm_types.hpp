@@ -17,15 +17,6 @@
 #include "pu/core/json.hpp"
 #include "pu/core/request_style.hpp"
 #include "pu/core/tool_types.hpp"
-#include "pu/core/uuid.hpp"
-
-namespace pu::llm {
-
-// `RequestStyle` moved to `core`: `products` builds one when it describes a
-// route and `llm` sends it, so it cannot belong to either.
-using core::RequestStyle;
-
-}  // namespace pu::llm
 
 namespace pu {
 

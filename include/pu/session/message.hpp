@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include "pu/core/uuid.hpp"
+#include "pu/core/content.hpp"
 #include <optional>
 #include <string>
 #include <utility>

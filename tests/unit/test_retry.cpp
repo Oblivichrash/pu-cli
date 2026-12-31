@@ -4,8 +4,7 @@
 #include "llm/upstream_failure.hpp"
 
 #include "core/error.hpp"
-#include "core/error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "tests/mocks/provider_harness.hpp"
 #include "llm/protocols/chat_completions/provider.hpp"
 
@@ -89,7 +88,7 @@ TEST_CASE("an async retry policy repeats a transient failure before any stream o
                                          std::function<size_t(char*, size_t)> cb) {
     ++calls;
     if (calls == 1) {
-      throw std::system_error{llm::errc::provider_unavailable, "early failure"};
+      throw std::system_error{core::provider_errc::provider_unavailable, "early failure"};
     }
     std::string chunk = R"(data: {"choices":[{"delta":{"content":"answer"}}]})"
                               "\n\n";

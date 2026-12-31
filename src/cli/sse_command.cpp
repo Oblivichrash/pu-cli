@@ -15,8 +15,6 @@
 #include "core/text.hpp"
 
 #include <array>
-#include <iostream>
-#include <sstream>
 
 namespace pu::cli {
 

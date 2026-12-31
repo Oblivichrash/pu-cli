@@ -40,7 +40,7 @@ const ProtocolSpec& MessagesSpec() {
       .protocol = products::Protocol::kMessages,
       .name = "messages",
       .endpoint_path = "/messages",
-      .auth = AnthropicAuth(),
+      .auth = core::AnthropicAuth(),
       .capabilities = {.streaming = true,
                        .tool_calls = true,
                        .image_input = true,

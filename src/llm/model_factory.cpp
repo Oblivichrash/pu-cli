@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "core/error.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "pu/llm/model_factory.hpp"
 
-#include "core/error.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
@@ -51,7 +50,7 @@ std::vector<products::ModelEntry> ListModelsWithAdapter(
   }
   const std::unique_ptr<products::ModelLister> listing = adapter->MakeListing();
   if (!listing) {
-    throw std::system_error{llm::errc::not_supported,
+    throw std::system_error{core::provider_errc::not_supported,
                             "this route does not publish a model catalogue"};
   }
   try {
@@ -60,10 +59,10 @@ std::vector<products::ModelEntry> ListModelsWithAdapter(
     products::CatalogueCache::Instance().Store(key, models);
     return models;
   } catch (const std::system_error& e) {
-    static const llm::errc kAnswers[] = {llm::errc::bad_response, llm::errc::provider_refused,
-                                         llm::errc::not_supported};
+    static const core::provider_errc kAnswers[] = {core::provider_errc::bad_response, core::provider_errc::provider_refused,
+                                         core::provider_errc::not_supported};
     const bool an_answer = std::any_of(std::begin(kAnswers), std::end(kAnswers),
-                                       [&](llm::errc kind) { return e.code() == kind; });
+                                       [&](core::provider_errc kind) { return e.code() == kind; });
     if (!an_answer) products::CatalogueCache::Instance().StoreFailure(key);
     throw;
   }
@@ -85,7 +84,7 @@ std::unique_ptr<pu::LLMProvider> CreateProvider(
     context.reasoning = adapter->ResolveReasoning(
         cfg.reasoning, profile.value_or(products::ModelProfile{}));
   } catch (const std::invalid_argument& e) {
-    throw std::system_error{llm::errc::not_supported, e.what()};
+    throw std::system_error{core::provider_errc::not_supported, e.what()};
   }
   return ShapeOf(cfg.Route()).make_provider(cfg, std::move(http), std::move(context));
 }

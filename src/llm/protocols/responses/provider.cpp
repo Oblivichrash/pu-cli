@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "llm/protocols/responses/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
@@ -40,14 +40,14 @@ void AppendMessageItems(const ChatMessage& message, boost::json::array& items,
 
   for (const ContentBlock& block : message.content) {
     if (block.kind == BlockKind::kFile) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry file attachments"};
     }
     if (block.kind != BlockKind::kImage) continue;
     std::string payload = block.HasPayload() ? block.data : std::string();
     if (payload.empty() && lookup) payload = lookup(block);
     if (payload.empty()) {
-      throw std::system_error{llm::errc::not_supported, "the attachment '" +
+      throw std::system_error{core::provider_errc::not_supported, "the attachment '" +
                            (block.name.empty() ? block.media_type : block.name) +
                            "' is no longer in the store, so this turn cannot send it. Run the "
                            "command that read it again, or start a new conversation"};
@@ -110,7 +110,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
   const auto& reasoning_wire = wire.reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     if (reasoning_wire.effort_field.empty()) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning effort"};
     }
     switch (reasoning_wire.effort_encoding) {
@@ -123,7 +123,7 @@ std::string ResponsesProvider::BuildRequest(const ChatRequest& request) const {
     }
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     if (!reasoning_wire.supports_budget) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning budget"};
     }
   }
@@ -213,7 +213,7 @@ void ResponsesProvider::HandleEvent(const boost::json::value& j, const ChatReque
             ? json::ValueOrDefault<boost::json::value>(j.at("response"), "error", j)
             : j;
     const std::string detail = json::ErrorMessage(source);
-    throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
+    throw std::system_error{core::provider_errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
   if (type == "response.output_item.added") {
@@ -289,7 +289,7 @@ void ResponsesProvider::HandleOutputItemDone(const boost::json::value& j) {
       break;
     case ToolArgumentsKind::kRawString:
       if (acc_.finish_reason == "max_output_tokens") {
-        throw std::system_error{llm::errc::incomplete_tool_call,
+        throw std::system_error{core::provider_errc::incomplete_tool_call,
                                 "tool call '" + call.name + "' was cut off by the output token cap"};
       }
       call.arguments = parsed.raw;

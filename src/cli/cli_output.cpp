@@ -7,7 +7,7 @@
 
 #include "core/error.hpp"
 #include "core/platform.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/products/model_binding.hpp"
 #include "runtime/answer.hpp"
 #include "pu/runtime/runtime.hpp"
@@ -117,7 +117,7 @@ int StatusForAsk(const ExecutionResult& result) {
   // one the product or the protocol cannot carry at all.
   if (result.error_code == core::errc::invalid_url ||
       result.error_code == core::errc::invalid_request ||
-      result.error_code == llm::errc::not_supported) {
+      result.error_code == core::provider_errc::not_supported) {
     return status::kUsage;
   }
   return status::kProvider;

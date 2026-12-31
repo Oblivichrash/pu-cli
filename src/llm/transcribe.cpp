@@ -2,7 +2,7 @@
 #include "llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/llm/protocol_spec.hpp"
 #include <system_error>
 #include "pu/core/json.hpp"
@@ -80,7 +80,7 @@ std::string Transcribe(const products::ModelBinding& cfg,
     route = products::ProductTranscriptionPath(cfg.product);
   }
   if (route.empty()) {
-    throw std::system_error{errc::not_supported, "no transcription route is configured"};
+    throw std::system_error{core::provider_errc::not_supported, "no transcription route is configured"};
   }
   if (audio.empty()) return {};
 
@@ -92,7 +92,7 @@ std::string Transcribe(const products::ModelBinding& cfg,
       "Content-Type: multipart/form-data; boundary=pu-transcribe-boundary",
   };
   const std::string key = transcription.api_key;
-  const std::vector<std::string> auth_headers = AuthHeaders(BearerAuth(), key);
+  const std::vector<std::string> auth_headers = core::AuthHeaders(core::BearerAuth(), key);
   headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
 
   std::string answer;
@@ -105,7 +105,7 @@ std::string Transcribe(const products::ModelBinding& cfg,
                       CancellationToken::None());
 
   if (status == 501) {
-    throw std::system_error{errc::not_supported,
+    throw std::system_error{core::provider_errc::not_supported,
                             answer.empty()
                                 ? std::string("the server has no audio model loaded")
                                 : std::string(text::Trim(std::string_view(answer)))};
@@ -114,9 +114,9 @@ std::string Transcribe(const products::ModelBinding& cfg,
     const std::string reason =
         answer.empty() ? "the server answered " + std::to_string(status) : answer;
     const std::error_code kind =
-        status == 408 || status == 429 ? std::error_code(errc::rate_limited)
-        : status >= 500                ? std::error_code(errc::provider_unavailable)
-                                       : std::error_code(errc::provider_refused);
+        status == 408 || status == 429 ? std::error_code(core::provider_errc::rate_limited)
+        : status >= 500                ? std::error_code(core::provider_errc::provider_unavailable)
+                                       : std::error_code(core::provider_errc::provider_refused);
     throw std::system_error{kind, std::string(text::Trim(std::string_view(reason)))};
   }
 

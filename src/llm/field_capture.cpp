@@ -21,7 +21,7 @@ products::Protocol ProtocolOf(const products::ModelBinding& endpoint) { return e
 std::vector<std::string> ProbeHeaders(const products::ModelBinding& endpoint) {
   std::vector<std::string> headers = {"Content-Type: application/json"};
   const std::vector<std::string> auth_headers =
-      AuthHeaders(AuthFor(endpoint), endpoint.api_key.value_or(""));
+      core::AuthHeaders(AuthFor(endpoint), endpoint.api_key.value_or(""));
   headers.insert(headers.end(), auth_headers.begin(), auth_headers.end());
   return headers;
 }

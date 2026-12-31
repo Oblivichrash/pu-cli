@@ -3,7 +3,7 @@
 
 
 
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/products/route_adapter.hpp"
 #include "llm/streaming_provider.hpp"
@@ -25,13 +25,13 @@ class ResponsesProvider : public StreamingProvider {
     std::string model;
     std::optional<float> temperature;
     std::string api_key;
-    llm::AuthSpec auth;
+    core::AuthSpec auth;
     std::optional<int> max_tokens;
     std::optional<float> top_p;
     std::vector<std::string> stop;
     std::optional<boost::json::value> response_schema;
     products::NativeReasoning reasoning;
-    llm::RequestStyle request_style;
+    core::RequestStyle request_style;
     products::Billing billing;
     std::shared_ptr<products::RouteAdapter> route;
   };

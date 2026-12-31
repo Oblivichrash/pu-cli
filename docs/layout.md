@@ -55,6 +55,11 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 
 `products` never reaches up into `llm`: the vocabulary both sides need (`AuthSpec`,
 `RequestStyle`, `provider_errc`, `ContentBlock`, `TokenUsage`, `ToolCatalog`) lives in `core/`.
+A vocabulary type stays in the header of the concept it belongs to rather than in a header of
+its own: `Cost` sits with `ContentBlock` in `pu/core/content.hpp`, `SecurityPolicy` with
+`ToolTypes` in `pu/core/tool_types.hpp`, and the one id generator with the content block that
+needs it. `pu/core/provider_error.hpp` is the error vocabulary's home — its category is still
+named `pu.llm`, because the outcomes it names are the provider's.
 `tools` never reaches up into `runtime`: `core::ToolCatalog` is the contract between the
 executor and the toolbox. `scripts/check_module_edges.py` fails the build's checks when an
 include edge is undeclared or the graph gains a cycle.
@@ -62,9 +67,13 @@ include edge is undeclared or the graph gains a cycle.
 A translation unit that outgrows one job is cut along a behaviour seam, not a line count:
 `src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while
 `src/serve/serve_api_routes.cpp` holds the `/api/*` handlers; `src/runtime/runtime.cpp` keeps
-lifetime and the turn loop while `src/runtime/runtime_bindings.cpp` resolves the endpoint,
-transcription and search settings the current agent and the user's overrides add up to. Both
-halves still define members of the same class, so only the private `impl_` type is shared.
+lifetime and the turn loop, `src/runtime/runtime_bindings.cpp` resolves the endpoint,
+transcription and search settings the current agent and the user's overrides add up to, and
+`src/runtime/runtime_delegate.cpp` holds the one entry point that constructs a second
+`Runtime` for another directory. All halves still define members of the same class, so only
+the private `impl_` type is shared, and the turn bookkeeping both the turn loop and the
+delegating entry point need is declared in `src/runtime/runtime_turn.hpp` and defined in
+`src/runtime/runtime_turn.cpp`.
 
 `pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session.
 

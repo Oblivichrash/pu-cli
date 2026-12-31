@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/error.hpp"
+#include "pu/core/provider_error.hpp"
 #include <system_error>
 #include "llm/protocols/messages/provider.hpp"
 #include "pu/llm/protocol_spec.hpp"
@@ -47,7 +47,7 @@ std::string PayloadOf(const ContentBlock& block, const llm::PayloadLookup& looku
     std::string payload = lookup(block);
     if (!payload.empty()) return payload;
   }
-  throw std::system_error{llm::errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
+  throw std::system_error{core::provider_errc::not_supported, "the attachment '" + (block.name.empty() ? block.media_type : block.name) +
                        "' is no longer in the store, so this turn cannot send it. Run the "
                        "command that read it again, or start a new conversation"};
 }
@@ -125,7 +125,7 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
       ProtocolSpecFor(config_.protocol).reasoning_wire;
   if (config_.reasoning.kind == products::NativeReasoning::Kind::kBudget) {
     if (!reasoning_wire.supports_budget) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning budget"};
     }
     req.as_object()["thinking"] = boost::json::value{
@@ -133,7 +133,7 @@ std::string MessagesProvider::BuildRequest(const ChatRequest& request) const {
     req.as_object().erase("temperature");
   } else if (config_.reasoning.kind == products::NativeReasoning::Kind::kEffort) {
     if (reasoning_wire.effort_field.empty()) {
-      throw std::system_error{llm::errc::not_supported,
+      throw std::system_error{core::provider_errc::not_supported,
                               "this protocol does not carry a reasoning effort"};
     }
   }
@@ -204,7 +204,7 @@ void MessagesProvider::HandleEvent(std::string_view event, const boost::json::va
                            json::ValueOrDefault<std::string>(j, "type", "") == "error")) {
     const std::string detail = json::HasKey(j, "error") ? json::ErrorMessage(j.at("error"))
                                                         : json::ErrorMessage(j);
-    throw std::system_error{llm::errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
+    throw std::system_error{core::provider_errc::provider_refused, "provider error: " + (detail.empty() ? boost::json::serialize(j) : detail)};
   }
 
   if (event == "content_block_start") {
@@ -337,7 +337,7 @@ void MessagesProvider::CloseOpenBlock() {
         call.arguments = std::move(*parsed);
       } else {
         if (acc_.finish_reason == "max_tokens") {
-          throw std::system_error{llm::errc::incomplete_tool_call, "tool call '" + call.name + "' was cut off by the output token cap"};
+          throw std::system_error{core::provider_errc::incomplete_tool_call, "tool call '" + call.name + "' was cut off by the output token cap"};
         }
         call.arguments = open_tool_.arguments;
       }
