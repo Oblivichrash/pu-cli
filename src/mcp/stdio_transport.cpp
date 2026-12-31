@@ -290,6 +290,10 @@ bool StdioTransport::SpawnProcess() {
   }
 
   if (pid_ == 0) {
+    // Own process group: Stop() signals the group, never the caller's, so a
+    // recycled pid can only ever match this server's own children.
+    setpgid(0, 0);
+
     dup2(stdin_pipe[0], STDIN_FILENO);
     dup2(stdout_pipe[1], STDOUT_FILENO);
     close(stdin_pipe[1]);
@@ -307,6 +311,9 @@ bool StdioTransport::SpawnProcess() {
     (void)!write(STDERR_FILENO, message.data(), message.size());
     _exit(127);
   }
+
+  // Closing the race with the child, which does the same setpgid before exec.
+  if (pid_ > 0) setpgid(pid_, pid_);
 
   close(stdin_pipe[0]);
   close(stdout_pipe[1]);
@@ -342,32 +349,30 @@ void StdioTransport::Stop() {
 
   if (child <= 0) return;
 
-  for (int i = 0; i < kReapAttempts; ++i) {
-    const pid_t reaped = waitpid(child, nullptr, WNOHANG);
-    if (reaped == child) return;
-    if (reaped == -1) {
-      if (errno == EINTR) continue;
-      if (errno == ECHILD) return;
-      break;
+  // ECHILD means someone else already reaped it, so the pid belongs to no one
+  // we started and must not be signalled.
+  auto wait_for_exit = [child] {
+    for (int i = 0; i < kReapAttempts; ++i) {
+      const pid_t reaped = waitpid(child, nullptr, WNOHANG);
+      if (reaped == child) return true;
+      if (reaped == -1) {
+        if (errno == EINTR) continue;
+        if (errno == ECHILD) return true;
+        break;
+      }
+      ::usleep(kReapWaitMs * 1000);
     }
-    ::usleep(kReapWaitMs * 1000);
-  }
+    return false;
+  };
+
+  if (wait_for_exit()) return;
 
   spdlog::warn("MCP server {} did not close on stdin; terminating it", child);
-  kill(child, SIGTERM);
-  for (int i = 0; i < kReapAttempts; ++i) {
-    const pid_t reaped = waitpid(child, nullptr, WNOHANG);
-    if (reaped == child) return;
-    if (reaped == -1) {
-      if (errno == EINTR) continue;
-      if (errno == ECHILD) return;
-      break;
-    }
-    ::usleep(kReapWaitMs * 1000);
-  }
+  kill(-child, SIGTERM);
+  if (wait_for_exit()) return;
 
   spdlog::warn("MCP server {} ignored SIGTERM; killing it", child);
-  kill(child, SIGKILL);
+  kill(-child, SIGKILL);
   while (waitpid(child, nullptr, 0) == -1 && errno == EINTR) {}
 }
 
