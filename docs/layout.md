@@ -61,8 +61,8 @@ its own: `Cost` sits with `ContentBlock` in `pu/core/content.hpp`, `SecurityPoli
 needs it. `pu/core/provider_error.hpp` is the error vocabulary's home — its category is still
 named `pu.llm`, because the outcomes it names are the provider's.
 `tools` never reaches up into `runtime`: `core::ToolCatalog` is the contract between the
-executor and the toolbox. `scripts/check_module_edges.py` fails the build's checks when an
-include edge is undeclared or the graph gains a cycle.
+executor and the toolbox. The edges above are the ones the linker enforces; an include that
+points up a module is a design mistake, not a build error.
 
 A translation unit that outgrows one job is cut along a behaviour seam, not a line count:
 `src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while

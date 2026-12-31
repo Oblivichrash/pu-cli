@@ -2,8 +2,8 @@
 #include "pu/core/tool_result.hpp"
 #include "tools/voice/voice_tool.hpp"
 
-#include "llm/speech.hpp"
-#include "llm/transcribe.hpp"
+#include "pu/llm/speech.hpp"
+#include "pu/llm/transcribe.hpp"
 
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"

@@ -20,7 +20,7 @@
 #include "pu/core/json.hpp"
 
 #include "pu/core/url.hpp"
-#include "llm/transcribe.hpp"
+#include "pu/llm/transcribe.hpp"
 
 namespace pu::serve::detail {
 
