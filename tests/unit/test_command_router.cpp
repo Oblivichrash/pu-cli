@@ -42,7 +42,7 @@ struct RouterFixture {
     home = std::make_unique<pu::tests::ScopedEnvVar>("PU_HOME", root.Path().string());
     cwd = std::make_unique<pu::tests::ScopedWorkingDir>(root.Path());
 
-    runtime = std::make_unique<Runtime>(app::BuildRuntime(Runtime::Options{}));
+    runtime = app::BuildRuntime(Runtime::Options{});
     runtime->Initialize();
     router = std::make_unique<CommandRouter>(*runtime);
   }
@@ -280,6 +280,13 @@ class MockHttpClient : public pu::http::HttpClient {
 
 class MockCommandContext : public pu::ICommandContext {
  public:
+  MockCommandContext() {
+    current_binding_.product = products::ProductId::kOllama;
+    current_binding_.protocol = products::Protocol::kOllamaNative;
+    current_binding_.address = "http://127.0.0.1:11434";
+    current_binding_.model = "mock-model";
+  }
+
   pu::AgentManager& Agents() override { return agent_manager_; }
 
   products::ModelBinding CurrentModelBinding() const override {
@@ -341,12 +348,7 @@ class MockCommandContext : public pu::ICommandContext {
  private:
   pu::AgentManager agent_manager_;
   MockHttpClient http_client_;
-  products::ModelBinding current_binding_{
-      .product = products::ProductId::kOllama,
-      .protocol = products::Protocol::kOllamaNative,
-      .address = "http://127.0.0.1:11434",
-      .model = "mock-model",
-  };
+  products::ModelBinding current_binding_;
   std::optional<products::ReasoningEffort> current_effort_;
   std::optional<int> current_budget_;
   std::optional<products::ReasoningEffort> effort_override_;

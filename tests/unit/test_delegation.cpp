@@ -21,12 +21,12 @@ bool Says(const std::string& text, const std::string& words) {
 
 TEST_CASE("a delegated directory needs agents.json", "[delegation]") {
   const pu::tests::ScopedTempDir root("pu_delegation_no_table");
-  pu::Runtime runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
-  runtime.SetWorkspaceRoot(root.Path());
+  auto runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
+  runtime->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.prompt = "hello";
-  const auto result = runtime.Delegate(request);
+  const auto result = runtime->Delegate(request);
 
   REQUIRE(Says(result.error, "no .pu/agents.json"));
   REQUIRE(Says(result.error, "edit"));
@@ -36,13 +36,13 @@ TEST_CASE("a named delegate resolves to the child directory that carries it", "[
   const pu::tests::ScopedTempDir root("pu_delegation_named_child");
   fs::create_directories(root.Path() / "reviewer" / ".pu");
 
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(root.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.agent = "reviewer";
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE(Says(result.error, "reviewer"));
   REQUIRE(Says(result.error, "no .pu/agents.json"));
@@ -55,13 +55,13 @@ TEST_CASE("a child table must name the agent the caller asked for", "[delegation
   file << R"({"name":"other","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(root.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.agent = "reviewer";
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE(Says(result.error, "describes 'other'"));
   REQUIRE(Says(result.error, "not requested agent 'reviewer'"));
@@ -74,13 +74,13 @@ TEST_CASE("a workspace that has not said yes is refused rather than answered", "
   file << R"({"name":"reviewer","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(root.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.agent = "reviewer";
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE(Says(result.error, "does not accept delegation"));
   REQUIRE(Says(result.error, "delegation: closed"));
@@ -93,13 +93,13 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
   file << R"({"name":"reviewer","delegation":"open","model_binding":{"product": "ollama", "protocol": "ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(root.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.agent = "reviewer";
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE_FALSE(Says(result.error, "does not accept delegation"));
   REQUIRE(result.agent == "reviewer");
@@ -108,13 +108,13 @@ TEST_CASE("a workspace that accepts delegation is asked", "[delegation]") {
 
 TEST_CASE("a named delegate refuses a path", "[delegation]") {
   const pu::tests::ScopedTempDir root("pu_delegation_named_path");
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(root.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(root.Path());
 
   pu::Delegation request;
   request.agent = "../outside";
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE(Says(result.error, "child directory name, not a path"));
 }
@@ -128,13 +128,13 @@ TEST_CASE("a delegate outside this workspace is asked at its own path", "[delega
   file << R"({"name":"helper","delegation":"open","model_binding":{"product":"ollama","protocol":"ollama-native","model":"unused","address":"no-scheme","context_window":8192}})";
   file.close();
 
-  pu::Runtime parent = pu::app::BuildRuntime(pu::Runtime::Options{});
-  parent.SetWorkspaceRoot(workspace.Path());
+  auto parent = pu::app::BuildRuntime(pu::Runtime::Options{});
+  parent->SetWorkspaceRoot(workspace.Path());
 
   pu::Delegation request;
   request.dir = elsewhere.Path();
   request.prompt = "hello";
-  const auto result = parent.Delegate(request);
+  const auto result = parent->Delegate(request);
 
   REQUIRE_FALSE(Says(result.error, "does not accept delegation"));
   REQUIRE(result.agent == "helper");

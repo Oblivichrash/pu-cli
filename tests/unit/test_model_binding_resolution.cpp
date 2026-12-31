@@ -216,38 +216,38 @@ TEST_CASE("Editing agents.json is enough to change the model binding", "[model-b
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime = app::BuildRuntime(Runtime::Options{});
-    runtime.Initialize();
-    REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.3f));
+    auto runtime = app::BuildRuntime(Runtime::Options{});
+    runtime->Initialize();
+    REQUIRE(runtime->CurrentModelBinding().temperature == Catch::Approx(0.3f));
   }
 
   fixture.Write(0.9f);
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime = app::BuildRuntime(Runtime::Options{});
-    runtime.Initialize();
-    REQUIRE(runtime.CurrentModelBinding().temperature == Catch::Approx(0.9f));
+    auto runtime = app::BuildRuntime(Runtime::Options{});
+    runtime->Initialize();
+    REQUIRE(runtime->CurrentModelBinding().temperature == Catch::Approx(0.9f));
   }
 }
 
 TEST_CASE("Switching the model binding keeps the agent and the tooling", "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
-  Runtime runtime = app::BuildRuntime(Runtime::Options{});
-  runtime.Initialize();
+  auto runtime = app::BuildRuntime(Runtime::Options{});
+  runtime->Initialize();
 
-  REQUIRE(runtime.CurrentModelBinding().model == "test-model");
-  const auto names_before = runtime.Agents().AgentNames();
+  REQUIRE(runtime->CurrentModelBinding().model == "test-model");
+  const auto names_before = runtime->Agents().AgentNames();
 
-  products::ModelBinding replacement = runtime.CurrentModelBinding();
+  products::ModelBinding replacement = runtime->CurrentModelBinding();
   replacement.model = "other-model";
-  runtime.SwitchModelBinding(replacement);
+  runtime->SwitchModelBinding(replacement);
 
-  REQUIRE(runtime.CurrentModelBinding().model == "other-model");
-  REQUIRE(runtime.DefaultSession() != nullptr);
-  REQUIRE(runtime.DefaultSession()->Spec().agent_name == "chat");
-  REQUIRE(runtime.Agents().AgentNames() == names_before);
+  REQUIRE(runtime->CurrentModelBinding().model == "other-model");
+  REQUIRE(runtime->DefaultSession() != nullptr);
+  REQUIRE(runtime->DefaultSession()->Spec().agent_name == "chat");
+  REQUIRE(runtime->Agents().AgentNames() == names_before);
 }
 
 TEST_CASE("Switching the model binding takes the key of the product it names", "[model-binding]") {
@@ -256,16 +256,16 @@ TEST_CASE("Switching the model binding takes the key of the product it names", "
   ScopedEnvVar openai("OPENAI_API_KEY", "the-openai-key");
   ScopedEnvVar workbuddy("TENCENT_API_KEY", "the-workbuddy-key");
 
-  Runtime runtime = app::BuildRuntime(Runtime::Options{});
-  runtime.Initialize();
-  REQUIRE(runtime.CurrentModelBinding().api_key == "the-openai-key");
+  auto runtime = app::BuildRuntime(Runtime::Options{});
+  runtime->Initialize();
+  REQUIRE(runtime->CurrentModelBinding().api_key == "the-openai-key");
 
-  products::ModelBinding replacement = runtime.CurrentModelBinding();
+  products::ModelBinding replacement = runtime->CurrentModelBinding();
   replacement.product = products::ProductId::kWorkBuddy;
   replacement.protocol = products::Protocol::kChatCompletions;
-  runtime.SwitchModelBinding(replacement);
+  runtime->SwitchModelBinding(replacement);
 
-  REQUIRE(runtime.CurrentModelBinding().api_key == "the-workbuddy-key");
+  REQUIRE(runtime->CurrentModelBinding().api_key == "the-workbuddy-key");
 }
 
 TEST_CASE("A session this build cannot read is backed up", "[model-binding]") {
@@ -282,9 +282,9 @@ TEST_CASE("A session this build cannot read is backed up", "[model-binding]") {
 
   {
     ScopedWorkingDir in_workspace(fixture.root());
-    Runtime runtime = app::BuildRuntime(Runtime::Options{});
-    runtime.Initialize();
-    runtime.Shutdown();
+    auto runtime = app::BuildRuntime(Runtime::Options{});
+    runtime->Initialize();
+    runtime->Shutdown();
   }
 
   REQUIRE(fs::exists(backup_path));
@@ -388,20 +388,20 @@ TEST_CASE("A read-only command reads the session's endpoint until a product is n
           "[model-binding]") {
   EndpointSourceFixture fixture;
   ScopedWorkingDir in_workspace(fixture.root());
-  Runtime runtime = app::BuildRuntime(Runtime::Options{});
-  runtime.Initialize();
+  auto runtime = app::BuildRuntime(Runtime::Options{});
+  runtime->Initialize();
 
-  const products::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", runtime);
-  REQUIRE(inherited.product == runtime.CurrentModelBinding().product);
+  const products::ModelBinding inherited = cli::ReadOnlyModelBinding("", "", *runtime);
+  REQUIRE(inherited.product == runtime->CurrentModelBinding().product);
 
-  const products::ModelBinding before = runtime.CurrentModelBinding();
-  const products::ModelBinding named = cli::ReadOnlyModelBinding("nim", "", runtime);
+  const products::ModelBinding before = runtime->CurrentModelBinding();
+  const products::ModelBinding named = cli::ReadOnlyModelBinding("nim", "", *runtime);
   REQUIRE(named.product == products::ProductId::kNim);
-  REQUIRE(runtime.CurrentModelBinding().product == before.product);
-  REQUIRE(runtime.CurrentModelBinding().model == before.model);
+  REQUIRE(runtime->CurrentModelBinding().product == before.product);
+  REQUIRE(runtime->CurrentModelBinding().model == before.model);
 
-  REQUIRE(cli::ReadOnlyModelBinding("", "chosen", runtime).model == "chosen");
-  REQUIRE(cli::ReadOnlyModelBinding("nim", "chosen", runtime).model == "chosen");
+  REQUIRE(cli::ReadOnlyModelBinding("", "chosen", *runtime).model == "chosen");
+  REQUIRE(cli::ReadOnlyModelBinding("nim", "chosen", *runtime).model == "chosen");
 }
 
 TEST_CASE("Every protocol declares what it can carry", "[model-binding][protocol]") {

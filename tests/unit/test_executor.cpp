@@ -6,6 +6,7 @@
 #include "core/platform.hpp"
 #include "core/error.hpp"
 #include "pu/session/message.hpp"
+#include "pu/session/session.hpp"
 #include "pu/core/tool_result.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"

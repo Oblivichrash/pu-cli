@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <memory>
 #include <string>
-#include <vector>
 
 #include "pu/config/agents.hpp"
 
@@ -17,9 +16,6 @@ namespace pu::config {
 class AgentLoader {
  public:
   virtual ~AgentLoader() = default;
-
-  // Load every agent described by the config file at config_path.
-  virtual std::vector<AgentEntry> LoadAgents(const std::filesystem::path& config_path) = 0;
 
   // Read the agent named name from the config file at config_path.
   virtual AgentEntry ReadAgent(const std::filesystem::path& config_path,

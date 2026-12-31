@@ -5,6 +5,7 @@
 #include "tools/toolbox.hpp"
 
 #include "pu/session/message.hpp"
+#include "pu/session/session.hpp"
 
 #include "pu/llm/error.hpp"
 #include "core/http_error.hpp"

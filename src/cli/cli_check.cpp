@@ -20,7 +20,7 @@
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
 #include "core/platform.hpp"
-#include "pu/runtime/builtin_tools.hpp"
+#include "app/toolbox_assembler.hpp"
 
 #include "cli/cli_status.hpp"
 
@@ -100,7 +100,7 @@ std::string FormatAgent(const config::AgentEntry& entry, const fs::path& workspa
   } else {
     out << text::Join(entry.tools);
   }
-  out << " -- about " << BuiltinToolDefinitionTokens(entry, workspace)
+  out << " -- about " << app::BuiltinToolDefinitionTokens(entry, workspace)
       << " tokens of definitions on the wire";
   if (!entry.mcp_servers.empty()) {
     out << " (mcp servers connect at run time; their tools are not counted)";

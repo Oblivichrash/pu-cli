@@ -84,7 +84,7 @@ struct Runtime::Impl {
   std::string config_path;
   Runtime::Options options;
 
-  std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)>
+  std::function<void(Toolbox&, runtime::ToolboxContext&, const config::AgentEntry&)>
       builtin_tool_registrar_;
   std::unique_ptr<runtime::McpToolRegistry> mcp_tool_registry;
 

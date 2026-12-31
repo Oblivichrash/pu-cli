@@ -14,8 +14,8 @@
 
 namespace pu::app {
 
-Runtime BuildRuntime(Runtime::Options options) {
-  Runtime runtime(std::move(options));
+std::unique_ptr<Runtime> BuildRuntime(Runtime::Options options) {
+  auto runtime = std::make_unique<Runtime>(std::move(options));
 
   auto agent_manager = std::make_unique<AgentManager>();
   auto executor = std::make_unique<Executor>();
@@ -25,15 +25,15 @@ Runtime BuildRuntime(Runtime::Options options) {
   // CommandRouter needs the Runtime as its command context; build Runtime first,
   // then hand the router in. CommandRouter holds ICommandContext, not Runtime,
   // so there is no include cycle.
-  auto command_router = std::make_unique<CommandRouter>(runtime);
+  auto command_router = std::make_unique<CommandRouter>(*runtime);
 
-  runtime.SetAgentManager(std::move(agent_manager));
-  runtime.SetCommandRouter(std::move(command_router));
-  runtime.SetExecutor(std::move(executor));
-  runtime.SetHttpClient(std::move(http_client));
-  runtime.SetToolbox(std::move(toolbox));
-  runtime.SetBuiltinToolRegistrar(RegisterBuiltinTools);
-  runtime.SetAgentLoader(config::MakeFileAgentLoader());
+  runtime->SetAgentManager(std::move(agent_manager));
+  runtime->SetCommandRouter(std::move(command_router));
+  runtime->SetExecutor(std::move(executor));
+  runtime->SetHttpClient(std::move(http_client));
+  runtime->SetToolbox(std::move(toolbox));
+  runtime->SetBuiltinToolRegistrar(RegisterBuiltinTools);
+  runtime->SetAgentLoader(config::MakeFileAgentLoader());
 
   return runtime;
 }

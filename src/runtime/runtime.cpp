@@ -44,12 +44,6 @@
 
 namespace pu {
 
-Runtime::Runtime(Runtime&& other) : impl_(std::move(other.impl_)) {}
-Runtime& Runtime::operator=(Runtime&& other) {
-  impl_ = std::move(other.impl_);
-  return *this;
-}
-
 Runtime::Runtime(Options options) : impl_(std::make_unique<Impl>()) {
   impl_->options = std::move(options);
   impl_->workspace_root = impl_->options.workspace_root;
@@ -115,7 +109,7 @@ void Runtime::SetAgentLoader(std::unique_ptr<config::AgentLoader> agent_loader) 
 }
 
 void Runtime::SetBuiltinToolRegistrar(
-    std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)> registrar) {
+    std::function<void(Toolbox&, runtime::ToolboxContext&, const config::AgentEntry&)> registrar) {
   impl_->builtin_tool_registrar_ = std::move(registrar);
 }
 
@@ -180,8 +174,8 @@ void Runtime::Initialize(const std::string& config_path) {
 
   const std::string& active_agent = agents_cfg.name;
 
-  // All collaborators must be assembled before Initialize(): the DI constructor
-  // is the only entry point, and Initialize() no longer creates defaults.
+  // All collaborators must be assembled before Initialize(): BuildRuntime() in
+  // src/app/ is the normal entry point, and Initialize() no longer creates them.
   if (!impl_->agent_manager || !impl_->command_router || !impl_->executor ||
       !impl_->http_client || !impl_->toolbox) {
     throw std::system_error{

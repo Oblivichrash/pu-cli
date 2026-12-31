@@ -11,11 +11,6 @@ namespace pu::config {
 
 class FileAgentLoader : public AgentLoader {
  public:
-  std::vector<AgentEntry> LoadAgents(const std::filesystem::path& config_path) override {
-    AgentEntry entry = LoadAgentConfig(config_path.string());
-    return {std::move(entry)};
-  }
-
   AgentEntry ReadAgent(const std::filesystem::path& config_path,
                        const std::string& name) override {
     AgentEntry entry = LoadAgentConfig(config_path.string());

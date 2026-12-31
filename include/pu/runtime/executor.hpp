@@ -5,11 +5,9 @@
 #include <cstdint>
 #include <system_error>
 
-#include "pu/core/cancellation.hpp"
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
 #include <condition_variable>
-#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -19,14 +17,19 @@
 
 #include <boost/json.hpp>
 
-#include "pu/config/agents.hpp"
+#include "pu/core/cancellation.hpp"
+#include "pu/core/security_policy.hpp"
+#include "pu/core/tool_types.hpp"
+#include "pu/llm/llm_types.hpp"
 #include "pu/products/profile.hpp"
-
-#include "pu/llm/llm_provider.hpp"
 #include "pu/runtime/tool_catalog.hpp"
-#include "pu/session/session.hpp"
 
 namespace pu {
+
+class Conversation;
+class LLMProvider;
+
+struct Continuation;
 
 enum class TurnOutcome {
   kCompleted,

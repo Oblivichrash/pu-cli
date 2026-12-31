@@ -5,7 +5,8 @@
 #include "pu/config/agents.hpp"
 
 #include <spdlog/spdlog.h>
-#include "pu/app/toolbox_context.hpp"
+#include <boost/json.hpp>
+#include "pu/runtime/toolbox_context.hpp"
 #include "tools/ask_dir_tool.hpp"
 #include "tools/bash.hpp"
 #include "tools/edit.hpp"
@@ -17,7 +18,7 @@
 
 namespace pu::app {
 
-void RegisterBuiltinTools(Toolbox& toolbox, ToolboxContext& ctx,
+void RegisterBuiltinTools(Toolbox& toolbox, runtime::ToolboxContext& ctx,
                           const config::AgentEntry& agent) {
   tools::Pager& pager = ctx.Pager();
   pager.SetBudget(agent.paging);
@@ -56,6 +57,47 @@ void RegisterBuiltinTools(Toolbox& toolbox, ToolboxContext& ctx,
     toolbox.RegisterTool(std::make_unique<tools::TranscribeTool>(
         agent.model_binding, agent.transcription, ctx.SharedHttp()));
   }
+}
+
+namespace {
+
+// Estimation context: definition schemas do not depend on live HTTP clients, a
+// turn's cancellation token, or delegation state, so `check` can reuse the exact
+// registration path without constructing a Runtime.
+class ToolDefinitionContext : public runtime::ToolboxContext {
+ public:
+  explicit ToolDefinitionContext(std::filesystem::path workspace)
+      : workspace_(std::move(workspace)) {}
+
+  tools::Pager& Pager() override { return pager_; }
+  std::filesystem::path WorkspaceRoot() const override { return workspace_; }
+  bool IsDelegated() const override { return false; }
+  CancellationToken TurnCancel() override { return CancellationToken::None(); }
+  std::shared_ptr<pu::http::HttpClient> SharedHttp() override { return nullptr; }
+
+ private:
+  std::filesystem::path workspace_;
+  tools::Pager pager_;
+};
+
+}  // namespace
+
+std::size_t BuiltinToolDefinitionTokens(const config::AgentEntry& agent,
+                                        const std::filesystem::path& workspace) {
+  Toolbox box;
+  ToolDefinitionContext ctx(workspace);
+  RegisterBuiltinTools(box, ctx, agent);
+
+  std::size_t chars = 0;
+  for (const auto& def : box.ToolDefinitions()) {
+    chars += boost::json::serialize(boost::json::value{
+                                        {"name", def.name},
+                                        {"description", def.description},
+                                        {"parameters", def.parameters},
+                                    })
+                 .size();
+  }
+  return (chars + 3) / 4;
 }
 
 }  // namespace pu::app

@@ -17,7 +17,7 @@
 
 #include <boost/json.hpp>
 
-#include "pu/app/toolbox_context.hpp"
+#include "pu/runtime/toolbox_context.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/runtime/command_context.hpp"
 #include "pu/runtime/executor.hpp"
@@ -49,14 +49,14 @@ class Pager;
 
 namespace pu {
 
-class Runtime : public ICommandContext, public pu::app::ToolboxContext {
+class Runtime : public ICommandContext, public runtime::ToolboxContext {
  public:
   ~Runtime();
 
   Runtime(const Runtime&) = delete;
   Runtime& operator=(const Runtime&) = delete;
-  Runtime(Runtime&&);
-  Runtime& operator=(Runtime&&);
+  Runtime(Runtime&&) = delete;
+  Runtime& operator=(Runtime&&) = delete;
 
   struct Options {
     std::filesystem::path workspace_root;
@@ -70,8 +70,8 @@ class Runtime : public ICommandContext, public pu::app::ToolboxContext {
 
   explicit Runtime(Options options);
 
-  // Collaborators are assembled by src/app/ and handed in; anything left null
-  // is created by Initialize(), so existing call sites keep working.
+  // Full dependency injection for tests and custom assembly; use
+  // app::BuildRuntime() for normal construction.
   Runtime(std::unique_ptr<AgentManager> agent_manager,
           std::unique_ptr<CommandRouter> command_router,
           std::unique_ptr<Executor> executor,
@@ -86,7 +86,7 @@ class Runtime : public ICommandContext, public pu::app::ToolboxContext {
   void SetHttpClient(std::shared_ptr<pu::http::HttpClient> http_client);
   void SetToolbox(std::unique_ptr<Toolbox> toolbox);
   void SetAgentLoader(std::unique_ptr<config::AgentLoader> agent_loader);
-  void SetBuiltinToolRegistrar(std::function<void(Toolbox&, pu::app::ToolboxContext&, const config::AgentEntry&)> registrar);
+  void SetBuiltinToolRegistrar(std::function<void(Toolbox&, runtime::ToolboxContext&, const config::AgentEntry&)> registrar);
 
   void SetWorkspaceRoot(std::filesystem::path root);
   void SetEphemeral(bool ephemeral = true);

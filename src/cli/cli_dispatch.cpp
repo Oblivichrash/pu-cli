@@ -168,7 +168,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
   }
 
-  pu::Runtime runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
+  auto runtime = pu::app::BuildRuntime(pu::Runtime::Options{});
 
   if (vm.count("directory") > 0) {
     const std::string dir = vm["directory"].as<std::string>();
@@ -176,21 +176,21 @@ int RunCommandLine(int argc, char* argv[]) {
     if (!std::filesystem::is_directory(dir, ec)) {
       return usage_error("--directory is not a directory: " + dir);
     }
-    runtime.SetWorkspaceRoot(std::filesystem::absolute(dir, ec));
+    runtime->SetWorkspaceRoot(std::filesystem::absolute(dir, ec));
   }
 
-  pu::SetWorkspaceRoot(runtime.WorkspaceRoot());
+  pu::SetWorkspaceRoot(runtime->WorkspaceRoot());
 
   const auto asks_nothing_about_the_table = cmd == "check" || cmd == "setup" || cmd == "models" ||
                                             cmd == "probe" || cmd == "sse";
   if (!asks_nothing_about_the_table && pu::platform::StdinIsTerminal() &&
       pu::config::FindConfigPath().empty()) {
     const std::optional<pu::config::SetupChoice> choice =
-        pu::cli::RunSetupWizard(runtime.WorkspaceRoot());
+        pu::cli::RunSetupWizard(runtime->WorkspaceRoot());
     if (!choice) return status::kInterrupted;
     try {
       const std::string written =
-          pu::config::WriteSetupConfig(*choice, runtime.WorkspaceRoot().string());
+          pu::config::WriteSetupConfig(*choice, runtime->WorkspaceRoot().string());
       std::cerr << "\nWrote " << written << "\n\n";
     } catch (const std::exception& e) {
       std::cerr << "Could not write the configuration: " << e.what() << "\n";
@@ -220,7 +220,7 @@ int RunCommandLine(int argc, char* argv[]) {
           attachments.push_back(path);
         }
       }
-      return pu::cli::RunAsk(prompt, runtime, vm.count("show-usage") > 0, attachments);
+      return pu::cli::RunAsk(prompt, *runtime, vm.count("show-usage") > 0, attachments);
     }
 
     if (cmd == "delegate") {
@@ -229,7 +229,7 @@ int RunCommandLine(int argc, char* argv[]) {
       if (!vm.count("prompt") || vm["prompt"].as<std::string>().empty()) {
         return usage_error("prompt required for delegate command");
       }
-      return pu::cli::RunDelegate(to, vm["prompt"].as<std::string>(), runtime,
+      return pu::cli::RunDelegate(to, vm["prompt"].as<std::string>(), *runtime,
                                   vm.count("show-usage") > 0);
     }
 
@@ -241,7 +241,7 @@ int RunCommandLine(int argc, char* argv[]) {
           first.push_back(path);
         }
       }
-      return pu::cli::RunChat(runtime, first);
+      return pu::cli::RunChat(*runtime, first);
     }
 
     if (cmd == "models") {
@@ -264,16 +264,16 @@ int RunCommandLine(int argc, char* argv[]) {
         }
         shape = pu::cli::ModelShape::kDescribe;
         return DispatchModels(OptionOr(vm, "product", ""), describe, shape, "",
-                              vm.count("verify") > 0, runtime);
+                              vm.count("verify") > 0, *runtime);
       }
       if (!entry.empty()) shape = pu::cli::ModelShape::kEntry;
       return DispatchModels(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""), shape,
-                            entry, vm.count("verify") > 0, runtime);
+                            entry, vm.count("verify") > 0, *runtime);
     }
 
     if (cmd == "agents") {
-      return pu::cli::WithInitializedRuntime(runtime, [&] {
-        return pu::cli::RunAgents(runtime, vm.count("json") > 0);
+      return pu::cli::WithInitializedRuntime(*runtime, [&] {
+        return pu::cli::RunAgents(*runtime, vm.count("json") > 0);
       });
     }
 
@@ -288,7 +288,7 @@ int RunCommandLine(int argc, char* argv[]) {
     }
 
     if (cmd == "check") {
-      return pu::cli::RunCheck(OptionOr(vm, "config", ""), runtime.WorkspaceRoot());
+      return pu::cli::RunCheck(OptionOr(vm, "config", ""), runtime->WorkspaceRoot());
     }
 
     if (cmd == "setup") {
@@ -297,11 +297,11 @@ int RunCommandLine(int argc, char* argv[]) {
         pu::InitLogging(level ? level : "");
       }
       const std::optional<pu::config::SetupChoice> choice =
-          pu::cli::RunSetupWizard(runtime.WorkspaceRoot());
+          pu::cli::RunSetupWizard(runtime->WorkspaceRoot());
       if (!choice) return 1;
       try {
         const std::string written =
-            pu::config::WriteSetupConfig(*choice, runtime.WorkspaceRoot().string());
+            pu::config::WriteSetupConfig(*choice, runtime->WorkspaceRoot().string());
         spdlog::info("setup wrote {}", written);
         std::cout << "Wrote " << written << "\n";
       } catch (const std::exception& e) {
@@ -316,14 +316,14 @@ int RunCommandLine(int argc, char* argv[]) {
       return DispatchProbe(OptionOr(vm, "product", ""), OptionOr(vm, "model", ""),
                            OptionOr(vm, "prompt", "Say the single word: pong"),
                            OptionOr(vm, "out", "./provider-probes"),
-                           vm.count("no-save") == 0, vm.count("listing") > 0, runtime);
+                           vm.count("no-save") == 0, vm.count("listing") > 0, *runtime);
     }
 
     if (cmd == "serve") {
       const auto listen = pu::config::ResolveListenOptions(
           OptionalOption(vm, "bind"), OptionalOption(vm, "port"), EnvOr("PU_SERVE_BIND"),
           EnvOr("PU_SERVE_PORT"), pu::config::FindServeOptions());
-      return pu::serve::RunServer(listen.bind, listen.port, runtime);
+      return pu::serve::RunServer(listen.bind, listen.port, *runtime);
     }
 
     std::cerr << "Unknown command: " << cmd << "\n\n" << all << "\n";

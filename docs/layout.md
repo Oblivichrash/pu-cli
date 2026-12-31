@@ -49,7 +49,7 @@ Each module has its own `CMakeLists.txt` listing sources by hand; the root CMake
 | `pu_tool_voice` | `pu_core`, `pu_llm`, `pu_config` | the `speak` and `transcribe` tools |
 | `pu_tools` | `pu_session`, `pu_tool_web_search`, `pu_tool_voice` | built-in tools, policy and the pager their results are read through |
 | `pu_runtime` | `pu_session`, `pu_mcp`, `pu_tools` | turn execution and command routing |
-| `pu_app` | `pu_runtime` | composition root: assembles `AgentManager`, `CommandRouter`, `Executor`, `HttpClient` into one `Runtime` |
+| `pu_app` | `pu_runtime`, `pu_tools`, `pu_core` | composition root: `BuildRuntime` owns one `Runtime` and assembles its collaborators, `RegisterBuiltinTools` registers concrete built-in tools |
 | `pu_serve` | `pu_runtime` | Web API and page serving |
 | `pu_cli` | `pu_serve`, `pu_app` | human-facing commands and output |
 

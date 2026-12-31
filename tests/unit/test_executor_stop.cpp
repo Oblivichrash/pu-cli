@@ -3,6 +3,7 @@
 #include "tests/mocks/sync_llm.hpp"
 
 #include "pu/session/message.hpp"
+#include "pu/session/session.hpp"
 #include "tools/tool.hpp"
 #include "tools/toolbox.hpp"
 #include "core/error.hpp"

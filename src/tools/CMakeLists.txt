@@ -1,6 +1,5 @@
 add_library(pu_tools STATIC
     ask_dir_tool.cpp
-    builtin_tools.cpp
     bash.cpp
     edit.cpp
     policy.cpp

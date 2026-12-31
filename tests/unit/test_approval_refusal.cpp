@@ -9,6 +9,7 @@
 #include <string>
 
 #include "pu/runtime/executor.hpp"
+#include "pu/config/agents.hpp"
 #include "pu/core/tool_result.hpp"
 #include "tools/paging.hpp"
 #include "tools/bash.hpp"

@@ -7,8 +7,10 @@
 
 #include "core/logging.hpp"
 #include "core/platform.hpp"
+#include "pu/llm/llm_provider.hpp"
 #include "pu/llm/projection.hpp"
 #include "pu/runtime/tool_catalog.hpp"
+#include "pu/session/session.hpp"
 
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/use_future.hpp>

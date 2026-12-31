@@ -4,11 +4,12 @@ How one `Runtime` instance is built, stopped, and shared between the CLI and `pu
 
 ## Runtime Lifecycle & Dependency Injection
 
-`Runtime` is not a singleton; `main()` constructs one instance and owns its collaborators as `unique_ptr` members:
+`Runtime` is not a singleton; `app::BuildRuntime()` (`src/app/runtime_assembler.cpp`) returns a `std::unique_ptr<Runtime>` that owns its collaborators, while `CommandRouter` keeps an `ICommandContext&` back to that stable `Runtime`. `Runtime` is neither copyable nor movable:
 
 | Method | Responsibility |
 |---|---|
-| `Initialize(config_path)` | Loads `agents.json` (`./.pu/` or `~/.pu/`), restores `<workspace>/.pu/session.json` if present. All collaborators (`AgentManager`, `Executor`, `CommandRouter`, `HttpClient`, `Toolbox`) must be assembled before `Initialize()`; `Initialize()` creates none of them. |
+| `Initialize(config_path)` | Loads `agents.json` (`./.pu/` or `~/.pu/`), restores `<workspace>/.pu/session.json` if present. All collaborators (`AgentManager`, `Executor`, `CommandRouter`, `HttpClient`, `Toolbox`) must be assembled before `Initialize()`; `Initialize()` creates none of them except a default
+`JsonSessionStore` when no store was injected. |
 | `ProcessInput(input, ...)` | Blocking adapter over `ProcessInputAsync`; runs the same command/message path and saves the session on the caller's `io_context` |
 | `Shutdown()` | Saves `<workspace>/.pu/session.json` |
 | `SwitchAgent(agent)` | Updates the active agent and rebuilds the toolbox |

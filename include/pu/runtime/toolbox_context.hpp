@@ -13,7 +13,7 @@ class Pager;
 
 }  // namespace pu::tools
 
-namespace pu::app {
+namespace pu::runtime {
 
 // Narrow contract the toolbox assembler needs from a Runtime: pager, workspace,
 // delegation flag, cancellation token, and shared HTTP client. Runtime
@@ -28,4 +28,4 @@ struct ToolboxContext {
   virtual std::shared_ptr<pu::http::HttpClient> SharedHttp() = 0;
 };
 
-}  // namespace pu::app
+}  // namespace pu::runtime

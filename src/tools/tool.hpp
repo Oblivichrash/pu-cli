@@ -19,7 +19,7 @@ class Tool {
   virtual std::string Execute(const boost::json::value& args, ToolContext& ctx) = 0;
 
   // A turn's cancellation token; tools that can be cancelled override this.
-  virtual void SetCancellationToken(CancellationToken token) {}
+  virtual void SetCancellationToken(CancellationToken /*token*/) {}
 };
 
 }  // namespace pu

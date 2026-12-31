@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <memory>
+#include <cstddef>
+#include <filesystem>
 
-#include "pu/app/toolbox_context.hpp"
+#include "pu/runtime/toolbox_context.hpp"
 
 namespace pu {
 
@@ -21,7 +22,12 @@ namespace pu::app {
 
 // MCP registration stays in Runtime::RebuildToolbox (needs live MCP clients);
 // this is the only place that knows which concrete class backs each built-in tool.
-void RegisterBuiltinTools(Toolbox& toolbox, ToolboxContext& ctx,
+void RegisterBuiltinTools(Toolbox& toolbox, runtime::ToolboxContext& ctx,
                           const config::AgentEntry& agent);
+
+// Approximate token cost of the same built-in tool definitions `check` reports.
+// MCP tools connect at run time and are not counted.
+std::size_t BuiltinToolDefinitionTokens(const config::AgentEntry& agent,
+                                        const std::filesystem::path& workspace);
 
 }  // namespace pu::app
