@@ -180,7 +180,7 @@ class AbortingLLM : public pu::tests::SyncLLM {
     if (request.on_output) request.on_output(TextOutputEvent("half an answer", true));
     if (request.on_output) request.on_output(ReasoningOutputEvent(reasoning_, true));
     if (request.cancel_token && request.cancel_token.IsCancelled()) {
-      throw std::system_error(core::make_error_code(core::errc::cancelled));
+      throw std::system_error(pu::core::make_error_code(pu::core::errc::cancelled));
     }
     return {};
   }

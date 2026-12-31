@@ -29,5 +29,4 @@ target_link_libraries(pu_product_registry PUBLIC
     pu_product_workbuddy
     pu_product_llamacpp
     pu_product_anthropic
-    pu_llm
 )

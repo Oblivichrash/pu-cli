@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "config/os_reason.hpp"
-#include "pu/config/error.hpp"
+#include "core/error.hpp"
 #include "core/error.hpp"
 #include <system_error>
 #include "config/agent_setup.hpp"

@@ -10,7 +10,7 @@
 
 #include "pu/config/agents.hpp"
 #include "pu/llm/llm_types.hpp"
-#include "pu/runtime/tool_catalog.hpp"
+#include "pu/core/tool_catalog.hpp"
 #include "tools/tool.hpp"
 
 namespace pu::mcp {
@@ -21,7 +21,7 @@ class McpClient;
 
 namespace pu {
 
-class Toolbox : public pu::runtime::ToolCatalog {
+class Toolbox : public pu::core::ToolCatalog {
  public:
   void Clear();
   bool RegisterTool(std::unique_ptr<Tool> tool);

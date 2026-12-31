@@ -7,8 +7,8 @@
 #include "pu/core/http_client.hpp"
 #include "pu/core/json.hpp"
 #include "core/text.hpp"
-#include "pu/llm/auth.hpp"
-#include "pu/llm/error.hpp"
+#include "pu/core/auth.hpp"
+#include "pu/core/provider_error.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"
 
@@ -108,7 +108,7 @@ inline boost::json::value ParseListing(const std::string& url, http::HttpClient&
   if (body.empty()) return nullptr;
   std::optional<boost::json::value> parsed = json::TryParse(body);
   if (!parsed) {
-    throw std::system_error{llm::errc::bad_response,
+    throw std::system_error{core::provider_errc::bad_response,
                             "Model listing from " + url + " does not parse as JSON"};
   }
   return std::move(*parsed);
@@ -208,7 +208,7 @@ inline std::vector<ModelEntry> ReadFlat(const boost::json::value& parsed,
     }
   }
   if (!container) {
-    throw std::system_error{llm::errc::bad_response,
+    throw std::system_error{core::provider_errc::bad_response,
                             "Model listing from " + url + " carries no \"" + shape.container +
                                 "\" array; its top-level keys were: " + TopLevelKeys(parsed)};
   }
@@ -254,9 +254,9 @@ inline std::vector<ModelEntry> ReadFlat(const boost::json::value& parsed,
 inline boost::json::value FetchListing(std::string_view url, const std::string& api_key,
                                        const std::vector<std::string>& headers,
                                        http::HttpClient& http,
-                                       const llm::AuthSpec& auth = llm::BearerAuth()) {
+                                       const core::AuthSpec& auth = core::BearerAuth()) {
   std::vector<std::string> all = headers;
-  const std::vector<std::string> auth_headers = llm::AuthHeaders(auth, api_key);
+  const std::vector<std::string> auth_headers = core::AuthHeaders(auth, api_key);
   all.insert(all.end(), auth_headers.begin(), auth_headers.end());
   return ParseListing(std::string(url), http, all);
 }

@@ -6,8 +6,6 @@
 #include "products/workbuddy/catalog.hpp"
 #include "products/workbuddy/payload.hpp"
 
-#include "pu/llm/model_factory.hpp"
-
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -59,7 +57,7 @@ std::vector<std::string> ListingHeaders() {
 
 // What one of this product's own business codes says became of the request. The
 // table is the product's; nothing outside src/products reads it.
-llm::errc BusinessKind(std::string_view code) {
+core::provider_errc BusinessKind(std::string_view code) {
   static constexpr std::string_view kRepeatable[] = {
       "14003", "6001", "6002", "6005", "6006", "6020",
   };
@@ -70,10 +68,10 @@ llm::errc BusinessKind(std::string_view code) {
   const auto named = [&](const auto& table) {
     return std::find(std::begin(table), std::end(table), code) != std::end(table);
   };
-  if (named(kContextOverflow)) return llm::errc::request_too_large;
-  if (named(kRefusal)) return llm::errc::provider_refused;
-  if (named(kRepeatable)) return llm::errc::upstream_busy;
-  return llm::errc{};
+  if (named(kContextOverflow)) return core::provider_errc::request_too_large;
+  if (named(kRefusal)) return core::provider_errc::provider_refused;
+  if (named(kRepeatable)) return core::provider_errc::upstream_busy;
+  return core::provider_errc{};
 }
 
 class WorkBuddyRouteAdapter final : public products::RouteAdapter {
@@ -86,8 +84,8 @@ class WorkBuddyRouteAdapter final : public products::RouteAdapter {
     return ::pu::products::ListingHeaders();
   }
 
-  llm::RequestStyle MakeRequestStyle(std::string_view conversation_id) const override {
-    llm::RequestStyle style;
+  core::RequestStyle MakeRequestStyle(std::string_view conversation_id) const override {
+    core::RequestStyle style;
     for (const std::string_view line : kRequestHeaders) style.static_headers.emplace_back(line);
     style.turn_headers = &TurnHeaders;
     style.conversation_id = std::string(conversation_id);
@@ -114,7 +112,7 @@ class WorkBuddyRouteAdapter final : public products::RouteAdapter {
     NormalizeWorkBuddyRequest(body);
   }
 
-  llm::errc ClassifyError(std::string_view native_code) const override {
+  core::provider_errc ClassifyError(std::string_view native_code) const override {
     return BusinessKind(native_code);
   }
 

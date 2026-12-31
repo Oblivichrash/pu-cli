@@ -37,7 +37,7 @@ class ShapeModelLister final : public ModelLister, public CatalogueTargetProvide
     ReasoningDialect dialect = NoneEffortDialect(true);
     UrlBuilder url;
     HeadersBuilder headers;
-    llm::AuthSpec auth = llm::BearerAuth();
+    core::AuthSpec auth = core::BearerAuth();
     Parser parser;
   };
 

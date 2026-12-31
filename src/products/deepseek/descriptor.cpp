@@ -27,7 +27,7 @@ std::unique_ptr<products::ModelLister> MakeDeepSeekMessagesLister(
         return origin + "/v1/models";
       },
       .headers = {},
-      .auth = llm::BearerAuth(),
+      .auth = core::BearerAuth(),
       .parser = {},
   });
 }

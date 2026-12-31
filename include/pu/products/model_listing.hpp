@@ -11,7 +11,7 @@
 #include <boost/json.hpp>
 
 #include "pu/core/http_client.hpp"
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 #include "pu/products/reasoning.hpp"
 
 namespace pu::products {
@@ -63,7 +63,7 @@ struct CatalogShape {
 struct ListingTarget {
   std::string url;
   CatalogShape shape;
-  llm::AuthSpec auth = llm::BearerAuth();
+  core::AuthSpec auth = core::BearerAuth();
 };
 
 struct ModelBinding;

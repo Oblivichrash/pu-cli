@@ -10,7 +10,7 @@
 #include "core/logging.hpp"
 #include "pu/llm/llm_provider.hpp"
 #include "pu/llm/model_factory.hpp"
-#include "pu/config/error.hpp"
+#include "core/error.hpp"
 #include <system_error>
 
 #include <catch2/catch_test_macros.hpp>

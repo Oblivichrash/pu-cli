@@ -63,7 +63,7 @@ std::vector<products::ModelEntry> ReadWorkBuddyCatalog(const boost::json::value&
     }
   }
   if (payload == nullptr) {
-    throw std::system_error{llm::errc::bad_response,
+    throw std::system_error{core::provider_errc::bad_response,
                             "Model listing from " + url +
                                 " carries no \"data\" object; its top-level keys were: " +
                                 TopLevelKeys(parsed)};
@@ -119,7 +119,7 @@ std::unique_ptr<products::ModelLister> MakeWorkBuddyLister(
       .dialect = WorkBuddyEffortDialect(),
       .url = [](const std::string& address) { return WorkBuddyCatalogUrl(address); },
       .headers = [headers = std::move(headers)](const std::string&) { return headers; },
-      .auth = llm::BearerAuth(),
+      .auth = core::BearerAuth(),
       .parser = [](const boost::json::value& parsed, const std::string& url,
                    const CatalogShape&, const ReasoningDialect&) {
         return ReadWorkBuddyCatalog(parsed, url);

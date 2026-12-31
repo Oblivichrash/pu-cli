@@ -51,7 +51,7 @@ std::unique_ptr<products::ModelLister> MakeNimMessagesLister(
           .dialect = std::move(dialect),
           .url = [](const std::string& address) { return address + "/v1/models"; },
           .headers = {},
-          .auth = llm::AnthropicAuth(),
+          .auth = core::AnthropicAuth(),
           .parser = {},
       });
 }

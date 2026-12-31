@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "pu/products/product.hpp"
 
-#include "pu/llm/protocol_spec.hpp"
-
 #include "pu/products/model_binding.hpp"
 #include "core/text.hpp"
 
@@ -15,17 +13,17 @@
 namespace pu::products {
 
 std::span<const std::string_view> ProtocolNames() {
-  static const std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> names = [] {
-    std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> out{};
-    const std::span<const llm::ProtocolSpec> protocols = llm::ProtocolSpecs();
-    for (std::size_t i = 0; i < out.size(); ++i) out[i] = protocols[i].name;
-    return out;
-  }();
+  static const std::array<std::string_view, static_cast<std::size_t>(kProtocolCount)> names = {
+      "chat-completions",
+      "ollama-native",
+      "messages",
+      "responses",
+  };
   return names;
 }
 
 std::string_view ProtocolName(Protocol protocol) {
-  return llm::ProtocolSpecs()[static_cast<std::size_t>(protocol)].name;
+  return ProtocolNames()[static_cast<std::size_t>(protocol)];
 }
 
 std::optional<Protocol> ParseProtocol(std::string_view name) {

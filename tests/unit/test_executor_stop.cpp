@@ -137,7 +137,7 @@ TEST_CASE("A cancelled turn keeps the reasoning and text it already emitted, in 
       request.on_output(ReasoningOutputEvent(" second thought", true));
       request.on_output(TextOutputEvent("partial answer", true));
       cancel_src_.Request();
-      throw std::system_error{core::errc::cancelled};
+      throw std::system_error{pu::core::errc::cancelled};
     }
 
     explicit StreamingLLM(CancellationSource cancel) : cancel_src_(std::move(cancel)) {}

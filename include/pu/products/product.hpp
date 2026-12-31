@@ -25,7 +25,7 @@ class RouteAdapter;
 
 }  // namespace pu
 
-namespace pu::llm {
+namespace core {
 struct AuthSpec;
 }
 
@@ -105,7 +105,7 @@ struct RouteSpec {
   ReasoningControl reasoning_control = ReasoningControl::kNone;
   UsageShape usage_shape{};
   std::optional<bool> server_state;
-  std::optional<llm::AuthSpec> auth;
+  std::optional<core::AuthSpec> auth;
 };
 
 std::string DefaultAddressFor(ProductId id, std::optional<Protocol> protocol = std::nullopt);

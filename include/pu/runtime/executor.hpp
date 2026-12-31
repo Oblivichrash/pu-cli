@@ -22,7 +22,7 @@
 #include "pu/core/tool_types.hpp"
 #include "pu/llm/llm_types.hpp"
 #include "pu/products/profile.hpp"
-#include "pu/runtime/tool_catalog.hpp"
+#include "pu/core/tool_catalog.hpp"
 
 namespace pu {
 
@@ -154,14 +154,14 @@ class Executor {
 
   struct Turn {
     LLMProvider* provider = nullptr;
-    runtime::ToolCatalog* tool_catalog = nullptr;
+    core::ToolCatalog* tool_catalog = nullptr;
     OutputCallback output_callback = nullptr;
     CancellationToken cancel_token = CancellationToken::None();
     CancellationToken command_stop_token = CancellationToken::None();
     Continuation* continuation = nullptr;
     std::string endpoint_fingerprint = "";
 
-    static Turn For(LLMProvider& provider, runtime::ToolCatalog& tool_catalog) {
+    static Turn For(LLMProvider& provider, core::ToolCatalog& tool_catalog) {
       Turn turn;
       turn.provider = &provider;
       turn.tool_catalog = &tool_catalog;

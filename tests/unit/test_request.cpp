@@ -209,11 +209,11 @@ namespace {
 
 std::string PageJson(const std::string& source, const std::string& buffer,
                      const std::string& text, std::size_t rank) {
-  core::Verdict verdict;
+  pu::core::Verdict verdict;
   verdict.command = "seq 1 3";
   verdict.ok = true;
 
-  core::Extent extent;
+  pu::core::Extent extent;
   extent.lines = 3;
   extent.bytes = text.size();
   extent.retained = 3;

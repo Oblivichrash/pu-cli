@@ -9,8 +9,9 @@
 #include <boost/json.hpp>
 
 #include "pu/core/cost.hpp"
-#include "pu/llm/error.hpp"
-#include "pu/llm/llm_types.hpp"
+#include "pu/core/content.hpp"
+#include "pu/core/provider_error.hpp"
+#include "pu/core/request_style.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/profile.hpp"
 #include "pu/products/reasoning.hpp"
@@ -23,7 +24,7 @@ class RouteAdapter {
 
   virtual std::unique_ptr<ModelLister> MakeListing() const = 0;
   virtual std::vector<std::string> ListingHeaders() const { return {}; }
-  virtual llm::RequestStyle MakeRequestStyle(std::string_view conversation_id) const {
+  virtual core::RequestStyle MakeRequestStyle(std::string_view conversation_id) const {
     (void)conversation_id;
     return {};
   }
@@ -34,9 +35,9 @@ class RouteAdapter {
       const ModelProfile& profile) const = 0;
 
   virtual void AdaptWireRequest(boost::json::value& body) const { (void)body; }
-  virtual llm::errc ClassifyError(std::string_view native_code) const {
+  virtual core::provider_errc ClassifyError(std::string_view native_code) const {
     (void)native_code;
-    return llm::errc{};
+    return core::provider_errc{};
   }
   // Whether this product's own HTTP failure says the continuation handle was
   // refused. The rule belongs to the product; the generic layer only hands over

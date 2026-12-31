@@ -6,6 +6,7 @@
 #include "llm/transcribe.hpp"
 #include "pu/products/model_binding.hpp"
 #include "pu/products/product.hpp"
+#include "pu/config/agents.hpp"
 
 #include <algorithm>
 #include <cstring>

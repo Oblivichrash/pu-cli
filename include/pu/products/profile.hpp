@@ -8,8 +8,9 @@
 
 #include <boost/json.hpp>
 
+#include "pu/core/content.hpp"
 #include "pu/core/tool_types.hpp"
-#include "pu/llm/llm_types.hpp"
+#include "pu/core/request_style.hpp"
 #include "pu/products/model_listing.hpp"
 #include "pu/products/reasoning.hpp"
 

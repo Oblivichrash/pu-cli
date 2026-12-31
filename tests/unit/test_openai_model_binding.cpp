@@ -20,8 +20,8 @@ namespace {
 
 using Harness = ProviderHarness<ChatCompletionsProvider, ChatCompletionsProvider::Config>;
 
-core::RetryPolicy ImmediatePolicy(int attempts = 3) {
-  core::RetryPolicy policy;
+pu::core::RetryPolicy ImmediatePolicy(int attempts = 3) {
+  pu::core::RetryPolicy policy;
   policy.max_attempts = attempts;
   policy.initial_delay = std::chrono::milliseconds{0};
   policy.max_delay = std::chrono::milliseconds{0};

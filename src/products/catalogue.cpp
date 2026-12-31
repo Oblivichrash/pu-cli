@@ -19,7 +19,7 @@ std::string AppendPath(const std::string& address, const CatalogShape& shape) {
 
 ShapeModelLister::Options StockOptions(const CatalogShape& shape,
                                        ReasoningDialect dialect,
-                                       llm::AuthSpec auth = llm::BearerAuth()) {
+                                       core::AuthSpec auth = core::BearerAuth()) {
   return ShapeModelLister::Options{
       .shape = shape,
       .dialect = std::move(dialect),
@@ -126,7 +126,7 @@ std::unique_ptr<ModelLister> MakeOpenAICompatibleLister(ReasoningDialect dialect
 
 std::unique_ptr<ModelLister> MakeMessagesLister(ReasoningDialect dialect) {
   return std::make_unique<ShapeModelLister>(
-      StockOptions(CompatibleCatalogShape(), std::move(dialect), llm::AnthropicAuth()));
+      StockOptions(CompatibleCatalogShape(), std::move(dialect), core::AnthropicAuth()));
 }
 
 std::unique_ptr<ModelLister> MakeNimLister(ReasoningDialect dialect) {

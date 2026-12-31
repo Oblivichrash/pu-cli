@@ -3,7 +3,7 @@
 #include "pu/core/retry.hpp"
 #include "llm/upstream_failure.hpp"
 
-#include "pu/config/error.hpp"
+#include "core/error.hpp"
 #include "core/error.hpp"
 #include "pu/llm/error.hpp"
 #include "tests/mocks/provider_harness.hpp"
@@ -49,9 +49,9 @@ Harness ChatHarness() {
 }  // namespace
 
 TEST_CASE("The timeout condition is recognized across categories", "[retry]") {
-  REQUIRE(IsTimeout(make_error_code(core::errc::timed_out)));
+  REQUIRE(IsTimeout(make_error_code(pu::core::errc::timed_out)));
   REQUIRE(IsTimeout(boost::system::error_code(boost::beast::error::timeout)));
-  REQUIRE_FALSE(IsTimeout(make_error_code(core::errc::cancelled)));
+  REQUIRE_FALSE(IsTimeout(make_error_code(pu::core::errc::cancelled)));
 }
 
 TEST_CASE("DelayBeforeNextAttempt backs off exponentially until the ceiling", "[retry]") {
