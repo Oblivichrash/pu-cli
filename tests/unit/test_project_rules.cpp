@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -208,6 +209,146 @@ TEST_CASE("every implementation source is named by a CMake target", "[rules][cma
   CHECK(missing.empty());
 }
 
+
+TEST_CASE("modules link only the modules the layout declares", "[rules][modules]") {
+  // The edge table in docs/layout.md. A module may reach down the graph and
+  // nowhere else; the linker enforces the edges, so this asserts the table and
+  // the CMake files still agree, which is what a reader trusts.
+  const std::map<std::string, std::set<std::string>> kAllowed{
+      {"pu_core", {}},
+      {"pu_product_registry", {"pu_core"}},
+      {"pu_llm", {"pu_core", "pu_product_registry"}},
+      {"pu_config", {"pu_product_registry", "pu_core"}},
+      {"pu_session", {"pu_config", "pu_llm", "pu_product_registry", "pu_core"}},
+      {"pu_mcp", {"pu_core", "pu_config"}},
+      {"pu_tool_web_search", {"pu_core"}},
+      {"pu_tool_voice", {"pu_core", "pu_llm", "pu_config"}},
+      {"pu_tools",
+       {"pu_session", "pu_config", "pu_tool_web_search", "pu_tool_voice", "pu_core"}},
+      {"pu_runtime", {"pu_session", "pu_mcp", "pu_tools", "pu_core"}},
+      {"pu_app", {"pu_runtime", "pu_tools", "pu_core"}},
+      {"pu_serve", {"pu_runtime", "pu_llm", "pu_product_registry", "pu_core"}},
+      {"pu_cli", {"pu_serve", "pu_app", "pu_core"}},
+  };
+
+  const std::regex kTargetLink{R"(target_link_libraries\((\w+)\s+([^)]*)\))"};
+  const std::regex kPublic{R"(\b(PUBLIC|INTERFACE)\b)"};
+  const std::regex kTarget{R"(\b(pu_[a-z_0-9]+)\b)"};
+
+  std::vector<std::string> undeclared;
+  for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
+    if (!entry.is_regular_file() || entry.path().filename() != "CMakeLists.txt") continue;
+    const std::string text = ReadFile(entry.path());
+    for (std::sregex_iterator it(text.begin(), text.end(), kTargetLink), end; it != end; ++it) {
+      const std::string linker = (*it)[1].str();
+      if (linker.starts_with("pu_product_")) continue;  // one library per product
+      if (linker == "pu_public_headers") continue;      // an interface target
+      const auto allowed = kAllowed.find(linker);
+      INFO("module " << linker << " is not in the layout edge table");
+      REQUIRE(allowed != kAllowed.end());
+      std::string rest = (*it)[2].str();
+      // Private links are implementation details; only the public closure is
+      // the contract a module above may rely on.
+      std::smatch scope;
+      if (!std::regex_search(rest, scope, kPublic)) continue;
+      rest = rest.substr(static_cast<std::size_t>(scope.position()));
+      for (std::sregex_iterator t(rest.begin(), rest.end(), kTarget), tend; t != tend; ++t) {
+        const std::string target = (*t)[1].str();
+        if (target == linker || target.starts_with("pu_product_")) continue;
+        if (target == "pu_public_headers") continue;  // an interface target
+        if (allowed->second.count(target) == 0) {
+          undeclared.push_back(linker + " -> " + target);
+        }
+      }
+    }
+  }
+
+  INFO("undeclared module edges: " << [&] {
+    std::string joined;
+    for (const std::string& name : undeclared) joined += name + "; ";
+    return joined;
+  }());
+  CHECK(undeclared.empty());
+}
+
+TEST_CASE("an include of a module header names a module the file's target links",
+          "[rules][modules]") {
+  // core/ is the leaf every module may read, so an include of it is never an
+  // upward edge. Anything else must be a module the including target links.
+  const std::regex kInclude{R"(#include\s+"pu/([a-z_]+)/)"};
+  const std::regex kTargetLink{R"(target_link_libraries\((\w+)\s+([^)]*)\))"};
+  const std::regex kTarget{R"(\b(pu_[a-z_0-9]+)\b)"};
+
+  std::vector<std::string> offenders;
+  for (const auto& entry : fs::recursive_directory_iterator(kSourceDir / "src")) {
+    if (!entry.is_regular_file()) continue;
+    if (entry.path().extension() != ".cpp" && entry.path().extension() != ".hpp") continue;
+    const std::string text = ReadFile(entry.path());
+
+    // The module a file belongs to is the one whose CMake lists it.
+    fs::path owner_dir = entry.path().parent_path();
+    std::string owner;
+    while (owner_dir != kSourceDir && owner.empty()) {
+      const fs::path cmake = owner_dir / "CMakeLists.txt";
+      if (fs::exists(cmake)) {
+        const std::string listing = ReadFile(cmake);
+        if (listing.find(entry.path().filename().string()) != std::string::npos) owner = ReadFile(cmake);
+      }
+      owner_dir = owner_dir.parent_path();
+    }
+    if (owner.empty()) continue;
+    std::smatch declared;
+    REQUIRE(std::regex_search(owner, declared, kTarget));
+    const std::string linker = declared[1].str();
+    // A module may read what it links and, transitively, what those link:
+    // PUBLIC links are a closure, and a header a module already reaches through
+    // its own dependencies is not an upward edge.
+    std::map<std::string, std::set<std::string>> edges;
+    for (const auto& other : fs::recursive_directory_iterator(kSourceDir / "src")) {
+      if (!other.is_regular_file() || other.path().filename() != "CMakeLists.txt") continue;
+      const std::string listing = ReadFile(other.path());
+      for (std::sregex_iterator it(listing.begin(), listing.end(), kTargetLink), end; it != end; ++it) {
+        const std::string linked = (*it)[2].str();
+        for (std::sregex_iterator t(linked.begin(), linked.end(), kTarget), tend; t != tend; ++t) {
+          if ((*t)[1].str() == "pu_public_headers") continue;
+          edges[(*it)[1].str()].insert((*t)[1].str());
+        }
+      }
+    }
+    std::set<std::string> reachable;
+    std::vector<std::string> frontier{linker};
+    while (!frontier.empty()) {
+      const std::string current = frontier.back();
+      frontier.pop_back();
+      for (const std::string& next : edges[current]) {
+        if (reachable.insert(next).second) frontier.push_back(next);
+      }
+    }
+    reachable.insert(linker);
+
+    const std::string relative = entry.path().lexically_relative(kSourceDir).generic_string();
+    for (std::sregex_iterator it(text.begin(), text.end(), kInclude), end; it != end; ++it) {
+      const std::string module = (*it)[1].str();
+      // core/ is the leaf: every module may read it, so an include of it is
+      // never an upward edge. products/ and llm/ are one static library each
+      // plus the registry.
+      if (module == "core") continue;
+      const std::string linked =
+          module == "products" ? "pu_product_registry" : "pu_" + module;
+      if (reachable.count(linked) == 0) {
+        offenders.push_back(relative + " includes pu/" + module + "/ without linking " +
+                            linked);
+      }
+    }
+  }
+
+  INFO("upward includes: " << [&] {
+    std::string joined;
+    for (const std::string& name : offenders) joined += name + "; ";
+    return joined;
+  }());
+  CHECK(offenders.empty());
+}
 
 TEST_CASE("product facts do not leak into shared protocol code", "[rules][products]") {
   const std::regex kProductBranch{R"(ProductId::k[A-Z]\w+)"};
