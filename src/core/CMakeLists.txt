@@ -1,6 +1,7 @@
 add_library(pu_core STATIC
     auth.cpp
     beast_http_client.cpp
+    cancellation.cpp
     content.cpp
     error.cpp
     provider_error.cpp

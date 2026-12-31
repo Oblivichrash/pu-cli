@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <boost/asio/cancellation_signal.hpp>
-
 #include <atomic>
 #include <memory>
 
 namespace pu {
 
+// Forward-declared so this header, which every module includes, does not pull
+// Boost.Asio into every translation unit. The definition lives in
+// src/core/cancellation.cpp.
+class CancellationSignal;
+
 struct CancellationState {
   std::atomic<bool> cancelled{false};
-  std::shared_ptr<boost::asio::cancellation_signal> signal;
+  std::shared_ptr<CancellationSignal> signal;
 };
 
 class CancellationToken;
 
 class CancellationSource {
  public:
-  CancellationSource() = default;
+  CancellationSource();
   explicit CancellationSource(std::shared_ptr<CancellationState> state)
       : state_(std::move(state)) {}
 
-  void Request() {
-    if (!state_ || state_->cancelled.exchange(true, std::memory_order_acq_rel)) return;
-    state_->signal->emit(boost::asio::cancellation_type::all);
-  }
+  void Request();
 
   bool IsRequested() const {
     return state_ && state_->cancelled.load(std::memory_order_acquire);
@@ -32,10 +32,7 @@ class CancellationSource {
 
   CancellationToken Token() const;
 
-  void Reset() {
-    state_ = std::make_shared<CancellationState>();
-    state_->signal = std::make_shared<boost::asio::cancellation_signal>();
-  }
+  void Reset();
 
   explicit operator bool() const noexcept { return state_ != nullptr; }
 
@@ -67,10 +64,6 @@ inline CancellationToken CancellationSource::Token() const {
   return CancellationToken{state_};
 }
 
-inline CancellationSource MakeCancellationSource() {
-  auto state = std::make_shared<CancellationState>();
-  state->signal = std::make_shared<boost::asio::cancellation_signal>();
-  return CancellationSource{std::move(state)};
-}
+CancellationSource MakeCancellationSource();
 
 }  // namespace pu
