@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/auth.hpp"
+#include "pu/core/auth.hpp"
 
 #include "pu/core/http_client.hpp"
 
-namespace pu::llm {
+namespace pu::core {
 
 AuthSpec BearerAuth() {
   return AuthSpec{.scheme = AuthScheme::kBearer, .header = {}, .extra_headers = {}};
@@ -26,4 +26,4 @@ std::vector<std::string> AuthHeaders(const AuthSpec& spec, std::string_view api_
   return headers;
 }
 
-}  // namespace pu::llm
+}  // namespace pu::core

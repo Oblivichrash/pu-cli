@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "pu/products/model_binding.hpp"
+#include "pu/products/speech.hpp"
 #include "pu/core/security_policy.hpp"
 #include "pu/core/tool_types.hpp"
 
@@ -24,18 +25,10 @@ struct McpServerConfig {
   int timeout_ms = 5000;
 };
 
-struct TranscriptionConfig {
-  std::string address;
-  std::string path;
-  std::string model;
-  std::string api_key;
-};
-
-struct TranscriptionPatch {
-  std::string address;
-  std::string path;
-  std::string model;
-};
+// The speech vocabulary lives in `products/speech.hpp`: `llm::Transcribe`
+// takes one and cannot name a config type without reaching up a layer.
+using products::TranscriptionConfig;
+using products::TranscriptionPatch;
 
 struct WebSearchConfig {
   std::string address;

@@ -1,7 +1,4 @@
 add_library(pu_llm STATIC
-    auth.cpp
-    content.cpp
-    error.cpp
     field_capture.cpp
     model_check.cpp
     model_factory.cpp
@@ -22,4 +19,7 @@ add_library(pu_llm STATIC
     protocols/protocol_spec.cpp
 )
 target_include_directories(pu_llm PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(pu_llm PUBLIC pu_core)
+# The protocol specs and the request style they carry speak the product
+# vocabulary (`Protocol`, `ModelBinding`, `RouteAdapter`), so the product
+# registry is a real dependency, not a transitive accident.
+target_link_libraries(pu_llm PUBLIC pu_core pu_product_registry)

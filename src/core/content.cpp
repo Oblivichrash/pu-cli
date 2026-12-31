@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "pu/llm/llm_types.hpp"
+#include "pu/core/content.hpp"
 
 namespace pu {
 

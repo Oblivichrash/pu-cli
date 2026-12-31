@@ -3,6 +3,7 @@
 
 
 
+#include "pu/llm/auth.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/products/route_adapter.hpp"
 #include "llm/streaming_provider.hpp"

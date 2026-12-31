@@ -3,26 +3,21 @@
 
 #include <system_error>
 
+// Provider outcomes are a shared vocabulary: `llm` raises them and `products`
+// classifies upstream words into them, so the enumerator lives in `core` and
+// `pu::llm` keeps the spelling callers already use.
+#include "pu/core/provider_error.hpp"
+
 namespace pu::llm {
 
-// Provider outcomes learned from asking the provider. Values start at 1.
-enum class errc {
-  provider_refused = 1,
-  provider_unavailable,
-  rate_limited,
-  bad_response,
-  not_supported,
-  incomplete_tool_call,
-  request_too_large,
-  upstream_busy,
-};
+using errc = core::provider_errc;
 
-const std::error_category& category() noexcept;
-std::error_code make_error_code(errc e) noexcept;
+using core::make_provider_error_code;
+using core::provider_category;
+
+inline const std::error_category& category() noexcept { return provider_category(); }
+inline std::error_code make_error_code(errc e) noexcept {
+  return make_provider_error_code(e);
+}
 
 }  // namespace pu::llm
-
-namespace std {
-template <>
-struct is_error_code_enum<pu::llm::errc> : true_type {};
-}  // namespace std

@@ -12,6 +12,7 @@
 
 #include <boost/json.hpp>
 
+#include "pu/llm/auth.hpp"
 #include "pu/core/http_client.hpp"
 #include "pu/core/retry.hpp"
 #include "pu/llm/llm_types.hpp"

@@ -70,7 +70,7 @@ std::string ReadTranscript(const std::string& body) {
 }  // namespace
 
 std::string Transcribe(const products::ModelBinding& cfg,
-                       const config::TranscriptionConfig& transcription,
+                       const products::TranscriptionConfig& transcription,
                        pu::http::HttpClient& http,
                        const std::string& audio, const std::string& media_type,
                        const std::string& language) {

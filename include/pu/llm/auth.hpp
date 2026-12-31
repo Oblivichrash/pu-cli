@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
-#include <string>
-#include <string_view>
-#include <vector>
+// The auth vocabulary lives in `core/auth.hpp`: `llm` sends it and `products`
+// declares it on routes, so it cannot belong to either. Callers that spell
+// `llm::AuthSpec` keep working through these aliases.
+#include "pu/core/auth.hpp"
 
 namespace pu::llm {
 
-enum class AuthScheme {
-  kBearer,
-  kHeader,
-};
-
-struct AuthSpec {
-  AuthScheme scheme = AuthScheme::kBearer;
-  std::string header;
-  std::vector<std::string> extra_headers;
-};
-
-AuthSpec BearerAuth();
-AuthSpec AnthropicAuth();
-
-std::vector<std::string> AuthHeaders(const AuthSpec& spec, std::string_view api_key);
+using core::AnthropicAuth;
+using core::AuthHeaders;
+using core::AuthScheme;
+using core::AuthSpec;
+using core::BearerAuth;
 
 }  // namespace pu::llm
