@@ -150,7 +150,12 @@ class Session {
   std::string ConversationIdFor(
       const products::ModelBinding& endpoint,
       std::chrono::system_clock::time_point now = std::chrono::system_clock::now());
-  void ClearConversationIds() { conversation_ids_.clear(); }
+
+  // The conversation and the usage ledger move together: a row exists exactly for a node
+  // the chain still carries. These two are the entry points that move the chain, so they
+  // are where the ledger is pruned; see docs/runtime.md#what-the-session-keeps.
+  bool RewindBefore(size_t turn);
+  void Clear();
 
   void SetAgent(const std::string& agent_name);
 

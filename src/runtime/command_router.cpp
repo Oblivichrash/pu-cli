@@ -68,8 +68,7 @@ CommandRouter::CommandRouter(ICommandContext& context) : context_(context) {
       {"/clear",
        {"  /clear                 Clear conversation history\n",
         [](Args, Session& session) {
-          session.Messages().ClearHistory();
-          session.ClearConversationIds();
+          session.Clear();
           return Replied("Conversation history cleared.");
         }}},
       {"/rewind",
@@ -206,7 +205,7 @@ CommandReply CommandRouter::HandleRewind(Args args, Session& session) {
 
   bool rewound = false;
   try {
-    rewound = session.Messages().RewindBefore(turn);
+    rewound = session.RewindBefore(turn);
   } catch (const std::exception& e) {
     return Failed(DescribeError(e));
   }

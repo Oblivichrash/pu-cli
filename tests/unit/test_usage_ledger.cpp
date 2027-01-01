@@ -101,7 +101,13 @@ TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][u
 
   REQUIRE(session.Usage().Entries().size() == 2);
 
-  REQUIRE(session.Messages().RewindBefore(4));
+  REQUIRE(session.RewindBefore(4));
+
+  // The row is gone from the ledger the page reads, not only from the file.
+  REQUIRE(session.Usage().For(first).has_value());
+  REQUIRE_FALSE(session.Usage().For(second).has_value());
+  CHECK(session.Usage().Total().priced_turns == 1);
+  CHECK(session.Usage().Total().usage.cost.ByUnit().at("credits") == 0.05);
 
   auto restored = pu::Session::Deserialize(session.Serialize());
   REQUIRE(restored != nullptr);
@@ -126,6 +132,20 @@ TEST_CASE("A turn whose model went unnamed keeps its row through a save and a lo
   REQUIRE(read.has_value());
   CHECK(read->prompt_tokens == 18232);
   CHECK(read->cost.ByUnit().at("credits") == 0.17);
+}
+
+TEST_CASE("Clearing the conversation clears what it was charged", "[session][usage]") {
+  pu::Session session;
+  Append(session.Messages(), "user", "first");
+  Append(session.Messages(), "assistant", "one");
+  session.Usage().Record(UsageOf(session.Messages().Chain().back()->id, 1, 100, 10, 110, 0, 0.05));
+
+  session.Clear();
+
+  CHECK(session.Messages().Chain().empty());
+  CHECK(session.Usage().Entries().empty());
+  CHECK(session.Usage().Total().turns == 0);
+  CHECK_FALSE(session.Serialize().as_object().contains("usage"));
 }
 
 TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {

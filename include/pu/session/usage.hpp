@@ -50,7 +50,10 @@ struct SessionUsageTotal {
 class UsageLedger {
  public:
   void Record(const TurnUsage& usage);
-  std::map<std::string, TurnUsage> KeepOnly(const std::map<std::string, bool>& live_node_ids) const;
+  // Drops every row whose node the conversation no longer holds. The ledger's invariant is
+  // that a row exists exactly for a node on the chain, so the operations that move the
+  // chain call this rather than leaving it to whoever writes the file.
+  void RetainOnly(const std::map<std::string, bool>& live_node_ids);
   void Clear();
 
   const std::map<std::string, TurnUsage>& Entries() const { return entries_; }

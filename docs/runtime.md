@@ -77,6 +77,12 @@ a model), `conversation_ids` (upstream continuation ids keyed by product, protoc
 address, expired after seven days and cleared by `/clear`), and `session_spec` (active agent
 and any `/reasoning` override).
 
+A `usage` row exists exactly for a node the chain still carries: `Session::RewindBefore` and
+`Session::Clear` prune the ledger where they move the chain, so `/rewind` and `/clear` drop the
+spent money together with the turns, and a conversation emptied by `/clear` leaves no file
+behind for the next start to read. A turn that appended no assistant node records no row at
+all rather than inheriting the row its predecessor left.
+
 `conversation.history` holds `nodes` (id, UTC timestamp, parent, one role payload) and `leaf`.
 Ids are independent of position, so `/rewind` moves `leaf` without deleting, and the next
 append drops unreachable nodes. An attachment block names a pager buffer in `source` and

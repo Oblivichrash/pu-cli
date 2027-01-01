@@ -49,13 +49,10 @@ void UsageLedger::Record(const TurnUsage& usage) {
   entries_[usage.node_id] = usage;
 }
 
-std::map<std::string, TurnUsage> UsageLedger::KeepOnly(
-    const std::map<std::string, bool>& live_node_ids) const {
-  std::map<std::string, TurnUsage> kept;
-  for (const auto& [node_id, usage] : entries_) {
-    if (live_node_ids.count(node_id) > 0) kept.emplace(node_id, usage);
+void UsageLedger::RetainOnly(const std::map<std::string, bool>& live_node_ids) {
+  for (auto it = entries_.begin(); it != entries_.end();) {
+    it = live_node_ids.count(it->first) > 0 ? std::next(it) : entries_.erase(it);
   }
-  return kept;
 }
 
 void UsageLedger::Clear() { entries_.clear(); }

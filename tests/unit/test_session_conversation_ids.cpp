@@ -80,14 +80,13 @@ TEST_CASE("conversation ids survive a save and load", "[session][workbuddy]") {
   REQUIRE(restored->ConversationIdFor(cfg, now + 1min) == id);
 }
 
-TEST_CASE("clearing history also clears conversation ids", "[session][workbuddy]") {
+TEST_CASE("clearing the session also clears conversation ids", "[session][workbuddy]") {
   Session session;
   const auto now = std::chrono::system_clock::now();
   const products::ModelBinding cfg = WorkBuddyBinding();
   const std::string original = session.ConversationIdFor(cfg, now);
 
-  session.Messages().ClearHistory();
-  session.ClearConversationIds();
+  session.Clear();
 
   REQUIRE(session.ConversationIdFor(cfg, now) != original);
 }
