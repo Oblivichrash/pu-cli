@@ -140,20 +140,12 @@ ExecutionResult Executor::Execute(const std::string& input, Conversation& conver
 
 void Executor::AddToolSpending(ExecutionResult& result) const {
   const ToolContext::Spending& spent = spent_by_tools_;
-  if (spent.prompt_tokens == 0 && spent.completion_tokens == 0 && !spent.cost) return;
-  if (!result.usage) result.usage = TokenUsage{};
-  result.usage->prompt_tokens += spent.prompt_tokens;
-  result.usage->completion_tokens += spent.completion_tokens;
-  result.usage->cached_tokens += spent.cached_tokens;
-  if (spent.cost) {
-    if (!result.usage->cost) {
-      result.usage->cost = spent.cost;
-    } else if (result.usage->cost->unit == spent.cost->unit) {
-      result.usage->cost->amount += spent.cost->amount;
-    } else {
-      result.usage->cost.reset();
-    }
+  if (spent.usage.prompt_tokens == 0 && spent.usage.completion_tokens == 0 &&
+      spent.usage.cost.Empty()) {
+    return;
   }
+  if (!result.usage) result.usage = TokenUsage{};
+  result.usage->Add(spent.usage);
 }
 
 ToolContext Executor::BuildToolContext(const Turn& turn) {
@@ -286,28 +278,12 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     }
     if (chat_result.usage) {
       if (!result.usage) result.usage = TokenUsage{};
-      result.usage->prompt_tokens += chat_result.usage->prompt_tokens;
-      result.usage->completion_tokens += chat_result.usage->completion_tokens;
-      result.usage->total_tokens += chat_result.usage->total_tokens;
-      result.usage->cached_tokens += chat_result.usage->cached_tokens;
-      if (chat_result.usage->cost) {
-        if (!result.usage->cost) {
-          result.usage->cost = chat_result.usage->cost;
-        } else if (result.usage->cost->unit == chat_result.usage->cost->unit) {
-          result.usage->cost->amount += chat_result.usage->cost->amount;
-        } else {
-          spdlog::warn("a turn priced in two units; keeping the first ('{}')",
-                       result.usage->cost->unit);
-        }
-      } else if (result.usage->cost) {
-        result.usage->cost.reset();
-      }
+      result.usage->Add(*chat_result.usage);
       spdlog::debug("tokens this round: prompt={}, completion={}, total={}, cached={}, cost={}",
                     chat_result.usage->prompt_tokens, chat_result.usage->completion_tokens,
                     chat_result.usage->total_tokens, chat_result.usage->cached_tokens,
-                    chat_result.usage->cost ? std::to_string(chat_result.usage->cost->amount) +
-                                                  " " + chat_result.usage->cost->unit
-                                            : std::string("reported none"));
+                    chat_result.usage->cost.Empty() ? std::string("reported none")
+                                                    : FormatCost(chat_result.usage->cost));
     }
     close_reasoning();
     MergeUnread(result.unread, chat_result.unread);

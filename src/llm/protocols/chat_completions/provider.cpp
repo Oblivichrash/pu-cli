@@ -350,15 +350,7 @@ void ChatCompletionsProvider::HandleJsonToken(const boost::json::value& j, const
 
     if (config_.billing.kind == products::BillingKind::kReported &&
         !config_.billing.field.empty()) {
-      if (json::HasKey(usage, config_.billing.field)) {
-        const boost::json::value& price = usage.at(config_.billing.field);
-        if (price.is_number()) {
-          counted.cost = Cost{price.to_number<double>(), std::string(config_.billing.unit)};
-        } else {
-          spdlog::warn("usage.{} is not a number; the price it carries is unread",
-                       std::string(config_.billing.field));
-        }
-      }
+      ReadReportedCost(usage, config_.billing, counted);
     }
     acc_.usage = counted;
   }

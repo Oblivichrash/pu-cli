@@ -47,12 +47,6 @@ class DeepSeekRouteAdapter : public products::RouteAdapter {
   std::vector<products::ReasoningEffort> FallbackEfforts() const override {
     return products::ReasoningEfforts();
   }
-
-  // Product billing hook: returns the provider-reported cost, or nullopt.
-  std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const override {
-    if (usage.cost) return usage.cost;
-    return std::nullopt;
-  }
 };
 
 class DeepSeekMessagesRouteAdapter final : public DeepSeekRouteAdapter {

@@ -58,7 +58,7 @@ struct DelegationResult {
   std::string error;
   std::string agent;  // who answered: the child workspace's own agent name
   std::string model;  // and the model that answered, from the child's own file
-  std::optional<Cost> cost;
+  CostTally cost;     // what the child spent, by unit
   int prompt_tokens = 0;
   int completion_tokens = 0;
   int cached_tokens = 0;
@@ -82,11 +82,10 @@ struct ToolContext {
   };
   const Approval* approval = nullptr;
 
+  // What the tools this turn ran have spent so far. A delegating tool charges the child's
+  // usage here, and the executor adds it to the turn's own count once the loop ends.
   struct Spending {
-    int prompt_tokens = 0;
-    int completion_tokens = 0;
-    int cached_tokens = 0;
-    std::optional<Cost> cost;
+    TokenUsage usage;
     int turns = 0;
   };
   Spending* spent = nullptr;

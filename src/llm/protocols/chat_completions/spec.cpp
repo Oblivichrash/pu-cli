@@ -44,7 +44,6 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   protocol.seed = cfg.seed;
   protocol.top_k = cfg.top_k;
   protocol.usage_shape = route.usage_shape;
-  protocol.billing = products::ProductBilling(cfg.product);
   protocol.route = context.route;
   return protocol;
 }

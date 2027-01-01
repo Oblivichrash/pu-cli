@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "runtime_turn.hpp"
 
-#include "pu/products/route_adapter.hpp"
 #include "pu/session/session.hpp"
 
-#include <memory>
-#include <variant>
 
 namespace pu::runtime::detail {
 
@@ -34,12 +31,6 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
     usage.cached_tokens = result.usage->cached_tokens;
     usage.reasoning_tokens = result.usage->reasoning_tokens;
     usage.cost = result.usage->cost;
-  }
-  if (!usage.cost && result.usage) {
-    if (std::shared_ptr<products::RouteAdapter> adapter =
-            products::RouteAdapterFor(endpoint.product, endpoint.protocol)) {
-      usage.cost = adapter->CalculateCost(*result.usage);
-    }
   }
   usage.unread = result.unread;
   usage.binding.agent = session.Spec().agent_name;

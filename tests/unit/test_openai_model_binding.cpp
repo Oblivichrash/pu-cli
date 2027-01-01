@@ -936,9 +936,8 @@ TEST_CASE("ChatCompletionsProvider reads the counts a cached prompt is billed wi
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->total_tokens == 15);
   REQUIRE(result.usage->cached_tokens == 9);
-  REQUIRE(result.usage->cost.has_value());
-  REQUIRE(result.usage->cost->amount == 0.05);
-  REQUIRE(result.usage->cost->unit == "credits");
+  REQUIRE(result.usage->cost.ByUnit().size() == 1);
+  REQUIRE(result.usage->cost.ByUnit().at("credits") == 0.05);
 }
 
 TEST_CASE("ChatCompletionsProvider reads a cached prompt the product names at the top level",

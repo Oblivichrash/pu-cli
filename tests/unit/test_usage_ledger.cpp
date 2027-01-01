@@ -26,7 +26,7 @@ pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int promp
   usage.completion_tokens = completion;
   usage.total_tokens = total;
   usage.cached_tokens = cached;
-  if (credit > 0.0) usage.cost = pu::Cost{credit, "credits"};
+  if (credit > 0.0) usage.cost.Add(pu::Cost{credit, "credits"});
   usage.binding = {"chat", "ollama", "chat-completions", "http://localhost:11434", "test-model"};
   return usage;
 }
@@ -52,9 +52,8 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   REQUIRE(usage->completion_tokens == 204);
   REQUIRE(usage->total_tokens == 18436);
   REQUIRE(usage->cached_tokens == 15360);
-  REQUIRE(usage->cost.has_value());
-  REQUIRE(usage->cost->amount == 0.17);
-  REQUIRE(usage->cost->unit == "credits");
+  REQUIRE(usage->cost.ByUnit().size() == 1);
+  REQUIRE(usage->cost.ByUnit().at("credits") == 0.17);
   REQUIRE(usage->binding.agent == "chat");
   REQUIRE(usage->binding.product == "ollama");
   REQUIRE(usage->binding.protocol == "chat-completions");

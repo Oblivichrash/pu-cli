@@ -115,12 +115,6 @@ class WorkBuddyRouteAdapter final : public products::RouteAdapter {
   core::provider_errc ClassifyError(std::string_view native_code) const override {
     return BusinessKind(native_code);
   }
-
-  // Product billing hook: returns the provider-reported cost, or nullopt.
-  std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const override {
-    if (usage.cost) return usage.cost;
-    return std::nullopt;
-  }
 };
 
 std::shared_ptr<products::RouteAdapter> MakeWorkBuddyRoute() {

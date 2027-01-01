@@ -45,11 +45,6 @@ class RouteAdapter {
     (void)failure;
     return false;
   }
-  // Product-specific pricing. Returns nullopt when this route does not price turns.
-  virtual std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const {
-    (void)usage;
-    return std::nullopt;
-  }
 };
 
 struct ProviderContext {

@@ -222,7 +222,9 @@ void MessagesProvider::HandleEvent(std::string_view event, const boost::json::va
       if (json::HasKey(message, "usage") && message.at("usage").is_object()) {
         TokenUsage counted = acc_.usage.value_or(TokenUsage{});
         counted.prompt_tokens = json::ValueOrDefault<int>(message.at("usage"), "input_tokens", 0);
-        NoteUnreadKeys(message.at("usage"), "message.usage", {"input_tokens"});
+        NoteUnreadKeys(message.at("usage"), "message.usage",
+                       {"input_tokens", config_.billing.field});
+        ReadReportedCost(message.at("usage"), config_.billing, counted);
         acc_.usage = counted;
       }
       NoteUnreadKeys(message, "message", {"model", "usage"});
@@ -322,7 +324,9 @@ void MessagesProvider::HandleMessageDelta(const boost::json::value& j) {
       counted.cached_tokens = json::ValueOrDefault<int>(usage, "cache_read_input_tokens", 0);
     }
     NoteUnreadKeys(usage, "usage",
-                   {"output_tokens", "input_tokens", "cache_read_input_tokens"});
+                   {"output_tokens", "input_tokens", "cache_read_input_tokens",
+                    config_.billing.field});
+    ReadReportedCost(usage, config_.billing, counted);
     acc_.usage = counted;
   }
 }

@@ -58,7 +58,7 @@ class MockLLM : public pu::tests::SyncLLM {
       TokenUsage usage;
       usage.prompt_tokens = per_round_prompt_;
       usage.total_tokens = per_round_prompt_;
-      if (per_round_credit_ > 0.0) usage.cost = Cost{per_round_credit_, "credits"};
+      if (per_round_credit_ > 0.0) usage.cost.Add(Cost{per_round_credit_, "credits"});
       r.usage = usage;
     }
     return r;
@@ -406,9 +406,8 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   REQUIRE(result.content == "done");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 200);
-  REQUIRE(result.usage->cost.has_value());
-  REQUIRE(result.usage->cost->amount == Approx(0.10));
-  REQUIRE(result.usage->cost->unit == "credits");
+  REQUIRE(result.usage->cost.ByUnit().size() == 1);
+  REQUIRE(result.usage->cost.ByUnit().at("credits") == Approx(0.10));
 }
 
 TEST_CASE("Rebuilding the registry leaves one address the executor can keep reading",

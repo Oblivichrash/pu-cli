@@ -10,6 +10,18 @@ function renderBlocks(blocks, container) {
   }
 }
 
+// A turn's price comes back as one subtotal per unit the product billed in; a turn that
+// reported none renders no price rather than a placeholder.
+function costText(cost) {
+  if (!cost || typeof cost !== "object" || Array.isArray(cost)) return null;
+  const parts = [];
+  for (const [unit, amount] of Object.entries(cost)) {
+    if (!Number.isFinite(Number(amount))) continue;
+    parts.push(`${Number(amount)} ${unit}`.trim());
+  }
+  return parts.length ? parts.join(", ") : null;
+}
+
 function usageLine(usage) {
   const parts = [];
   const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString() : null);
@@ -21,11 +33,8 @@ function usageLine(usage) {
   if (completion !== null) parts.push(`+${completion} completion`);
   if (total !== null) parts.push(`${total} total`);
   if (cached !== null && cached !== "0") parts.push(`${cached} cached`);
-  if (usage.cost && Number.isFinite(Number(usage.cost.amount))) {
-    parts.push(`${Number(usage.cost.amount)} ${usage.cost.unit || ""}`.trim());
-  } else {
-    parts.push("— price");
-  }
+  const cost = costText(usage.cost);
+  if (cost) parts.push(cost);
   if (Number.isFinite(Number(usage.rounds)) && Number(usage.rounds) > 1) {
     parts.push(`${Number(usage.rounds)} calls`);
   }

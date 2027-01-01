@@ -128,9 +128,9 @@ TEST_CASE("a refused ask_dir says how to recover and adds no spending", "[ask_di
   REQUIRE(Says(refused, "no .pu/agents.json"));
   REQUIRE(Says(refused, "edit"));
   REQUIRE(Says(refused, "then ask again"));
-  CHECK(spent.prompt_tokens == 0);
-  CHECK(spent.completion_tokens == 0);
-  CHECK_FALSE(spent.cost.has_value());
+  CHECK(spent.usage.prompt_tokens == 0);
+  CHECK(spent.usage.completion_tokens == 0);
+  CHECK(spent.usage.cost.Empty());
   CHECK(spent.turns == 0);
 }
 

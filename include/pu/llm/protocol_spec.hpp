@@ -125,6 +125,12 @@ inline core::AuthSpec AuthFor(const products::ModelBinding& endpoint) {
 std::string ProbeBodyJson(boost::json::value body);
 boost::json::value ProbeMessages(std::string_view prompt);
 
+// Reads the price a product reports: the field and unit come from `Product::billing`
+// (see docs/providers.md#usage-and-billing). A product that names no field, or a field
+// that is not a number, leaves the turn unpriced.
+void ReadReportedCost(const boost::json::value& usage, const products::Billing& billing,
+                      TokenUsage& counted);
+
 template <typename Config>
 void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
                         const products::ProviderContext& context) {
@@ -138,6 +144,13 @@ void FillProtocolConfig(Config& protocol, const products::ModelBinding& cfg,
   protocol.reasoning = context.reasoning;
   protocol.top_p = cfg.top_p;
   protocol.stop = cfg.stop;
+  // Which reported field prices a turn, and in what unit, is a product fact
+  // (see docs/providers.md#usage-and-billing). Filling it here is what makes every
+  // protocol a product offers read the price its product names, rather than each spec
+  // remembering to copy it.
+  if constexpr (requires { protocol.billing; }) {
+    protocol.billing = products::ProductBilling(cfg.product);
+  }
 }
 
 }  // namespace pu::llm

@@ -343,13 +343,10 @@ void ResponsesProvider::HandleCompleted(const boost::json::value& j) {
     }
     acc_.usage = counted;
 
-    if (const products::Billing& billing = config_.billing;
-        billing.kind == products::BillingKind::kReported && !billing.field.empty()) {
-      if (json::HasKey(usage, billing.field) && usage.at(billing.field).is_number()) {
-        counted.cost =
-            Cost{usage.at(billing.field).to_number<double>(), std::string(billing.unit)};
-        acc_.usage = counted;
-      }
+    if (config_.billing.kind == products::BillingKind::kReported &&
+        !config_.billing.field.empty()) {
+      ReadReportedCost(usage, config_.billing, counted);
+      acc_.usage = counted;
     }
   }
 }

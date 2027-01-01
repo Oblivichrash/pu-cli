@@ -50,9 +50,8 @@ TEST_CASE("A price is read only from the field the product names", "[openai][usa
                                std::move(mock_http));
   auto priced = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
   REQUIRE(priced.usage.has_value());
-  REQUIRE(priced.usage->cost.has_value());
-  REQUIRE(priced.usage->cost->amount == 0.05);
-  REQUIRE(priced.usage->cost->unit == "credits");
+  REQUIRE(priced.usage->cost.ByUnit().size() == 1);
+  REQUIRE(priced.usage->cost.ByUnit().at("credits") == 0.05);
 }
 
 TEST_CASE("A product that reports no price leaves the cost absent", "[openai][usage][billing]") {
@@ -71,7 +70,7 @@ TEST_CASE("A product that reports no price leaves the cost absent", "[openai][us
   auto result = silent.Chat(pu::ChatRequest(OneQuestion(), {}));
 
   REQUIRE(result.usage.has_value());
-  REQUIRE_FALSE(result.usage->cost.has_value());
+  REQUIRE(result.usage->cost.Empty());
   REQUIRE(result.usage->prompt_tokens == 12);
 }
 
@@ -92,5 +91,5 @@ TEST_CASE("A price that is not a number is not read as one", "[openai][usage][bi
   auto result = reporting.Chat(pu::ChatRequest(OneQuestion(), {}));
 
   REQUIRE(result.usage.has_value());
-  REQUIRE_FALSE(result.usage->cost.has_value());
+  REQUIRE(result.usage->cost.Empty());
 }

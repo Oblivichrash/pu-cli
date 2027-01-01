@@ -68,12 +68,6 @@ class StandardRouteAdapter : public products::RouteAdapter {
     return products::ResolveReasoning(dialect_, requested, profile.reasoning);
   }
 
-  // Product billing hook: returns the provider-reported cost, or nullopt.
-  std::optional<pu::Cost> CalculateCost(const pu::TokenUsage& usage) const override {
-    if (usage.cost) return usage.cost;
-    return std::nullopt;
-  }
-
  private:
   ModelListerFactory make_listing_;
   products::ReasoningDialect dialect_;

@@ -84,7 +84,12 @@ via `RouteSpec::usage_shape`), and the route names aliases for different shapes.
 count stays `0`; `total_tokens` is never summed and cache-miss tokens are not inferred.
 
 Billing is a product fact: `Product::billing` names a reported field and its unit shared by
-every route of that product. No unit conversion or price formula exists.
+every route of that product, and `FillProtocolConfig` hands it to every protocol that carries
+usage, so a route with nothing reported to price stays `—` on every product. A reported price
+is added to a `CostTally`, which keeps one subtotal per unit: a session that changed product
+mid-way, or a turn that delegated to a child on another product, holds both units rather than
+losing one. No layer converts units or invents a price formula, and a price naming no unit is
+not counted.
 
 ## Product request rewrites
 

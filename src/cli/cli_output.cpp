@@ -92,10 +92,7 @@ void PrintUsage(const ExecutionResult& result) {
          << " completion";
     if (usage.cached_tokens > 0) line << ", " << usage.cached_tokens << " cached";
     if (usage.total_tokens > 0) line << ", " << usage.total_tokens << " total";
-    if (usage.cost) {
-      line << ", " << usage.cost->amount;
-      if (!usage.cost->unit.empty()) line << " " << usage.cost->unit;
-    }
+    if (!usage.cost.Empty()) line << ", " << FormatCost(usage.cost);
   }
   if (result.rounds > 1) line << " over " << result.rounds << " provider calls";
   if (result.timing.total_ms > 0) line << ", " << result.timing.total_ms << " ms";
