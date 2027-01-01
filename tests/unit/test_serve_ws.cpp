@@ -534,6 +534,7 @@ TEST_CASE("A run reports the tokens the endpoint counted", "[serve][ws]") {
   });
   REQUIRE(usage != frames.end());
   REQUIRE(usage->at("payload").at("prompt_tokens").as_int64() == 4242);
+  REQUIRE(usage->at("payload").at("request_tokens").as_int64() == 4242);
   REQUIRE(usage->at("payload").at("completion_tokens").as_int64() == 77);
   REQUIRE(usage->at("payload").at("total_tokens").as_int64() == 4319);
 

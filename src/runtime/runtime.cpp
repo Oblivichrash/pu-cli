@@ -271,13 +271,19 @@ CommandRouter& Runtime::GetCommandRouter() { return *impl_->command_router; }
 
 void Runtime::SaveCurrentSession() {
   if (!impl_->current_session || impl_->ephemeral) return;
-  if (impl_->current_session->Messages().Graph().Size() == 0) return;
   auto path = impl_->workspace_root / ".pu" / "session.json";
+  if (impl_->current_session->Messages().Graph().Size() == 0) {
+    // An emptied conversation is a state of its own: leaving the file behind would bring
+    // back the turns a `/clear` just dropped, usage and all.
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    return;
+  }
   impl_->session_store->Save(path, *impl_->current_session);
 }
 
 bool Runtime::RewindBefore(size_t turn) {
-  if (!DefaultSession()->Messages().RewindBefore(turn)) return false;
+  if (!DefaultSession()->RewindBefore(turn)) return false;
   DefaultSession()->ContinuationState() = {};
   SaveCurrentSession();
   return true;
@@ -397,6 +403,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       return buffer ? buffer->payload() : std::string{};
     });
     impl_->executor->SetModelProfile(profile);
+    impl_->executor->SetContextWindow(endpoint.context_window);
     Executor::Turn turn = Executor::Turn::For(*provider, *impl_->toolbox);
     turn.output_callback = output_callback;
     turn.cancel_token = cancel_token;

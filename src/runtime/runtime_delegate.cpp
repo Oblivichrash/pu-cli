@@ -107,11 +107,11 @@ DelegationResult Runtime::Delegate(const Delegation& request) {
         child.ProcessInput(request.prompt, request.cancel_token);
     if (const auto session = child.DefaultSession()) {
       const session::SessionUsageTotal usage = session->Usage().Total();
-      result.prompt_tokens = usage.prompt_tokens;
-      result.completion_tokens = usage.completion_tokens;
-      result.cached_tokens = usage.cached_tokens;
+      result.prompt_tokens = usage.usage.prompt_tokens;
+      result.completion_tokens = usage.usage.completion_tokens;
+      result.cached_tokens = usage.usage.cached_tokens;
       result.turns = usage.turns;
-      result.cost = usage.cost;
+      result.cost = usage.usage.cost;
     }
     child.Shutdown();
 

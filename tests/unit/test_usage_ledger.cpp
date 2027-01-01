@@ -23,10 +23,11 @@ pu::session::TurnUsage UsageOf(const std::string& node_id, int rounds, int promp
   usage.node_id = node_id;
   usage.rounds = rounds;
   usage.prompt_tokens = prompt;
+  usage.request_tokens = prompt;
   usage.completion_tokens = completion;
   usage.total_tokens = total;
   usage.cached_tokens = cached;
-  if (credit > 0.0) usage.cost = pu::Cost{credit, "credits"};
+  if (credit > 0.0) usage.cost.Add(pu::Cost{credit, "credits"});
   usage.binding = {"chat", "ollama", "chat-completions", "http://localhost:11434", "test-model"};
   return usage;
 }
@@ -39,8 +40,10 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   Append(session.Messages(), "assistant", "hi");
 
   const std::string node = session.Messages().Chain().back()->id;
-  session.Usage().Record(UsageOf(node, /*rounds=*/2, /*prompt=*/18232, /*completion=*/204,
-/*total=*/18436, /*cached=*/15360, /*credit=*/0.17));
+  pu::session::TurnUsage recorded = UsageOf(node, /*rounds=*/2, /*prompt=*/18232, /*completion=*/204,
+                                            /*total=*/18436, /*cached=*/15360, /*credit=*/0.17);
+  recorded.request_tokens = 12288;
+  session.Usage().Record(recorded);
 
   auto restored = pu::Session::Deserialize(session.Serialize());
   REQUIRE(restored != nullptr);
@@ -49,12 +52,12 @@ TEST_CASE("A recorded turn survives a save and a load", "[session][usage]") {
   REQUIRE(usage.has_value());
   REQUIRE(usage->rounds == 2);
   REQUIRE(usage->prompt_tokens == 18232);
+  REQUIRE(usage->request_tokens == 12288);
   REQUIRE(usage->completion_tokens == 204);
   REQUIRE(usage->total_tokens == 18436);
   REQUIRE(usage->cached_tokens == 15360);
-  REQUIRE(usage->cost.has_value());
-  REQUIRE(usage->cost->amount == 0.17);
-  REQUIRE(usage->cost->unit == "credits");
+  REQUIRE(usage->cost.ByUnit().size() == 1);
+  REQUIRE(usage->cost.ByUnit().at("credits") == 0.17);
   REQUIRE(usage->binding.agent == "chat");
   REQUIRE(usage->binding.product == "ollama");
   REQUIRE(usage->binding.protocol == "chat-completions");
@@ -102,7 +105,13 @@ TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][u
 
   REQUIRE(session.Usage().Entries().size() == 2);
 
-  REQUIRE(session.Messages().RewindBefore(4));
+  REQUIRE(session.RewindBefore(4));
+
+  // The row is gone from the ledger the page reads, not only from the file.
+  REQUIRE(session.Usage().For(first).has_value());
+  REQUIRE_FALSE(session.Usage().For(second).has_value());
+  CHECK(session.Usage().Total().priced_turns == 1);
+  CHECK(session.Usage().Total().usage.cost.ByUnit().at("credits") == 0.05);
 
   auto restored = pu::Session::Deserialize(session.Serialize());
   REQUIRE(restored != nullptr);
@@ -110,10 +119,44 @@ TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][u
   REQUIRE_FALSE(restored->Usage().For(second).has_value());
 }
 
+TEST_CASE("A turn whose model went unnamed keeps its row through a save and a load",
+          "[session][usage]") {
+  pu::Session session;
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
+  const std::string node = session.Messages().Chain().back()->id;
+
+  pu::session::TurnUsage usage = UsageOf(node, 1, 18232, 204, 18436, 15360, 0.17);
+  usage.binding.model.clear();
+  session.Usage().Record(usage);
+
+  auto restored = pu::Session::Deserialize(session.Serialize());
+  REQUIRE(restored != nullptr);
+  const std::optional<pu::session::TurnUsage> read = restored->Usage().For(node);
+  REQUIRE(read.has_value());
+  CHECK(read->prompt_tokens == 18232);
+  CHECK(read->cost.ByUnit().at("credits") == 0.17);
+}
+
+TEST_CASE("Clearing the conversation clears what it was charged", "[session][usage]") {
+  pu::Session session;
+  Append(session.Messages(), "user", "first");
+  Append(session.Messages(), "assistant", "one");
+  session.Usage().Record(UsageOf(session.Messages().Chain().back()->id, 1, 100, 10, 110, 0, 0.05));
+
+  session.Clear();
+
+  CHECK(session.Messages().Chain().empty());
+  CHECK(session.Usage().Entries().empty());
+  CHECK(session.Usage().Total().turns == 0);
+  CHECK_FALSE(session.Serialize().as_object().contains("usage"));
+}
+
 TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
   pu::session::UsageLedger ledger;
   auto first = UsageOf("node-a", 2, 10, 20, 30, 30, 0.5);
   first.duration_ms = 1234;
+  first.request_tokens = 7;
   ledger.Record(first);
   ledger.Record(UsageOf("node-b", 1, 1, 2, 3, 3, 0.0));
 
@@ -124,6 +167,7 @@ TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
   const pu::session::UsageLedger read = pu::session::UsageLedger::Deserialize(saved);
   REQUIRE(read.Entries().size() == 2);
   REQUIRE(read.For("node-a")->prompt_tokens == 10);
+  REQUIRE(read.For("node-a")->request_tokens == 7);
   REQUIRE(read.For("node-a")->total_tokens == 30);
   REQUIRE(read.For("node-a")->duration_ms == 1234);
   REQUIRE(read.For("node-b")->cached_tokens == 3);

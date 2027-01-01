@@ -40,9 +40,7 @@ int RunDelegate(const std::string& agent, const std::string& prompt, Runtime& ru
   if (show_usage) {
     std::cerr << "usage: " << result.turns << " turn(s), " << result.prompt_tokens
               << " prompt tokens, " << result.completion_tokens << " completion tokens";
-    if (result.cost) {
-      std::cerr << ", " << result.cost->amount << " " << result.cost->unit;
-    }
+    if (!result.cost.Empty()) std::cerr << ", " << FormatCost(result.cost);
     std::cerr << "\n";
   }
   return status::kOk;

@@ -49,19 +49,11 @@ std::string NoDelegate(const std::string& target, const std::string& agent) {
 
 void Charge(pu::ToolContext& ctx, const DelegationResult& result) {
   if (ctx.spent == nullptr) return;
-  ctx.spent->prompt_tokens += result.prompt_tokens;
-  ctx.spent->completion_tokens += result.completion_tokens;
-  ctx.spent->cached_tokens += result.cached_tokens;
+  ctx.spent->usage.prompt_tokens += result.prompt_tokens;
+  ctx.spent->usage.completion_tokens += result.completion_tokens;
+  ctx.spent->usage.cached_tokens += result.cached_tokens;
+  ctx.spent->usage.cost.Add(result.cost);
   ctx.spent->turns += result.turns;
-  if (result.cost) {
-    if (!ctx.spent->cost) {
-      ctx.spent->cost = result.cost;
-    } else if (ctx.spent->cost->unit == result.cost->unit) {
-      ctx.spent->cost->amount += result.cost->amount;
-    } else {
-      ctx.spent->cost.reset();
-    }
-  }
 }
 
 }  // namespace

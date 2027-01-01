@@ -30,6 +30,7 @@ class MessagesProvider : public StreamingProvider {
     std::optional<float> top_p;
     std::vector<std::string> stop;
     products::NativeReasoning reasoning;
+    products::Billing billing;
   };
 
   explicit MessagesProvider(Config config, std::shared_ptr<pu::http::HttpClient> http);

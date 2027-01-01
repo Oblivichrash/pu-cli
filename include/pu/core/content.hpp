@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -19,6 +20,25 @@ struct Cost {
   double amount = 0.0;
   std::string unit;
 };
+
+// Prices summed across rounds, turns or a delegated child that need not share a unit.
+// Each unit keeps its own subtotal: no layer converts a price
+// (see docs/providers.md#usage-and-billing). A cost naming no unit is not a price and
+// is not added.
+class CostTally {
+ public:
+  void Add(const Cost& cost);
+  void Add(const CostTally& other);
+
+  bool Empty() const { return by_unit_.empty(); }
+  const std::map<std::string, double>& ByUnit() const { return by_unit_; }
+
+ private:
+  std::map<std::string, double> by_unit_;
+};
+
+// The tally as one line of text: "0.05 credits, 0.10 usd". Empty when nothing was priced.
+std::string FormatCost(const CostTally& cost);
 
 enum class BlockKind {
   kText,
@@ -56,7 +76,12 @@ struct TokenUsage {
   int cached_tokens = 0;
   // The reasoning a product counts separately from the reply, where it reports one.
   std::optional<int> reasoning_tokens;
-  std::optional<Cost> cost;
+  CostTally cost;
+
+  // What a second segment of the same turn spent: another round of the tool loop, or a
+  // delegating tool's child. An unreported count adds nothing rather than zeroing what
+  // is already there.
+  void Add(const TokenUsage& other);
 };
 
 std::string JoinedText(const std::vector<ContentBlock>& blocks);

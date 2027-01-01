@@ -83,9 +83,14 @@ struct ExecutionResult {
   bool was_streamed = false;
   int tool_call_count = 0;
   std::optional<TokenUsage> usage;
+  int request_tokens = 0;
   int rounds = 0;
   std::string notice;
   std::string model;
+  // The assistant node this turn appended to the conversation, empty when the turn
+  // produced none. Usage is booked against it, so a turn that never appended one records
+  // nothing rather than taking over the row left by the turn before.
+  std::string node_id;
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
@@ -128,10 +133,12 @@ class Executor {
   void SetModelProfile(products::ModelProfile profile) {
     model_profile_ = std::move(profile);
   }
+  void SetContextWindow(std::optional<int> window) { context_window_ = window; }
   int EffectiveContextWindow() const {
     if (model_profile_.max_input_tokens && *model_profile_.max_input_tokens > 0) {
       return *model_profile_.max_input_tokens;
     }
+    if (context_window_ && *context_window_ > 0) return *context_window_;
     return 0;
   }
 
@@ -200,7 +207,8 @@ class Executor {
       Conversation& conversation, const Turn& turn,
       const std::vector<ToolCall>& calls, ExecutionResult& result);
 
-  void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const;
+  void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result,
+                           ExecutionResult& result) const;
 
   ToolContext BuildToolContext(const Turn& turn);
 
@@ -217,6 +225,7 @@ class Executor {
 
   std::optional<SecurityPolicy> security_policy_;
   products::ModelProfile model_profile_;
+  std::optional<int> context_window_;
   std::string system_prompt_;
   ToolContext::Spending spent_by_tools_;
   int next_tool_call_id_ = 0;

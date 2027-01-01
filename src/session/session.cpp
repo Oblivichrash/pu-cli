@@ -204,6 +204,21 @@ std::string Session::ConversationIdFor(const products::ModelBinding& endpoint,
   return id;
 }
 
+bool Session::RewindBefore(size_t turn) {
+  if (!conversation_->RewindBefore(turn)) return false;
+  // The rows past the new leaf belong to turns the conversation no longer answers on.
+  std::map<std::string, bool> live;
+  for (const session::MessageNode* node : conversation_->Chain()) live[node->id] = true;
+  usage_.RetainOnly(live);
+  return true;
+}
+
+void Session::Clear() {
+  conversation_->ClearHistory();
+  conversation_ids_.clear();
+  usage_.Clear();
+}
+
 std::unique_ptr<LLMProvider> Session::CreateProvider(
     const products::ModelBinding& endpoint, std::shared_ptr<pu::http::HttpClient> http,
     std::optional<std::string> conversation_id,
@@ -229,14 +244,15 @@ boost::json::value Session::Serialize() const {
     j.as_object()["conversation_ids"] = std::move(ids);
   }
 
+  // The ledger holds a row for exactly the nodes the conversation carries, so a file
+  // never stores usage for a turn the conversation no longer has. The in-memory ledger
+  // is pruned by the operations that move the chain (Session::RewindBefore, Session::Clear);
+  // this filter is what keeps a session assembled any other way from writing stale rows.
   std::map<std::string, bool> live;
   for (const session::MessageNode* node : conversation_->Chain()) live[node->id] = true;
-  const auto kept = usage_.KeepOnly(live);
-  if (!kept.empty()) {
-    session::UsageLedger pruned;
-    for (const auto& [node_id, usage] : kept) pruned.Record(usage);
-    j.as_object()["usage"] = pruned.Serialize();
-  }
+  session::UsageLedger pruned = usage_;
+  pruned.RetainOnly(live);
+  if (!pruned.Entries().empty()) j.as_object()["usage"] = pruned.Serialize();
   return j;
 }
 

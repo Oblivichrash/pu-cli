@@ -36,7 +36,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): one coheren
 
 ## Code Style
 - SPDX license header on every `.cpp` and `.hpp` file (`// SPDX-License-Identifier: GPL-3.0-only`). Generated or third-party files are exempt.
-- Match the surrounding code: indentation, brace placement, include order and line width are what the file you are editing already does. Nothing checks formatting, so a tree that drifts is a change to review like any other rather than a failed build.
+- Match the surrounding code: indentation, brace placement and include order are what the file you are editing already does. Nothing checks formatting, so a tree that drifts is a change to review like any other rather than a failed build.
 - A comment explains why the code is the way it is: an external protocol fact, a platform `#ifdef` behavior, or an invariant no signature expresses. It does not restate what the next line does, and no commented-out code is kept.
 - Compiled C++ source stays ASCII. Web files may use UTF-8.
 - A public header may carry a short doc comment on a class or function whose contract is not obvious from its name. A link to the document that owns a rule — `// see docs/providers.md` — is welcome where it saves the reader a search; a comment that paraphrases the document is not.
