@@ -943,3 +943,37 @@ TEST_CASE("A model profile's input token window overrides the executor default",
   executor.SetModelProfile(std::move(empty));
   REQUIRE(executor.EffectiveContextWindow() == 0);
 }
+
+TEST_CASE("A turn that appended no reply names no node to book usage against",
+          "[executor][usage]") {
+  Toolbox toolbox;
+  Executor executor;
+  SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  Conversation ws;
+  FailingLLM provider;
+  const ExecutionResult result =
+      executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
+
+  REQUIRE(result.has_error);
+  REQUIRE(result.node_id.empty());
+}
+
+TEST_CASE("The node a turn booked its usage on is the reply it appended",
+          "[executor][usage]") {
+  Toolbox toolbox;
+  Executor executor;
+  SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+
+  Conversation ws;
+  CapturingLLM provider;
+  const ExecutionResult result =
+      executor.Execute("hello", ws, {.provider = &provider, .tool_catalog = &toolbox});
+
+  REQUIRE_FALSE(result.node_id.empty());
+  REQUIRE(result.node_id == ws.Chain().back()->id);
+}

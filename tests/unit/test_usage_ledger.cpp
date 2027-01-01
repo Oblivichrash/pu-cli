@@ -109,6 +109,25 @@ TEST_CASE("A rewound turn's cost is dropped, and the rest is kept", "[session][u
   REQUIRE_FALSE(restored->Usage().For(second).has_value());
 }
 
+TEST_CASE("A turn whose model went unnamed keeps its row through a save and a load",
+          "[session][usage]") {
+  pu::Session session;
+  Append(session.Messages(), "user", "hello");
+  Append(session.Messages(), "assistant", "hi");
+  const std::string node = session.Messages().Chain().back()->id;
+
+  pu::session::TurnUsage usage = UsageOf(node, 1, 18232, 204, 18436, 15360, 0.17);
+  usage.binding.model.clear();
+  session.Usage().Record(usage);
+
+  auto restored = pu::Session::Deserialize(session.Serialize());
+  REQUIRE(restored != nullptr);
+  const std::optional<pu::session::TurnUsage> read = restored->Usage().For(node);
+  REQUIRE(read.has_value());
+  CHECK(read->prompt_tokens == 18232);
+  CHECK(read->cost.ByUnit().at("credits") == 0.17);
+}
+
 TEST_CASE("A ledger reads what it wrote, field by field", "[session][usage]") {
   pu::session::UsageLedger ledger;
   auto first = UsageOf("node-a", 2, 10, 20, 30, 30, 0.5);

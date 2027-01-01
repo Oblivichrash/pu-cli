@@ -86,6 +86,10 @@ struct ExecutionResult {
   int rounds = 0;
   std::string notice;
   std::string model;
+  // The assistant node this turn appended to the conversation, empty when the turn
+  // produced none. Usage is booked against it, so a turn that never appended one records
+  // nothing rather than taking over the row left by the turn before.
+  std::string node_id;
   TurnOutcome outcome = TurnOutcome::kCompleted;
   bool has_error = false;
   std::string error_message;
@@ -200,7 +204,8 @@ class Executor {
       Conversation& conversation, const Turn& turn,
       const std::vector<ToolCall>& calls, ExecutionResult& result);
 
-  void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const;
+  void AppendAssistantTurn(Conversation& conversation, ChatResult chat_result,
+                           ExecutionResult& result) const;
 
   ToolContext BuildToolContext(const Turn& turn);
 

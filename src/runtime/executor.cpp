@@ -169,11 +169,13 @@ ToolContext Executor::BuildToolContext(const Turn& turn) {
   return tool_ctx;
 }
 
-void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_result) const {
+void Executor::AppendAssistantTurn(Conversation& conversation, ChatResult chat_result,
+                                   ExecutionResult& result) const {
   ChatMessage assistant_msg;
   assistant_msg.role = kAssistantRole;
   assistant_msg.output_blocks = std::move(chat_result.output_blocks);
   conversation.Append(assistant_msg);
+  result.node_id = conversation.Graph().leaf();
 }
 
 // First value wins per path: a field two rounds both carried is recorded once.
@@ -437,6 +439,7 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
     partial.output_blocks = std::move(partial_blocks_);
     conversation.Append(partial);
     partial_blocks_.clear();
+    result.node_id = conversation.Graph().leaf();
   };
 
   while (true) {
@@ -508,7 +511,7 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
           if (!block.response_id) block.response_id = *result.response_id;
         }
       }
-      AppendAssistantTurn(conversation, std::move(chat_result));
+      AppendAssistantTurn(conversation, std::move(chat_result), result);
       result.notice = notice;
       if (result.notice.empty()) result.notice = StopNotice(finish_reason);
       if (result.notice.empty() && result.usage) {
@@ -532,7 +535,7 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
     }
     calls = chat_result.ToolCalls();
 
-    AppendAssistantTurn(conversation, std::move(chat_result));
+    AppendAssistantTurn(conversation, std::move(chat_result), result);
     co_await RunToolCallsAsync(conversation, turn, calls, result);
   }
 

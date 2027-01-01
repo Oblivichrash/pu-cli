@@ -3,7 +3,6 @@
 
 #include "pu/session/session.hpp"
 
-
 namespace pu::runtime::detail {
 
 std::string ContinuationFingerprint(const products::ModelBinding& endpoint) {
@@ -14,14 +13,13 @@ std::string ContinuationFingerprint(const products::ModelBinding& endpoint) {
 
 void RecordTurnUsage(Session& session, const ExecutionResult& result,
                      const products::ModelBinding& endpoint) {
-  std::string last_assistant;
-  for (const session::MessageNode* node : session.Messages().Chain()) {
-    if (std::holds_alternative<session::AssistantPayload>(node->payload)) last_assistant = node->id;
-  }
-  if (last_assistant.empty()) return;
+  // The row belongs to the node this turn answered on. A turn that appended none spent
+  // nothing this ledger can point at, and guessing from the chain would overwrite the
+  // row the turn before left behind.
+  if (result.node_id.empty()) return;
 
   session::TurnUsage usage;
-  usage.node_id = last_assistant;
+  usage.node_id = result.node_id;
   usage.duration_ms = result.timing.total_ms;
   usage.rounds = result.rounds;
   if (result.usage) {
@@ -37,7 +35,8 @@ void RecordTurnUsage(Session& session, const ExecutionResult& result,
   usage.binding.product = products::ProductName(endpoint.product);
   usage.binding.protocol = products::ProtocolName(endpoint.protocol);
   usage.binding.address = endpoint.address;
-  usage.binding.model = result.model;
+  // The name the model answered under is the configured one when the reply did not carry it.
+  usage.binding.model = result.model.empty() ? endpoint.model : result.model;
   session.Usage().Record(usage);
 }
 

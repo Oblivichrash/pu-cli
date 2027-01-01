@@ -152,17 +152,15 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
     if (json::HasKey(entry, "unread") && entry.at("unread").is_object()) {
       usage.unread = entry.at("unread");
     }
-    if (!json::HasKey(entry, kBindingKey) || !entry.at(kBindingKey).is_object()) continue;
-    const auto& binding = entry.at(kBindingKey).as_object();
-    usage.binding.agent = json::ValueOrDefault<std::string>(binding, kAgentKey, "");
-    usage.binding.product = json::ValueOrDefault<std::string>(binding, kProductKey, "");
-    usage.binding.protocol = json::ValueOrDefault<std::string>(binding, kProtocolKey, "");
-    usage.binding.address = json::ValueOrDefault<std::string>(binding, kAddressKey, "");
-    usage.binding.model = json::ValueOrDefault<std::string>(binding, kModelKey, "");
-    if (usage.binding.agent.empty() || usage.binding.product.empty() ||
-        usage.binding.protocol.empty() || usage.binding.address.empty() ||
-        usage.binding.model.empty()) {
-      continue;
+    // Which node was answered on is what makes a row meaningful; who answered it is a
+    // label, and a product that never named its model still spent the tokens it counted.
+    if (json::HasKey(entry, kBindingKey) && entry.at(kBindingKey).is_object()) {
+      const auto& binding = entry.at(kBindingKey).as_object();
+      usage.binding.agent = json::ValueOrDefault<std::string>(binding, kAgentKey, "");
+      usage.binding.product = json::ValueOrDefault<std::string>(binding, kProductKey, "");
+      usage.binding.protocol = json::ValueOrDefault<std::string>(binding, kProtocolKey, "");
+      usage.binding.address = json::ValueOrDefault<std::string>(binding, kAddressKey, "");
+      usage.binding.model = json::ValueOrDefault<std::string>(binding, kModelKey, "");
     }
     ledger.entries_.emplace(usage.node_id, std::move(usage));
   }
