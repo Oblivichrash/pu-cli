@@ -377,9 +377,9 @@ void ChatCompletionsProvider::FlushPendingToolCalls() {
     ToolCall call;
     call.id = acc.id;
     call.name = acc.name;
-    // acc.arguments is always an accumulated string, never a JSON object;
-    // kObject branch is unreachable here but kept for responses route compatibility.
-    const ToolArgumentsParseResult parsed = ParseToolArguments(acc.arguments);
+    // acc.arguments is always an accumulated string, never a JSON object, so only
+    // kParsedJson and kRawString can come back.
+    const ToolArgumentsParseResult parsed = ParseToolArguments(std::string_view(acc.arguments));
     switch (parsed.kind) {
       case ToolArgumentsKind::kParsedJson:
         call.arguments = std::move(parsed.value);
@@ -394,7 +394,6 @@ void ChatCompletionsProvider::FlushPendingToolCalls() {
         }
         call.arguments = parsed.raw;
         break;
-      case ToolArgumentsKind::kObject:
       case ToolArgumentsKind::kInvalid:
         break;
     }

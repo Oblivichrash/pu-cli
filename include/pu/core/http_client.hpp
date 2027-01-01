@@ -50,12 +50,6 @@ class HttpClient {
 
   virtual Response Get(const std::string& url, const std::vector<std::string>& headers) = 0;
 
-  virtual boost::asio::awaitable<Response> GetAsync(
-      const std::string& url,
-      const std::vector<std::string>& headers,
-      boost::asio::io_context& ioc,
-      CancellationToken cancel_token = CancellationToken::None()) = 0;
-
   // Success bodies are handed to write_cb as they arrive; the returned status is
   // the transport's answer. Failure bodies stay on the exception the client raises.
   virtual boost::asio::awaitable<unsigned> StreamRequestAsync(

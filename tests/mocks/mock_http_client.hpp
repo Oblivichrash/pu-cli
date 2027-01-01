@@ -26,16 +26,6 @@ class MockHttpClient : public pu::http::HttpClient {
     throw std::system_error{pu::core::errc::invalid_request, "no Get response configured"};
   }
 
-  boost::asio::awaitable<pu::http::Response> GetAsync(
-      const std::string& url, const std::vector<std::string>& headers,
-      boost::asio::io_context& ioc, pu::CancellationToken cancel_token = CancellationToken::None()) override {
-    (void)ioc;
-    (void)cancel_token;
-    last_url = url;
-    last_headers = headers;
-    if (simulate_get) co_return simulate_get(url, headers);
-    throw std::system_error{pu::core::errc::invalid_request, "no Get response configured"};
-  }
 
   boost::asio::awaitable<unsigned> StreamRequestAsync(
       pu::http::HttpMethod method, const std::string& url, const std::string& body,

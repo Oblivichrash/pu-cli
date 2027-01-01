@@ -21,12 +21,6 @@ class BeastHttpClient final : public HttpClient {
 
   Response Get(const std::string& url, const std::vector<std::string>& headers) override;
 
-  boost::asio::awaitable<Response> GetAsync(
-      const std::string& url,
-      const std::vector<std::string>& headers,
-      boost::asio::io_context& ioc,
-      CancellationToken cancel_token = CancellationToken::None()) override;
-
   boost::asio::awaitable<unsigned> StreamRequestAsync(
       HttpMethod method, const std::string& url, const std::string& body,
       const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb,

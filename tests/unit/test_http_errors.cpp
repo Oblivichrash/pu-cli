@@ -289,15 +289,6 @@ void RunExpectCode(Operation&& operation, const std::error_code& expected) {
   }
 }
 
-TEST_CASE("An async GET refuses a remote plaintext URL", "[http][errors][async]") {
-  pu::http::BeastHttpClient client;
-  RunExpectCode(
-      [&](boost::asio::io_context& ioc) -> boost::asio::awaitable<void> {
-        co_await client.GetAsync("http://example.com/v1/models", {}, ioc);
-      },
-      pu::core::errc::invalid_request);
-}
-
 TEST_CASE("An async stream refuses a remote plaintext URL", "[http][errors][async]") {
   pu::http::BeastHttpClient client;
   RunExpectCode(

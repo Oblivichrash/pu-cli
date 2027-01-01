@@ -163,17 +163,6 @@ TEST_CASE("A peer that stops reading the request times out", "[http][deadline]")
   }
 }
 
-TEST_CASE("An async read from an address that never answers times out", "[http][deadline][async]") {
-  SilentServer server;
-  pu::http::BeastHttpClient client(ShortBudgets());
-
-  RunExpectCode(
-      [&](net::io_context& ioc) -> net::awaitable<void> {
-        co_await client.GetAsync(server.Url() + "/models", {}, ioc);
-      },
-      boost::system::error_code(boost::beast::error::timeout));
-}
-
 TEST_CASE("An async stream from an address that never answers times out", "[http][deadline][async]") {
   SilentServer server;
   pu::http::BeastHttpClient client(ShortBudgets());
@@ -199,18 +188,6 @@ TEST_CASE("An async write to a peer that never reads times out", "[http][deadlin
       boost::system::error_code(boost::beast::error::timeout));
 }
 
-TEST_CASE("An async GET started after cancellation reports cancellation", "[http][cancel][async]") {
-  pu::http::BeastHttpClient client;
-  auto source = pu::MakeCancellationSource();
-  source.Request();
-
-  RunExpectCode(
-      [&](net::io_context& ioc) -> net::awaitable<void> {
-        co_await client.GetAsync("http://127.0.0.1:1/models", {}, ioc, source.Token());
-      },
-      pu::core::errc::cancelled);
-}
-
 TEST_CASE("An async stream started after cancellation reports cancellation", "[http][cancel][async]") {
   pu::http::BeastHttpClient client;
   auto source = pu::MakeCancellationSource();
@@ -224,17 +201,6 @@ TEST_CASE("An async stream started after cancellation reports cancellation", "[h
                                            source.Token());
       },
       pu::core::errc::cancelled);
-}
-
-TEST_CASE("An interrupted async GET reports the signal", "[http][cancel][async]") {
-  pu::http::BeastHttpClient client;
-  client.SetInterruptChecker([] { return true; });
-
-  RunExpectCode(
-      [&](net::io_context& ioc) -> net::awaitable<void> {
-        co_await client.GetAsync("http://127.0.0.1:1/models", {}, ioc);
-      },
-      pu::core::errc::interrupted);
 }
 
 TEST_CASE("An interrupted async stream reports the signal", "[http][cancel][async]") {

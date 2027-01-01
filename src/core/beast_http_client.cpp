@@ -350,67 +350,6 @@ http::Response BeastHttpClient::Get(const std::string& url,
   return Response{status, std::move(res.body())};
 }
 
-boost::asio::awaitable<Response> BeastHttpClient::GetAsync(
-    const std::string& url,
-    const std::vector<std::string>& headers,
-    boost::asio::io_context& ioc,
-    CancellationToken cancel_token) {
-  CheckCancel(cancel_token);
-  const auto parts = http::Url::Parse(url);
-  if (parts.is_http() && !parts.is_loopback()) {
-    throw std::system_error{core::errc::invalid_request,
-                            "refusing a plaintext http request to " + std::string(parts.address())};
-  }
-
-  tcp::resolver resolver(ioc);
-  auto endpoints = co_await resolver.async_resolve(
-      std::string(parts.address()), std::string(parts.port()), boost::asio::use_awaitable);
-  CheckCancel(cancel_token);
-
-  beast::tcp_stream stream(ioc);
-  co_await ConnectAsync(stream, endpoints, budgets_);
-  CheckCancel(cancel_token);
-
-  std::unique_ptr<beast::ssl_stream<beast::tcp_stream>> ssl_stream;
-  if (parts.is_https()) {
-    ssl_stream = std::make_unique<beast::ssl_stream<beast::tcp_stream>>(std::move(stream), ssl_ctx_);
-    ConfigureSslStream(*ssl_stream, parts.address());
-    co_await HandshakeAsync(*ssl_stream, budgets_);
-    CheckCancel(cancel_token);
-  }
-
-  beast::http::request<beast::http::string_body> req(
-      beast::http::verb::get, std::string(parts.target()), 11);
-  AddHeaders(req, headers);
-  req.set(beast::http::field::host, std::string(parts.address()));
-
-  beast::flat_buffer buffer;
-  beast::http::response<beast::http::string_body> res;
-  if (ssl_stream) {
-    co_await WriteAsync(*ssl_stream, req, budgets_.write_idle);
-    CheckCancel(cancel_token);
-    co_await ReadStepAsync(*ssl_stream, buffer, res, budgets_.read_idle, "response read",
-                           [](auto& s, auto& b, auto& p, auto token) {
-                             return beast::http::async_read(s, b, p, token);
-                           });
-  } else {
-    co_await WriteAsync(stream, req, budgets_.write_idle);
-    CheckCancel(cancel_token);
-    co_await ReadStepAsync(stream, buffer, res, budgets_.read_idle, "response read",
-                           [](auto& s, auto& b, auto& p, auto token) {
-                             return beast::http::async_read(s, b, p, token);
-                           });
-  }
-  CheckCancel(cancel_token);
-
-  const unsigned status = res.result_int();
-  if (status >= 400) {
-    ThrowStatus(status, url, res.body(), HeaderOf(res, beast::http::field::retry_after));
-  }
-  co_return Response{status, std::move(res.body())};
-}
-
-
 boost::asio::awaitable<unsigned> BeastHttpClient::StreamRequestAsync(
     HttpMethod method, const std::string& url, const std::string& body,
     const std::vector<std::string>& headers, std::function<size_t(char*, size_t)> write_cb,

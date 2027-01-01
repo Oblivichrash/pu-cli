@@ -260,13 +260,6 @@ class MockHttpClient : public pu::http::HttpClient {
     return {200, "{}"};
   }
 
-  boost::asio::awaitable<pu::http::Response> GetAsync(
-      const std::string&, const std::vector<std::string>&,
-      boost::asio::io_context&,
-      pu::CancellationToken = {}) override {
-    co_return pu::http::Response{200, "{}"};
-  }
-
   boost::asio::awaitable<unsigned> StreamRequestAsync(
       pu::http::HttpMethod, const std::string&, const std::string&,
       const std::vector<std::string>&,
