@@ -469,7 +469,7 @@ TEST_CASE("every web page script is present and its cross-module symbols are def
              "setModelBindingLabel",  "setSessionContextWindow", "fetchJson", "postJson"}},
            {"app.js",
             {"installAttachInput", "connectWebSocket", "loadTranscription", "loadWebSearch",
-             "loadEndpoints", "loadSession", "toggleRecording", "sendMessage", "cancelEdit",
+             "loadEndpoints", "loadSession", "toggleRecording", "sendMessage",
              "resizeComposerInput", "productDefaultProtocol", "renderProtocolChoices",
              "routeAddress", "renderReasoningChoices", "loadModelsFor"}},
        }) {
@@ -494,8 +494,7 @@ TEST_CASE("every web page script is present and its cross-module symbols are def
       "renderToolList",        "loadHistory",           "loadSession",
       "loadEndpoints",         "fetchJson",             "postJson",
       "postBytes",             "sendMessage",           "sendText",
-      "beginEdit",             "cancelEdit",            "setComposerMode",
-      "sendEdit",              "installAttachInput",    "clearAttachments",
+      "installAttachInput",    "clearAttachments",
       "attachmentIds",         "refreshAttachCapabilities", "renderMicButton",
       "fillModelChoices",      "modelError",            "renderReasoningChoices",
       "wireReasoningChoices",  "withBusy",              "configPageEvents",

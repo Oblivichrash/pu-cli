@@ -127,7 +127,7 @@ function addAgentEntry(binding) {
     + '<span class="agent-badge" aria-hidden="true"></span>';
 
   const hover = document.createElement("div");
-  hover.className = "tip agent-hover";
+  hover.className = "tip";
   hover.id = `agent-hover-${index}`;
   hover.setAttribute("role", "tooltip");
   // The rows are the same term/value list a setting tip uses.
@@ -328,7 +328,7 @@ function renderToolList(tools) {
     main.append(text, state);
 
     const tip = document.createElement("div");
-    tip.className = "tip tool-tip";
+    tip.className = "tip";
     tip.id = tipId;
     tip.setAttribute("role", "tooltip");
     // A <p> keeps the description clear of the .tip p margin rule.

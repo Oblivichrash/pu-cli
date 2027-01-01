@@ -40,9 +40,9 @@ PU.composer.inputEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !PU.composer.composing && !PU.isStreaming) {
     e.preventDefault();
     sendMessage();
-  } else if (e.key === "Escape" && PU.editing) {
+  } else if (e.key === "Escape") {
     e.preventDefault();
-    cancelEdit(true);
+    PU.composer.inputEl.blur();
   }
 });
 PU.composer.inputEl.addEventListener("input", resizeComposerInput);

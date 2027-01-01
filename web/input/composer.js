@@ -225,11 +225,6 @@ function sendMessage() {
     stopReply();
     return;
   }
-  if (PU.editing) {
-    sendEdit();
-    return;
-  }
-
   const input = PU.composer.inputEl;
   const text = input.value.trim();
   const pending = attachmentIds();
@@ -239,92 +234,4 @@ function sendMessage() {
     input.style.height = "auto";
   }
   sendText(text, undefined, undefined, pending);
-}
-
-
-function beginEdit(el, event, fromButton) {
-  if (!fromButton && event &&
-      event.target.closest("a, button, .block-tool, .block-thinking")) {
-    return;
-  }
-  const selection = window.getSelection();
-  if (selection && selection.toString().trim()) return;
-  if (PU.isStreaming) {
-    showNotice("Cannot edit while a reply is streaming.");
-    return;
-  }
-  const turn = turnOf(el);
-  if (!turn) {
-    showNotice("This message has no turn to edit.");
-    return;
-  }
-  if (PU.editing && PU.editing.el === el) {
-    PU.composer.inputEl.focus();
-    return;
-  }
-  if (PU.editing) cancelEdit(false);
-  PU.editing = { el, turn, original: el.dataset.text || "" };
-  el.classList.add("editing");
-  PU.composer.inputEl.value = PU.editing.original;
-  resizeComposerInput();
-  setComposerMode("edit");
-  PU.composer.inputEl.focus();
-  const end = PU.composer.inputEl.value.length;
-  PU.composer.inputEl.setSelectionRange(end, end);
-}
-
-function cancelEdit(restore) {
-  const editing = PU.editing;
-  PU.editing = null;
-  if (editing) editing.el.classList.remove("editing");
-  setComposerMode("new");
-  if (restore && !PU.isStreaming) {
-    PU.composer.inputEl.value = "";
-    resizeComposerInput();
-  }
-}
-
-function setComposerMode(mode) {
-  const input = PU.composer.inputEl;
-  if (mode === "edit") {
-    input.placeholder = "Editing this message…";
-    input.dataset.editing = "1";
-  } else {
-    delete input.dataset.editing;
-    input.placeholder = "Message…";
-  }
-  renderSendButton();
-}
-
-async function sendEdit() {
-  const editing = PU.editing;
-  if (!editing) return false;
-  const text = PU.composer.inputEl.value.trim();
-  if (!text) return false;
-  if (text === editing.original) {
-    cancelEdit(true);
-    return false;
-  }
-  const dropped = [];
-  for (let node = editing.el; node; node = node.nextElementSibling) {
-    dropped.push(node);
-  }
-  try {
-    await postJson("/api/rewind", { turn: editing.turn });
-  } catch (e) {
-    showNotice("Could not step back: " + e.message);
-    return false;
-  }
-  for (const node of dropped) node.remove();
-  if (PU.currentAssistantEl && !PU.composer.messagesEl.contains(PU.currentAssistantEl)) {
-    PU.currentAssistantEl = null;
-    PU.currentAssistantBlocks = [];
-  }
-  PU.editing = null;
-  editing.el.classList.remove("editing");
-  setComposerMode("new");
-  PU.composer.inputEl.value = "";
-  resizeComposerInput();
-  PU.chainLength = editing.turn;
-  return sendText(text, null, editing.turn);
 }

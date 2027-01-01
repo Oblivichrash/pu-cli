@@ -53,6 +53,8 @@ body {
    positions its tip and sizes its control; it never restyles one. */
 .tip {
   position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
   z-index: 20;
   padding: 10px 12px;
   background: var(--surface);
@@ -61,6 +63,10 @@ body {
   border-left: 2px solid var(--celadon);
   font-size: 12px;
   line-height: 1.5;
+  white-space: normal;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(460px, calc(100vw - 40px));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -70,6 +76,16 @@ body {
 .tip p { margin: 0; }
 .tip .tip-help { margin: 0 0 8px; color: var(--ink-light); }
 .tip .tip-help:last-child { margin-bottom: 0; }
+
+/* Showing the tip is one rule wherever it lives: the hovered or focused
+   holder lifts it into view. A page positions its tip above; it never
+   restyles one. */
+.msg-usage:hover > .tip,
+.msg-usage:focus-within > .tip,
+.agent-btn:hover ~ .tip,
+.agent-btn:focus-visible ~ .tip,
+.field:hover > .tip,
+.tool-list li:hover > .tip { opacity: 1; visibility: visible; }
 
 /* A control is a ruled line: no box and no radius, only a hairline that turns
    accent while it holds the caret. */
@@ -281,7 +297,6 @@ main {
   margin-left: auto;
 }
 .msg.assistant > .msg-bubble { width: 100%; }
-.msg.user.editing .msg-bubble { cursor: text; }
 .msg-avatar {
   position: absolute;
   top: 9px;
@@ -360,10 +375,9 @@ main {
   margin-top: 0;
 }
 
-.msg.user.editing { cursor: default; }
-.msg.user.editing .msg-bubble {
-  cursor: text;
-  border-color: var(--accent);
+.msg.user .msg-foot.user-foot {
+  justify-content: flex-end;
+  margin-top: 2px;
 }
 
 .blocks-container { width: 100%; }
@@ -375,19 +389,6 @@ main {
   color: var(--ink-light);
   font-variant-numeric: tabular-nums;
 }
-
-/* The detail tooltip opens upward from the foot, away from the composer. */
-.msg-usage .msg-usage-tip {
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 30;
-  width: max-content;
-  min-width: 180px;
-  max-width: min(460px, calc(100vw - 40px));
-}
-.msg-usage:hover .msg-usage-tip,
-.msg-usage:focus-within .msg-usage-tip { opacity: 1; visibility: visible; }
-
 
 .block-thinking,
 .block-tool,
@@ -553,31 +554,10 @@ main {
 }
 .agent-btn.warn .agent-badge { background: var(--warn); }
 .agent-btn.high .agent-badge { background: var(--accent); }
-.agent-hover {
-  left: 0;
-  bottom: calc(100% + 8px);
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  /* The containing block is only as wide as the avatar button, so an
-     auto-width tip would shrink to its min-content width and squeeze every
-     value into a narrow column. Size it to its content instead. */
-  width: max-content;
-  min-width: 200px;
-  max-width: min(460px, calc(100vw - 40px));
-}
-.agent-btn:hover ~ .agent-hover,
-.agent-btn:focus-visible ~ .agent-hover { opacity: 1; visibility: visible; }
 /* A row of that list has no box of its own, so its term and value line up in
    the tip's own columns. */
 .agent-hover-row { display: contents; }
 .agent-hover-row[hidden] { display: none; }
-.agent-hover dd {
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
-}
 #composer-row {
   width: 100%;
   min-width: 0;
@@ -1107,14 +1087,9 @@ main[hidden] { display: none; }
    this every later .field is a positioned box and wins the stacking order. */
 .field:hover { z-index: 30; }
 .field > .tip {
-  left: 204px;
-  right: 0;
   top: calc(100% - 4px);
+  bottom: auto;
   max-width: 520px;
-}
-.field:hover > .tip {
-  opacity: 1;
-  visibility: visible;
 }
 .tip-rows {
   display: grid;
@@ -1214,18 +1189,7 @@ main[hidden] { display: none; }
   white-space: nowrap;
 }
 .tool-state-none { color: var(--muted); }
-/* The description is the server's own words, shown on hover only. */
-.tool-tip {
-  left: 0;
-  right: auto;
-  top: calc(100% - 2px);
-  max-width: 560px;
-}
 .tool-list li:hover { z-index: 30; }
-.tool-list li:hover > .tip {
-  opacity: 1;
-  visibility: visible;
-}
 
 @media (max-width: 640px) {
   :root { --column: 100%; --gutter: 12px; }
@@ -1251,7 +1215,7 @@ main[hidden] { display: none; }
   .nav-link.active { border-bottom-color: var(--accent); }
   .page-layout .page-body { padding-top: 20px; }
   .field-main { grid-template-columns: 1fr; gap: 6px; }
-  .field > .tip { left: 0; }
+  .field > .tip { left: auto; }
 }
 
 @media (prefers-color-scheme: dark) {

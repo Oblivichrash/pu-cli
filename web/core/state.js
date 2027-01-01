@@ -21,7 +21,6 @@ const PU = {
   historyLoaded: false,
 
   chainLength: 0,
-  editing: null,
   currentAssistantBlocks: [],
   currentAssistantEl: null,
   productShown: "",

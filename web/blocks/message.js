@@ -74,7 +74,7 @@ function usageLineNode(usage) {
   const rows = usageDetailRows(usage);
   if (rows.length > 1 || (rows.length === 1 && rows[0][0] !== "Sent")) {
     const tip = document.createElement("span");
-    tip.className = "tip msg-usage-tip";
+    tip.className = "tip";
     tip.setAttribute("role", "tooltip");
     const dl = document.createElement("dl");
     dl.className = "tip-rows";
@@ -161,6 +161,66 @@ function copyFallback(text) {
   return ok;
 }
 
+// A user message carries its own foot, under the bubble: copy the text, or step the
+// conversation back to before this turn so the next message replaces it.
+function userFootNode(el, turn) {
+  const foot = document.createElement("div");
+  foot.className = "msg-foot user-foot";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "msg-copy";
+  copy.setAttribute("aria-label", "Copy this message");
+  copy.title = "Copy";
+  copy.innerHTML = COPY_ICON_SVG;
+  copy.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const text = messageText(blocksOf(el));
+    if (!text) {
+      showNotice("There is no text in this message to copy.");
+      return;
+    }
+    copyMessage(text);
+  });
+  foot.appendChild(copy);
+  if (turn > 0) {
+    const rewind = document.createElement("button");
+    rewind.type = "button";
+    rewind.className = "msg-copy";
+    rewind.setAttribute("aria-label", "Step back to before this message");
+    rewind.title = "Rewind";
+    rewind.innerHTML = REWIND_ICON_SVG;
+    rewind.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (PU.isStreaming) {
+        showNotice("Cannot step back while a reply is streaming.");
+        return;
+      }
+      try {
+        await postJson("/api/rewind", { turn });
+      } catch (e) {
+        showNotice("Could not step back: " + e.message);
+        return;
+      }
+      for (let node = el; node; node = node.nextElementSibling) node.remove();
+      if (PU.currentAssistantEl && !PU.composer.messagesEl.contains(PU.currentAssistantEl)) {
+        PU.currentAssistantEl = null;
+        PU.currentAssistantBlocks = [];
+      }
+      PU.chainLength = turn - 1;
+    });
+    foot.appendChild(rewind);
+  }
+  return foot;
+}
+
+const COPY_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<rect x="9" y="9" width="13" height="13" rx="2"/>'
+    + '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+
+const REWIND_ICON_SVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    + '<path d="M9 14 4 9l5-5"/>'
+    + '<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>';
+
 function assistantFootNode(el, usage, timestamp) {
   const foot = document.createElement("div");
   foot.className = "msg-foot";
@@ -169,9 +229,7 @@ function assistantFootNode(el, usage, timestamp) {
   copy.className = "msg-copy";
   copy.setAttribute("aria-label", "Copy this message");
   copy.title = "Copy";
-  copy.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-      + '<rect x="9" y="9" width="13" height="13" rx="2"/>'
-      + '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  copy.innerHTML = COPY_ICON_SVG;
   copy.addEventListener("click", (event) => {
     event.stopPropagation();
     const text = messageText(blocksOf(el));
@@ -240,16 +298,7 @@ function createMessage(role, blocks, turn, text, usage, attachments, timestamp) 
     el.dataset.text = text || "";
   }
 
-  if (role === "user") {
-    bubble.addEventListener("click", (event) => {
-      if (event.target.closest("a, button, .block-tool, .block-thinking")) return;
-      const selection = window.getSelection();
-      if (selection && selection.toString().trim()) return;
-      beginEdit(el, event);
-    });
-    bubble.style.cursor = "pointer";
-    bubble.setAttribute("title", "Click to edit");
-  }
+  if (role === "user") el.appendChild(userFootNode(el, typeof turn === "number" ? turn : 0));
 
   const wasAtBottom = isAtBottom();
   PU.composer.messagesEl.appendChild(el);
