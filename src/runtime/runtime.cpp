@@ -403,6 +403,7 @@ boost::asio::awaitable<ExecutionResult> Runtime::ProcessInputAsync(
       return buffer ? buffer->payload() : std::string{};
     });
     impl_->executor->SetModelProfile(profile);
+    impl_->executor->SetContextWindow(endpoint.context_window);
     Executor::Turn turn = Executor::Turn::For(*provider, *impl_->toolbox);
     turn.output_callback = output_callback;
     turn.cancel_token = cancel_token;

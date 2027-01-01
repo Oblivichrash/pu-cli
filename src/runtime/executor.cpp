@@ -280,6 +280,7 @@ boost::asio::awaitable<ProviderCall> Executor::CallProviderAsync(
     }
     if (chat_result.usage) {
       if (!result.usage) result.usage = TokenUsage{};
+      result.request_tokens = chat_result.usage->prompt_tokens;
       result.usage->Add(*chat_result.usage);
       spdlog::debug("tokens this round: prompt={}, completion={}, total={}, cached={}, cost={}",
                     chat_result.usage->prompt_tokens, chat_result.usage->completion_tokens,
@@ -514,8 +515,8 @@ boost::asio::awaitable<ExecutionResult> Executor::ExecuteAsync(
       AppendAssistantTurn(conversation, std::move(chat_result), result);
       result.notice = notice;
       if (result.notice.empty()) result.notice = StopNotice(finish_reason);
-      if (result.notice.empty() && result.usage) {
-        result.notice = WindowNotice(result.usage->prompt_tokens, EffectiveContextWindow());
+      if (result.notice.empty() && result.request_tokens > 0) {
+        result.notice = WindowNotice(result.request_tokens, EffectiveContextWindow());
       }
       if (!model.empty()) {
         result.model = model;

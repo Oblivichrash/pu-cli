@@ -28,6 +28,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
   usage.node_id = node;
   usage.rounds = 2;
   usage.prompt_tokens = 18232;
+  usage.request_tokens = 14336;
   usage.completion_tokens = 204;
   usage.total_tokens = 18436;
   usage.cached_tokens = 15360;
@@ -51,6 +52,7 @@ TEST_CASE("A stored turn's cost is what the page reads back", "[serve][api][usag
     REQUIRE(item.as_object().contains("usage"));
     const boost::json::value& cost = item.at("usage");
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "prompt_tokens", 0) == 18232);
+    REQUIRE(pu::json::ValueOrDefault<int>(cost, "request_tokens", 0) == 14336);
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "completion_tokens", 0) == 204);
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "total_tokens", 0) == 18436);
     REQUIRE(pu::json::ValueOrDefault<int>(cost, "cached_tokens", 0) == 15360);

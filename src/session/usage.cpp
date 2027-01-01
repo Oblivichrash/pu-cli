@@ -13,6 +13,7 @@ constexpr const char* kNodeKey = "node";
 constexpr const char* kDurationMsKey = "duration_ms";
 constexpr const char* kRoundsKey = "rounds";
 constexpr const char* kPromptKey = "prompt_tokens";
+constexpr const char* kRequestKey = "request_tokens";
 constexpr const char* kCompletionKey = "completion_tokens";
 constexpr const char* kTotalKey = "total_tokens";
 constexpr const char* kCachedKey = "cached_tokens";
@@ -87,6 +88,7 @@ boost::json::value UsageLedger::ToJson(const TurnUsage& usage) {
   boost::json::object out{
       {kDurationMsKey, usage.duration_ms},
       {kPromptKey, usage.prompt_tokens},
+      {kRequestKey, usage.request_tokens},
       {kCompletionKey, usage.completion_tokens},
       {kTotalKey, usage.total_tokens},
       {kCachedKey, usage.cached_tokens},
@@ -139,6 +141,7 @@ UsageLedger UsageLedger::Deserialize(const boost::json::value& j) {
     usage.duration_ms = json::ValueOrDefault<std::int64_t>(entry, kDurationMsKey, 0);
     usage.rounds = json::ValueOrDefault<int>(entry, kRoundsKey, 0);
     usage.prompt_tokens = json::ValueOrDefault<int>(entry, kPromptKey, 0);
+    usage.request_tokens = json::ValueOrDefault<int>(entry, kRequestKey, 0);
     usage.completion_tokens = json::ValueOrDefault<int>(entry, kCompletionKey, 0);
     usage.total_tokens = json::ValueOrDefault<int>(entry, kTotalKey, 0);
     usage.cached_tokens = json::ValueOrDefault<int>(entry, kCachedKey, 0);

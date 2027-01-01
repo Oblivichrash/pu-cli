@@ -406,6 +406,7 @@ TEST_CASE("A turn's usage sums what every round of the tool loop reported", "[ex
   REQUIRE(result.content == "done");
   REQUIRE(result.usage.has_value());
   REQUIRE(result.usage->prompt_tokens == 200);
+  REQUIRE(result.request_tokens == 100);
   REQUIRE(result.usage->cost.ByUnit().size() == 1);
   REQUIRE(result.usage->cost.ByUnit().at("credits") == Approx(0.10));
 }
@@ -976,4 +977,76 @@ TEST_CASE("The node a turn booked its usage on is the reply it appended",
 
   REQUIRE_FALSE(result.node_id.empty());
   REQUIRE(result.node_id == ws.Chain().back()->id);
+}
+
+TEST_CASE("The window agents.json names bounds the turn when the catalogue says nothing",
+          "[executor][context]") {
+  Executor executor;
+  executor.SetContextWindow(8192);
+  REQUIRE(executor.EffectiveContextWindow() == 8192);
+
+  products::ModelProfile profile;
+  profile.max_input_tokens = 4096;
+  executor.SetModelProfile(std::move(profile));
+  REQUIRE(executor.EffectiveContextWindow() == 4096);
+
+  executor.SetContextWindow(std::nullopt);
+  REQUIRE(executor.EffectiveContextWindow() == 4096);
+}
+
+TEST_CASE("The window notice measures the last request, not what the turn spent",
+          "[executor][context]") {
+  Toolbox toolbox;
+  Executor executor;
+  SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+  executor.SetContextWindow(1000);
+
+  ToolCall call;
+  call.name = "tracking_tool";
+  call.arguments = boost::json::object{};
+  MockLLM mock(std::vector<ToolCall>{call}, "done", /*fire_calls_once=*/true);
+  mock.ReportUsagePerRound(/*prompt_tokens=*/600, /*credit=*/0.05);
+  toolbox.RegisterTool(std::make_unique<TrackingTool>());
+
+  Conversation ws;
+  const ExecutionResult result =
+      executor.Execute("run it", ws, {.provider = &mock, .tool_catalog = &toolbox});
+
+  REQUIRE(result.rounds == 2);
+  REQUIRE(result.usage->prompt_tokens == 1200);
+  REQUIRE(result.request_tokens == 600);
+  REQUIRE(result.notice.empty());
+}
+
+TEST_CASE("A last request that fills the window is what the notice reports",
+          "[executor][context]") {
+  Toolbox toolbox;
+  Executor executor;
+  SecurityPolicy policy;
+  policy.sandbox_root = ".";
+  executor.SetSecurityPolicy(policy);
+  executor.SetContextWindow(1000);
+
+  ToolCall call;
+  call.name = "tracking_tool";
+  call.arguments = boost::json::object{};
+  MockLLM mock(std::vector<ToolCall>{call}, "done", /*fire_calls_once=*/true);
+  mock.ReportUsagePerRound(/*prompt_tokens=*/300, /*credit=*/0.05);
+  toolbox.RegisterTool(std::make_unique<TrackingTool>());
+
+  Conversation ws;
+  ExecutionResult result =
+      executor.Execute("run it", ws, {.provider = &mock, .tool_catalog = &toolbox});
+  REQUIRE(result.notice.empty());
+
+  Executor tight;
+  tight.SetSecurityPolicy(policy);
+  tight.SetContextWindow(300);
+  Conversation second;
+  result = tight.Execute("run it", second,
+                         {.provider = &mock, .tool_catalog = &toolbox});
+  REQUIRE_FALSE(result.notice.empty());
+  REQUIRE(result.notice.find("300 of the 300") != std::string::npos);
 }

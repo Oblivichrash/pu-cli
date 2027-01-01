@@ -26,6 +26,7 @@ struct TurnUsage {
   std::int64_t duration_ms = 0;
   int rounds = 0;
   int prompt_tokens = 0;
+  int request_tokens = 0;
   int completion_tokens = 0;
   int total_tokens = 0;
   int cached_tokens = 0;
