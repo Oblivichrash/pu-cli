@@ -22,39 +22,76 @@ function costText(cost) {
   return parts.length ? parts.join(", ") : null;
 }
 
-function usageLine(usage) {
-  const parts = [];
+function usageDetailRows(usage) {
+  const rows = [];
   const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString() : null);
+  const sent = count(usage.request_tokens);
   const prompt = count(usage.prompt_tokens);
+  if (sent !== null) rows.push(["Sent", `${sent} tok`]);
+  if (prompt !== null && prompt !== sent) rows.push(["Billed prompt", `${prompt} tok`]);
   const completion = count(usage.completion_tokens);
+  if (completion !== null) rows.push(["Completion", `+${completion} tok`]);
   const total = count(usage.total_tokens);
+  if (total !== null) rows.push(["Total", `${total} tok`]);
   const cached = count(usage.cached_tokens);
-  if (prompt !== null) parts.push(`${prompt} prompt`);
-  if (completion !== null) parts.push(`+${completion} completion`);
-  if (total !== null) parts.push(`${total} total`);
-  if (cached !== null && cached !== "0") parts.push(`${cached} cached`);
-  const cost = costText(usage.cost);
-  if (cost) parts.push(cost);
+  if (cached !== null && cached !== "0") rows.push(["Cached", `${cached} tok`]);
+  const reasoning = count(usage.reasoning_tokens);
+  if (reasoning !== null && reasoning > 0) rows.push(["Reasoning", `${reasoning} tok`]);
   if (Number.isFinite(Number(usage.rounds)) && Number(usage.rounds) > 1) {
-    parts.push(`${Number(usage.rounds)} calls`);
+    rows.push(["Calls", String(Number(usage.rounds))]);
   }
   const duration = count(usage.duration_ms);
-  if (duration !== null && duration > 0) parts.push(`${duration} ms`);
-  const reasoning = count(usage.reasoning_tokens);
-  if (reasoning !== null && reasoning > 0) parts.push(`${reasoning} reasoning`);
-  const unread = usage.unread;
-  if (unread && typeof unread === "object" && !Array.isArray(unread)) {
-    const values = Object.values(unread).filter((value) => value != null);
-    if (values.length) parts.push(`${values.length} unread ${values.length === 1 ? "field" : "fields"}`);
-  }
-  return parts.join("  ·  ");
+  if (duration !== null && duration > 0) rows.push(["Duration", `${duration} ms`]);
+  const cost = costText(usage.cost);
+  if (cost) rows.push(["Cost", cost]);
+  return rows;
 }
 
+// The foot keeps the two numbers a reader acts on: what the last request sent
+// against the window and what the turn cost. Every other accounting figure —
+// the billed prompt sum, the completion and cache split, timing — lives in the
+// hover detail, so the line stays one fact wide.
 function usageLineNode(usage) {
+  const holder = document.createElement("span");
+  holder.className = "msg-usage";
+
+  const sent = Number(usage.request_tokens);
+  const billed = Number(usage.prompt_tokens);
+  const core = Number.isFinite(sent) ? sent
+      : (Number.isFinite(billed) ? billed : null);
+  const cost = costText(usage.cost);
+  if (core === null && !cost) {
+    holder.hidden = true;
+    return holder;
+  }
+  const parts = [];
+  if (core !== null) parts.push(`${core.toLocaleString()} tok`);
+  if (cost) parts.push(cost);
   const line = document.createElement("span");
-  line.className = "msg-usage";
-  line.textContent = usageLine(usage);
-  return line;
+  line.textContent = parts.join("  ·  ");
+  holder.appendChild(line);
+
+  const rows = usageDetailRows(usage);
+  if (rows.length > 1 || (rows.length === 1 && rows[0][0] !== "Sent")) {
+    const tip = document.createElement("span");
+    tip.className = "tip msg-usage-tip";
+    tip.setAttribute("role", "tooltip");
+    const dl = document.createElement("dl");
+    dl.className = "tip-rows";
+    for (const [term, value] of rows) {
+      const row = document.createElement("div");
+      row.className = "agent-hover-row";
+      const dt = document.createElement("dt");
+      dt.textContent = term;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      row.append(dt, dd);
+      dl.appendChild(row);
+    }
+    tip.appendChild(dl);
+    holder.appendChild(tip);
+  }
+  return holder;
 }
 
 function timeLineNode(timestamp) {

@@ -17,6 +17,7 @@ A frame of type `run` is queued to the single `SessionRunner` worker; the `Outpu
 | `turn_snapshot` | the whole block tree | Sent once on connect or reconnect |
 | `notice` | `text` | A known-incomplete reply: token limit or content filter |
 | `done` | `model` | Ends every run, cancelled or not |
+| `usage` | the turn's ledger row: `request_tokens`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`, `cost`, `rounds`, `duration_ms`, plus `total` (the session total) | `request_tokens` is what the last request sent and the figure the context measure reads |
 | `approval_ask` | `question` | Parks the turn thread |
 | `error` | `error` | |
 

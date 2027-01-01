@@ -370,10 +370,23 @@ main {
 
 
 .msg-usage {
+  position: relative;
   font-size: 11px;
   color: var(--ink-light);
   font-variant-numeric: tabular-nums;
 }
+
+/* The detail tooltip opens upward from the foot, away from the composer. */
+.msg-usage .msg-usage-tip {
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(460px, calc(100vw - 40px));
+}
+.msg-usage:hover .msg-usage-tip,
+.msg-usage:focus-within .msg-usage-tip { opacity: 1; visibility: visible; }
 
 
 .block-thinking,

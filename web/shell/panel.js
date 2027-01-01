@@ -213,7 +213,11 @@ function attachUsageToOpenReply(payload) {
 function showUsage(payload) {
   if (!payload) return;
   attachUsageToOpenReply(payload);
-  const prompt = Number(payload.prompt_tokens);
+  // The window ratio reads what the last request sent, the same figure the
+  // backend's window notice uses; the billed prompt sum would overstate the
+  // pressure on a turn with tool rounds.
+  const sent = Number(payload.request_tokens);
+  const prompt = Number.isFinite(sent) ? sent : Number(payload.prompt_tokens);
   if (!Number.isFinite(prompt)) {
     PU.lastTurnPrompt = null;
     renderAgentStatus();
