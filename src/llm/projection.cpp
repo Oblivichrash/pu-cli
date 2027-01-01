@@ -130,12 +130,12 @@ boost::json::array OpenAIContent(const ChatMessage& message, const PayloadLookup
 
 boost::json::value ProjectMessage(const ChatMessage& message,
                                   const ProviderCapabilities& capabilities,
-                                  const PayloadLookup& lookup) {
+                                  const PayloadLookup& lookup,
+                                  const ReasoningEcho& echo) {
   const std::string role = ProjectRole(message.role, capabilities.role_naming);
   const std::vector<const OutputBlock*> reasoning = ReasoningOutputBlocks(message.output_blocks);
   const boost::json::array tool_calls = ProjectToolCallsJson(message.output_blocks);
   const bool has_tool_calls = HasToolCalls(message.output_blocks);
-  const bool has_reasoning = !reasoning.empty();
   const bool has_attachments = HasAttachment(message.content);
 
   boost::json::value projected = {{"role", role}};
@@ -168,8 +168,13 @@ boost::json::value ProjectMessage(const ChatMessage& message,
                          "to a product that carries one"};
   }
 
-  if (has_reasoning && role == kAssistantRole && capabilities.echoes_reasoning) {
-    projected.as_object()[capabilities.reasoning_field] = ProjectReasoningText(reasoning);
+  if (role == kAssistantRole && echo.echoes) {
+    const std::string reported = ProjectReasoningText(reasoning);
+    if (!reported.empty()) {
+      projected.as_object()[capabilities.reasoning_field] = reported;
+    } else if (has_tool_calls && echo.fallback) {
+      projected.as_object()[capabilities.reasoning_field] = std::string(*echo.fallback);
+    }
   }
 
   if (role == kToolRole) {
@@ -190,11 +195,12 @@ boost::json::value ProjectMessage(const ChatMessage& message,
 
 boost::json::array ProjectMessages(std::span<const ChatMessage> history,
                                    const ProviderCapabilities& capabilities,
-                                   const PayloadLookup& lookup) {
+                                   const PayloadLookup& lookup,
+                                   const ReasoningEcho& echo) {
   boost::json::array messages;
   messages.reserve(history.size());
   for (const ChatMessage& message : history) {
-    messages.push_back(ProjectMessage(message, capabilities, lookup));
+    messages.push_back(ProjectMessage(message, capabilities, lookup, echo));
   }
   return messages;
 }

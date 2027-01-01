@@ -129,6 +129,7 @@ const std::array<products::RouteSpec, 1> kRoutes = {{
         .transcription_path = {},
         .key_requirement = products::KeyRequirement::kRequired,
         .reasoning_control = products::ReasoningControl::kEffort,
+        .reasoning_echo = products::kEchoToolCallsWithEmptyFallback,
         .server_state = std::nullopt,
         .auth = std::nullopt,
     },

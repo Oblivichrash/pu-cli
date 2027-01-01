@@ -75,8 +75,9 @@ std::shared_ptr<products::RouteAdapter> MakeDeepSeekMessagesRoute() {
 }
 
 const std::array<products::RouteSpec, 3> kRoutes = {{
-    ListedRoute(products::Protocol::kChatCompletions, "https://api.deepseek.com/v1",
-                &MakeDeepSeekRoute, products::ReasoningControl::kEffort),
+    EchoingRoute(products::Protocol::kChatCompletions, "https://api.deepseek.com/v1",
+                 &MakeDeepSeekRoute, products::ReasoningControl::kEffort,
+                 products::kEchoToolCallsWithEmptyFallback),
     {
         .protocol = products::Protocol::kResponses,
         .default_address = "https://api.deepseek.com/v1",

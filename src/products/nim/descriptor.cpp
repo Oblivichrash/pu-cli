@@ -59,9 +59,9 @@ std::unique_ptr<products::ModelLister> MakeNimMessagesLister(
 namespace {
 
 const std::array<products::RouteSpec, 3> kRoutes = {{
-    ListedRoute(products::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
-                &MakeNimRoute, products::ReasoningControl::kEffort,
-                products::KeyRequirement::kRequired),
+    EchoingRoute(products::Protocol::kChatCompletions, "https://integrate.api.nvidia.com/v1",
+                 &MakeNimRoute, products::ReasoningControl::kEffort,
+                 products::kEchoToolCalls, products::KeyRequirement::kRequired),
     {
         .protocol = products::Protocol::kResponses,
         .default_address = "https://integrate.api.nvidia.com/v1",

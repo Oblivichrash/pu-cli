@@ -45,6 +45,7 @@ pu::ChatCompletionsProvider::Config OpenAIConfig(
   protocol.top_k = cfg.top_k;
   protocol.usage_shape = route.usage_shape;
   protocol.route = context.route;
+  protocol.reasoning_echo = route.reasoning_echo;
   return protocol;
 }
 

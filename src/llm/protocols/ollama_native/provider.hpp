@@ -27,6 +27,7 @@ class OllamaNativeProvider : public StreamingProvider {
     core::RequestStyle request_style;
     std::string keep_alive = "30m";  // keep the model loaded so the prompt KV cache persists
     products::NativeReasoning reasoning;
+    products::ReasoningEchoSpec reasoning_echo;
     std::optional<float> top_p;
     std::optional<int> seed;
     std::vector<std::string> stop;

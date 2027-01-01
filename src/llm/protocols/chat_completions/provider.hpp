@@ -50,6 +50,7 @@ class ChatCompletionsProvider : public StreamingProvider {
     products::NativeReasoning reasoning;
     core::RequestStyle request_style;
     llm::ResponseShape shape;
+    products::ReasoningEchoSpec reasoning_echo;
     products::UsageShape usage_shape;
     products::Billing billing;
     std::shared_ptr<products::RouteAdapter> route;
