@@ -25,14 +25,8 @@ function costText(cost) {
 function usageDetailRows(usage) {
   const rows = [];
   const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString() : null);
-  const sent = count(usage.request_tokens);
-  const prompt = count(usage.prompt_tokens);
-  if (sent !== null) rows.push(["Sent", `${sent} tok`]);
-  if (prompt !== null && prompt !== sent) rows.push(["Billed prompt", `${prompt} tok`]);
   const completion = count(usage.completion_tokens);
   if (completion !== null) rows.push(["Completion", `+${completion} tok`]);
-  const total = count(usage.total_tokens);
-  if (total !== null) rows.push(["Total", `${total} tok`]);
   const cached = count(usage.cached_tokens);
   if (cached !== null && cached !== "0") rows.push(["Cached", `${cached} tok`]);
   const reasoning = count(usage.reasoning_tokens);
@@ -47,18 +41,13 @@ function usageDetailRows(usage) {
   return rows;
 }
 
-// The foot keeps the two numbers a reader acts on: what the last request sent
-// against the window and what the turn cost. Every other accounting figure —
-// the billed prompt sum, the completion and cache split, timing — lives in the
-// hover detail, so the line stays one fact wide.
 function usageLineNode(usage) {
   const holder = document.createElement("span");
   holder.className = "msg-usage";
 
-  const sent = Number(usage.request_tokens);
-  const billed = Number(usage.prompt_tokens);
-  const core = Number.isFinite(sent) ? sent
-      : (Number.isFinite(billed) ? billed : null);
+  const completion = Number(usage.completion_tokens);
+  const cached = Number(usage.cached_tokens);
+  const core = Number.isFinite(completion) ? completion : null;
   const cost = costText(usage.cost);
   if (core === null && !cost) {
     holder.hidden = true;
@@ -66,13 +55,16 @@ function usageLineNode(usage) {
   }
   const parts = [];
   if (core !== null) parts.push(`${core.toLocaleString()} tok`);
+  if (Number.isFinite(cached) && cached > 0) {
+    parts.push(`${cached.toLocaleString()} cached`);
+  }
   if (cost) parts.push(cost);
   const line = document.createElement("span");
   line.textContent = parts.join("  ·  ");
   holder.appendChild(line);
 
   const rows = usageDetailRows(usage);
-  if (rows.length > 1 || (rows.length === 1 && rows[0][0] !== "Sent")) {
+  if (rows.length > 0) {
     const tip = document.createElement("span");
     tip.className = "tip";
     tip.setAttribute("role", "tooltip");
