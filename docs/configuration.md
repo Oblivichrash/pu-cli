@@ -1,16 +1,10 @@
 # Configuration
 
-Every field `pu` reads. Where a value belongs to the build rather than to a file — a product's
-default address, the variable a key is read from — it is a fact of the product descriptors in
-`src/products/`, not of this document.
+Every field `pu` reads. Where a value belongs to the build rather than to a file — a product's default address, the variable a key is read from — it is a fact of the product descriptors in `src/products/`, not of this document.
 
 ## `agents.json`
 
-`./.pu/agents.json` (project) or `~/.pu/agents.json` (user, resolved from `HOME`, which Windows
-does not set by default). One agent at the top level, `name` and `model_binding` required; a
-turn, a session and `/model-binding` all name the agent. Top level also carries `serve`
-(`{"bind", "port"}` for `pu serve`, used for whichever of the two neither the command line nor
-the environment names — `bind` is the interface the listener sits on, not an address to dial).
+`./.pu/agents.json` (project) or `~/.pu/agents.json` (user, resolved from `HOME`, which Windows does not set by default). One agent at the top level, `name` and `model_binding` required; a turn, a session and `/model-binding` all name the agent. Top level also carries `serve` (`{"bind", "port"}` for `pu serve`, used for whichever of the two neither the command line nor the environment names — `bind` is the interface the listener sits on, not an address to dial).
 
 | Agent field | |
 | :---------- | :--- |
@@ -23,40 +17,19 @@ the environment names — `bind` is the interface the listener sits on, not an a
 | `delegates` | The agents this one may hand a turn to, by name; absent means nobody. `pu check` refuses this agent's own name, since the turn that reached it would recurse until a budget stopped it. A name is one child directory name, not a path |
 | `system_prompt` | This agent's system prompt. It belongs at the agent level, not inside `model_binding` |
 
-The key comes from one fixed environment variable per product (`NVIDIA_API_KEY` for `nim`,
-`TENCENT_API_KEY` for `workbuddy`), never from the file: an `api_key` entry is refused with the
-variable to set, and a missing key is refused before the request leaves.
+The key comes from one fixed environment variable per product (`NVIDIA_API_KEY` for `nim`, `TENCENT_API_KEY` for `workbuddy`), never from the file: an `api_key` entry is refused with the variable to set, and a missing key is refused before the request leaves.
 
-`address`, `model`, agent-level `system_prompt`, and the MCP `url`/`headers` values support
-`${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
+`address`, `model`, agent-level `system_prompt`, and the MCP `url`/`headers` values support `${ENV_VAR}` expansion; an unset variable expands to an empty string and logs a warning.
 
 ### Model binding fields
 
-`product`, `protocol` and `address` are required, with no absent or empty-string default for
-any of them; an undeclared product/protocol pair is refused when the file is read, so a model
-binding never dials an address its author did not choose. See
-[layout.md](layout.md#product-route-and-protocol).
+`product`, `protocol` and `address` are required, with no absent or empty-string default for any of them; an undeclared product/protocol pair is refused when the file is read, so a model binding never dials an address its author did not choose. See [layout.md](layout.md#product-route-and-protocol).
 
-Sampling settings are all optional and an unset field sends no key: `temperature` (0–2),
-`top_p`, `frequency_penalty` and `presence_penalty` (-2–2, carried by `chat-completions` only),
-`seed`, `stop` (a list of strings), `response_schema` (sent as `response_format`), `max_tokens`
-(a cap reached while a tool call is being written ends the turn with an error, since half an
-argument would run the tool on a partial value), and `context_window`.
+Sampling settings are all optional and an unset field sends no key: `temperature` (0–2), `top_p`, `frequency_penalty` and `presence_penalty` (-2–2, carried by `chat-completions` only), `seed`, `stop` (a list of strings), `response_schema` (sent as `response_format`), `max_tokens` (a cap reached while a tool call is being written ends the turn with an error, since half an argument would run the tool on a partial value), and `context_window`.
 
-`context_window` is advisory: nothing trims a prompt against it and no turn is refused for
-outgrowing it. The setup wizard writes the 1M default; at runtime the value is read from
-`agents.json`, and it is the figure the Web page's usage reading measures the last reply
-against. `pu models --detail caps` prints what the product's own catalogue says, which is
-where a larger number comes from.
+`context_window` is advisory: nothing trims a prompt against it and no turn is refused for outgrowing it. The setup wizard writes the 1M default; at runtime the value is read from `agents.json`, and it is the figure the Web page's usage reading measures the last reply against. `pu models --detail caps` prints what the product's own catalogue says, which is where a larger number comes from.
 
-`reasoning_effort` (`auto` by default) is a canonical effort — `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh`, `max`, `ultra` — which the product route maps to its native
-vocabulary; `max` and `ultra` are distinct and never converted into one another. `auto` sends
-no control. `reasoning_budget` is the `messages` route's control instead: a positive token
-count sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into
-one. Either key on the other's route, or on a route that carries neither, is refused when the
-binding is read rather than ignored. The contract is in
-[reasoning-effort.md](design/reasoning-effort.md).
+`reasoning_effort` (`auto` by default) is a canonical effort — `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` — which the product route maps to its native vocabulary; `max` and `ultra` are distinct and never converted into one another. `auto` sends no control. `reasoning_budget` is the `messages` route's control instead: a positive token count sent as `thinking.budget_tokens`. A budget is not an effort and is never converted into one. Either key on the other's route, or on a route that carries neither, is refused when the binding is read rather than ignored. The contract is in [reasoning-effort.md](design/reasoning-effort.md).
 
 ### `security`
 
@@ -69,14 +42,11 @@ binding is read rather than ignored. The contract is in
 
 ### `paging`
 
-What a session keeps of a command's output, and how much of it one page shows. One block, one
-owner: the pager reads these and the tool that writes to it obeys them. The shape a page takes
-is in [paging.md](paging.md).
+What a session keeps of a command's output, and how much of it one page shows. One block, one owner: the pager reads these and the tool that writes to it obeys them. The shape a page takes is in [paging.md](paging.md).
 
 ### `payloads`
 
-What a message may carry as attachments. The pager holds these bytes apart from command output,
-so the two budgets cannot evict each other.
+What a message may carry as attachments. The pager holds these bytes apart from command output, so the two budgets cannot evict each other.
 
 | Field | Default | |
 | :---- | :------ | :--- |
@@ -91,25 +61,15 @@ so the two budgets cannot evict each other.
 | `payloads.max_audio_bytes` | `33554432` | The largest single recording stored or transcribed, about seventeen minutes of 16 kHz mono PCM; over it is `413` before it is sent anywhere |
 | `payloads.max_payload_bytes` | `5242880` | The bound for any payload whose media type is neither, decided from the top-level type alone: `image/*` uses the image bound, `audio/*` and `video/*` the audio bound, anything else lands here |
 
-The budget buys lines for the end the call asked for, so a model reading a log can size
-`capture_bytes` for it without that costing a file's opening bytes. `page_lines` below 1 is
-read as 1, and every one of the other bounds is raised to its floor (1024, or `page_lines` for
-`max_lines`) when set below it.
+The budget buys lines for the end the call asked for, so a model reading a log can size `capture_bytes` for it without that costing a file's opening bytes. `page_lines` below 1 is read as 1, and every one of the other bounds is raised to its floor (1024, or `page_lines` for `max_lines`) when set below it.
 
 ### `mcp_servers`
 
-Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` is set; it sits
-inside an agent, beside `model_binding`. `name` is the display name, `command`/`args` launch
-the child (stdio only), and `url`/`headers` name the remote streamable-HTTP endpoint with
-optional headers such as `Authorization`.
+Each entry is a stdio subprocess or an HTTP endpoint, selected by whether `url` is set; it sits inside an agent, beside `model_binding`. `name` is the display name, `command`/`args` launch the child (stdio only), and `url`/`headers` name the remote streamable-HTTP endpoint with optional headers such as `Authorization`.
 
 ### Dictation on a server of its own
 
-Speech input is a route rather than a model property, and this build ships one: `llamacpp`
-answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded.
-No cloud product's row states one, so a cloud model binding's microphone button is removed
-rather than left broken. A model binding can point dictation at a *different* server than the
-one it chats with — the model that hears need not be the one that reads the turns.
+Speech input is a route rather than a model property, and this build ships one: `llamacpp` answers `POST {address}/audio/transcriptions` while a model with an audio projector is loaded. No cloud product's row states one, so a cloud model binding's microphone button is removed rather than left broken. A model binding can point dictation at a *different* server than the one it chats with — the model that hears need not be the one that reads the turns.
 
 | Field | |
 | :---- | :--- |
@@ -118,9 +78,7 @@ one it chats with — the model that hears need not be the one that reads the tu
 | `model` | The model decoding the recording, when it is not the chat model |
 | `api_key` | The key the audio server is asked with as a Bearer token; absent means no key is sent |
 
-Speech output mirrors this on `POST {address}/audio/speech` (wav), through `speech_address`
-(absent means the chat `address`) and `speech_voice` (absent means the server's own default).
-Recordings are posted, transcribed and dropped; no audio joins the conversation.
+Speech output mirrors this on `POST {address}/audio/speech` (wav), through `speech_address` (absent means the chat `address`) and `speech_voice` (absent means the server's own default). Recordings are posted, transcribed and dropped; no audio joins the conversation.
 
 ## Environment variables
 
@@ -133,21 +91,10 @@ Recordings are posted, transcribed and dropped; no audio joins the conversation.
 | `PU_WEB_DIR` | Directory served as the Web UI for `pu serve`, ahead of `<executable>/web`, the install location under `<executable>/../share/pu/web`, and `./web` |
 | `PU_SERVE_BIND`, `PU_SERVE_PORT` | Override the Web server bind address (`127.0.0.1`) and port (`8080`) for `pu serve` |
 
-Console logs `error`/`critical`; the file gets `PU_LOG_LEVEL` (default `info`) at
-`<data-dir>/logs/pu.log`, rotating at 5MB with 3 files, where `<data-dir>` is `$PU_HOME` or the
-target workspace's `.pu/` (`pu -C /tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`), including for
-`pu setup`. The async logger reuses a single per-process thread pool across `Runtime`
-instances.
+Console logs `error`/`critical`; the file gets `PU_LOG_LEVEL` (default `info`) at `<data-dir>/logs/pu.log`, rotating at 5MB with 3 files, where `<data-dir>` is `$PU_HOME` or the target workspace's `.pu/` (`pu -C /tmp/proj` writes `/tmp/proj/.pu/logs/pu.log`), including for `pu setup`. The async logger reuses a single per-process thread pool across `Runtime` instances.
 
 ## Reading it back and writing it the first time
 
-`pu check [--config PATH]` prints resolved values (env expansion, route default address,
-relative `sandbox_root`) without contacting a provider. Unknown fields and load failures exit
-`1`; see [errors.md](errors.md).
+`pu check [--config PATH]` prints resolved values (env expansion, route default address, relative `sandbox_root`) without contacting a provider. Unknown fields and load failures exit `1`; see [errors.md](errors.md).
 
-`pu setup` prompts for product, protocol, URL, model and key variable, then writes
-`./.pu/agents.json` (prompts to stderr, never replaces an existing file, `^C`/`^D` writes
-nothing, blank model refused, listing failure non-fatal). It never uses raw mode, so the
-reader's keymap, history and screen reader keep working. `pu ask`, `pu chat` and `pu serve` run
-it when no configuration exists and a terminal is attached; otherwise they report
-"Configuration file not found". See [commands.md](commands.md) for the command surface.
+`pu setup` prompts for product, protocol, URL, model and key variable, then writes `./.pu/agents.json` (prompts to stderr, never replaces an existing file, `^C`/`^D` writes nothing, blank model refused, listing failure non-fatal). It never uses raw mode, so the reader's keymap, history and screen reader keep working. `pu ask`, `pu chat` and `pu serve` run it when no configuration exists and a terminal is attached; otherwise they report "Configuration file not found". See [commands.md](commands.md) for the command surface.

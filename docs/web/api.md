@@ -1,14 +1,12 @@
 # The Web API
 
-Everything the page gets from `pu serve`, over the WebSocket and over REST. The page that
-consumes it is described in [ui.md](ui.md).
+Everything the page gets from `pu serve`, over the WebSocket and over REST. The page that consumes it is described in [ui.md](ui.md).
 
 ## WebSocket
 
 The socket connects at `/ws` with an optional `?client=<tab name>`.
 
-A frame of type `run` is queued to the single `SessionRunner` worker; the `OutputCallback`
-comes back as
+A frame of type `run` is queued to the single `SessionRunner` worker; the `OutputCallback` comes back as
 
 | Type | Carries | Note |
 | :--- | :------ | :--- |
@@ -22,39 +20,19 @@ comes back as
 | `approval_ask` | `question` | Parks the turn thread |
 | `error` | `error` | |
 
-`block_start`/`block_delta`/`block_end` build a tree; reasoning is one `reasoning` block per
-provider reasoning block, and tool calls are peers of reasoning and text in arrival order.
-`tool_end` repeats `name` and `args` so a mid-command reconnect can draw it without the start,
-and carries the paging envelope (`lines`, `stored`, `read_more`, `buffer`) only when the result
-was a page, plus `agent` for a delegated ask. `turn_snapshot` and `/api/history` replay the
-same tree under `blocks` (with `children` and `collapsed`), and `/api/history` replays `page`
-and `agent` on finished tool messages.
+`block_start`/`block_delta`/`block_end` build a tree; reasoning is one `reasoning` block per provider reasoning block, and tool calls are peers of reasoning and text in arrival order. `tool_end` repeats `name` and `args` so a mid-command reconnect can draw it without the start, and carries the paging envelope (`lines`, `stored`, `read_more`, `buffer`) only when the result was a page, plus `agent` for a delegated ask. `turn_snapshot` and `/api/history` replay the same tree under `blocks` (with `children` and `collapsed`), and `/api/history` replays `page` and `agent` on finished tool messages.
 
-`cancel` stops the turn and its running command, ends with `done`, and keeps what already
-arrived; closing the page or losing the connection ends the turn without keeping the partial
-reply. `approval_ask` parks the turn thread until `resolve_approval` answers (allowed runs the
-command, denied records the refusal with the note in `error`), bounded by `kApprovalTimeout`.
+`cancel` stops the turn and its running command, ends with `done`, and keeps what already arrived; closing the page or losing the connection ends the turn without keeping the partial reply. `approval_ask` parks the turn thread until `resolve_approval` answers (allowed runs the command, denied records the refusal with the note in `error`), bounded by `kApprovalTimeout`.
 
-One client owns a session: a second connection gets `busy` and is closed. The `client` name
-from the upgrade identifies the tab — the same tab reconnecting takes back the session and
-closes its old socket, while a different or unnamed tab is refused.
+One client owns a session: a second connection gets `busy` and is closed. The `client` name from the upgrade identifies the tab — the same tab reconnecting takes back the session and closes its old socket, while a different or unnamed tab is refused.
 
 ## REST endpoints
 
-Every answer is one object carrying `success`, with the payload under the key the route names:
-`{"messages": [...], "success": true}` for a listing, and the handler's own members merged in
-for everything else. The key is part of the route rather than something each handler decides,
-so two listings cannot drift into two shapes.
+Every answer is one object carrying `success`, with the payload under the key the route names: `{"messages": [...], "success": true}` for a listing, and the handler's own members merged in for everything else. The key is part of the route rather than something each handler decides, so two listings cannot drift into two shapes.
 
-**Who may read a route is a column of this table, not a comparison of paths in the dispatcher.**
-A row that does not state its audience does not compile. `anyone` means the bind address is the
-control, which is why the bind is the setting that matters; `loopback` means the answer is a
-fact about this machine and the route refuses a caller from anywhere else with `403`.
+**Who may read a route is a column of this table, not a comparison of paths in the dispatcher.** A row that does not state its audience does not compile. `anyone` means the bind address is the control, which is why the bind is the setting that matters; `loopback` means the answer is a fact about this machine and the route refuses a caller from anywhere else with `403`.
 
-An assistant turn carries no derived `content`, `reasoning`, `tool_calls` or
-`tool_call_status`: `output_blocks` is the one ordered representation, every block carrying a
-stable `id`, and a tool block its `kind`, `tool` and `status`. So a block list can be ordered
-by id and a reconnect finds the block it left.
+An assistant turn carries no derived `content`, `reasoning`, `tool_calls` or `tool_call_status`: `output_blocks` is the one ordered representation, every block carrying a stable `id`, and a tool block its `kind`, `tool` and `status`. So a block list can be ordered by id and a reconnect finds the block it left.
 
 | Method | Path | Audience | Description |
 | :----- | :--- | :------- | :---------- |
@@ -75,10 +53,4 @@ by id and a reconnect finds the block it left.
 | `GET` | `/api/transcription` | anyone | The shared voice input config: `address`, `path`, `model` (`null` when unset) and `available`, which says whether the current model binding plus this config reaches a dictation route. An empty `address` means the chat address; an empty `path` falls back to the product row's route only when no dedicated address is named |
 | `POST` | `/api/transcription` | anyone | Update that config, written into the agent's top-level `transcription` object and untouched by model binding changes. Omitted fields keep what `agents.json` spells, including `${ENV_VAR}` placeholders; `api_key` is left untouched; an empty string or `null` clears a field, and clearing all fields removes the object. An `address` must be `http://`/`https://` (or `${ENV_VAR}`) and a `path` must start with `/`; neither may contain spaces. `api_key` is not handled by this route: set it in `agents.json` as `${ENV_VAR}` |
 
-A request that fails is answered with the status that names whose it is: `400` for one the
-caller can fix — a body that is not JSON, a value that is missing or unknown, a state that
-cannot serve it, such as a step back while a tool call is pending — `404` where a name or a
-route does not exist, `403` for a route whose audience excludes the caller's address, and
-`500` where the operation failed. A refusal carries `success: false` and the reason in `error`.
-`403` is the only audience refusal, and it says one thing: the route was answered by reaching
-this machine and this caller did not.
+A request that fails is answered with the status that names whose it is: `400` for one the caller can fix — a body that is not JSON, a value that is missing or unknown, a state that cannot serve it, such as a step back while a tool call is pending — `404` where a name or a route does not exist, `403` for a route whose audience excludes the caller's address, and `500` where the operation failed. A refusal carries `success: false` and the reason in `error`. `403` is the only audience refusal, and it says one thing: the route was answered by reaching this machine and this caller did not.

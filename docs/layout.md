@@ -1,17 +1,12 @@
 # Layout
 
-Where a file belongs and which direction its dependencies may point. [configuration.md](configuration.md)
-owns the external model-binding contract; [providers.md](providers.md) owns the wire
-differences.
+Where a file belongs and which direction its dependencies may point. [configuration.md](configuration.md) owns the external model-binding contract; [providers.md](providers.md) owns the wire differences.
 
 ## Dependencies
 
-Boost.Beast/Asio (HTTP and WebSocket client and server), Boost.JSON (every JSON surface,
-through `include/pu/core/json.hpp`), Boost.ProgramOptions (CLI parsing), OpenSSL (TLS) and
-spdlog (logging).
+Boost.Beast/Asio (HTTP and WebSocket client and server), Boost.JSON (every JSON surface, through `include/pu/core/json.hpp`), Boost.ProgramOptions (CLI parsing), OpenSSL (TLS) and spdlog (logging).
 
-`core/` is the leaf. Higher modules may read it; it never reads them. The linker enforces the
-edges below.
+`core/` is the leaf. Higher modules may read it; it never reads them. The linker enforces the edges below.
 
 ## Module edges
 
@@ -31,58 +26,19 @@ edges below.
 | `pu_serve` | `pu_runtime`, `pu_llm`, `pu_product_registry` | Web API and page serving |
 | `pu_cli` | `pu_serve`, `pu_app` | human-facing commands and output |
 
-`products` never reaches up into `llm`: the vocabulary both sides need (`AuthSpec`,
-`RequestStyle`, `provider_errc`, `ContentBlock`, `TokenUsage`, `ToolCatalog`) lives in `core/`.
-A vocabulary type stays in the header of the concept it belongs to rather than in a header of
-its own: `Cost` sits with `ContentBlock` in `pu/core/content.hpp`, `SecurityPolicy` with
-`ToolTypes` in `pu/core/tool_types.hpp`. `pu/core/provider_error.hpp` is the error vocabulary's
-home — its category is still named `pu.llm`, because the outcomes it names are the provider's.
-`tools` never reaches up into `runtime`: `core::ToolCatalog` is the contract between the
-executor and the toolbox. The edges above are the ones the linker enforces; an include that
-points up a module is a design mistake, not a build error.
+`products` never reaches up into `llm`: the vocabulary both sides need (`AuthSpec`, `RequestStyle`, `provider_errc`, `ContentBlock`, `TokenUsage`, `ToolCatalog`) lives in `core/`. A vocabulary type stays in the header of the concept it belongs to rather than in a header of its own: `Cost` sits with `ContentBlock` in `pu/core/content.hpp`, `SecurityPolicy` with `ToolTypes` in `pu/core/tool_types.hpp`. `pu/core/provider_error.hpp` is the error vocabulary's home — its category is still named `pu.llm`, because the outcomes it names are the provider's. `tools` never reaches up into `runtime`: `core::ToolCatalog` is the contract between the executor and the toolbox. The edges above are the ones the linker enforces; an include that points up a module is a design mistake, not a build error.
 
-Each module has its own `CMakeLists.txt` listing sources by hand; the root CMakeLists wires
-modules. `products/` has one static library per product (link-time isolation) joined explicitly
-in `src/products/registry.cpp`, with no static self-registration so product order is readable.
-`tools/<name>/` follows the same pattern, with `src/tools/tool.hpp` as the shared interface.
-Public headers live in `include/pu/`; implementation-only headers stay beside their sources,
-and every target has `${PROJECT_SOURCE_DIR}/src` as a private include directory. `core/`'s
-headers are all public: the services it owns are the contract every module above it includes.
-A protocol owns a directory under `src/llm/protocols/` but is not its own target.
+Each module has its own `CMakeLists.txt` listing sources by hand; the root CMakeLists wires modules. `products/` has one static library per product (link-time isolation) joined explicitly in `src/products/registry.cpp`, with no static self-registration so product order is readable. `tools/<name>/` follows the same pattern, with `src/tools/tool.hpp` as the shared interface. Public headers live in `include/pu/`; implementation-only headers stay beside their sources, and every target has `${PROJECT_SOURCE_DIR}/src` as a private include directory. `core/`'s headers are all public: the services it owns are the contract every module above it includes. A protocol owns a directory under `src/llm/protocols/` but is not its own target.
 
-A translation unit that outgrows one job is cut along a behaviour seam, not a line count:
-`src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while
-`src/serve/serve_api_routes.cpp` holds the `/api/*` handlers and
-`src/serve/serve_settings_routes.cpp` holds the settings group, the one resource that answers
-from a view of its own and edits what every other group reads back;
-`src/runtime/runtime.cpp` keeps
-lifetime and the turn loop, `runtime_bindings.cpp` resolves the endpoint, transcription and
-search settings, and `runtime_delegate.cpp` holds the one entry point that constructs a second
-`Runtime` for another directory. All halves still define members of the same class, so only the
-private `impl_` type is shared, and the turn bookkeeping both need is declared in
-`src/runtime/runtime_turn.hpp`.
+A translation unit that outgrows one job is cut along a behaviour seam, not a line count: `src/serve/serve_http_routes.cpp` keeps dispatch, attachments and file serving while `src/serve/serve_api_routes.cpp` holds the `/api/*` handlers and `src/serve/serve_settings_routes.cpp` holds the settings group, the one resource that answers from a view of its own and edits what every other group reads back; `src/runtime/runtime.cpp` keeps lifetime and the turn loop, `runtime_bindings.cpp` resolves the endpoint, transcription and search settings, and `runtime_delegate.cpp` holds the one entry point that constructs a second `Runtime` for another directory. All halves still define members of the same class, so only the private `impl_` type is shared, and the turn bookkeeping both need is declared in `src/runtime/runtime_turn.hpp`.
 
-`pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider
-without owning a session. A record belongs to the layer that parses it: `McpServerConfig` lives
-in `config/` because `mcp/` reads it, while `SecurityPolicy` lives in `core/` because the shared
-tool context carries it.
+`pu` is the only executable. `probe` and `models` live in `pu_cli` because they read a provider without owning a session. A record belongs to the layer that parses it: `McpServerConfig` lives in `config/` because `mcp/` reads it, while `SecurityPolicy` lives in `core/` because the shared tool context carries it.
 
 ## Product, route and protocol
 
-A **product** is an API offering, a **protocol** is a wire format, and a **route** is one
-product speaking one protocol. `include/pu/products/product.hpp` owns `ProductId`, `Product`
-(identity, key environment, routes, billing), `RouteSpec` (protocol, default address, adapter
-factory, key requirement, reasoning control, usage shape) and `Products()`/`FindProduct()`.
+A **product** is an API offering, a **protocol** is a wire format, and a **route** is one product speaking one protocol. `include/pu/products/product.hpp` owns `ProductId`, `Product` (identity, key environment, routes, billing), `RouteSpec` (protocol, default address, adapter factory, key requirement, reasoning control, usage shape) and `Products()`/`FindProduct()`.
 
-`ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream
-framing, tool shape, attachment encoding, auth scheme). `RouteSpec` may override a route's auth
-when an upstream endpoint differs from its protocol; `ListingTarget` owns the auth of a
-catalogue endpoint. `RouteAdapter` under `src/products/<product>/` owns catalogue reading,
-headers, native reasoning vocabulary, native business-code classification and product request
-rewrites; shared construction is in `src/products/support.hpp`. Canonical user values live in
-`include/pu/products/reasoning.hpp` and normalized model profiles in `profile.hpp`; native
-reasoning words stay inside adapters. A product's listed routes are the support matrix enforced
-by `products::RouteSpecFor`.
+`ProtocolSpec` is the only copy of protocol-owned facts (path, provider, request body, stream framing, tool shape, attachment encoding, auth scheme). `RouteSpec` may override a route's auth when an upstream endpoint differs from its protocol; `ListingTarget` owns the auth of a catalogue endpoint. `RouteAdapter` under `src/products/<product>/` owns catalogue reading, headers, native reasoning vocabulary, native business-code classification and product request rewrites; shared construction is in `src/products/support.hpp`. Canonical user values live in `include/pu/products/reasoning.hpp` and normalized model profiles in `profile.hpp`; native reasoning words stay inside adapters. A product's listed routes are the support matrix enforced by `products::RouteSpecFor`.
 
 The same split governs changes:
 
@@ -90,8 +46,7 @@ The same split governs changes:
 - A catalogue reader, listing probe or route adapter belongs to `products/`, because the
   catalogue endpoint is a product fact.
 - A new auth scheme belongs to the protocol; a route-specific override or a catalogue
-  endpoint's auth belongs to the product route. A new address, header, catalogue, request
-  rewrite or usage alias belongs to a product route. Billing belongs to the product.
+  endpoint's auth belongs to the product route. A new address, header, catalogue, request   rewrite or usage alias belongs to a product route. Billing belongs to the product.
 - A new canonical reasoning value belongs to the shared domain and requires an explicit mapping
   in every effort route that can carry it.
 - A new capability belongs to the catalogue when the model publishes it and a consumer acts on
@@ -99,18 +54,9 @@ The same split governs changes:
 - A user-facing sampling setting may live in `ModelBinding` as a configuration carrier, but its
   wire field stays owned by the protocol that sends it.
 
-A model id selects a catalogue entry, not a request dialect: a model served by two protocols
-keeps each protocol's wire shape. An upstream contract that keys a rule by model id stays with
-that route as an upstream quirk rather than becoming a global `gpt_*` or `deepseek_*` switch.
-Discovery metadata becomes behavior only when a product adapter projects it into `Capabilities`
-or `CatalogShape` and a consumer acts on it; unknown capabilities stay absent rather than
-becoming false. Drifting upstream facts belong beside their route, not in a model-family table.
+A model id selects a catalogue entry, not a request dialect: a model served by two protocols keeps each protocol's wire shape. An upstream contract that keys a rule by model id stays with that route as an upstream quirk rather than becoming a global `gpt_*` or `deepseek_*` switch. Discovery metadata becomes behavior only when a product adapter projects it into `Capabilities` or `CatalogShape` and a consumer acts on it; unknown capabilities stay absent rather than becoming false. Drifting upstream facts belong beside their route, not in a model-family table.
 
-`products::UsageShape` names usage aliases on a route when one protocol uses different names;
-the protocol owns the parser and its native fields. `products::Billing` belongs to the product
-(one reported cost field and unit shared by all its routes); upper layers never branch on
-product id, and no layer converts units or invents a price formula. See
-[providers.md](providers.md#usage-and-billing).
+`products::UsageShape` names usage aliases on a route when one protocol uses different names; the protocol owns the parser and its native fields. `products::Billing` belongs to the product (one reported cost field and unit shared by all its routes); upper layers never branch on product id, and no layer converts units or invents a price formula. See [providers.md](providers.md#usage-and-billing).
 
 ## Adding code
 
@@ -122,6 +68,4 @@ product id, and no layer converts units or invents a price formula. See
 | A public value type | `include/pu/<module>/`; implementation-only details stay under `src/<module>/` |
 | A new integration | a module beside `tools/` or `mcp/`, with one dependency edge from `runtime/` |
 
-Wire differences are in [providers.md](providers.md); document ownership is in
-[CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live); `web/`'s script split and load order
-in [web/ui.md](web/ui.md).
+Wire differences are in [providers.md](providers.md); document ownership is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-things-live); `web/`'s script split and load order in [web/ui.md](web/ui.md).
